@@ -5,7 +5,7 @@ import { ExternalLink, Image as ImageIcon, Lightbulb, Play, RefreshCw, X } from 
 import { analyzeCreatives, type AnalyzedCreative, type CreativeRow, type CreativeVerdict } from '../../lib/creative-analysis';
 import RpSelect from './rp-select';
 
-type Response={connected:boolean;since:string;until:string;account:{id:string;name:string}|null;currency:string|null;ads:CreativeRow[]};
+type Response={connected:boolean;since:string;until:string;account:{id:string;name:string}|null;currency:string|null;ads:CreativeRow[];store?:{ordersWithUtm:number;ordersFromMeta:number}};
 type Preview={ad:AnalyzedCreative;format:string;src:string|null;width:number|null;height:number|null;adsManager:string|null;loading:boolean;failed:boolean};
 const VERDICTS:Record<CreativeVerdict,[string,string]>={escalar:['Escalar','p-g'],mantener:['Mantener','p-a'],apagar:['Apagar','p-r'],aprendiendo:['Aprendiendo','']};
 const SORTS={profit:'Ganancia real',spend:'Gasto',roas:'ROAS',hook:'Hook rate'} as const;
@@ -107,6 +107,7 @@ export default function MetaCreatives({money,margin,averageTicket,onConnect}:{mo
       <div><small>Hook rate promedio</small><b>{percent(summary.hookRate)}</b></div>
     </div>
     {!analysis.breakEven&&<div className="p-note p-warn">Todavía no sabemos tu margen: cargá el costo de tus productos para calcular la ganancia real de cada anuncio.</div>}
+    {data.store&&data.store.ordersWithUtm===0&&<div className="p-note">Para confirmar desde tu tienda qué anuncio trajo cada venta, pegá los parámetros de URL de Rentia en tus anuncios (Publicidad → UTMs y nombres). Las ventas que entren desde ahora con esos parámetros aparecen como “Confirmadas por tu tienda”.</div>}
     {analysis.insight&&<div className="p-crInsight"><Lightbulb className="p-i" aria-hidden="true"/><span>{analysis.insight}</span></div>}
     <div className="p-crTools">
       <div className="p-simChips" role="group" aria-label="Tipo de creativo">{(['todos','video','imagen'] as const).map(value=><button type="button" key={value} className={kind===value?'p-on':undefined} aria-pressed={kind===value} onClick={()=>setKind(value)}>{value==='todos'?'Todos':value==='video'?'Videos':'Imágenes'}</button>)}</div>
@@ -127,6 +128,7 @@ export default function MetaCreatives({money,margin,averageTicket,onConnect}:{mo
           {ad.kind==='video'?<><dt>Hook rate</dt><dd className="p-mono">{percent(ad.hookRate)}</dd><dt>Retención</dt><dd className="p-mono">{percent(ad.holdRate)}</dd></>
             :<><dt>CTR</dt><dd className="p-mono">{percent(ad.ctr,1)}</dd><dt>Costo por compra</dt><dd className="p-mono">{ad.cpa===null?'—':money(ad.cpa,currency)}</dd></>}
           <dt>Compras</dt><dd className="p-mono">{Math.round(ad.purchases).toLocaleString('es-AR')}</dd>
+          {data.store&&data.store.ordersWithUtm>0&&<><dt title="Órdenes de Tiendanube que llegaron con la UTM utm_content igual al nombre de este anuncio">Confirmadas por tu tienda</dt><dd className={`p-mono ${(ad.confirmed?.orders||0)>0?'p-pos':''}`}>{ad.confirmed?.orders||0}{(ad.confirmed?.revenue||0)>0?<small className="p-sub"> · {money(ad.confirmed!.revenue,currency)}</small>:null}</dd></>}
         </dl>
         {ad.viewPurchases>0&&<small className="p-sub p-crViews">{clickOnly?`+ ${Math.round(ad.viewPurchases)} que Meta cuenta solo por ver el anuncio (sin clic), no sumadas.`:`${Math.round(ad.viewPurchases)} de estas compras fueron solo por ver el anuncio, sin clic.`}</small>}
         <small className={`p-crReason ${ad.verdict==='apagar'?'p-neg':''}`}>{ad.reason}</small>

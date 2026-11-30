@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 
 // Creativos: veredicto de cada anuncio según su ROAS contra el de equilibrio, con un mínimo de
 // gasto para decidir, y el porqué cuando conviene apagarlo.
-const {analyzeCreatives}=await import('../lib/creative-analysis.ts');
+const {analyzeCreatives,confirmSales}=await import('../lib/creative-analysis.ts');
 const ad=(id,extra)=>({adId:id,name:id,campaign:'Ventas',adset:'Frío',status:'ACTIVE',kind:'video',thumbnail:null,spend:0,impressions:10000,linkClicks:150,purchases:0,purchaseValue:0,videoViews3s:3000,thruplays:600,purchasesClick:extra?.purchases??0,purchaseValueClick:extra?.purchaseValue??0,...extra});
 
 test('creatives get a verdict against the break-even ROAS',()=>{
@@ -61,4 +61,15 @@ test('an ad that already spent more than one sale leaves, without selling, is sw
   assert.equal(ads[0].verdict,'apagar');
   assert.match(ads[0].reason,/más de lo que te deja una venta/);
   assert.equal(ads[1].verdict,'aprendiendo');
+});
+
+test('store orders confirm the ad that brought them through utm_content',()=>{
+  const rows=[ad('DEOS | Ad3 | Post existente',{spend:1}),ad('DEOS | Ad9 | Post existente',{spend:1})];
+  const result=confirmSales(rows,[
+    {utm:'utm_source=ig&utm_campaign=Ventas&utm_content=DEOS+%7C+Ad3+%7C+Post+existente&fbclid=1',total:123748},
+    {utm:'utm_source=google&utm_content=otra',total:5000},
+  ]);
+  assert.deepEqual(result.ads.map(row=>row.confirmed),[{orders:1,revenue:123748},{orders:0,revenue:0}]);
+  assert.equal(result.ordersWithUtm,2);
+  assert.equal(result.ordersFromMeta,1);
 });

@@ -10,7 +10,8 @@ import MonthGoal from '../../../components/panel/month-goal';
 import type { ProductCostRow } from '../../../components/product-costs';
 import type { ShareContent } from '../../../components/panel/share-card';
 import { type AlertSettings, type BusinessAlert } from '../../../lib/alerts';
-import { type CampaignProfitRow } from '../../../lib/campaign-profit';
+import { campaignMargins, type CampaignProfitRow } from '../../../lib/campaign-profit';
+import { analyzeCreatives, type CreativeRow } from '../../../lib/creative-analysis';
 import { AlertSettingsCard, ShareDialog, ProductAnalyticsRow, TimelinePoint, Dashboard, DashboardMetricKey, DashboardChannel, DashboardLayoutSection, DashboardLayoutConfig, dashboardMetricKeys, dashboardPresets, AccessContext, useT, useMoney, usePreferences, date, TermHelp, Granularity, timelineGranularity, aggregateTimeline, dashboardMetricLabels, dashboardMetricHelp, Sparkline, RpDelta, dailySeries } from '../shared';
 
 export function DashboardEditor({layout,saving,message,onClose,onSave,onPreview}:{layout:DashboardLayoutConfig;saving:boolean;message:string;onClose:()=>void;onSave:(layout:DashboardLayoutConfig)=>void;onPreview:(layout:DashboardLayoutConfig)=>void}) {
@@ -261,7 +262,24 @@ export function DecisionCenter({dashboard,products,costs,alerts,campaigns,alertS
   const contribution=metrics?metrics.revenue-metrics.productCost-metrics.shipping-metrics.commissions-metrics.taxes-metrics.additional:0;
   const breakEvenRoas=metrics&&metrics.revenue>0&&contribution>0?metrics.revenue/contribution:0;
   const topProduct=products.filter(row=>row.units_sold>0&&row.profit>0).sort((a,b)=>b.profit-a.profit)[0];
-  const decisions:BusinessAlert[]=alerts.length?alerts:[{id:'ok',kind:'success',icon:'✓',title:'No detectamos urgencias con los datos actuales',detail:'Costos, margen, stock y publicidad están dentro de los umbrales que configuraste.',action:'Ver dashboard',section:'resumen'}];
+  // Creativos de Meta de los últimos 30 días (solo activos y compras con clic): qué apagar y qué escalar.
+  const [creatives,setCreatives]=useState<{ads:CreativeRow[];currency:string|null}|null>(null);
+  useEffect(()=>{
+    const controller=new AbortController();
+    fetch('/api/ads/creatives?days=30',{cache:'no-store',signal:controller.signal}).then(response=>response.ok?response.json():null).then(data=>{if(data?.connected&&Array.isArray(data.ads))setCreatives({ads:data.ads,currency:data.currency});}).catch(()=>undefined);
+    return ()=>controller.abort();
+  },[]);
+  const creativeAlerts:BusinessAlert[]=(()=>{
+    if(!creatives)return [];
+    const analysis=analyzeCreatives(creatives.ads.filter(ad=>ad.status.toUpperCase()==='ACTIVE'),{margin:campaignMargins(dashboard).meta,averageTicket:dashboard?.channels?.find(row=>row.provider==='tiendanube')?.aov||null,clickOnly:true});
+    const cash=(value:number)=>money(value,creatives.currency||'ARS');
+    const roas=(value:number|null)=>value===null?'—':`${value.toLocaleString('es-AR',{maximumFractionDigits:1})}x`;
+    const stop=analysis.ads.filter(ad=>ad.verdict==='apagar').sort((a,b)=>b.spend-a.spend).slice(0,3).map((ad):BusinessAlert=>({id:`creativo-${ad.adId}`,kind:'danger',icon:'⏸',title:`Apagá el anuncio “${ad.name}”`,detail:`${ad.reason} Gastó ${cash(ad.spend)} en los últimos 30 días con ${Math.round(ad.purchases)} ${Math.round(ad.purchases)===1?'compra':'compras'} después de un clic.`,action:'Ver creativos',section:'publicidad:creativos'}));
+    const scale=analysis.ads.filter(ad=>ad.verdict==='escalar').sort((a,b)=>(b.profit||0)-(a.profit||0)).slice(0,2).map((ad):BusinessAlert=>({id:`creativo-${ad.adId}`,kind:'info',icon:'↗',title:`Subile presupuesto a “${ad.name}”`,detail:`Gana bien por encima de tu equilibrio: ROAS ${roas(ad.roas)} contra ${roas(analysis.breakEven)}. Dejó ${cash(ad.profit||0)} de ganancia real en 30 días.`,action:'Ver creativos',section:'publicidad:creativos'}));
+    return [...stop,...scale];
+  })();
+  const pendingAlerts=[...creativeAlerts.filter(item=>item.kind==='danger'),...alerts,...creativeAlerts.filter(item=>item.kind!=='danger')];
+  const decisions:BusinessAlert[]=pendingAlerts.length?pendingAlerts:[{id:'ok',kind:'success',icon:'✓',title:'No detectamos urgencias con los datos actuales',detail:'Costos, margen, stock y publicidad están dentro de los umbrales que configuraste.',action:'Ver dashboard',section:'resumen'}];
   const losingCampaigns=campaigns.filter(row=>row.verdict==='pierde');
   const bestCampaign=campaigns.filter(row=>row.verdict==='gana').sort((a,b)=>(b.profit||0)-(a.profit||0))[0];
   const tones={danger:['ALTA PRIORIDAD','r'],warning:['REVISAR','a'],info:['OPORTUNIDAD','b'],success:['TODO EN ORDEN','g']} as const;

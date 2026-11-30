@@ -18,7 +18,7 @@ export type RentiaPlan={
 };
 
 export const RENTIA_PLANS:RentiaPlan[]=[
-  {id:'free',name:'Gratis',orders:50,monthlyPrice:0,users:1,historyMonths:12,history:'Últimos 12 meses',support:'Email',description:'Para conocer Rentia y ordenar los primeros números.'},
+  {id:'free',name:'Gratis',orders:100,monthlyPrice:0,users:1,historyMonths:12,history:'Últimos 12 meses',support:'Email',description:'Para conocer Rentia y ordenar los primeros números.'},
   {id:'starter',name:'Starter',orders:300,monthlyPrice:15,users:2,historyMonths:12,history:'Últimos 12 meses',support:'Email',description:'Para tiendas que empiezan a medir la ganancia real.'},
   {id:'growth',name:'Growth',orders:1000,monthlyPrice:39,users:5,historyMonths:24,history:'Últimos 24 meses',support:'Prioritario',description:'Para equipos que ya toman decisiones todos los días.'},
   {id:'pro',name:'Pro',orders:5000,monthlyPrice:99,users:10,historyMonths:36,history:'Últimos 36 meses',support:'Prioritario',description:'Para operaciones en crecimiento con varios canales.'},

@@ -2,7 +2,7 @@
 // de publicidad), su ROAS contra el de equilibrio y un veredicto: escalar, mantener, apagar o
 // "aprendiendo" cuando todavía gastó muy poco para decidir.
 
-export type CreativeRow={adId:string;name:string;campaign:string;adset:string;status:string;kind:'video'|'imagen';thumbnail:string|null;spend:number;impressions:number;linkClicks:number;purchases:number;purchaseValue:number;purchasesClick:number;purchaseValueClick:number;videoViews3s:number;thruplays:number};
+export type CreativeRow={adId:string;name:string;campaign:string;adset:string;status:string;kind:'video'|'imagen';thumbnail:string|null;spend:number;impressions:number;linkClicks:number;purchases:number;purchaseValue:number;purchasesClick:number;purchaseValueClick:number;videoViews3s:number;thruplays:number;confirmed?:{orders:number;revenue:number}};
 export type CreativeVerdict='escalar'|'mantener'|'apagar'|'aprendiendo';
 // purchases y purchaseValue son los que se usan (con o sin las compras por solo ver el anuncio);
 // viewPurchases son las que Meta cuenta solo porque la persona vio el anuncio, sin clic.
@@ -55,4 +55,22 @@ export function creativeInsight(ads:AnalyzedCreative[]):string|null {
   if(videoRoas&&imageRoas&&Math.max(videoRoas,imageRoas)>=Math.min(videoRoas,imageRoas)*1.3)return videoRoas>imageRoas?`Tus videos venden ${(videoRoas/imageRoas).toLocaleString('es-AR',{maximumFractionDigits:1})} veces más por peso invertido que tus imágenes.`:`Tus imágenes venden ${(imageRoas/videoRoas).toLocaleString('es-AR',{maximumFractionDigits:1})} veces más por peso invertido que tus videos.`;
   const best=[...ads].filter(ad=>ad.profit!==null&&ad.verdict!=='aprendiendo').sort((a,b)=>(b.profit||0)-(a.profit||0))[0];
   return best&&(best.profit||0)>0?`Tu anuncio que más ganancia dejó es "${best.name}".`:null;
+}
+
+// Ventas que confirma la tienda: órdenes cuya UTM utm_content es el nombre del anuncio (así lo
+// arman los parámetros de URL que recomienda Rentia: utm_content={{ad.name}}).
+export function confirmSales(ads:CreativeRow[],orders:Array<{utm:string;total:number}>) {
+  const key=(value:string)=>value.normalize('NFKC').trim().toLocaleLowerCase('es-AR').replace(/\s+/g,' ');
+  const byName=new Map<string,{orders:number;revenue:number}>();
+  let fromMeta=0;
+  for(const order of orders){
+    const params=new URLSearchParams(order.utm);
+    const source=(params.get('utm_source')||'').toLowerCase();
+    if(params.has('fbclid')||/facebook|instagram|meta|^fb$|^ig$/.test(source))fromMeta++;
+    const content=params.get('utm_content');
+    if(!content)continue;
+    const current=byName.get(key(content))||{orders:0,revenue:0};
+    current.orders++;current.revenue+=order.total;byName.set(key(content),current);
+  }
+  return {ads:ads.map(ad=>({...ad,confirmed:byName.get(key(ad.name))||{orders:0,revenue:0}})),ordersWithUtm:orders.length,ordersFromMeta:fromMeta,matched:[...byName.keys()].filter(name=>ads.some(ad=>key(ad.name)===name)).length};
 }

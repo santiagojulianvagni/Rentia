@@ -68,7 +68,7 @@ export function trialEndingEmail(input:{ownerName:string|null;storeName:string;d
     blocks:[
       {kind:'p',text:`La prueba gratis de ${input.storeName} termina el ${longDate(input.trialEndsAt)}. Para seguir viendo la ganancia real de tu tienda sin límites, elegí el plan que mejor te queda.`},
       {kind:'list',items:['Ganancia real de cada venta y producto','Publicidad, envíos y comisiones en un solo lugar','Alertas, cashflow y resumen semanal']},
-      {kind:'box',tone:'info',title:'Si no elegís un plan',text:'Pasás al plan Gratis: hasta 50 órdenes por mes y los últimos 12 meses de historial. No perdés ningún dato.'},
+      {kind:'box',tone:'info',title:'Si no elegís un plan',text:'Pasás al plan Gratis: hasta 100 órdenes por mes y los últimos 12 meses de historial. No perdés ningún dato.'},
     ],
     cta:{label:'Elegir mi plan',url:PLAN_URL},
     note:'Pagás con Mercado Pago, en pesos, y te podés dar de baja cuando quieras desde la app.',

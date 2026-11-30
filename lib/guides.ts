@@ -165,7 +165,7 @@ export const comparisons:Comparison[]=[
       ['Ganancia por producto y por orden','Posible, con mucho trabajo','Automática'],
       ['Datos que faltan','Quedan en cero sin que lo notes','Rentia te avisa qué falta y marca la ganancia como provisoria'],
       ['Equipo','Todos editan el mismo archivo','Roles de propietario, administrador y consulta'],
-      ['Precio','Gratis','Plan gratis hasta 50 órdenes por mes; planes pagos desde USD 15'],
+      ['Precio','Gratis','Plan gratis hasta 100 órdenes por mes; planes pagos desde USD 15'],
     ],
     chooseOther:[
       'Vendés pocas órdenes por mes y te alcanza con una revisión semanal.',

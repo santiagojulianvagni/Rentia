@@ -15,7 +15,7 @@ test('each plan shows its visible history without changing team sizes',()=>{
 });
 
 test('each order-volume boundary recommends the correct existing plan',()=>{
-  for(const [orders,id] of [[0,'free'],[50,'free'],[51,'starter'],[300,'starter'],[301,'growth'],[1000,'growth'],[1001,'pro'],[5000,'pro'],[5001,'scale'],[10000,'scale'],[10001,'enterprise']]) {
+  for(const [orders,id] of [[0,'free'],[100,'free'],[101,'starter'],[300,'starter'],[301,'growth'],[1000,'growth'],[1001,'pro'],[5000,'pro'],[5001,'scale'],[10000,'scale'],[10001,'enterprise']]) {
     assert.equal(recommendedPlan(orders).id,id,`${orders} orders`);
   }
 });
