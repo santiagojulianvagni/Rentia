@@ -26,6 +26,7 @@
     "react": "19.2.6",
     "react-dom": "19.2.6",
     "read-excel-file": "^5.8.8",
+    "undici": "^7.30.2",
     "zod": "^4.6.7"
   },
   "devDependencies": {
