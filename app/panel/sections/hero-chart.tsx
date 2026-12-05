@@ -165,11 +165,12 @@ export default function HeroChart({dashboard,previousDashboard,days,periodLabel,
         {hover!==null&&<line x1={x(hover)} x2={x(hover)} y1={TOP} y2={H} stroke="rgba(255,255,255,.35)" vectorEffect="non-scaling-stroke"/>}
         {keys.map((key,index)=><rect key={key} x={x(index)-W/keys.length/2} y="0" width={W/keys.length} height={H} fill="transparent" onMouseEnter={()=>setHover(index)}/>)}
       </svg>:<div className="p-empty">{view==='hoy'?'Todavía no hay ventas hoy.':'Todavía no hay datos para este período.'}</div>}
-      {hovered&&<div className="p-heroTip" style={{left:`${Math.min(82,Math.max(4,(hover!/(Math.max(1,keys.length-1)))*100-8))}%`}}>
+      {/* El detalle se abre hacia el lado con más lugar: en el celular nunca se sale de la tarjeta. */}
+      {hovered&&(()=>{const at=hover!/Math.max(1,keys.length-1)*100;return <div className="p-heroTip" style={at>50?{right:`calc(${100-at}% + 8px)`}:{left:`calc(${at}% + 8px)`}}>
         <b>{hovered.label}</b>
         {hovered.rows.map(row=><span key={row.series.key}><i style={{background:row.series.color}}/>{row.series.label}<b className="p-mono">{format(row.value)}</b></span>)}
         {metric==='profit'&&hovered.real!==undefined&&<span className="p-heroTipReal"><i/>Ganancia real<b className="p-mono">{money(hovered.real)}</b></span>}
-      </div>}
+      </div>;})()}
     </div>
     <div className="p-heroAxis p-mono" aria-hidden="true">{labels.map((label,index)=>{const last=index===labels.length-1;if(!(last||(index%labelEvery===0&&labels.length-1-index>=labelEvery/2)))return null;const left=labels.length>1?index/(labels.length-1)*100:50;const alt=!last&&index>0&&(index/labelEvery)%2===1;return <span key={`${label}-${index}`} className={alt?'p-heroAxisAlt':undefined} style={{left:`${left}%`,transform:`translateX(${index===0?0:last?-100:-50}%)`}}>{label}</span>;})}</div>
   </div>;

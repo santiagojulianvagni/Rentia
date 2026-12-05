@@ -14,7 +14,9 @@ type ProductBreakEven={name:string;margin:number;breakEven:number|null;units:num
 function BrandBreakEven({brand}:{brand:Brand}) {
   const breakEven=brand.breakEven;
   if(breakEven===null)return <div className="p-card p-reveal"><span className="p-eyebrowS">ROAS DE EQUILIBRIO DE TU MARCA</span><div className="p-beBig p-mono">—</div><p className="p-sub">Para calcularlo necesitamos órdenes con todos sus costos cargados.</p></div>;
-  const max=Math.max(breakEven*2,(brand.roas||0)*1.15),at=(value:number)=>`${Math.min(100,value/max*100)}%`;
+  const max=Math.max(breakEven*2,(brand.roas||0)*1.15),pos=(value:number)=>Math.min(100,value/max*100),at=(value:number)=>`${pos(value)}%`;
+  // La etiqueta se centra en la marca, salvo cerca de los bordes, donde se apoya hacia adentro para no salirse.
+  const label=(value:number)=>({left:at(value),transform:`translateX(${pos(value)<15?'0':pos(value)>85?'-100%':'-50%'})`});
   const red=breakEven*LIMIT_BELOW/max*100,amber=breakEven*LIMIT_ABOVE/max*100;
   const roas=brand.roas,state=roas===null?null:roas>=breakEven*LIMIT_ABOVE?'Rentable':roas>=breakEven*LIMIT_BELOW?'Al límite':'Pierde plata';
   return <div className="p-card p-reveal">
@@ -22,8 +24,8 @@ function BrandBreakEven({brand}:{brand:Brand}) {
     <div className="p-beBig p-mono">{ratio(breakEven)}</div>
     <p className="p-sub" style={{margin:'2px 0 0'}}>Cada $ 1 en publicidad tiene que traer {`$ ${breakEven.toFixed(2).replace('.',',')}`} en ventas para no perder plata. Sale de tu margen real antes de publicidad ({percent(brand.margin)}) y se recalcula solo cuando cambian tus costos.</p>
     <div className="p-beGauge" style={{background:`linear-gradient(90deg,#ff6678 0 ${red}%,#f5c451 ${red}% ${amber}%,#32d583 ${amber}% 100%)`}} role="img" aria-label={`ROAS de equilibrio ${ratio(breakEven)}${roas!==null?`, tu ROAS ${ratio(roas)}`:''}`}>
-      <i style={{left:at(breakEven)}}/><span style={{left:at(breakEven)}}>Equilibrio {ratio(breakEven)}</span>
-      {roas!==null&&<><i style={{left:at(roas)}}/><span className="p-beYou" style={{left:at(roas)}}>Vos {ratio(roas)}</span></>}
+      <i style={{left:at(breakEven)}}/><span style={label(breakEven)}>Equilibrio {ratio(breakEven)}</span>
+      {roas!==null&&<><i style={{left:at(roas)}}/><span className="p-beYou" style={label(roas)}>Vos {ratio(roas)}</span></>}
     </div>
     <div className="p-beLegend"><span>Pierde plata</span><span>Al límite</span><span>Rentable</span></div>
     {state&&<p className="p-sub" style={{margin:'10px 0 0'}}>Tu ROAS general (toda la facturación de la tienda sobre toda la inversión) está <b style={{color:'var(--text)'}}>{state==='Rentable'?'en zona rentable':state==='Al límite'?'al límite':'abajo del equilibrio'}</b>.</p>}

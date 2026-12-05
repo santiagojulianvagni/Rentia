@@ -214,7 +214,8 @@ async function main(){
   assert.equal(sales.salesChannels([],[{provider:'mercadolibre',status:'disconnected'}]).length,0);
   assert.equal(sales.salesChannelLabel('mercadolibre'),'Mercado Libre');assert.equal(sales.salesChannelLabel('unknown'),'Otro canal');
   assert.equal(sales.orderReturnNeedsReview(mixed[2]),true);assert.equal(sales.orderReturnNeedsReview(mixed[0]),false);
-  const panelSource=fs.readFileSync('app/panel/page.tsx','utf8');
+  // The orders view moved out of page.tsx into its own section file.
+  const panelSource=fs.readFileSync('app/panel/page.tsx','utf8')+fs.readFileSync('app/panel/sections/orders.tsx','utf8');
   assert.ok(panelSource.includes("if(!canManage||order.provider!=='tiendanube')return;"));
   assert.ok(!panelSource.includes('<b>Tiendanube</b><small>{date(order.source_created_at)}'));
   assert.ok(!panelSource.includes('<small>Tiendanube</small></span><b>{money(order.total'));
@@ -272,11 +273,14 @@ async function postSaleChecks(settings,mixedSummary,dashboardBody) {
   assert.equal(post.readMeliPostSale({version:1,claims:[]}),null,'invalid stored shape is not a confirmed provider fact');
   assert.equal(post.meliPaymentFacts({...orders[2],payments:[{id:101,status:'approved',available_actions:['refund']}]},'999').refundStatus,'none');
   assert.throws(()=>post.meliPaymentFacts({...orders[2],payments:[{...payment,collector:{id:555}}]},'999'),/resource_owner/);
+  assert.equal(post.meliPaymentFacts({...orders[2],payments:[{...payment,collector:{id:null}}]},'999').refundStatus,'partial','a payment without collector (cancelled sale) is not foreign data');
   assert.throws(()=>post.meliPaymentFacts({...orders[2],payments:[{...payment,currency_id:'USD'}]},'999'),/currency/);
   const openClaim={id:55,resource:'order',resource_id:10003,status:'opened',type:'mediations',stage:'claim',players:[{role:'respondent',user_id:999}],resolution:null};
   assert.equal(post.normalizeMeliClaims({paging:{total:1},data:[openClaim]},'10003','999')[0].status,'opened');
   assert.throws(()=>post.normalizeMeliClaims({paging:{total:2},data:[openClaim]},'10003','999'),/incomplete_claims/);
   assert.throws(()=>post.normalizeMeliClaims({paging:{total:1},data:[{...openClaim,players:[{role:'respondent',user_id:555}]}]},'10003','999'),/resource_owner/);
+  // A sale the seller cancelled: the seller is the complainant and the buyer the respondent.
+  assert.equal(post.normalizeMeliClaims({paging:{total:1},data:[{...openClaim,status:'closed',players:[{role:'complainant',user_id:999},{role:'respondent',user_id:555}]}]},'10003','999')[0].status,'closed');
   assert.equal(post.normalizeMeliClaims({paging:{total:1},data:[{...openClaim,resource:'payment'}]},'10003','999').length,0);
   const row=(await sql.get("SELECT * FROM order_items WHERE external_order_id='10003' LIMIT 1"));
   const input={provider:'mercadolibre',orderId:'10003',lineId:row.external_line_id,cost:2500};

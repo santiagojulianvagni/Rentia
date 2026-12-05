@@ -1,4 +1,4 @@
-import {claimImportJob,checkpointImportJob,forgetSkippedOrder,getIntegrations,getSyncStatus,markSyncCompleted,markSyncFailed,markSyncPending,markSyncStarted,recoverableSkippedOrders,releaseImportJob} from '../db/database';
+import {claimImportJob,checkpointImportJob,forgetSkippedOrder,getIntegrations,getSyncStatus,markSyncCompleted,markSyncFailed,markSyncPending,markSyncStarted,recordError,recoverableSkippedOrders,releaseImportJob} from '../db/database';
 import {claimMeliEvent,completeMeliImport,finishMeliEvent,getMeliCredentials,getMeliProgress,meliCounts,meliOrdersMissingCosts,queueMeliShipmentOrders,replaceMeliCredentials,requireMeliReauthorization,saveMeliOrder,saveMeliProduct,type MeliCredentials,type MeliEvent} from '../db/mercadolibre';
 import {mercadoLibreConfigured,mercadoLibreMissingConfig,mercadoLibreRuntime} from './mercadolibre';
 import {IMPORT_HISTORY_MONTHS,importHistoryStart} from './import-history';
@@ -136,7 +136,9 @@ async function importOrder(client:MeliClient,lease:string,id:string,shippingCach
     try {
       const params=new URLSearchParams({order_id:id,'players.user_id':client.sellerId,'players.role':'respondent',limit:'100'});
       facts.claims=normalizeMeliClaims(await client.get(`/post-purchase/v1/claims/search?${params}`),id,client.sellerId);facts.claimsChecked=true;facts.claimsError=null;
-    }catch(error){const safe=safeError(error);if(!['mercadolibre_permission_missing','mercadolibre_resource_unavailable'].includes(safe.code))throw error;facts.claimsChecked=false;facts.claimsError=safe.code;}
+    // The order already passed its seller check: claims that cannot be verified are left out
+    // (claimsError) instead of blocking the whole synchronization.
+    }catch(error){const safe=safeError(error);if(!['mercadolibre_permission_missing','mercadolibre_resource_unavailable','mercadolibre_resource_owner','mercadolibre_incomplete_claims'].includes(safe.code))throw error;facts.claimsChecked=false;facts.claimsError=safe.code;}
   }
   if(facts.refundStatus==='none'&&facts.claims.some(claim=>claim.status==='closed'&&claim.resolution==='payment_refunded'))facts.refundStatus='reported';
   const order=normalizeMeliOrder(value,client.sellerId,cost,status);order.postSale=facts;
@@ -212,7 +214,14 @@ export async function reconcileMercadoLibre(userId:string,force=false) {
     for(let units=0;units<20&&state.phase!=='done'&&Date.now()<client.deadline-1500;units++) {
       if(state.phase==='orders') {
         if(state.pendingOrders.length) {
-          await importOrder(client,claimed.token,state.pendingOrders[0],cache);
+          try {await importOrder(client,claimed.token,state.pendingOrders[0],cache);}
+          catch(error) {
+            // An operation whose seller cannot be verified is never saved, but it must not stop
+            // the rest of the store's sales: it is skipped and logged with its ID to review it.
+            const code=safeError(error).code;
+            if(code!=='mercadolibre_resource_owner'&&code!=='mercadolibre_order_owner')throw error;
+            await recordError({source:'server',message:'Mercado Libre: operación salteada (no se pudo verificar el vendedor)',path:'mercadolibre-sync/orders',detail:`${code} · orden ${state.pendingOrders[0]}`,userId}).catch(()=>undefined);
+          }
           state.pendingOrders.shift();
           if(!state.pendingOrders.length) {
             const window=state.windows[0];window.offset+=state.pageCount;

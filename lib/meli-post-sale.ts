@@ -10,7 +10,9 @@ export function meliPaymentFacts(value:unknown,sellerId:string):MeliPostSale {
   let amountIncomplete=false,refund=false,partial=false,chargeback=false;
   for(const raw of meliList(order.payments)) {
     const payment=meliRecord(raw),collector=meliRecord(payment.collector);
-    if(collector.id!==undefined&&String(collector.id)!==sellerId)throw new Error('mercadolibre_resource_owner');
+    // A payment without collector (some cancelled/refunded orders) proves nothing either way:
+    // only a different, known collector is foreign data.
+    if(collector.id!==undefined&&collector.id!==null&&String(collector.id)!==''&&String(collector.id)!==sellerId)throw new Error('mercadolibre_resource_owner');
     if(payment.currency_id!==undefined&&payment.currency_id!==order.currency_id)throw new Error('mercadolibre_invalid_payment_currency');
     const status=String(payment.status||'');
     refund ||= status==='refunded';partial ||= status==='partially_refunded';chargeback ||= status==='charged_back';
@@ -38,7 +40,9 @@ export function normalizeMeliClaims(value:unknown,orderId:string,sellerId:string
   const claims=new Map<string,MeliClaim>();
   for(const raw of page.data) {
     const claim=meliRecord(raw);
-    if(!meliList(claim.players).some(raw=>{const player=meliRecord(raw);return player.role==='respondent'&&String(player.user_id)===sellerId;}))throw new Error('mercadolibre_resource_owner');
+    // The seller takes part in the claim as respondent (a buyer's complaint) or as complainant
+    // (for example, a sale the seller cancelled). A claim without the seller is foreign data.
+    if(!meliList(claim.players).some(raw=>{const player=meliRecord(raw);return ['respondent','complainant'].includes(String(player.role))&&String(player.user_id)===sellerId;}))throw new Error('mercadolibre_resource_owner');
     // Pack/payment/shipment claims cannot be assigned without a verified order link.
     if(!(claim.resource==='order'&&String(claim.resource_id)===orderId)&&String(claim.order_id)!==orderId)continue;
     const resolution=meliRecord(claim.resolution).reason;
