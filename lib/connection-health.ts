@@ -12,6 +12,15 @@ export function automaticSyncDue(sync:Pick<ConnectionSync,'last_completed_at'>|n
   return !Number.isFinite(last)||last>now||now-last>=15*60_000;
 }
 
+// Tiendanube avisa cada cambio por webhook; con los avisos activos, el panel solo repasa
+// la tienda cada 6 horas como red de seguridad (Tiendanube pide no consultar la API de más).
+export const TIENDANUBE_SAFETY_SYNC_MS=6*60*60_000;
+export function tiendanubeSyncDue(sync:Pick<ConnectionSync,'last_completed_at'|'webhook_status'|'status'>|null|undefined,now=Date.now()) {
+  if(!sync||sync.webhook_status!=='active'||sync.status==='error')return automaticSyncDue(sync,now);
+  const last=Date.parse(sync.last_completed_at||'');
+  return !Number.isFinite(last)||last>now||now-last>=TIENDANUBE_SAFETY_SYNC_MS;
+}
+
 // A connected account alone does not prove that its data is up to date.
 // Only observed provider activity/completed work can turn the global dot green.
 export function connectionHealth(input:ConnectionHealthInput,now=Date.now()):ConnectionHealth {

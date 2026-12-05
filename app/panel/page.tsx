@@ -6,7 +6,7 @@ import { analyticsRangeFromUrl } from '../../lib/analytics-range';
 import { useClerk, useUser } from '@clerk/nextjs';
 import { MercadoLibreIntegration, useMercadoLibreSync } from '../../components/mercadolibre-integration';
 import { ConnectionNotice, ConnectionUpdatedAt } from '../../components/connection-status';
-import { automaticSyncDue, connectionHealth } from '../../lib/connection-health';
+import { automaticSyncDue, connectionHealth, tiendanubeSyncDue } from '../../lib/connection-health';
 import { FormEvent, useEffect, useRef, useState } from 'react';
 import { Trophy, Plus, RefreshCw, ArrowRight, LogOut, PanelLeft, Search, CalendarDays, ChevronDown, Coins, CreditCard, Languages, LifeBuoy, Menu, PlugZap, ShieldCheck, Sparkles, TriangleAlert, UsersRound, X } from 'lucide-react';
 import SetupChecklist from '../../components/setup-checklist';
@@ -434,15 +434,15 @@ function PanelApp() {
       tiendanubeConnected=connected.some(item=>item.provider==='tiendanube'&&item.status==='connected');
       metaConnected=connected.some(item=>item.provider==='meta'&&item.status==='connected');
       const [current,,,,currentAds]=await Promise.all([loadDashboard(periodDaysRef.current),loadProductCosts(),loadProductAnalytics(periodDaysRef.current),loadCostRules(),loadMetaAds(periodDaysRef.current),loadDashboardPreferences()]);
-      if (tiendanubeConnected&&(automaticSyncDue(current?.sync)||(current?.sync?.details_version||0)<7||current?.sync?.webhook_status!=='active'||current?.sync?.status==='error')) void runSync(true);
+      if (tiendanubeConnected&&(tiendanubeSyncDue(current?.sync)||(current?.sync?.details_version||0)<7)) void runSync(true);
       if (metaConnected&&currentAds?.selected&&(automaticSyncDue(currentAds.sync)||(currentAds.sync?.details_version||0)<2)) void runMetaSync(true);
     });
     const refreshTimer=window.setInterval(()=>{if (document.visibilityState==='visible') void refreshDashboardIfChanged();},30_000);
-    const syncTimer=window.setInterval(()=>{if (tiendanubeConnected&&document.visibilityState==='visible') void runSync(true);},15*60_000);
+    const syncTimer=window.setInterval(()=>{if (tiendanubeConnected&&document.visibilityState==='visible'&&tiendanubeSyncDue(latestDashboard.current?.sync)) void runSync(true);},15*60_000);
     const syncWhenVisible=()=>{
       if(document.visibilityState!=='visible')return;
       void refreshDashboardIfChanged();
-      if(tiendanubeConnected&&automaticSyncDue(latestDashboard.current?.sync))void runSync(true);
+      if(tiendanubeConnected&&tiendanubeSyncDue(latestDashboard.current?.sync))void runSync(true);
       if(metaConnected&&latestAds.current?.selected&&automaticSyncDue(latestAds.current.sync))void runMetaSync(true);
     };
     const metaTimer=window.setInterval(()=>{if(metaConnected&&document.visibilityState==='visible')void runMetaSync(true);},15*60_000);

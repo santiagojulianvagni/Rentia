@@ -10,8 +10,8 @@ test('historical missing commissions are revisited once per run without touching
   const source=readFileSync(new URL('../db/database.ts',import.meta.url),'utf8');
   const sql=source.split('export async function getOrdersAwaitingSourceCommission')[1].match(/prepare\("([^"]+)"\)/)[1];
   const db=new DatabaseSync(':memory:');
-  db.exec('CREATE TABLE orders (user_id TEXT,provider TEXT,external_order_id TEXT,currency TEXT,payment_status TEXT,status TEXT,source_commission_cost REAL,source_commission_checked_at TEXT,source_created_at TEXT)');
-  const insert=db.prepare('INSERT INTO orders VALUES (?,?,?,?,?,?,?,?,?)');
+  db.exec('CREATE TABLE orders (user_id TEXT,provider TEXT,external_order_id TEXT,currency TEXT,payment_status TEXT,status TEXT,source_commission_cost REAL,source_commission_checked_at TEXT,source_created_at TEXT,source_commission_attempts INTEGER NOT NULL DEFAULT 0,source_commission_final INTEGER NOT NULL DEFAULT 0)');
+  const insert=db.prepare('INSERT INTO orders (user_id,provider,external_order_id,currency,payment_status,status,source_commission_cost,source_commission_checked_at,source_created_at) VALUES (?,?,?,?,?,?,?,?,?)');
   const old='2026-09-30T14:00:00.000Z',cutoff='2026-09-30T19:00:00.000Z',checked='2026-09-30T19:00:01.000Z';
   for(let id=0;id<374;id++)insert.run('naturae','tiendanube',String(id),'ARS','paid','open',id<322?100:null,old,old);
   insert.run('other','tiendanube','other','ARS','paid','open',null,old,old);

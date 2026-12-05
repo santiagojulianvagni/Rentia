@@ -1,5 +1,5 @@
 import { env } from './env';
-import { archiveProduct, claimWebhookEvent, countOrdersAwaitingSourceCommission, disconnectIntegrationByStore, finishReconciliationRun, getIntegrationCredentials, getIntegrationUser, getOrderForCommissionLookup, getOrdersAwaitingSourceCommission, getRetryableWebhookEvents, getSyncStatus, getVariantStoreCosts, markSyncCompleted, markSyncFailed, markSyncStarted, markWebhookEventFailed, markWebhookEventProcessed, markWebhookFailed, markWebhookProcessed, markWebhooksRegistered, registerWebhookEvent, resetSourceCommissionChecks, saveSourceCommission, saveTiendanubePlan, startReconciliationRun, SyncedOrder, SyncedProduct, upsertOrders, upsertProducts } from '../db/database';
+import { archiveProduct, claimSourceCommissionCheck, claimWebhookEvent, countOrdersAwaitingSourceCommission, getKnownPaymentDetails, recordSourceCommissionMiss, disconnectIntegrationByStore, finishReconciliationRun, getIntegrationCredentials, getIntegrationUser, getOrderForCommissionLookup, getOrdersAwaitingSourceCommission, getRetryableWebhookEvents, getSyncStatus, getVariantStoreCosts, markSyncCompleted, markSyncFailed, markSyncStarted, markWebhookEventFailed, markWebhookEventProcessed, markWebhookFailed, markWebhookProcessed, markWebhooksRegistered, registerWebhookEvent, resetSourceCommissionChecks, saveSourceCommission, saveTiendanubePlan, startReconciliationRun, SyncedOrder, SyncedProduct, upsertOrders, upsertProducts } from '../db/database';
 import { decryptToken } from './token-crypto';
 import { merchantShippingCost } from './tiendanube-shipping';
 import { tiendanubeCategories, tiendanubeOrderExtras } from './order-customer';
@@ -90,34 +90,56 @@ function needsPaymentDetails(order:UnknownRecord) {
   return !method||method==='custom'&&!text(details.credit_card_company)||nullableNumber(details.installments)===null;
 }
 
-async function enrichPaymentDetails(storeId:string,token:string,orders:UnknownRecord[]) {
+function mergePaymentDetails(order:UnknownRecord,sources:UnknownRecord[]) {
+  const merged={...record(order.payment_details)};
+  for (const source of sources) {
+    for (const field of ['method','type','credit_card_company','installments']) {
+      if (source[field]!==null&&source[field]!==undefined&&source[field]!=='') merged[field]=source[field];
+    }
+  }
+  order.payment_details=merged;
+}
+
+type KnownPaymentDetails=Map<string,{paymentType:string;installments:number}>;
+// Lo que Rentia ya sabe del pago (guardado en una consulta anterior) completa la orden sin
+// volver a pedirla a la API.
+function applyKnownPaymentDetails(orders:UnknownRecord[],known:KnownPaymentDetails) {
+  for (const order of orders) {
+    const saved=known.get(text(order.id));
+    if (saved&&needsPaymentDetails(order)) mergePaymentDetails(order,[{method:saved.paymentType,installments:saved.installments}]);
+  }
+}
+
+async function paidHistoryMethod(storeId:string,token:string,orderId:string) {
+  const history=await apiRequest(storeId,token,`orders/${encodeURIComponent(orderId)}/history/values`,{},[],'2025-03').catch(()=>[]);
+  const paidHistory=list(history).map(record)
+    .filter(entry=>text(entry.status).toUpperCase()==='PAID'&&number(entry.total_paid_diff)>0)
+    .sort((a,b)=>text(b.closed_at||b.happened_at).localeCompare(text(a.closed_at||a.happened_at)));
+  return text(paidHistory[0]?.gateway_method);
+}
+
+async function enrichPaymentDetails(storeId:string,token:string,orders:UnknownRecord[],known:KnownPaymentDetails=new Map(),options:{singleOrder?:boolean}={}) {
   // The list and webhook payloads can omit payment_details. Query both order
   // versions and the value history before declaring a Pago Nube commission
   // unavailable. Tiendanube documents gateway_method on the PAID history entry
   // even when payment_details.method is null on the order itself.
+  // Orders whose payment Rentia already knows are not requested again.
+  applyKnownPaymentDetails(orders,known);
   const candidates=orders.filter(needsPaymentDetails).slice(0,5);
   for (let index=0;index<candidates.length;index+=5) {
     await Promise.all(candidates.slice(index,index+5).map(async order=>{
       try {
         const orderId=encodeURIComponent(text(order.id));
-        const [legacy,detailed,history]=await Promise.all([
-          fetchResource(storeId,token,`orders/${orderId}`).catch(()=>({})),
+        // A single order was just read from v1: asking v1 again would repeat the same call.
+        const [legacy,detailed]=await Promise.all([
+          options.singleOrder?Promise.resolve({}):fetchResource(storeId,token,`orders/${orderId}`).catch(()=>({})),
           fetchResource(storeId,token,`orders/${orderId}`,'2025-03').catch(()=>({})),
-          apiRequest(storeId,token,`orders/${orderId}/history/values`,{},[],'2025-03').catch(()=>[]),
         ]);
-        const existing=record(order.payment_details);
-        const merged={...existing};
-        for (const source of [record(record(legacy).payment_details),record(record(detailed).payment_details)]) {
-          for (const field of ['method','type','credit_card_company','installments']) {
-            if (source[field]!==null&&source[field]!==undefined&&source[field]!=='') merged[field]=source[field];
-          }
-        }
-        const paidHistory=list(history).map(record)
-          .filter(entry=>text(entry.status).toUpperCase()==='PAID'&&number(entry.total_paid_diff)>0)
-          .sort((a,b)=>text(b.closed_at||b.happened_at).localeCompare(text(a.closed_at||a.happened_at)));
-        const historyMethod=text(paidHistory[0]?.gateway_method);
-        if (!text(merged.method)&&historyMethod) merged.method=historyMethod;
-        order.payment_details=merged;
+        mergePaymentDetails(order,[record(record(legacy).payment_details),record(record(detailed).payment_details)]);
+        // The history only adds the method: ask for it only when the method is still missing.
+        if (text(record(order.payment_details).method)) return;
+        const historyMethod=await paidHistoryMethod(storeId,token,text(order.id));
+        if (historyMethod) mergePaymentDetails(order,[{method:historyMethod}]);
       } catch {
         // The original order and the real provider charge remain authoritative.
       }
@@ -158,16 +180,19 @@ function normalizeOrders(rows:UnknownRecord[],costs:Map<string,number>):SyncedOr
   }}).filter(order=>Boolean(order.externalId));
 }
 
+const WEBHOOK_CHECK_MS=24*60*60*1000;
+// A paid order whose charge is still unknown is asked again at most every 6 hours.
+const COMMISSION_RECHECK_MS=6*60*60*1000;
 type CommissionSyncResult={outcome:'imported'|'unavailable'|'retry';retryAfterMs?:number};
 type CommissionBatch={checked:number;imported:number;unavailable:number;retry:number;remaining:number;missing:number;checkedBefore:string;retryAfterMs:number};
-type OrderTransactionsResult={transactions:unknown[]|null;source:'order_aggregate'|'transactions_endpoint'|null;httpStatus:number;retryAfterMs?:number};
+type OrderTransactionsResult={transactions:unknown[]|null;source:'order_aggregate'|'transactions_endpoint'|null;httpStatus:number;retryAfterMs?:number;order?:UnknownRecord};
 
 async function fetchOrderTransactions(storeId:string,token:string,orderId:string):Promise<OrderTransactionsResult> {
   const encodedOrderId=encodeURIComponent(orderId);
   const aggregateResponse=await tiendanubeFetch(storeId,`https://api.tiendanube.com/2025-03/${storeId}/orders/${encodedOrderId}?aggregates=transactions`,{headers:apiHeaders(token)},0);
   if (aggregateResponse.ok) {
     const order=record(await aggregateResponse.json() as unknown);
-    if (Array.isArray(order.transactions)) return {transactions:order.transactions,source:'order_aggregate',httpStatus:aggregateResponse.status};
+    if (Array.isArray(order.transactions)) return {transactions:order.transactions,source:'order_aggregate',httpStatus:aggregateResponse.status,order};
   }
   // A temporary error is not evidence that the transaction endpoint is absent.
   if (aggregateResponse.status===429||aggregateResponse.status>=500) {
@@ -216,21 +241,37 @@ export async function diagnoseTiendanubeCommission(userId:string,orderId:string)
   }
 }
 
+// Each order is asked a few times at most: a charge that is not reported yet is retried
+// later (at most SOURCE_COMMISSION_MAX_ATTEMPTS, only while the order is recent) and then
+// the order is closed, so Rentia does not request the same order again and again.
+async function storeOrderCommission(userId:string,orderId:string,currency:string,result:OrderTransactionsResult):Promise<CommissionSyncResult> {
+  // Some payment providers do not expose merchant charges. Keep the
+  // configured rule as fallback instead of treating missing data as $0.
+  if (!result.transactions&&(result.httpStatus===403||result.httpStatus===404)) {
+    await saveSourceCommission(userId,'tiendanube',orderId,null);
+    return {outcome:'unavailable'};
+  }
+  if (!result.transactions) {
+    // A rate limit pauses the batch and the order is resumed in the same run; any other
+    // failure counts as one of the few attempts.
+    if (result.httpStatus!==429) await recordSourceCommissionMiss(userId,'tiendanube',orderId);
+    return {outcome:'retry',retryAfterMs:result.retryAfterMs||2000};
+  }
+  const commission=merchantCommissionCost(result.transactions,currency);
+  if (commission===null) {
+    await recordSourceCommissionMiss(userId,'tiendanube',orderId);
+    return {outcome:'unavailable'};
+  }
+  await saveSourceCommission(userId,'tiendanube',orderId,commission);
+  return {outcome:'imported'};
+}
+
 async function syncOrderCommission(userId:string,storeId:string,token:string,orderId:string,currency:string):Promise<CommissionSyncResult> {
   try {
-    const result=await fetchOrderTransactions(storeId,token,orderId);
-    // Some payment providers do not expose merchant charges. Keep the
-    // configured rule as fallback instead of treating missing data as $0.
-    if (!result.transactions&&(result.httpStatus===403||result.httpStatus===404)) {
-      await saveSourceCommission(userId,'tiendanube',orderId,null);
-      return {outcome:'unavailable'};
-    }
-    if (!result.transactions) return {outcome:'retry',retryAfterMs:result.retryAfterMs||2000};
-    const commission=merchantCommissionCost(result.transactions,currency);
-    await saveSourceCommission(userId,'tiendanube',orderId,commission);
-    return {outcome:commission===null?'unavailable':'imported'};
+    return await storeOrderCommission(userId,orderId,currency,await fetchOrderTransactions(storeId,token,orderId));
   } catch {
     // A transient payment API failure must not interrupt order synchronization.
+    await recordSourceCommissionMiss(userId,'tiendanube',orderId).catch(()=>undefined);
     return {outcome:'retry',retryAfterMs:2000};
   }
 }
@@ -335,13 +376,31 @@ export async function processTiendanubeWebhook(payload:TiendanubeWebhookPayload)
       const product=await fetchResource(storeId,token,`products/${encodeURIComponent(resourceId)}`);
       await upsertProducts(integrationUser.user_id,'tiendanube',normalizeProducts([product]));
     } else if (event.startsWith('order/')) {
-      const [order,costs]=await Promise.all([
+      const userId=integrationUser.user_id;
+      const [order,costs,known]=await Promise.all([
         fetchResource(storeId,token,`orders/${encodeURIComponent(resourceId)}?aggregates=fulfillment_orders`),
-        getVariantStoreCosts(integrationUser.user_id,'tiendanube'),
+        getVariantStoreCosts(userId,'tiendanube'),
+        getKnownPaymentDetails(userId,'tiendanube',[resourceId]),
       ]);
-      await enrichPaymentDetails(storeId,token,[order]);
-      await upsertOrders(integrationUser.user_id,'tiendanube',normalizeOrders([order],costs));
-      if (order.payment_status==='paid'&&order.status!=='cancelled') await syncOrderCommission(integrationUser.user_id,storeId,token,resourceId,text(order.currency)||'ARS');
+      applyKnownPaymentDetails([order],known);
+      await upsertOrders(userId,'tiendanube',normalizeOrders([order],costs));
+      // Tiendanube sends several events for one sale (created, paid, updated…), often at the
+      // same time. Only the delivery that claims the order asks for its payment, once, with
+      // a single call that brings both the charges and the payment details.
+      if (order.payment_status==='paid'&&order.status!=='cancelled'&&await claimSourceCommissionCheck(userId,'tiendanube',resourceId,COMMISSION_RECHECK_MS)) {
+        let result:OrderTransactionsResult;
+        try { result=await fetchOrderTransactions(storeId,token,resourceId); }
+        catch { result={transactions:null,source:null,httpStatus:0}; }
+        if (needsPaymentDetails(order)) {
+          if (result.order) mergePaymentDetails(order,[record(result.order.payment_details)]);
+          if (!text(record(order.payment_details).method)) {
+            const historyMethod=await paidHistoryMethod(storeId,token,resourceId);
+            if (historyMethod) mergePaymentDetails(order,[{method:historyMethod}]);
+          }
+          await upsertOrders(userId,'tiendanube',normalizeOrders([order],costs));
+        }
+        await storeOrderCommission(userId,resourceId,text(order.currency)||'ARS',result);
+      }
     }
     await markWebhookProcessed(integrationUser.user_id,'tiendanube');
     return {processed:true,event,resourceId};
@@ -397,8 +456,15 @@ export async function reconcileTiendanube(userId:string,requestUrl:string,trigge
     const retry=await retryFailedTiendanubeWebhooks(userId);
     let automatic=true;
     let automaticError:string|null=null;
-    try { await ensureTiendanubeWebhooksForUser(userId,requestUrl); }
-    catch (error) { automatic=false;automaticError=error instanceof Error?error.message:'No pudimos activar los webhooks'; }
+    // The webhook list is checked at most once a day on automatic runs: asking for it on every
+    // run would repeat the same API call. A manual update always checks it.
+    const status=triggerSource==='manual'?null:await getSyncStatus(userId,'tiendanube').catch(()=>null);
+    const registeredAt=Date.parse(status?.webhooks_registered_at||'');
+    const webhooksFresh=status?.webhook_status==='active'&&Number.isFinite(registeredAt)&&Date.now()-registeredAt<WEBHOOK_CHECK_MS;
+    if (!webhooksFresh) {
+      try { await ensureTiendanubeWebhooksForUser(userId,requestUrl); }
+      catch (error) { automatic=false;automaticError=error instanceof Error?error.message:'No pudimos activar los webhooks'; }
+    }
     const sync=await syncTiendanube(userId,triggerSource!=='manual');
     // Los carritos no frenan la conciliación: si Tiendanube falla, se reintentan en la próxima vuelta.
     await syncAbandonedCheckouts(userId).catch(()=>undefined);
@@ -450,7 +516,7 @@ export async function syncTiendanube(userId:string,automatic=false) {
       try {
         const raw=await fetchImportPage(integration.external_store_id,token,path);
         const costs=await getVariantStoreCosts(userId,'tiendanube');
-        await enrichPaymentDetails(integration.external_store_id,token,raw);
+        await enrichPaymentDetails(integration.external_store_id,token,raw,await getKnownPaymentDetails(userId,'tiendanube',raw.map(order=>text(order.id)).filter(Boolean)));
         await upsertOrders(userId,'tiendanube',normalizeOrders(raw,costs));
         advanceImportWindow(state,raw.length);
       } catch(error) {
@@ -493,7 +559,7 @@ export async function recoverSkippedTiendanubeOrders(userId:string) {
     const raw=await apiRequest(integration.external_store_id,token,`orders/${encodeURIComponent(id)}?aggregates=fulfillment_orders`,{},false);
     if(raw===false){await forgetSkippedOrder(userId,'tiendanube',id);continue;}
     const order=record(raw);
-    await enrichPaymentDetails(integration.external_store_id,token,[order]);
+    await enrichPaymentDetails(integration.external_store_id,token,[order],await getKnownPaymentDetails(userId,'tiendanube',[id]),{singleOrder:true});
     await upsertOrders(userId,'tiendanube',normalizeOrders([order],costs));
     recovered++;
   }

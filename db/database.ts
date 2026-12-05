@@ -490,14 +490,14 @@ export async function upsertOrders(userId:string,provider:string,orders:SyncedOr
 
 export async function getOrdersAwaitingSourceCommission(userId:string,provider:string,limit=20,checkedBefore=new Date().toISOString()) {
   await ensureSchema();
-  const rows=await database().prepare("SELECT external_order_id,currency FROM orders WHERE user_id=? AND provider=? AND payment_status='paid' AND status!='cancelled' AND source_commission_cost IS NULL AND (source_commission_checked_at IS NULL OR source_commission_checked_at<?) ORDER BY source_commission_checked_at ASC,source_created_at DESC LIMIT ?")
+  const rows=await database().prepare("SELECT external_order_id,currency FROM orders WHERE user_id=? AND provider=? AND payment_status='paid' AND status!='cancelled' AND source_commission_cost IS NULL AND NOT source_commission_final AND (source_commission_checked_at IS NULL OR source_commission_checked_at<?) ORDER BY source_commission_checked_at ASC,source_created_at DESC LIMIT ?")
     .bind(userId,provider,checkedBefore,limit).all<{external_order_id:string;currency:string}>();
   return rows.results;
 }
 
 export async function countOrdersAwaitingSourceCommission(userId:string,provider:string,checkedBefore?:string) {
   await ensureSchema();
-  const statement=database().prepare(`SELECT COUNT(*) AS total FROM orders WHERE user_id=? AND provider=? AND payment_status='paid' AND status!='cancelled' AND source_commission_cost IS NULL ${checkedBefore?'AND (source_commission_checked_at IS NULL OR source_commission_checked_at<?)':''}`);
+  const statement=database().prepare(`SELECT COUNT(*) AS total FROM orders WHERE user_id=? AND provider=? AND payment_status='paid' AND status!='cancelled' AND source_commission_cost IS NULL AND NOT source_commission_final ${checkedBefore?'AND (source_commission_checked_at IS NULL OR source_commission_checked_at<?)':''}`);
   const row=await (checkedBefore?statement.bind(userId,provider,checkedBefore):statement.bind(userId,provider)).first<{total:number}>();
   return Number(row?.total||0);
 }
@@ -516,8 +516,39 @@ export async function getOrderForCommissionLookup(userId:string,provider:string,
 
 export async function saveSourceCommission(userId:string,provider:string,externalOrderId:string,cost:number|null) {
   await ensureSchema();
-  await database().prepare("UPDATE orders SET source_commission_cost=?,source_commission_checked_at=? WHERE user_id=? AND provider=? AND external_order_id=?")
+  await database().prepare("UPDATE orders SET source_commission_cost=?,source_commission_checked_at=?,source_commission_attempts=source_commission_attempts+1,source_commission_final=TRUE WHERE user_id=? AND provider=? AND external_order_id=?")
     .bind(cost,new Date().toISOString(),userId,provider,externalOrderId).run();
+}
+
+// Una consulta que no trajo el cargo (todavía no figura o hubo un error temporal). La orden se
+// vuelve a consultar más adelante, pero pocas veces: al llegar al máximo de intentos, o si la
+// orden ya es vieja, queda cerrada y no se vuelve a pedir a la API.
+export const SOURCE_COMMISSION_MAX_ATTEMPTS=3;
+export const SOURCE_COMMISSION_RECENT_MS=2*24*60*60*1000;
+export async function recordSourceCommissionMiss(userId:string,provider:string,externalOrderId:string,now=Date.now()) {
+  await ensureSchema();
+  await database().prepare("UPDATE orders SET source_commission_checked_at=?,source_commission_attempts=source_commission_attempts+1,source_commission_final=(source_commission_attempts+1>=? OR COALESCE(source_created_at,'')<?) WHERE user_id=? AND provider=? AND external_order_id=? AND source_commission_cost IS NULL")
+    .bind(new Date(now).toISOString(),SOURCE_COMMISSION_MAX_ATTEMPTS,new Date(now-SOURCE_COMMISSION_RECENT_MS).toISOString(),userId,provider,externalOrderId).run();
+}
+
+// Reserva la consulta de la comisión de una orden (avisos de Tiendanube que llegan juntos):
+// solo la toma quien la reserva, y no se repite si se consultó hace menos de minIntervalMs.
+export async function claimSourceCommissionCheck(userId:string,provider:string,externalOrderId:string,minIntervalMs:number,now=Date.now()) {
+  await ensureSchema();
+  const result=await database().prepare("UPDATE orders SET source_commission_checked_at=? WHERE user_id=? AND provider=? AND external_order_id=? AND payment_status='paid' AND status!='cancelled' AND source_commission_cost IS NULL AND NOT source_commission_final AND (source_commission_checked_at IS NULL OR source_commission_checked_at<?)")
+    .bind(new Date(now).toISOString(),userId,provider,externalOrderId,new Date(now-minIntervalMs).toISOString()).run();
+  return Number(result.meta.changes||0)>0;
+}
+
+// Medio de pago y cuotas que Rentia ya conoce de cada orden, para no volver a pedírselos a la API.
+export async function getKnownPaymentDetails(userId:string,provider:string,externalOrderIds:string[]) {
+  const known=new Map<string,{paymentType:string;installments:number}>();
+  if(!externalOrderIds.length)return known;
+  await ensureSchema();
+  const rows=await database().prepare(`SELECT external_order_id,payment_type,payment_installments FROM orders WHERE user_id=? AND provider=? AND payment_type IS NOT NULL AND payment_installments IS NOT NULL AND external_order_id IN (${externalOrderIds.map(()=>'?').join(',')})`)
+    .bind(userId,provider,...externalOrderIds).all<{external_order_id:string;payment_type:string;payment_installments:number}>();
+  for(const row of rows.results)known.set(row.external_order_id,{paymentType:row.payment_type,installments:Number(row.payment_installments)});
+  return known;
 }
 
 export async function saveManualCommission(userId:string,provider:string,externalOrderId:string,cost:number|null) {
