@@ -244,7 +244,7 @@ export async function diagnoseTiendanubeCommission(userId:string,orderId:string)
 // Each order is asked a few times at most: a charge that is not reported yet is retried
 // later (at most SOURCE_COMMISSION_MAX_ATTEMPTS, only while the order is recent) and then
 // the order is closed, so Rentia does not request the same order again and again.
-async function storeOrderCommission(userId:string,orderId:string,currency:string,result:OrderTransactionsResult):Promise<CommissionSyncResult> {
+async function storeOrderCommission(userId:string,orderId:string,currency:string,result:OrderTransactionsResult,livePayment=false):Promise<CommissionSyncResult> {
   // Some payment providers do not expose merchant charges. Keep the
   // configured rule as fallback instead of treating missing data as $0.
   if (!result.transactions&&(result.httpStatus===403||result.httpStatus===404)) {
@@ -254,12 +254,12 @@ async function storeOrderCommission(userId:string,orderId:string,currency:string
   if (!result.transactions) {
     // A rate limit pauses the batch and the order is resumed in the same run; any other
     // failure counts as one of the few attempts.
-    if (result.httpStatus!==429) await recordSourceCommissionMiss(userId,'tiendanube',orderId);
+    if (result.httpStatus!==429) await recordSourceCommissionMiss(userId,'tiendanube',orderId,{livePayment});
     return {outcome:'retry',retryAfterMs:result.retryAfterMs||2000};
   }
   const commission=merchantCommissionCost(result.transactions,currency);
   if (commission===null) {
-    await recordSourceCommissionMiss(userId,'tiendanube',orderId);
+    await recordSourceCommissionMiss(userId,'tiendanube',orderId,{livePayment});
     return {outcome:'unavailable'};
   }
   await saveSourceCommission(userId,'tiendanube',orderId,commission);
@@ -399,7 +399,7 @@ export async function processTiendanubeWebhook(payload:TiendanubeWebhookPayload)
           }
           await upsertOrders(userId,'tiendanube',normalizeOrders([order],costs));
         }
-        await storeOrderCommission(userId,resourceId,text(order.currency)||'ARS',result);
+        await storeOrderCommission(userId,resourceId,text(order.currency)||'ARS',result,true);
       }
     }
     await markWebhookProcessed(integrationUser.user_id,'tiendanube');

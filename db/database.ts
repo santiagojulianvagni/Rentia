@@ -521,14 +521,22 @@ export async function saveSourceCommission(userId:string,provider:string,externa
 }
 
 // Una consulta que no trajo el cargo (todavía no figura o hubo un error temporal). La orden se
-// vuelve a consultar más adelante, pero pocas veces: al llegar al máximo de intentos, o si la
-// orden ya es vieja, queda cerrada y no se vuelve a pedir a la API.
+// vuelve a consultar más adelante, pero pocas veces: al llegar al máximo de intentos, o si el
+// pago ya es viejo, queda cerrada y no se vuelve a pedir a la API. "Viejo" cuenta desde que
+// Rentia vio el pago en vivo (aviso de Tiendanube) y, si no lo vio, desde que se creó la orden:
+// una venta pagada días después de crearse tiene sus reintentos completos, y el historial
+// importado se consulta una sola vez.
 export const SOURCE_COMMISSION_MAX_ATTEMPTS=3;
 export const SOURCE_COMMISSION_RECENT_MS=2*24*60*60*1000;
-export async function recordSourceCommissionMiss(userId:string,provider:string,externalOrderId:string,now=Date.now()) {
+export async function recordSourceCommissionMiss(userId:string,provider:string,externalOrderId:string,options:{livePayment?:boolean;now?:number}={}) {
   await ensureSchema();
-  await database().prepare("UPDATE orders SET source_commission_checked_at=?,source_commission_attempts=source_commission_attempts+1,source_commission_final=(source_commission_attempts+1>=? OR COALESCE(source_created_at,'')<?) WHERE user_id=? AND provider=? AND external_order_id=? AND source_commission_cost IS NULL")
-    .bind(new Date(now).toISOString(),SOURCE_COMMISSION_MAX_ATTEMPTS,new Date(now-SOURCE_COMMISSION_RECENT_MS).toISOString(),userId,provider,externalOrderId).run();
+  const now=options.now??Date.now();
+  const paidSeen=options.livePayment?'COALESCE(source_commission_paid_seen_at,?)':'source_commission_paid_seen_at';
+  const statement=database().prepare(`UPDATE orders SET source_commission_checked_at=?,source_commission_attempts=source_commission_attempts+1,source_commission_paid_seen_at=${paidSeen},source_commission_final=(source_commission_attempts+1>=? OR COALESCE(${paidSeen},source_created_at,'')<?) WHERE user_id=? AND provider=? AND external_order_id=? AND source_commission_cost IS NULL`);
+  const at=new Date(now).toISOString(),staleBefore=new Date(now-SOURCE_COMMISSION_RECENT_MS).toISOString();
+  await (options.livePayment
+    ?statement.bind(at,at,SOURCE_COMMISSION_MAX_ATTEMPTS,at,staleBefore,userId,provider,externalOrderId)
+    :statement.bind(at,SOURCE_COMMISSION_MAX_ATTEMPTS,staleBefore,userId,provider,externalOrderId)).run();
 }
 
 // Reserva la consulta de la comisión de una orden (avisos de Tiendanube que llegan juntos):

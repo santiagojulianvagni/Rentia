@@ -9,27 +9,34 @@ const source=readFileSync(new URL('../db/database.ts',import.meta.url),'utf8');
 const sqlOf=name=>source.split(`export async function ${name}`)[1].match(/prepare\("([^"]+)"\)/)[1];
 const MAX_ATTEMPTS=Number(source.match(/SOURCE_COMMISSION_MAX_ATTEMPTS=(\d+)/)[1]);
 const RECENT_MS=2*24*60*60*1000;
+const iso=ms=>new Date(ms).toISOString();
+// The same statement recordSourceCommissionMiss runs, with or without a live payment.
+const missTemplate=source.split('export async function recordSourceCommissionMiss')[1].match(/prepare\(`([^`]+)`\)/)[1];
+function recordMiss(db,{orderId,now,live=false}) {
+  const paidSeen=live?'COALESCE(source_commission_paid_seen_at,?)':'source_commission_paid_seen_at';
+  const sql=missTemplate.split('${paidSeen}').join(paidSeen);
+  const at=iso(now),stale=iso(now-RECENT_MS);
+  db.prepare(sql).run(...(live?[at,at,MAX_ATTEMPTS,at,stale,'u','tiendanube',orderId]:[at,MAX_ATTEMPTS,stale,'u','tiendanube',orderId]));
+}
 
 function ordersDb() {
   const db=new DatabaseSync(':memory:');
-  db.exec('CREATE TABLE orders (user_id TEXT,provider TEXT,external_order_id TEXT,currency TEXT,payment_status TEXT,status TEXT,source_commission_cost REAL,source_commission_checked_at TEXT,source_created_at TEXT,source_commission_attempts INTEGER NOT NULL DEFAULT 0,source_commission_final INTEGER NOT NULL DEFAULT 0)');
+  db.exec('CREATE TABLE orders (user_id TEXT,provider TEXT,external_order_id TEXT,currency TEXT,payment_status TEXT,status TEXT,source_commission_cost REAL,source_commission_checked_at TEXT,source_created_at TEXT,source_commission_attempts INTEGER NOT NULL DEFAULT 0,source_commission_final INTEGER NOT NULL DEFAULT 0,source_commission_paid_seen_at TEXT)');
   return db;
 }
-const iso=ms=>new Date(ms).toISOString();
 
 test('an order without a reported charge is asked a few times and then never again',()=>{
   const db=ordersDb();
   const start=Date.parse('2026-12-04T12:00:00.000Z');
   db.prepare("INSERT INTO orders (user_id,provider,external_order_id,currency,payment_status,status,source_created_at) VALUES ('u','tiendanube','new','ARS','paid','open',?)").run(iso(start-60_000));
   const awaiting=db.prepare(sqlOf('getOrdersAwaitingSourceCommission'));
-  const miss=db.prepare(sqlOf('recordSourceCommissionMiss'));
   let calls=0;
   // A run every 6 hours (cron + panel safety net) during ten days.
   for (let run=0;run<40;run++) {
     const now=start+run*6*60*60*1000;
     for (const row of awaiting.all('u','tiendanube',iso(now-6*60*60*1000+1),20)) {
       calls++;
-      miss.run(iso(now),MAX_ATTEMPTS,iso(now-RECENT_MS),'u','tiendanube',row.external_order_id);
+      recordMiss(db,{orderId:row.external_order_id,now});
     }
   }
   assert.equal(calls,MAX_ATTEMPTS);
@@ -43,10 +50,25 @@ test('an old order is closed after a single check and an imported charge is neve
   const insert=db.prepare("INSERT INTO orders (user_id,provider,external_order_id,currency,payment_status,status,source_commission_cost,source_created_at) VALUES ('u','tiendanube',?,'ARS','paid','open',?,?)");
   insert.run('old',null,iso(now-30*24*60*60*1000));
   insert.run('charged',120,iso(now-60_000));
-  const miss=db.prepare(sqlOf('recordSourceCommissionMiss'));
-  miss.run(iso(now),MAX_ATTEMPTS,iso(now-RECENT_MS),'u','tiendanube','old');
+  recordMiss(db,{orderId:'old',now});
   const awaiting=db.prepare(sqlOf('getOrdersAwaitingSourceCommission'));
   assert.deepEqual(awaiting.all('u','tiendanube',iso(now+365*24*60*60*1000),20),[]);
+  db.close();
+});
+
+test('a sale paid days after it was created keeps all its retries from the moment it was paid',()=>{
+  const db=ordersDb();
+  const paidAt=Date.parse('2026-12-04T12:00:00.000Z');
+  // Created on Monday, paid on Thursday: the paid webhook is the first check.
+  db.prepare("INSERT INTO orders (user_id,provider,external_order_id,currency,payment_status,status,source_created_at) VALUES ('u','tiendanube','late','ARS','paid','open',?)").run(iso(paidAt-3*24*60*60*1000));
+  recordMiss(db,{orderId:'late',now:paidAt,live:true});
+  const awaiting=db.prepare(sqlOf('getOrdersAwaitingSourceCommission'));
+  let calls=1;
+  for (let run=1;run<40;run++) {
+    const now=paidAt+run*6*60*60*1000;
+    for (const row of awaiting.all('u','tiendanube',iso(now-6*60*60*1000+1),20)) { calls++; recordMiss(db,{orderId:row.external_order_id,now}); }
+  }
+  assert.equal(calls,MAX_ATTEMPTS);
   db.close();
 });
 
