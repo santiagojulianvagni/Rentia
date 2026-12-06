@@ -25,6 +25,8 @@ export type AlertInput={
   money:(value:number)=>string;
   // Proyección del mes: avisa si a este ritmo no se cubren los gastos fijos.
   cashflow?:{status:string;shortfall:number;perDay:number|null;monthName:string;elapsed:number}|null;
+  // Despachos de Mercado Libre: atrasados y los que vencen hoy (con la hora del primero).
+  dispatch?:{overdue:number;today:number;firstTodayTime:string|null}|null;
 };
 
 const pct=(value:number)=>`${value.toFixed(1).replace('.',',')}%`;
@@ -36,6 +38,8 @@ export function buildAlerts(input:AlertInput):BusinessAlert[] {
   const complete=!input.quality||input.quality.totalOrders===0||input.quality.completeOrders===input.quality.totalOrders;
 
   if(input.syncError)alerts.push({id:'sync',kind:'danger',icon:'!',title:'Una conexión necesita atención',detail:'La última sincronización falló. Los números pueden no incluir las ventas más recientes.',action:'Revisar integraciones',section:'integraciones'});
+  if(input.dispatch?.overdue)alerts.push({id:'meli-dispatch-overdue',kind:'danger',icon:'⏱',title:input.dispatch.overdue===1?'1 venta de Mercado Libre atrasada para despachar':`${input.dispatch.overdue} ventas de Mercado Libre atrasadas para despachar`,detail:'Ya pasó el plazo que dio Mercado Libre. Despachalas cuanto antes: cada venta con demora cuenta para tu reputación.',action:'Ver despachos',section:'resumen'});
+  if(input.dispatch?.today)alerts.push({id:'meli-dispatch-today',kind:'warning',icon:'📦',title:input.dispatch.today===1?'Hoy vence 1 despacho de Mercado Libre':`Hoy vencen ${input.dispatch.today} despachos de Mercado Libre`,detail:input.dispatch.firstTodayTime?`El primero hay que despacharlo antes de las ${input.dispatch.firstTodayTime}.`:'Despachalos hoy para no sumar demoras en tu reputación.',action:'Ver despachos',section:'resumen'});
   if(input.missingCosts>0)alerts.push({id:'costs',kind:'danger',icon:'$',title:`${input.missingCosts} SKU sin costo`,detail:'La ganancia de las órdenes con estos productos puede estar sobreestimada.',action:'Completar costos',section:'costos'});
 
   const losingCampaigns=input.campaigns.filter(row=>row.verdict==='pierde'&&row.spend>=settings.campaignMinSpend);

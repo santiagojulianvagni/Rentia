@@ -9,6 +9,7 @@ import {meliAdsUsersForReconciliation,syncMeliAds} from '../../../../lib/meli-ad
 import {dailyBillingMaintenance} from '../../../../lib/billing-checkout';
 import {dailyTrialNotifications} from '../../../../lib/notifications';
 import {weeklySummaryEmails} from '../../../../server/weekly-email';
+import {dailyMeliDispatchNotices} from '../../../../lib/meli-dispatch-notices';
 
 function secureEqual(left:string,right:string) {
   if (left.length!==right.length) return false;
@@ -48,7 +49,9 @@ export async function POST(request:Request) {
   const trials=await dailyTrialNotifications().catch(()=>({error:'trial_notifications_failed'}));
   // Resumen semanal por mail (solo los lunes, para quien lo activó en Alertas).
   const weekly=await weeklySummaryEmails().catch(()=>({error:'weekly_summary_failed'}));
-  return NextResponse.json({ok:true,processed:results.length+mercadolibre.length+productAds.length,results,mercadolibre,productAds,billing,trials,weekly});
+  // Despachos de Mercado Libre: aviso de la mañana con lo que vence hoy (y los atrasados).
+  const dispatch=mercadoLibreConfigured()?await dailyMeliDispatchNotices().catch(()=>({error:'dispatch_notices_failed'})):null;
+  return NextResponse.json({ok:true,processed:results.length+mercadolibre.length+productAds.length,results,mercadolibre,productAds,billing,trials,weekly,dispatch});
 }
 
 // Vercel Cron Jobs call the path with GET.

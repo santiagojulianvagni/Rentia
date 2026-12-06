@@ -239,3 +239,41 @@ export function weeklySummaryEmail(input:{ownerName:string|null;storeName:string
     note:'Recibís este resumen porque lo activaste en Alertas. Lo podés desactivar cuando quieras desde ahí.',
   })};
 }
+
+// Despachos de Mercado Libre: a la mañana, los que vencen ese día (y los atrasados); durante el
+// día, un aviso cuando alguno se atrasa. El plazo es el que informa Mercado Libre para cada venta.
+export type DispatchEmailItem={number:string;title:string|null;shipBy:string|null};
+const DISPATCH_URL=`${APP_URL}/panel?section=resumen`;
+const dispatchLabel=(item:DispatchEmailItem)=>`Venta #${item.number}${item.title?` · ${item.title}`:''}`;
+const shortList=<T,>(items:T[],max=8)=>({shown:items.slice(0,max),rest:Math.max(0,items.length-max)});
+
+export function meliDispatchEmail(input:{ownerName:string|null;storeName:string;today:DispatchEmailItem[];overdue:DispatchEmailItem[];time:(iso:string)=>string}):Email {
+  const {today,overdue}=input;
+  const blocks:Block[]=[];
+  let subject:string,title:string,preheader:string;
+  if (today.length) {
+    subject=today.length===1?'Hoy vence 1 despacho de Mercado Libre':`Hoy vencen ${today.length} despachos de Mercado Libre`;
+    title=today.length===1?'Hoy tenés 1 venta para despachar':`Hoy tenés ${today.length} ventas para despachar`;
+    preheader=`Despachalas antes de la hora que pide Mercado Libre para cuidar tu reputación.`;
+    blocks.push({kind:'p',text:`Estas ventas de ${input.storeName} en Mercado Libre se tienen que despachar hoy. Si salen después de la hora indicada, cuentan como demora en tu reputación.`});
+    const {shown,rest}=shortList(today);
+    blocks.push({kind:'rows',rows:shown.map(item=>[dispatchLabel(item),item.shipBy?`antes de las ${input.time(item.shipBy)}`:'Sin hora informada'] as [string,string])});
+    if (rest) blocks.push({kind:'p',text:rest===1?'Y 1 venta más en el panel.':`Y ${rest} ventas más en el panel.`});
+  } else {
+    subject=overdue.length===1?'Tenés 1 venta de Mercado Libre atrasada para despachar':`Tenés ${overdue.length} ventas de Mercado Libre atrasadas para despachar`;
+    title=overdue.length===1?'Se pasó el plazo de 1 despacho':`Se pasó el plazo de ${overdue.length} despachos`;
+    preheader='Despachalas cuanto antes: cada venta con demora cuenta para tu reputación.';
+    blocks.push({kind:'p',text:`Ya pasó la hora que dio Mercado Libre para despachar ${overdue.length===1?'esta venta':'estas ventas'} de ${input.storeName}.`});
+  }
+  if (overdue.length) {
+    const {shown,rest}=shortList(overdue);
+    blocks.push({kind:'box',tone:'warn',title:overdue.length===1?'1 despacho atrasado':`${overdue.length} despachos atrasados`,text:'Despachalos cuanto antes: cada venta con demora cuenta para tu reputación en Mercado Libre.'});
+    blocks.push({kind:'rows',rows:shown.map(item=>[dispatchLabel(item),item.shipBy?`era hasta las ${input.time(item.shipBy)}`:'Atrasada'] as [string,string])});
+    if (rest) blocks.push({kind:'p',text:rest===1?'Y 1 venta más en el panel.':`Y ${rest} ventas más en el panel.`});
+  }
+  return {subject,...render({
+    preheader,eyebrow:'Despachos de Mercado Libre',title,greeting:hello(input.ownerName),blocks,
+    cta:{label:'Ver mis despachos',url:DISPATCH_URL},
+    note:'El plazo de cada venta es el que informa Mercado Libre. Si ya la despachaste, no tenés que hacer nada.',
+  })};
+}

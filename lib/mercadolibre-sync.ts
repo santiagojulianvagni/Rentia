@@ -4,7 +4,9 @@ import {mercadoLibreConfigured,mercadoLibreMissingConfig,mercadoLibreRuntime} fr
 import {IMPORT_HISTORY_MONTHS,importHistoryStart} from './import-history';
 import {allocateMeliShipment,MELI_IMPORT_VERSION,MELI_PAGE_SIZE,MELI_WINDOW_SIZE,meliId,meliItemId,meliList,meliRecord,meliShipmentOrderIds,newMeliProgress,normalizeMeliOrder,normalizeMeliProduct,readMeliProgress,splitMeliWindow,type MeliProgress} from './mercadolibre-data';
 import {decryptToken,encryptToken} from './token-crypto';
-import {getMeliOrderPostSale} from '../db/mercadolibre';
+import {getMeliOrderPostSale,getMeliReputation,markMeliShippingChecked,meliShippingToRefresh,saveMeliReputation,saveMeliShipping} from '../db/mercadolibre';
+import {meliShipmentLogistic,needsDispatch,readMeliSla,type MeliSla} from './meli-dispatch';
+import {readMeliReputation} from './meli-reputation';
 import {meliPaymentFacts,normalizeMeliClaims,readMeliPostSale} from './meli-post-sale';
 
 export class MeliError extends Error {
@@ -72,7 +74,7 @@ export class MeliClient {
   async get(path:string,extra:Record<string,string>={}):Promise<unknown> {
     // Notification payloads never supply hosts, arbitrary URLs or credentials.
     const url=new URL(path,'https://api.mercadolibre.com');
-    const allowed=/^\/orders\/(?:search|\d+)$/.test(url.pathname)||/^\/items\/[A-Z]{3}\d+$/.test(url.pathname)||/^\/shipments\/\d+(?:\/(?:costs|orders))?$/.test(url.pathname)||url.pathname===`/users/${this.sellerId}/items/search`||/^\/billing\/integration\/periods\/key\/\d{4}-\d{2}-01\/group\/(ML|MP)\/details$/.test(url.pathname)||/^\/post-purchase\/v1\/claims\/\d+$/.test(url.pathname)||(url.pathname==='/post-purchase/v1/claims/search'&&/^\d+$/.test(url.searchParams.get('order_id')||'')&&url.searchParams.get('players.user_id')===this.sellerId&&url.searchParams.get('players.role')==='respondent');
+    const allowed=/^\/orders\/(?:search|\d+)$/.test(url.pathname)||/^\/items\/[A-Z]{3}\d+$/.test(url.pathname)||/^\/shipments\/\d+(?:\/(?:costs|orders|sla))?$/.test(url.pathname)||url.pathname===`/users/${this.sellerId}/items/search`||url.pathname===`/users/${this.sellerId}`||/^\/billing\/integration\/periods\/key\/\d{4}-\d{2}-01\/group\/(ML|MP)\/details$/.test(url.pathname)||/^\/post-purchase\/v1\/claims\/\d+$/.test(url.pathname)||(url.pathname==='/post-purchase/v1/claims/search'&&/^\d+$/.test(url.searchParams.get('order_id')||'')&&url.searchParams.get('players.user_id')===this.sellerId&&url.searchParams.get('players.role')==='respondent');
     const adsAllowed=(url.pathname==='/advertising/advertisers'&&url.searchParams.get('product_id')==='PADS')||/^\/advertising\/[A-Z]{3}\/advertisers\/\d+\/product_ads\/campaigns\/search$/.test(url.pathname)||/^\/advertising\/[A-Z]{3}\/product_ads\/campaigns\/\d+$/.test(url.pathname);
     if(url.origin!=='https://api.mercadolibre.com'||!path.startsWith('/')||path.startsWith('//')||url.username||url.password||url.hash||!(allowed||adsAllowed))throw new MeliError('mercadolibre_invalid_resource');
     let credentials=await accessToken(this.userId,this.deadline);
@@ -96,7 +98,7 @@ export class MeliClient {
     throw new MeliError('mercadolibre_reauthorize');
   }
 }
-type Shipping={allocations:Map<string,number>|null;status:string|null};
+type Shipping={allocations:Map<string,number>|null;status:string|null;substatus:string|null;pending:boolean;sla:MeliSla|null};
 async function shipping(client:MeliClient,id:string):Promise<Shipping> {
   const shipment=meliRecord(await client.get(`/shipments/${id}`,{'x-format-new':'true'}));
   if(meliId(shipment.id)!==id)throw new MeliError('mercadolibre_invalid_api_response');
@@ -105,15 +107,24 @@ async function shipping(client:MeliClient,id:string):Promise<Shipping> {
   const orders=await client.get(`/shipments/${id}/orders`,{'X-New-Domain':'true','x-format-new':'true'});
   const allocations=allocateMeliShipment(costs,orders,client.sellerId);
   if(String(shipment.sender_id)!==client.sellerId&&!meliShipmentOrderIds(orders,client.sellerId)?.size)throw new MeliError('mercadolibre_shipment_owner');
-  return {allocations,status:typeof shipment.status==='string'?shipment.status:null};
+  const status=typeof shipment.status==='string'?shipment.status:null,substatus=typeof shipment.substatus==='string'?shipment.substatus:null;
+  // Plazo para despachar: solo se consulta si el paquete sigue en manos del vendedor (no para
+  // cancelados ni Full, como pide la documentación). Sin plazo, la venta igual se guarda.
+  const pending=needsDispatch(status,substatus,meliShipmentLogistic(shipment));
+  let sla:MeliSla|null=null;
+  if(pending) {
+    try {sla=readMeliSla(await client.get(`/shipments/${id}/sla`));}
+    catch(error) {if(!['mercadolibre_resource_unavailable','mercadolibre_permission_missing','mercadolibre_invalid_api_request','mercadolibre_invalid_api_response'].includes(safeError(error).code))throw error;}
+  }
+  return {allocations,status,substatus,pending,sla};
 }
 async function importOrder(client:MeliClient,lease:string,id:string,shippingCache:Map<string,Shipping>,inspectClaims=false) {
   const value=meliRecord(await client.get(`/orders/${id}`));
   if(meliId(value.id)!==id||meliId(meliRecord(value.seller).id)!==client.sellerId)throw new MeliError('mercadolibre_order_owner');
   const shipmentId=meliRecord(value.shipping).id;
-  let cost:number|null=null,status:string|null=null;
+  let cost:number|null=null,status:string|null=null,shipment:Shipping|undefined,shipmentKey:string|null=null;
   if(shipmentId!==null&&shipmentId!==undefined) {
-    const key=meliId(shipmentId);
+    const key=meliId(shipmentId);shipmentKey=key;
     let result=shippingCache.get(key);
     if(!result) {
       try {result=await shipping(client,key);shippingCache.set(key,result);}
@@ -127,7 +138,7 @@ async function importOrder(client:MeliClient,lease:string,id:string,shippingCach
         if(!['mercadolibre_resource_unavailable','mercadolibre_permission_missing','mercadolibre_shipment_owner'].includes(safe.code))throw error;
       }
     }
-    if(result){cost=result.allocations?.get(id)??null;status=result.status;}
+    if(result){cost=result.allocations?.get(id)??null;status=result.status;shipment=result;}
   }
   const previous=readMeliPostSale((await getMeliOrderPostSale(client.userId,id))?.meli_post_sale_json);
   const facts=meliPaymentFacts(value,client.sellerId);
@@ -144,6 +155,25 @@ async function importOrder(client:MeliClient,lease:string,id:string,shippingCach
   const order=normalizeMeliOrder(value,client.sellerId,cost,status);order.postSale=facts;
   if(facts.refundStatus!=='none')order.paymentStatus=facts.refundStatus==='partial'?'partially_refunded':facts.refundStatus==='charged_back'?'charged_back':'refunded';
   await saveMeliOrder(client.userId,client.sellerId,lease,order);
+  if(shipmentKey)await saveMeliShipping(client.userId,client.sellerId,lease,id,{shipmentId:shipmentKey,substatus:shipment?.substatus??null,shipBy:shipment?.sla?.expectedDate??null,sla:shipment?.sla?.status??null,pending:Boolean(shipment?.pending)&&order.status!=='cancelled'});
+}
+
+// Reputación: como mucho cada 6 horas (Mercado Libre la recalcula una vez por día). Un error
+// queda anotado y no frena la sincronización.
+const REPUTATION_HOURS=6;
+async function refreshReputation(client:MeliClient,lease:string) {
+  const previous=await getMeliReputation(client.userId);
+  if(previous&&previous.seller_id===client.sellerId&&Date.now()-Date.parse(previous.checked_at)<REPUTATION_HOURS*3600000)return;
+  try {
+    const user=meliRecord(await client.get(`/users/${client.sellerId}`));
+    if(meliId(user.id)!==client.sellerId)throw new MeliError('mercadolibre_invalid_api_response');
+    const stored=readMeliReputation(user);
+    await saveMeliReputation(client.userId,client.sellerId,lease,{siteId:typeof user.site_id==='string'?user.site_id:null,reputationJson:stored?JSON.stringify(stored):null,error:null});
+  }catch(error) {
+    const code=safeError(error).code;
+    if(code==='mercadolibre_batch_yield')return;
+    await saveMeliReputation(client.userId,client.sellerId,lease,{siteId:null,reputationJson:null,error:code});
+  }
 }
 async function consumeEvent(client:MeliClient,lease:string,event:MeliEvent,cache:Map<string,Shipping>) {
   if(event.external_store_id!==client.sellerId)throw new MeliError('mercadolibre_resource_owner');
@@ -173,7 +203,16 @@ export async function inspectMeliOrder(userId:string,id:string) {
   }finally{await releaseImportJob(userId,'mercadolibre',lease.token);}
 }
 
+// Después de cada tanda (ya sin el turno de importación) se revisan los despachos atrasados para
+// avisar por mail. Solo lee la base; el mismo atraso nunca se avisa dos veces.
 export async function reconcileMercadoLibre(userId:string,force=false) {
+  const result=await reconcileMercadoLibreBatch(userId,force);
+  // Se carga recién acá: los mails (plantillas y traducciones) no son parte de la importación.
+  if(!result.busy)try{const {meliDispatchNotices}=await import('./meli-dispatch-notices');await meliDispatchNotices(userId);}catch{/* un aviso nunca frena la sincronización */}
+  return result;
+}
+
+async function reconcileMercadoLibreBatch(userId:string,force:boolean) {
   if(!mercadoLibreConfigured())throw new MeliError('mercadolibre_not_configured');
   const connection=await getMeliCredentials(userId);
   if(!connection)throw new MeliError('mercadolibre_reauthorize');
@@ -276,6 +315,15 @@ export async function reconcileMercadoLibre(userId:string,force=false) {
     if(state.phase==='done')for(const id of await meliOrdersMissingCosts(userId)) {
       if(Date.now()>=client.deadline-1500)break;
       await importOrder(client,claimed.token,id,cache,true);
+    }
+    if(state.phase==='done') {
+      // Plazos de despacho que faltan o que pueden haber cambiado, de a poco en cada tanda.
+      for(const id of await meliShippingToRefresh(userId,3)) {
+        if(Date.now()>=client.deadline-3000)break;
+        try{await importOrder(client,claimed.token,id,cache);}
+        catch(error){const code=safeError(error).code;if(['mercadolibre_resource_unavailable','mercadolibre_order_owner','mercadolibre_invalid_resource'].includes(code))await markMeliShippingChecked(userId,id);else throw error;}
+      }
+      if(Date.now()<client.deadline-3000)await refreshReputation(client,claimed.token);
     }
     const counts=await meliCounts(userId);
     if(state.phase==='done') {await completeMeliImport(userId,client.sellerId,claimed.token);await markSyncCompleted(userId,'mercadolibre',counts.orders,counts.products,MELI_IMPORT_VERSION,state.through);}

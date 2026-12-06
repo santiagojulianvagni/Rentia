@@ -41,3 +41,29 @@ export async function dailyTrialNotifications(now=new Date(),send:Sender=sendEma
   }
   return result;
 }
+
+// Un mail que junta varios avisos (por ejemplo, varias ventas atrasadas): cada aviso se registra
+// por separado y solo salen los que nunca se mandaron. Si no queda ninguno nuevo, no se manda nada.
+export type NoticeKey={kind:string;ref:string};
+const hashKey=(value:string)=>{let hash=2166136261;for (let index=0;index<value.length;index++) hash=Math.imul(hash^value.charCodeAt(index),16777619)>>>0;return hash.toString(36);};
+export async function notifyMany(userId:string,keys:NoticeKey[],build:(account:Account,fresh:NoticeKey[])=>Email|null,send:Sender=sendEmail) {
+  try {
+    if (!keys.length) return {sent:false,reason:'nothing_new'};
+    const account=await getAccount(userId) as Account|null;
+    if (!account?.email||account.email.endsWith('.invalid')) return {sent:false,reason:'no_recipient'};
+    const claimed:Array<NoticeKey&{id:number}>=[];
+    for (const key of keys) { const id=await claimEmail(userId,key.kind,key.ref); if (id!==null) claimed.push({...key,id}); }
+    if (!claimed.length) return {sent:false,reason:'already_sent'};
+    const email=build(account,claimed.map(({kind,ref})=>({kind,ref})));
+    if (!email) { for (const item of claimed) await releaseEmail(item.id); return {sent:false,reason:'nothing_new'}; }
+    const result=await send(account.email,email,{idempotencyKey:`${userId}:${claimed[0].kind}:${hashKey(claimed.map(item=>`${item.kind}:${item.ref}`).join('|'))}`});
+    for (const item of claimed) {
+      if (result.sent) await finishEmail(item.id,{status:'sent',providerId:result.id});
+      else if (TRANSIENT.has(result.reason)||/^resend_5/.test(result.reason)) await releaseEmail(item.id);
+      else await finishEmail(item.id,{status:result.reason==='invalid_recipient'?'skipped':'failed',error:result.reason});
+    }
+    return result;
+  } catch {
+    return {sent:false,reason:'error'};
+  }
+}

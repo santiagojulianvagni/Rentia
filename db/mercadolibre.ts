@@ -117,3 +117,43 @@ export async function finishMeliEvent(userId:string,event:MeliEvent,status:'proc
     .bind(status,error,status==='failed'?new Date(Date.now()+retrySeconds*1000).toISOString():null,status==='failed'?null:now,now,event.id,userId,event.updated_at).run();
   if(status==='processed')await database().prepare("UPDATE sync_status SET webhook_status='active',last_webhook_at=?,webhook_error=NULL WHERE user_id=? AND provider='mercadolibre'").bind(now,userId).run();
 }
+
+// Despachos: lo que dijo Mercado Libre del envío de cada venta la última vez que se consultó.
+export type MeliShippingInfo={shipmentId:string;substatus:string|null;shipBy:string|null;sla:string|null;pending:boolean};
+export async function saveMeliShipping(userId:string,sellerId:string,lease:string,orderId:string,info:MeliShippingInfo) {
+  await database().prepare(`UPDATE orders SET meli_shipment_id=?,meli_ship_substatus=?,meli_ship_by=?,meli_ship_sla=?,meli_ship_pending=?,meli_ship_checked_at=? WHERE user_id=? AND provider='mercadolibre' AND external_order_id=? AND ${writeGuard}`)
+    .bind(info.shipmentId,info.substatus,info.shipBy,info.sla,info.pending?1:0,new Date().toISOString(),userId,orderId,...guardValues(userId,lease,sellerId)).run();
+}
+// Una venta que ya no se puede consultar (no existe o no es del vendedor) no se reintenta enseguida.
+export async function markMeliShippingChecked(userId:string,orderId:string) {
+  await database().prepare("UPDATE orders SET meli_ship_pending=0,meli_ship_checked_at=? WHERE user_id=? AND provider='mercadolibre' AND external_order_id=?").bind(new Date().toISOString(),userId,orderId).run();
+}
+// Ventas cuyo plazo hay que (re)consultar: las que están por despachar y nunca se miraron, o las
+// pendientes cuyo dato tiene más de unas horas (Mercado Libre puede correr el plazo hasta el día anterior).
+export async function meliShippingToRefresh(userId:string,limit=3,staleHours=6) {
+  const now=Date.now();
+  const rows=await database().prepare("SELECT external_order_id FROM orders WHERE user_id=? AND provider='mercadolibre' AND status<>'cancelled' AND source_created_at>? AND ((meli_ship_checked_at IS NULL AND shipping_status IN ('ready_to_ship','handling','pending')) OR (meli_ship_pending=1 AND meli_ship_checked_at<?)) ORDER BY meli_ship_checked_at NULLS FIRST,source_created_at DESC LIMIT ?")
+    .bind(userId,new Date(now-45*86400000).toISOString(),new Date(now-staleHours*3600000).toISOString(),limit).all<{external_order_id:string}>();
+  return rows.results.map(row=>row.external_order_id);
+}
+export type MeliDispatchRow={external_order_id:string;order_number:string|null;meli_ship_by:string|null;meli_ship_sla:string|null;meli_ship_substatus:string|null;item_name:string|null;items:number};
+export async function meliDispatchRows(userId:string,limit=60) {
+  const rows=await database().prepare("SELECT o.external_order_id,o.order_number,o.meli_ship_by,o.meli_ship_sla,o.meli_ship_substatus,(SELECT oi.name FROM order_items oi WHERE oi.user_id=o.user_id AND oi.provider=o.provider AND oi.external_order_id=o.external_order_id ORDER BY oi.id LIMIT 1) AS item_name,(SELECT COALESCE(SUM(oi.quantity),0) FROM order_items oi WHERE oi.user_id=o.user_id AND oi.provider=o.provider AND oi.external_order_id=o.external_order_id) AS items FROM orders o WHERE o.user_id=? AND o.provider='mercadolibre' AND o.meli_ship_pending=1 AND o.status<>'cancelled' ORDER BY o.meli_ship_by NULLS LAST,o.external_order_id LIMIT ?")
+    .bind(userId,limit).all<MeliDispatchRow>();
+  return rows.results.map(row=>({...row,items:Number(row.items||0)}));
+}
+export async function meliConnectedUsers() {
+  const rows=await database().prepare("SELECT DISTINCT user_id FROM integrations WHERE provider='mercadolibre' AND status IN ('authorized','connected')").all<{user_id:string}>();
+  return rows.results.map(row=>row.user_id);
+}
+
+// Reputación: una fila por tienda, con lo mínimo que hace falta para la tarjeta.
+export type MeliReputationRow={seller_id:string;site_id:string|null;reputation_json:string|null;error:string|null;checked_at:string};
+export async function getMeliReputation(userId:string) {
+  return database().prepare('SELECT seller_id,site_id,reputation_json,error,checked_at FROM meli_reputation WHERE user_id=?').bind(userId).first<MeliReputationRow>();
+}
+export async function saveMeliReputation(userId:string,sellerId:string,lease:string,input:{siteId:string|null;reputationJson:string|null;error:string|null}) {
+  // Un error no borra la última reputación conocida: solo anota cuándo se intentó.
+  await database().prepare(`INSERT INTO meli_reputation (user_id,seller_id,site_id,reputation_json,error,checked_at) SELECT ?,?,?,?,?,? WHERE ${writeGuard} ON CONFLICT(user_id) DO UPDATE SET seller_id=excluded.seller_id,site_id=COALESCE(excluded.site_id,meli_reputation.site_id),reputation_json=CASE WHEN excluded.error IS NULL OR meli_reputation.seller_id<>excluded.seller_id THEN excluded.reputation_json ELSE meli_reputation.reputation_json END,error=excluded.error,checked_at=excluded.checked_at`)
+    .bind(userId,sellerId,input.siteId,input.reputationJson,input.error,new Date().toISOString(),...guardValues(userId,lease,sellerId)).run();
+}
