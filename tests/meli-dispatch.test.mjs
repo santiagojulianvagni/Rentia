@@ -195,7 +195,7 @@ test('the dispatch mails have the brand layout and are translated',()=>{
   const time=dispatch.argentinaTime;
   const morning=templates.meliDispatchEmail({ownerName:'Ana',storeName:'Casa',today:[{number:'2000123',title:'Remera',shipBy:'2026-12-05T16:00:00Z'}],overdue:[{number:'2000100',title:null,shipBy:'2026-12-05T11:00:00Z'}],time});
   assert.equal(morning.subject,'Hoy vence 1 despacho de Mercado Libre');
-  assert.match(morning.html,/apple-icon\.png/);assert.match(morning.html,/section=resumen/);
+  assert.match(morning.html,/apple-icon\.png/);assert.match(morning.html,/section=despachos/);
   assert.match(morning.text,/Venta #2000123 · Remera: antes de las 13:00/);
   assert.match(morning.html,/1 despacho atrasado/);
   const en=translateEmail(morning,'en');
@@ -252,4 +252,12 @@ test('the sync reads the dispatch deadline and the reputation from Mercado Libre
   requests.length=0;globalThis.fetch=async input=>{requests.push(new URL(String(input)).pathname);throw new Error('no calls expected');};
   try {await reconcileMercadoLibre('s');} finally {globalThis.fetch=original;}
   assert.deepEqual(requests,[]);
+});
+
+test('the dashboard notice mentions the reputation only when it is about to drop a color',()=>{
+  const stored=(cancellations)=>reputation.readMeliReputation(user({level_id:'5_green',metrics:{sales:{period:'60 days',completed:244},claims:{period:'60 days',rate:0,value:0},delayed_handling_time:{period:'60 days',rate:0.05,value:10},cancellations:{period:'60 days',rate:cancellations/244,value:cancellations}}}));
+  assert.equal(reputation.reputationAtRisk(stored(0),'MLA'),null,'2 left: calm, no notice');
+  assert.equal(reputation.reputationAtRisk(stored(1),'MLA'),'Te queda 1 cancelación antes de bajar de color.');
+  assert.match(reputation.reputationAtRisk(stored(4),'MLA'),/^Pasaste el límite de cancelaciones/);
+  assert.equal(reputation.reputationAtRisk(null,'MLA'),null);
 });

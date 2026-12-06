@@ -243,7 +243,7 @@ export function weeklySummaryEmail(input:{ownerName:string|null;storeName:string
 // Despachos de Mercado Libre: a la mañana, los que vencen ese día (y los atrasados); durante el
 // día, un aviso cuando alguno se atrasa. El plazo es el que informa Mercado Libre para cada venta.
 export type DispatchEmailItem={number:string;title:string|null;shipBy:string|null};
-const DISPATCH_URL=`${APP_URL}/panel?section=resumen`;
+const DISPATCH_URL=`${APP_URL}/panel?section=despachos`;
 const dispatchLabel=(item:DispatchEmailItem)=>`Venta #${item.number}${item.title?` · ${item.title}`:''}`;
 const shortList=<T,>(items:T[],max=8)=>({shown:items.slice(0,max),rest:Math.max(0,items.length-max)});
 

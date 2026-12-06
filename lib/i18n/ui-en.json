@@ -3946,4 +3946,15 @@
 "Te quedan {0} cancelaciones antes de bajar de color.":"You have {0} cancellations left before dropping a color.",
 "Estás justo en el límite de despachos con demora: uno más y podés bajar de color.":"You're right at the limit for late shipments: one more and you could drop a color.",
 "Te queda 1 despacho con demora antes de bajar de color.":"You have 1 late shipment left before dropping a color.",
-"Te quedan {0} despachos con demora antes de bajar de color.":"You have {0} late shipments left before dropping a color."}
+"Te quedan {0} despachos con demora antes de bajar de color.":"You have {0} late shipments left before dropping a color.",
+"Despachos":"Shipments",
+"Para despachar":"To ship",
+"No tenés ventas para despachar ahora. Cuando entre una, aparece acá con la hora límite.":"You don't have sales to ship right now. When one comes in, it shows up here with its deadline.",
+"Mercado Libre:":"Mercado Libre:",
+"1 venta atrasada":"1 late sale",
+"{0} ventas atrasadas":"{0} late sales",
+"cuidá tu reputación":"watch your reputation",
+"Las ventas de Mercado Libre que tenés que despachar, con la hora límite que da Mercado Libre para cada una, y cómo viene tu reputación.":"The Mercado Libre sales you need to ship, with the deadline Mercado Libre gives for each one, and how your reputation is doing.",
+"Cargando…":"Loading…",
+"Conectá Mercado Libre para ver tus despachos y tu reputación.":"Connect Mercado Libre to see your shipments and your reputation.",
+"Conectar Mercado Libre":"Connect Mercado Libre"}

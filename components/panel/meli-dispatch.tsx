@@ -1,9 +1,9 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { PackageCheck, Medal } from 'lucide-react';
+import { PackageCheck, Medal, AlertTriangle, ArrowRight } from 'lucide-react';
 import { argentinaTime, classifyDispatch, formatShipBy, type DispatchItem, type DispatchRow } from '../../lib/meli-dispatch';
-import { formatRate, metricHint, reputationView, type ColorId, type StoredReputation } from '../../lib/meli-reputation';
+import { formatRate, metricHint, reputationAtRisk, reputationView, type ColorId, type StoredReputation } from '../../lib/meli-reputation';
 
 // Despachos de Mercado Libre y reputación del vendedor. Los datos vienen de la base (los trae la
 // sincronización); el panel los vuelve a pedir cuando cambian los datos del resumen y recalcula
@@ -41,11 +41,11 @@ function DispatchRowView({item,now}:{item:DispatchItem;now:Date}) {
 
 export function MeliDispatchCard({items,overdue,today,now}:{items:DispatchItem[];overdue:number;today:number;now:Date}) {
   const [expanded,setExpanded]=useState(false);
-  if(!items.length)return null;
   const later=items.length-overdue-today;
   const shown=expanded?items:items.slice(0,MAX_ROWS);
-  return <section className={`p-card p-reveal p-ship ${overdue?'has-overdue':''}`} aria-label="Despachos de hoy">
-    <div className="p-cardHead"><div><span className="p-eyebrowS"><img className="p-mini" src="/brands/mercado-libre-icon.png" alt=""/>MERCADO LIBRE</span><h3><PackageCheck className="p-i" aria-hidden="true"/>Despachos de hoy</h3></div></div>
+  return <section className={`p-card p-reveal p-ship ${overdue?'has-overdue':''}`} aria-label="Para despachar">
+    <div className="p-cardHead"><div><span className="p-eyebrowS"><img className="p-mini" src="/brands/mercado-libre-icon.png" alt=""/>MERCADO LIBRE</span><h3><PackageCheck className="p-i" aria-hidden="true"/>Para despachar</h3></div></div>
+    {!items.length&&<p className="p-shipEmpty">No tenés ventas para despachar ahora. Cuando entre una, aparece acá con la hora límite.</p>}
     <div className="p-shipSummary">
       {overdue>0&&<span className="p-chip p-r">{plural(overdue,'1 atrasada','{n} atrasadas')}</span>}
       {today>0&&<span className="p-chip p-a">{plural(today,'1 vence hoy','{n} vencen hoy')}</span>}
@@ -85,14 +85,42 @@ export function MeliReputationCard({reputation,now}:{reputation:NonNullable<Meli
   </section>;
 }
 
-export function MeliOperations({ops}:{ops:ReturnType<typeof useMeliOps>}) {
+// Cantidad para el número del menú: atrasadas más las que vencen hoy.
+export const dispatchBadge=(ops:ReturnType<typeof useMeliOps>)=>ops.dispatch?ops.dispatch.overdue+ops.dispatch.today:0;
+
+// Aviso de una línea en el Dashboard: solo si hay algo urgente. Lleva a la sección Despachos.
+export function MeliDispatchBanner({ops,onNavigate}:{ops:ReturnType<typeof useMeliOps>;onNavigate:(section:string)=>void}) {
+  const {data,dispatch}=ops;
+  if(!data?.connected||!dispatch)return null;
+  const risk=reputationAtRisk(data.reputation?.data??null,data.reputation?.site??null);
+  if(!dispatch.overdue&&!dispatch.today&&!risk)return null;
+  const tone=dispatch.overdue?'is-overdue':dispatch.today?'is-today':'is-risk';
+  return <button type="button" className={`p-shipBanner p-reveal ${tone}`} onClick={()=>onNavigate('despachos')}>
+    <span className="p-shipBannerIcon" aria-hidden="true">{dispatch.overdue?<AlertTriangle className="p-i"/>:<PackageCheck className="p-i"/>}</span>
+    <span className="p-shipBannerText">
+      <b>
+        <span>Mercado Libre:</span>{' '}
+        {dispatch.overdue>0&&<span>{plural(dispatch.overdue,'1 venta atrasada','{n} ventas atrasadas')}</span>}
+        {dispatch.overdue>0&&dispatch.today>0&&<span> y </span>}
+        {dispatch.today>0&&<span>{plural(dispatch.today,'1 vence hoy','{n} vencen hoy')}</span>}
+        {!dispatch.overdue&&!dispatch.today&&<span>cuidá tu reputación</span>}
+      </b>
+      {risk&&<small>{risk}</small>}
+    </span>
+    <span className="p-shipBannerGo">Ver despachos <ArrowRight className="p-i" aria-hidden="true"/></span>
+  </button>;
+}
+
+// Sección "Despachos" (menú Operación): lista completa y reputación.
+export function MeliDispatchSection({ops,onNavigate}:{ops:ReturnType<typeof useMeliOps>;onNavigate:(section:string)=>void}) {
   const {data,now,dispatch}=ops;
-  if(!data?.connected||!now)return null;
-  const showDispatch=Boolean(dispatch?.items.length);
-  const showReputation=Boolean(data.reputation?.data);
-  if(!showDispatch&&!showReputation)return null;
-  return <div className={`p-meliOps ${showDispatch&&showReputation?'is-two':''}`}>
-    {showDispatch&&dispatch&&<MeliDispatchCard items={dispatch.items} overdue={dispatch.overdue} today={dispatch.today} now={now}/>}
-    {showReputation&&data.reputation&&<MeliReputationCard reputation={data.reputation} now={now}/>}
-  </div>;
+  return <>
+    <div className="p-head"><div><div className="p-eyebrow">MERCADO LIBRE</div><h1>Despachos</h1><p>Las ventas de Mercado Libre que tenés que despachar, con la hora límite que da Mercado Libre para cada una, y cómo viene tu reputación.</p></div></div>
+    {!data||!now?<div className="p-card p-empty">Cargando…</div>
+    :!data.connected?<div className="p-card p-empty p-shipConnect"><p>Conectá Mercado Libre para ver tus despachos y tu reputación.</p><button type="button" className="p-btn p-primary" onClick={()=>onNavigate('integraciones')}>Conectar Mercado Libre</button></div>
+    :<div className={`p-meliOps ${data.reputation?.data?'is-two':''}`}>
+      {dispatch&&<MeliDispatchCard items={dispatch.items} overdue={dispatch.overdue} today={dispatch.today} now={now}/>}
+      {data.reputation?.data?<MeliReputationCard reputation={data.reputation} now={now}/>:null}
+    </div>}
+  </>;
 }

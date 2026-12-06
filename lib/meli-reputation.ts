@@ -125,3 +125,12 @@ export function readStoredReputation(json:string|null):StoredReputation|null {
     return value;
   }catch{return null;}
 }
+
+// Reputación en riesgo (para el aviso del Dashboard): le queda 1 o ninguno antes de bajar de
+// color, o ya pasó un límite. Devuelve el mensaje a mostrar, o null si está tranquila.
+export function reputationAtRisk(stored:StoredReputation|null,site:string|null) {
+  if(!stored)return null;
+  const view=reputationView(stored,site);
+  if(view.mode!=='keep')return null;
+  return view.metrics.some(metric=>metric.state==='over'||metric.state!=='not_counted'&&metric.remaining!==null&&metric.remaining<=1)?view.headline:null;
+}

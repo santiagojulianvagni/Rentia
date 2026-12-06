@@ -4,7 +4,7 @@
 import type { MeliPostSale } from '../../lib/meli-post-sale';
 import { type ProductAdsData } from '../../components/product-ads';
 import { createContext, useContext, useEffect, useId, useMemo, useRef, useState } from 'react';
-import { Repeat, CalendarHeart, ShoppingBasket, Store, CalendarRange, Wallet, ArrowLeftRight, BadgeDollarSign, Boxes, CreditCard, FileChartColumn, LayoutDashboard, Megaphone, PackageSearch, PlugZap, ShieldCheck, ShoppingCart, SlidersHorizontal, Sparkles, Trophy, FileSpreadsheet, Calculator, UsersRound, X, type LucideIcon } from 'lucide-react';
+import { PackageCheck, Repeat, CalendarHeart, ShoppingBasket, Store, CalendarRange, Wallet, ArrowLeftRight, BadgeDollarSign, Boxes, CreditCard, FileChartColumn, LayoutDashboard, Megaphone, PackageSearch, PlugZap, ShieldCheck, ShoppingCart, SlidersHorizontal, Sparkles, Trophy, FileSpreadsheet, Calculator, UsersRound, X, type LucideIcon } from 'lucide-react';
 import type { ProductCostRow } from '../../components/product-costs';
 import ThemedSelect from '../../components/themed-select';
 import HelpPopover from '../../components/term-help';
@@ -46,6 +46,7 @@ export const overviewSections:NavItem[]=[
 ];
 export const operationSections:NavItem[]=[
   {id:'ordenes',label:'Órdenes',icon:ShoppingCart},
+  {id:'despachos',label:'Despachos',icon:PackageCheck},
   {id:'carritos',label:'Carritos abandonados',icon:ShoppingBasket},
   {id:'productos',label:'Productos',icon:PackageSearch},
   {id:'inventario',label:'Inventario',icon:Boxes},

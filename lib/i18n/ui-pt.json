@@ -3946,4 +3946,15 @@
 "Te quedan {0} cancelaciones antes de bajar de color.":"Restam {0} cancelamentos antes de cair de cor.",
 "Estás justo en el límite de despachos con demora: uno más y podés bajar de color.":"Você está bem no limite de despachos com atraso: mais um e pode cair de cor.",
 "Te queda 1 despacho con demora antes de bajar de color.":"Resta 1 despacho com atraso antes de cair de cor.",
-"Te quedan {0} despachos con demora antes de bajar de color.":"Restam {0} despachos com atraso antes de cair de cor."}
+"Te quedan {0} despachos con demora antes de bajar de color.":"Restam {0} despachos com atraso antes de cair de cor.",
+"Despachos":"Despachos",
+"Para despachar":"Para despachar",
+"No tenés ventas para despachar ahora. Cuando entre una, aparece acá con la hora límite.":"Você não tem vendas para despachar agora. Quando entrar uma, ela aparece aqui com o horário limite.",
+"Mercado Libre:":"Mercado Libre:",
+"1 venta atrasada":"1 venda atrasada",
+"{0} ventas atrasadas":"{0} vendas atrasadas",
+"cuidá tu reputación":"cuide da sua reputação",
+"Las ventas de Mercado Libre que tenés que despachar, con la hora límite que da Mercado Libre para cada una, y cómo viene tu reputación.":"As vendas do Mercado Libre que você precisa despachar, com o horário limite que o Mercado Libre dá para cada uma, e como está sua reputação.",
+"Cargando…":"Carregando…",
+"Conectá Mercado Libre para ver tus despachos y tu reputación.":"Conecte o Mercado Libre para ver seus despachos e sua reputação.",
+"Conectar Mercado Libre":"Conectar Mercado Libre"}
