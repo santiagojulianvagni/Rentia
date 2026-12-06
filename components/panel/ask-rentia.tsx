@@ -37,7 +37,7 @@ export default function AskRentia() {
 
   return <>
     {!open&&<button type="button" className="p-askFab" onClick={()=>setOpen(true)} aria-label="Preguntale a Renti">
-      <Mascot pose="saluda" size={40}/><span>Preguntale a Renti</span>
+      <Mascot pose="saluda" size={40}/><span className="p-askLabel">Preguntale a Renti</span>
     </button>}
     {open&&<>
       <button type="button" className="p-askScrim" onClick={()=>setOpen(false)} aria-label="Cerrar el chat"/>

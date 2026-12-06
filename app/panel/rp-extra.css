@@ -705,7 +705,7 @@ dialog.p-confirm::backdrop{background:rgba(3,8,15,.6);backdrop-filter:blur(3px)}
 .p-root .p-askForm input:focus{border-color:var(--cyan)}
 .p-root .p-askForm button{display:grid;place-items:center;flex:none;width:38px;height:38px;border:0;border-radius:10px;background:var(--cyan);color:var(--cyanInk);cursor:pointer}
 .p-root .p-askFoot{margin:0;padding:4px 14px 12px;color:var(--dim);font-size:11.5px}
-@media (max-width:640px){.p-root .p-askFab span{display:none}.p-root .p-askFab{padding:4px 6px;right:14px;bottom:14px}.p-root .p-ask{top:auto;right:0;bottom:0;left:0;width:auto;height:85vh;border-radius:18px 18px 0 0}}
+@media (max-width:640px){.p-root .p-askFab .p-askLabel{display:none}.p-root .p-askFab{justify-content:center;width:54px;height:54px;padding:0;right:14px;bottom:14px;overflow:hidden}.p-root .p-askFab .p-mascot{margin:12px 0 0}.p-root .p-ask{top:auto;right:0;bottom:0;left:0;width:auto;height:85vh;border-radius:18px 18px 0 0}}
 @media (prefers-reduced-motion:reduce){.p-root .p-ask{animation:none}}
 @media print{.p-root .p-askFab,.p-root .p-ask,.p-root .p-askScrim{display:none}}
 /* Otros canales: los campos alineados aunque las ayudas tengan distinto largo. */
