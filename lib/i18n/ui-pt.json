@@ -3957,4 +3957,13 @@
 "Las ventas de Mercado Libre que tenés que despachar, con la hora límite que da Mercado Libre para cada una, y cómo viene tu reputación.":"As vendas do Mercado Libre que você precisa despachar, com o horário limite que o Mercado Libre dá para cada uma, e como está sua reputação.",
 "Cargando…":"Carregando…",
 "Conectá Mercado Libre para ver tus despachos y tu reputación.":"Conecte o Mercado Libre para ver seus despachos e sua reputação.",
-"Conectar Mercado Libre":"Conectar Mercado Libre"}
+"Conectar Mercado Libre":"Conectar Mercado Libre",
+"Desconectar":"Desconectar",
+"¿Desconectar Meta Ads?":"Desconectar o Meta Ads?",
+"Rentia deja de leer tus campañas y borra el permiso guardado. Lo que ya se importó queda en tu cuenta. Podés volver a conectarla cuando quieras.":"A Rentia deixa de ler suas campanhas e apaga a permissão salva. O que já foi importado fica na sua conta. Você pode conectar de novo quando quiser.",
+"No pudimos desconectar Meta Ads. Probá de nuevo en unos minutos.":"Não conseguimos desconectar o Meta Ads. Tente de novo em alguns minutos.",
+"Desconectar Tiendanube":"Desconectar a Tiendanube",
+"Tiendanube se desconecta desinstalando Rentia desde tu Administrador Nube, en Aplicaciones. Te abrimos esa pantalla en otra pestaña: cuando la desinstales, Rentia corta la conexión sola. Las ventas ya importadas quedan guardadas.":"Para desconectar a Tiendanube, desinstale a Rentia no Administrador Nube, em Aplicativos. Abrimos essa tela em outra aba: quando você desinstalar, a Rentia encerra a conexão sozinha. As vendas já importadas ficam salvas.",
+"Ir a Tiendanube":"Ir para a Tiendanube",
+"Meta Ads se desconectó. Rentia ya no lee tus campañas.":"O Meta Ads foi desconectado. A Rentia não lê mais suas campanhas."
+}

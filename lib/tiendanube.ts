@@ -8,6 +8,7 @@ import { purgeOldCartContacts, upsertAbandonedCarts } from '../db/database';
 import { encryptToken } from './token-crypto';
 import { merchantCommissionCost } from './tiendanube-commissions';
 import { tiendanubeFetch, tiendanubeRetryDelay } from './tiendanube-http';
+import { TIENDANUBE_LOGIN_URL, tiendanubeAppsAdminLink } from './tiendanube-admin';
 import {claimImportJob,checkpointImportJob,releaseImportJob,markSyncPending,recoverableSkippedOrders,forgetSkippedOrder} from '../db/database';
 import {IMPORT_PAGE_SIZE,IMPORT_VERSION,advanceImportWindow,importOrdersPath,newImportProgress,parseImportProgress,splitImportWindow} from './ingestion-progress';
 
@@ -318,6 +319,17 @@ export async function tiendanubeStoreName(storeId:string,token:string) {
   const name=store.name;
   const value=typeof name==='string'?name:text(record(name).es)||text(record(name).pt)||text(Object.values(record(name))[0]);
   return value.trim().slice(0,80)||null;
+}
+
+// Link a la pantalla de aplicaciones del Administrador Nube de la tienda conectada (para desinstalar Rentia).
+export async function tiendanubeAppsAdminUrl(userId:string) {
+  const integration=await getIntegrationCredentials(userId,'tiendanube');
+  const config=runtime();
+  if (!integration||!config.TOKEN_ENCRYPTION_KEY) return TIENDANUBE_LOGIN_URL;
+  try {
+    const token=await decryptToken(integration.encrypted_access_token,integration.token_iv,config.TOKEN_ENCRYPTION_KEY);
+    return tiendanubeAppsAdminLink(await fetchResource(integration.external_store_id,token,'store'));
+  } catch { return TIENDANUBE_LOGIN_URL; }
 }
 
 export function tiendanubeWebhookUrl(requestUrl:string) {
