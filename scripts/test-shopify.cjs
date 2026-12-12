@@ -16,7 +16,7 @@ const SHOP='casa-norte.myshopify.com';
 const money=amount=>({shopMoney:{amount:String(amount)}});
 const product={id:'gid://shopify/Product/11',legacyResourceId:'11',title:'Remera lisa',status:'ACTIVE',productType:'Remeras',createdAt:'2026-10-01T10:00:00Z',updatedAt:'2026-12-01T10:00:00Z',featuredMedia:{preview:{image:{url:'https://cdn.shopify.com/s/remera.jpg'}}},variants:{nodes:[{id:'gid://shopify/ProductVariant/111',legacyResourceId:'111',sku:'REM-M',price:'20000.00',inventoryQuantity:7,inventoryItem:{tracked:true,unitCost:{amount:'8000.0'}}}]}};
 const order=(id,extra={})=>({id:`gid://shopify/Order/${id}`,legacyResourceId:String(id),name:`#${id}`,createdAt:'2026-12-05T15:00:00Z',updatedAt:'2026-12-05T15:00:00Z',cancelledAt:null,closed:false,displayFinancialStatus:'PAID',displayFulfillmentStatus:'UNFULFILLED',currencyCode:'ARS',paymentGatewayNames:['mercado_pago'],sourceName:'web',currentTotalPriceSet:money(43000),currentSubtotalPriceSet:money(40000),currentTotalDiscountsSet:money(0),customer:{id:'gid://shopify/Customer/9',legacyResourceId:'9'},shippingAddress:{province:'BUENOS AIRES',city:'la plata'},shippingLine:{title:'Andreani'},lineItems:{nodes:[{id:`gid://shopify/LineItem/${id}1`,name:'Remera lisa - M',sku:'REM-M',quantity:2,currentQuantity:2,variant:{id:'gid://shopify/ProductVariant/111',legacyResourceId:'111'},product:{id:'gid://shopify/Product/11',legacyResourceId:'11'},originalUnitPriceSet:money(20000)}]},...extra});
-const requests=[];
+const requests=[],refreshes=[];let ordersSeen=0;
 let liveOrder=order(1002);
 globalThis.fetch=async(input,options={})=>{
   const url=new URL(String(input));
@@ -24,8 +24,9 @@ globalThis.fetch=async(input,options={})=>{
   requests.push(url.pathname);
   if(url.pathname==='/admin/oauth/access_token'){
     const body=JSON.parse(options.body);
-    assert.deepEqual([body.client_id,body.client_secret,body.code],['fixture-client',SECRET,'good-code']);
-    return Response.json({access_token:'shpat_synthetic',scope:'read_orders,read_products,read_inventory'});
+    if(body.grant_type==='refresh_token'){refreshes.push(body.refresh_token);assert.equal(body.client_secret,SECRET);return Response.json({access_token:'shpat_synthetic',expires_in:3600,refresh_token:'refresh-2',refresh_token_expires_in:7776000});}
+    assert.deepEqual([body.client_id,body.client_secret,body.code,body.expiring],['fixture-client',SECRET,'good-code',1],'pide un token que vence');
+    return Response.json({access_token:'shpat_synthetic',scope:'read_orders,read_products,read_inventory',expires_in:3600,refresh_token:'refresh-1',refresh_token_expires_in:7776000});
   }
   assert.match(url.pathname,/^\/admin\/api\/[\d-]+\/graphql\.json$/);
   assert.equal(options.headers['x-shopify-access-token'],'shpat_synthetic');
@@ -35,7 +36,7 @@ globalThis.fetch=async(input,options={})=>{
   if(/RentiaShop/.test(query))return Response.json({data:{shop:{name:'Casa Norte',currencyCode:'ARS',myshopifyDomain:SHOP}}});
   if(/RentiaProducts/.test(query))return Response.json({data:{products:{pageInfo:{hasNextPage:false,endCursor:'p1'},nodes:[product]}}});
   if(/RentiaOrders/.test(query)){
-    assert.match(variables.query,/created_at:>=/,'la primera importación trae el historial');
+    assert.match(variables.query,ordersSeen++<2?/^created_at:>=/:/^updated_at:>=/,'la primera importación (dos páginas) trae el historial; las siguientes, lo que cambió');
     // Dos páginas: se sigue el cursor hasta el final.
     if(!variables.after)return Response.json({data:{orders:{pageInfo:{hasNextPage:true,endCursor:'o1'},nodes:[order(1001,{displayFinancialStatus:'PARTIALLY_REFUNDED',currentTotalPriceSet:money(23000)})]}}});
     assert.equal(variables.after,'o1');
@@ -85,6 +86,11 @@ async function main(){
   assert.deepEqual(orders.map(row=>[row.external_order_id,row.order_number,row.payment_status,row.status,Number(row.total),row.ship_province,row.ship_city,row.payment_method]),[['1001','1001','paid','open',23000,'Buenos Aires','La Plata','mercado_pago'],['1002','1002','paid','open',43000,'Buenos Aires','La Plata','mercado_pago']]);
   const item=(await sql.pg.query("SELECT quantity,unit_price,unit_cost FROM order_items WHERE provider='shopify' AND external_order_id='1002'")).rows[0];
   assert.deepEqual([Number(item.quantity),Number(item.unit_price),Number(item.unit_cost)],[2,20000,8000],'el costo del producto llega a la venta');
+
+  // El token vence en una hora: vencido, se renueva solo con el refresh token antes de consultar.
+  await shopify.saveShopifyConnection('store-a',SHOP,{access:'shpat_synthetic',refresh:'refresh-1',expiresAt:new Date(Date.now()-1000).toISOString(),refreshExpiresAt:null},'read_orders');
+  assert.equal((await shopify.syncShopify('store-a')).pending,false);
+  assert.deepEqual(refreshes,['refresh-1']);
 
   // 4. Aviso de Shopify: la venta 1002 se canceló.
   liveOrder=order(1002,{cancelledAt:'2026-12-06T10:00:00Z',displayFinancialStatus:'VOIDED',updatedAt:'2026-12-06T10:00:00Z'});

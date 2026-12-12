@@ -32,10 +32,11 @@ export function shopifyAuthorizeUrl(shop:string,state:string,requestUrl:string) 
   return url;
 }
 
-// Cambia el código del permiso por el token de la tienda.
+// Cambia el código del permiso por el token de la tienda. Shopify solo acepta tokens que vencen
+// (expiring=1): duran una hora y se renuevan solos con el refresh token.
 export async function exchangeShopifyCode(shop:string,code:string) {
   const config=shopifyRuntime();
-  const response=await fetch(`https://${shop}/admin/oauth/access_token`,{method:'POST',headers:{'content-type':'application/json',accept:'application/json'},body:JSON.stringify({client_id:config.SHOPIFY_CLIENT_ID,client_secret:config.SHOPIFY_CLIENT_SECRET,code}),signal:AbortSignal.timeout(20000)});
+  const response=await fetch(`https://${shop}/admin/oauth/access_token`,{method:'POST',headers:{'content-type':'application/json',accept:'application/json'},body:JSON.stringify({client_id:config.SHOPIFY_CLIENT_ID,client_secret:config.SHOPIFY_CLIENT_SECRET,code,expiring:1}),signal:AbortSignal.timeout(20000)});
   if(!response.ok){await response.body?.cancel();return null;}
   const body=await response.json().catch(()=>null);
   const token=tokenFromResponse(body);
@@ -64,7 +65,15 @@ async function credentials(userId:string) {
   if(tokenNeedsRefresh(token)){
     const response=await fetch(`https://${shop}/admin/oauth/access_token`,{method:'POST',headers:{'content-type':'application/json',accept:'application/json'},body:JSON.stringify({client_id:config.SHOPIFY_CLIENT_ID,client_secret:config.SHOPIFY_CLIENT_SECRET,grant_type:'refresh_token',refresh_token:token.refresh}),signal:AbortSignal.timeout(20000)});
     const renewed=response.ok?tokenFromResponse(await response.json().catch(()=>null)):null;
-    if(!renewed){await response.body?.cancel().catch(()=>undefined);await disconnectIntegrationByStore('shopify',shop);throw new Error('Shopify pidió volver a conectar la tienda');}
+    if(!renewed){
+      await response.body?.cancel().catch(()=>undefined);
+      // Otra consulta al mismo tiempo pudo haberlo renovado recién (el refresh token se usa una vez).
+      const latest=await getIntegrationCredentials(userId,'shopify');
+      const current=latest&&latest.encrypted_access_token!==integration.encrypted_access_token?parseToken(await decryptToken(latest.encrypted_access_token,latest.token_iv,config.TOKEN_ENCRYPTION_KEY)):null;
+      if(current&&!tokenNeedsRefresh(current))return {shop,token:current.access};
+      await disconnectIntegrationByStore('shopify',shop);
+      throw new Error('Shopify pidió volver a conectar la tienda');
+    }
     token=renewed;
     await saveShopifyConnection(userId,shop,token,integration.scopes);
   }
