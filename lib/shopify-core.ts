@@ -1,5 +1,6 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
-import { customerKey, placeName } from './order-customer';
+import { customerKey, landingUtm, placeName } from './order-customer';
+import type { AbandonedCart } from './abandoned-carts';
 import type { SyncedOrder, SyncedProduct } from '../db/database';
 
 // Piezas de la conexión con Shopify que no hablan con la red: validar la tienda y las firmas,
@@ -107,8 +108,37 @@ export function normalizeShopifyOrder(order:UnknownRecord,costs:Map<string,numbe
     customerKey:customerId?customerKey('shopify',customerId):null,
     province:province?placeName(province):null,city:city?placeName(city):null,
     shippingMethod:text(record(order.shippingLine).title)||null,storefront:text(order.sourceName)||null,
+    landingUtm:shopifyLandingUtm(order),
     items,
   };
+}
+
+// Campaña de origen de la venta: las UTM de la última visita antes de comprar (si no hay, de la primera),
+// en el mismo formato que Tiendanube para cruzarlas con los anuncios de Meta.
+export function shopifyLandingUtm(order:UnknownRecord) {
+  const journey=record(order.customerJourneySummary);
+  for (const visit of [record(journey.lastVisit),record(journey.firstVisit)]) {
+    const fromUrl=text(visit.landingPage)?landingUtm(text(visit.landingPage)):null;
+    if (fromUrl) return fromUrl;
+    const utm=record(visit.utmParameters),params=new URLSearchParams();
+    for (const key of ['source','medium','campaign','term','content']) { const value=text(utm[key]); if (value) params.set(`utm_${key}`,value.slice(0,200)); }
+    if ([...params.keys()].length) return params.toString().slice(0,1200);
+  }
+  return null;
+}
+
+// Carrito abandonado de Shopify. Shopify no pasa el contacto del comprador sin un permiso aparte,
+// así que se guardan el monto y los productos (sin datos para escribirle).
+export function normalizeShopifyCheckout(checkout:UnknownRecord):AbandonedCart|null {
+  const id=idOf(checkout),createdAt=text(checkout.createdAt);
+  if (!id||!createdAt) return null;
+  const items=list(record(checkout.lineItems).nodes).map(value=>{
+    const item=record(value);
+    return {name:text(item.title)||'Producto',quantity:Math.max(0,Math.round(number(item.quantity))),price:money(item.originalUnitPriceSet),productId:idOf(record(item.product))||null,variantId:idOf(record(item.variant))||null};
+  });
+  const total=record(record(checkout.totalPriceSet).shopMoney);
+  // Prefijo para que no se cruce con un carrito de Tiendanube con el mismo número.
+  return {externalId:`sh${id}`,createdAt,completedAt:text(checkout.completedAt)||null,total:number(total.amount),currency:text(total.currencyCode)||'ARS',units:items.reduce((sum,item)=>sum+item.quantity,0),items};
 }
 
 export function normalizeShopifyProduct(product:UnknownRecord):SyncedProduct|null {
@@ -134,6 +164,7 @@ export const SHOPIFY_PAGE_SIZE=20;
 const ORDER_FIELDS=`id legacyResourceId name createdAt updatedAt cancelledAt closed displayFinancialStatus displayFulfillmentStatus currencyCode paymentGatewayNames sourceName
   currentTotalPriceSet{shopMoney{amount}} currentSubtotalPriceSet{shopMoney{amount}} currentTotalDiscountsSet{shopMoney{amount}}
   customer{id legacyResourceId} shippingAddress{province city} shippingLine{title}
+  customerJourneySummary{lastVisit{landingPage utmParameters{source medium campaign content term}} firstVisit{landingPage utmParameters{source medium campaign content term}}}
   lineItems(first:40){nodes{id name sku quantity currentQuantity variant{id legacyResourceId} product{id legacyResourceId} originalUnitPriceSet{shopMoney{amount}}}}`;
 const PRODUCT_FIELDS=`id legacyResourceId title status productType createdAt updatedAt featuredMedia{preview{image{url}}}
   variants(first:40){nodes{id legacyResourceId sku price inventoryQuantity inventoryItem{tracked unitCost{amount}}}}`;
@@ -141,6 +172,8 @@ export const ORDERS_QUERY=`query RentiaOrders($first:Int!,$after:String,$query:S
 export const PRODUCTS_QUERY=`query RentiaProducts($first:Int!,$after:String,$query:String){products(first:$first,after:$after,query:$query,sortKey:UPDATED_AT){pageInfo{hasNextPage endCursor} nodes{${PRODUCT_FIELDS}}}}`;
 export const ORDER_QUERY=`query RentiaOrder($id:ID!){order(id:$id){${ORDER_FIELDS}}}`;
 export const PRODUCT_QUERY=`query RentiaProduct($id:ID!){product(id:$id){${PRODUCT_FIELDS}}}`;
+// Sin abandonedCheckoutUrl ni contacto: Shopify los niega sin el permiso de datos de clientes completos y anula toda la respuesta.
+export const CHECKOUTS_QUERY=`query RentiaCheckouts($first:Int!,$after:String,$query:String){abandonedCheckouts(first:$first,after:$after,query:$query,sortKey:CREATED_AT){pageInfo{hasNextPage endCursor} nodes{id createdAt completedAt totalPriceSet{shopMoney{amount currencyCode}} lineItems(first:20){nodes{title quantity variant{id legacyResourceId} product{id legacyResourceId} originalUnitPriceSet{shopMoney{amount}}}}}}}`;
 export const SHOP_QUERY=`query RentiaShop{shop{name currencyCode myshopifyDomain}}`;
 
 // Filtro de búsqueda de Shopify: la primera importación trae lo creado desde el inicio del

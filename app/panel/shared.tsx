@@ -50,7 +50,7 @@ export const overviewSections:NavItem[]=[
 export const operationSections:NavItem[]=[
   {id:'ordenes',label:'Órdenes',icon:ShoppingCart},
   {id:'despachos',label:'Despachos',icon:PackageCheck,channels:['mercadolibre']},
-  {id:'carritos',label:'Carritos abandonados',icon:ShoppingBasket,channels:['tiendanube']},
+  {id:'carritos',label:'Carritos abandonados',icon:ShoppingBasket,channels:['tiendanube','shopify']},
   {id:'productos',label:'Productos',icon:PackageSearch},
   {id:'inventario',label:'Inventario',icon:Boxes},
   {id:'clientes',label:'Clientes',icon:UsersRound},
@@ -167,7 +167,7 @@ export function defaultDateRange():CustomDateRange {
 }
 export function date(value:string) { return new Intl.DateTimeFormat('es-AR',{day:'2-digit',month:'short',year:'numeric'}).format(new Date(value)); }
 export function parseCost(value:string) { return Number(value.trim().replace(',','.')); }
-export function sourceLabel(source:ProductCostRow['cost_source']|OrderItem['cost_source']) { return source==='orden_manual'?'Manual de esta venta':source==='publicacion'?'Catálogo de esta publicación (variante histórica)':source==='manual'?'Manual':source==='tiendanube'?'Tiendanube':source==='orden'?'Orden':'Sin costo'; }
+export function sourceLabel(source:ProductCostRow['cost_source']|OrderItem['cost_source'],provider?:string) { if(source==='tiendanube'&&provider==='shopify')return 'Shopify'; return source==='orden_manual'?'Manual de esta venta':source==='publicacion'?'Catálogo de esta publicación (variante histórica)':source==='manual'?'Manual':source==='tiendanube'?'Tiendanube':source==='orden'?'Orden':'Sin costo'; }
 export function csvCell(value:string|number) { const raw=String(value??'');const text=typeof value==='string'&&/^[=+@-]/.test(raw)?`'${raw}`:raw; return `"${text.replace(/"/g,'""')}"`; }
 export function downloadCsv(filename:string,headers:string[],rows:Array<Array<string|number>>) { const csv=[headers,...rows].map(row=>row.map(csvCell).join(',')).join('\n');const blob=new Blob([`\uFEFF${csv}`],{type:'text/csv;charset=utf-8'});const url=URL.createObjectURL(blob);const link=document.createElement('a');link.href=url;link.download=filename;document.body.appendChild(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),1000); }
 export function automaticSyncLabel(sync:SyncState) {

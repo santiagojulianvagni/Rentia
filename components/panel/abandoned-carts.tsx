@@ -53,11 +53,11 @@ export default function AbandonedCarts({query,period,money,tiendanubeConnected,o
   const list=tab==='pending'?pending:contacted;
 
   return <>
-    <div className="p-head"><div><div className="p-eyebrow">VENTAS QUE NO SE CERRARON · {period}</div><h1>Carritos abandonados</h1><p>Compras que llegaron hasta el checkout, con los datos de contacto cargados, y no se pagaron. Tiendanube los guarda 30 días; Rentia te arma el historial completo.</p></div></div>
-    {!tiendanubeConnected?<div className="p-card p-soon"><div><h2>Conectá Tiendanube</h2><p className="p-sub">Los carritos abandonados vienen de tu tienda en Tiendanube.</p><button type="button" className="p-btn p-primary" onClick={onConnect}>Ir a integraciones</button></div></div>
+    <div className="p-head"><div><div className="p-eyebrow">VENTAS QUE NO SE CERRARON · {period}</div><h1>Carritos abandonados</h1><p>Compras que llegaron hasta el checkout, con los datos de contacto cargados, y no se pagaron. Tu tienda los guarda 30 días; Rentia te arma el historial completo.</p></div></div>
+    {!tiendanubeConnected?<div className="p-card p-soon"><div><h2>Conectá tu tienda</h2><p className="p-sub">Los carritos abandonados vienen de tu tienda en Tiendanube o Shopify.</p><button type="button" className="p-btn p-primary" onClick={onConnect}>Ir a integraciones</button></div></div>
     :error?<div className="p-notice p-warning" role="alert"><div><b>No pudimos cargar los carritos</b><p>Recargá la página para intentar de nuevo.</p></div></div>
     :!data?<div className="p-empty">Buscando carritos…</div>
-    :!data.syncedAt?<div className="p-empty">Estamos trayendo tus carritos de los últimos 30 días. Aparecen después de la próxima sincronización con Tiendanube.</div>
+    :!data.syncedAt?<div className="p-empty">Estamos trayendo tus carritos de los últimos 30 días. Aparecen después de la próxima actualización de tu tienda.</div>
     :<>
       <div className="p-grid p-g4" style={{marginBottom:16}}>
         <div className="p-card p-kpi p-reveal p-tone-r"><small>Plata en carritos abandonados</small><b className="p-mono">{money(data.value)}</b><span className="p-sub">{data.count.toLocaleString('es-AR')} {data.count===1?'carrito':'carritos'}</span></div>
@@ -82,6 +82,7 @@ export default function AbandonedCarts({query,period,money,tiendanubeConnected,o
               {cart.contact?.name&&<><b>{cart.contact.name}</b><br/></>}
               {cart.items.slice(0,2).map(item=>item.name).join(', ')}{cart.items.length>2?` y ${cart.items.length-2} más`:''}<br/>
               <small className="p-sub">{dateTime(cart.createdAt)} · {cart.units} {cart.units===1?'unidad':'unidades'}</small>
+              {!cart.contact&&cart.externalId.startsWith('sh')&&<><br/><small className="p-sub">Shopify no comparte el contacto del comprador.</small></>}
               {cart.contactedAt&&<><br/><span className="p-chip p-g"><Check className="p-i" aria-hidden="true"/>Contactado por {cart.contactedBy} vía {VIA_LABELS[(cart.contactedVia||'otro') as Via]} · {ago(cart.contactedAt)}</span></>}
               {data.canSeeContacts&&<span className="p-cartActions">
                 {whatsapp&&<a className="p-btn p-small" href={whatsapp} target="_blank" rel="noopener noreferrer" onClick={()=>void mark(cart,'whatsapp')}><MessageCircle className="p-i" aria-hidden="true"/>WhatsApp</a>}

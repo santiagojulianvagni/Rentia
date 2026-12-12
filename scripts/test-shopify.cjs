@@ -15,7 +15,7 @@ const webhook=load('app/api/webhooks/shopify/route.ts'),claim=load('app/api/inte
 const SHOP='casa-norte.myshopify.com';
 const money=amount=>({shopMoney:{amount:String(amount)}});
 const product={id:'gid://shopify/Product/11',legacyResourceId:'11',title:'Remera lisa',status:'ACTIVE',productType:'Remeras',createdAt:'2026-10-01T10:00:00Z',updatedAt:'2026-12-01T10:00:00Z',featuredMedia:{preview:{image:{url:'https://cdn.shopify.com/s/remera.jpg'}}},variants:{nodes:[{id:'gid://shopify/ProductVariant/111',legacyResourceId:'111',sku:'REM-M',price:'20000.00',inventoryQuantity:7,inventoryItem:{tracked:true,unitCost:{amount:'8000.0'}}}]}};
-const order=(id,extra={})=>({id:`gid://shopify/Order/${id}`,legacyResourceId:String(id),name:`#${id}`,createdAt:'2026-12-05T15:00:00Z',updatedAt:'2026-12-05T15:00:00Z',cancelledAt:null,closed:false,displayFinancialStatus:'PAID',displayFulfillmentStatus:'UNFULFILLED',currencyCode:'ARS',paymentGatewayNames:['mercado_pago'],sourceName:'web',currentTotalPriceSet:money(43000),currentSubtotalPriceSet:money(40000),currentTotalDiscountsSet:money(0),customer:{id:'gid://shopify/Customer/9',legacyResourceId:'9'},shippingAddress:{province:'BUENOS AIRES',city:'la plata'},shippingLine:{title:'Andreani'},lineItems:{nodes:[{id:`gid://shopify/LineItem/${id}1`,name:'Remera lisa - M',sku:'REM-M',quantity:2,currentQuantity:2,variant:{id:'gid://shopify/ProductVariant/111',legacyResourceId:'111'},product:{id:'gid://shopify/Product/11',legacyResourceId:'11'},originalUnitPriceSet:money(20000)}]},...extra});
+const order=(id,extra={})=>({id:`gid://shopify/Order/${id}`,legacyResourceId:String(id),name:`#${id}`,createdAt:'2026-12-05T15:00:00Z',updatedAt:'2026-12-05T15:00:00Z',cancelledAt:null,closed:false,displayFinancialStatus:'PAID',displayFulfillmentStatus:'UNFULFILLED',currencyCode:'ARS',paymentGatewayNames:['mercado_pago'],sourceName:'web',currentTotalPriceSet:money(43000),currentSubtotalPriceSet:money(40000),currentTotalDiscountsSet:money(0),customer:{id:'gid://shopify/Customer/9',legacyResourceId:'9'},shippingAddress:{province:'BUENOS AIRES',city:'la plata'},shippingLine:{title:'Andreani'},customerJourneySummary:{lastVisit:{landingPage:'https://casa-norte.example/products/remera?utm_source=facebook&utm_campaign=verano&fbclid=abc',utmParameters:{source:'facebook',campaign:'verano'}},firstVisit:null},lineItems:{nodes:[{id:`gid://shopify/LineItem/${id}1`,name:'Remera lisa - M',sku:'REM-M',quantity:2,currentQuantity:2,variant:{id:'gid://shopify/ProductVariant/111',legacyResourceId:'111'},product:{id:'gid://shopify/Product/11',legacyResourceId:'11'},originalUnitPriceSet:money(20000)}]},...extra});
 const requests=[],refreshes=[];let ordersSeen=0;
 let liveOrder=order(1002);
 globalThis.fetch=async(input,options={})=>{
@@ -42,6 +42,7 @@ globalThis.fetch=async(input,options={})=>{
     assert.equal(variables.after,'o1');
     return Response.json({data:{orders:{pageInfo:{hasNextPage:false,endCursor:'o2'},nodes:[liveOrder]}}});
   }
+  if(/RentiaCheckouts/.test(query)){assert.doesNotMatch(query,/abandonedCheckoutUrl|email|phone/,'sin datos de contacto');return Response.json({data:{abandonedCheckouts:{pageInfo:{hasNextPage:false,endCursor:'c1'},nodes:[{id:'gid://shopify/AbandonedCheckout/77',createdAt:new Date().toISOString(),completedAt:null,totalPriceSet:{shopMoney:{amount:'40000.0',currencyCode:'ARS'}},lineItems:{nodes:[{title:'Remera lisa',quantity:2,variant:{id:'gid://shopify/ProductVariant/111',legacyResourceId:'111'},product:{id:'gid://shopify/Product/11',legacyResourceId:'11'},originalUnitPriceSet:money(20000)}]}}]}}});}
   if(/RentiaOrder\(/.test(query)){assert.equal(variables.id,'gid://shopify/Order/1002');return Response.json({data:{order:liveOrder}});}
   return Response.json({errors:[{message:'unexpected'}]},{status:400});
 };
@@ -84,6 +85,10 @@ async function main(){
   assert.deepEqual([variant.sku,Number(variant.price),Number(variant.cost),Number(variant.stock)],['REM-M',20000,8000,7]);
   const orders=(await sql.pg.query("SELECT external_order_id,order_number,payment_status,status,total,ship_province,ship_city,payment_method FROM orders WHERE provider='shopify' ORDER BY external_order_id")).rows;
   assert.deepEqual(orders.map(row=>[row.external_order_id,row.order_number,row.payment_status,row.status,Number(row.total),row.ship_province,row.ship_city,row.payment_method]),[['1001','1001','paid','open',23000,'Buenos Aires','La Plata','mercado_pago'],['1002','1002','paid','open',43000,'Buenos Aires','La Plata','mercado_pago']]);
+  assert.equal((await sql.pg.query("SELECT landing_utm FROM orders WHERE provider='shopify' AND external_order_id='1002'")).rows[0].landing_utm,'utm_source=facebook&utm_campaign=verano&fbclid=1','campaña de origen de la venta');
+  assert.equal(await shopify.syncShopifyCheckouts('store-a'),1);
+  const cart=(await sql.pg.query("SELECT external_id,total,units,contact_encrypted FROM abandoned_checkouts WHERE provider='shopify'")).rows[0];
+  assert.deepEqual([cart.external_id,Number(cart.total),Number(cart.units),cart.contact_encrypted],['sh77',40000,2,null]);
   const item=(await sql.pg.query("SELECT quantity,unit_price,unit_cost FROM order_items WHERE provider='shopify' AND external_order_id='1002'")).rows[0];
   assert.deepEqual([Number(item.quantity),Number(item.unit_price),Number(item.unit_cost)],[2,20000,8000],'el costo del producto llega a la venta');
 

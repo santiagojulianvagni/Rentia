@@ -1,8 +1,8 @@
 import { env } from './env';
-import { archiveProduct, checkpointImportJob, claimImportJob, claimWebhookEvent, disconnectIntegrationByStore, finishReconciliationRun, getIntegrationCredentials, getIntegrationUser, getRetryableWebhookEvents, getVariantStoreCosts, markSyncCompleted, markSyncFailed, markSyncPending, markSyncStarted, markWebhookEventFailed, markWebhookEventProcessed, markWebhookFailed, markWebhookProcessed, markWebhooksRegistered, registerWebhookEvent, releaseImportJob, saveIntegration, startReconciliationRun, upsertOrders, upsertProducts } from '../db/database';
+import { archiveProduct, checkpointImportJob, claimImportJob, claimWebhookEvent, disconnectIntegrationByStore, finishReconciliationRun, getIntegrationCredentials, getIntegrationUser, getRetryableWebhookEvents, getVariantStoreCosts, markSyncCompleted, markSyncFailed, markSyncPending, markSyncStarted, markWebhookEventFailed, markWebhookEventProcessed, markWebhookFailed, markWebhookProcessed, markWebhooksRegistered, registerWebhookEvent, releaseImportJob, saveIntegration, startReconciliationRun, upsertAbandonedCarts, upsertOrders, upsertProducts } from '../db/database';
 import { decryptToken, encryptToken } from './token-crypto';
 import { importHistoryStart } from './import-history';
-import { newShopifyImport, normalizeShopifyOrder, normalizeShopifyProduct, ORDER_QUERY, ORDERS_QUERY, parseShopifyImport, parseToken, PRODUCT_QUERY, PRODUCTS_QUERY, serializeToken, SHOP_QUERY, SHOPIFY_DEFAULT_API_VERSION, SHOPIFY_DEFAULT_SCOPES, SHOPIFY_IMPORT_VERSION, SHOPIFY_PAGE_SIZE, SHOPIFY_WEBHOOK_TOPICS, shopifySearch, tokenFromResponse, tokenNeedsRefresh, type ShopifyImportState, type ShopifyToken } from './shopify-core';
+import { CHECKOUTS_QUERY, normalizeShopifyCheckout, newShopifyImport, normalizeShopifyOrder, normalizeShopifyProduct, ORDER_QUERY, ORDERS_QUERY, parseShopifyImport, parseToken, PRODUCT_QUERY, PRODUCTS_QUERY, serializeToken, SHOP_QUERY, SHOPIFY_DEFAULT_API_VERSION, SHOPIFY_DEFAULT_SCOPES, SHOPIFY_IMPORT_VERSION, SHOPIFY_PAGE_SIZE, SHOPIFY_WEBHOOK_TOPICS, shopifySearch, tokenFromResponse, tokenNeedsRefresh, type ShopifyImportState, type ShopifyToken } from './shopify-core';
 
 type UnknownRecord=Record<string,unknown>;
 type ShopifyRuntime={SHOPIFY_CLIENT_ID?:string;SHOPIFY_CLIENT_SECRET?:string;SHOPIFY_SCOPES?:string;SHOPIFY_API_VERSION?:string;TOKEN_ENCRYPTION_KEY?:string;RENTIA_PUBLIC_ORIGIN?:string};
@@ -245,6 +245,23 @@ async function retryFailedShopifyWebhooks(userId:string,limit=20) {
   return {queued:queued.results.length,recovered,failed};
 }
 
+// Carritos abandonados de los últimos 30 días, como con Tiendanube. Sin contacto del comprador.
+export async function syncShopifyCheckouts(userId:string) {
+  const {shop,token}=await credentials(userId);
+  const since=new Date(Date.now()-30*24*60*60*1000).toISOString();
+  let after:string|null=null,saved=0;
+  for (let page=0;page<10;page++) {
+    const result=record(record(await shopifyGraphql(shop,token,CHECKOUTS_QUERY,{first:40,after,query:`created_at:>='${since}'`})).abandonedCheckouts);
+    const carts=list(result.nodes).map(node=>normalizeShopifyCheckout(record(node))).filter(cart=>cart!==null);
+    await upsertAbandonedCarts(userId,'shopify',carts);
+    saved+=carts.length;
+    const info=record(result.pageInfo);
+    if (info.hasNextPage!==true) break;
+    after=text(info.endCursor)||null;
+  }
+  return saved;
+}
+
 export async function reconcileShopify(userId:string,requestUrl:string,triggerSource:'manual'|'panel'|'scheduled'='manual') {
   const runId=await startReconciliationRun(userId,'shopify',triggerSource);
   try {
@@ -255,7 +272,10 @@ export async function reconcileShopify(userId:string,requestUrl:string,triggerSo
       catch(error){automatic=false;automaticError=error instanceof Error?error.message:'No pudimos activar los avisos';}
     }
     const sync=await syncShopify(userId);
-    const summary={...sync,retry,automatic,automaticError};
+    // Los carritos no frenan la actualización: si fallan, se reintentan en la próxima vuelta.
+    let carts:number|null=null,cartsError:string|null=null;
+    if (!sync.pending) { try { carts=await syncShopifyCheckouts(userId); } catch (error) { cartsError=error instanceof Error?error.message.slice(0,300):'carts_failed'; } }
+    const summary={...sync,retry,automatic,automaticError,carts,cartsError};
     await finishReconciliationRun(runId,sync.pending?'pending':'success',summary);
     return summary;
   } catch(error) {
