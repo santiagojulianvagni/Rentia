@@ -77,7 +77,8 @@ export async function shopifyGraphql(shop:string,token:string,query:string,varia
     const response=await fetch(`https://${shop}/admin/api/${apiVersion()}/graphql.json`,{method:'POST',headers:{'content-type':'application/json',accept:'application/json','x-shopify-access-token':token},body:JSON.stringify({query,variables}),signal:AbortSignal.timeout(30000)});
     if(response.status===401){await response.body?.cancel();await disconnectIntegrationByStore('shopify',shop);throw new Error('Shopify ya no acepta el permiso de Rentia. Volvé a conectar la tienda.');}
     if((response.status===429||response.status>=500)&&attempt<3){await response.body?.cancel();await wait(Number(response.headers.get('retry-after')||2)*1000);continue;}
-    if(!response.ok){await response.body?.cancel();throw new Error(`Shopify respondió ${response.status}`);}
+    // El motivo que da Shopify (sin datos de la tienda ni del permiso) queda en el mensaje para poder corregirlo.
+    if(!response.ok){const detail=(await response.text().catch(()=>'')).replace(/\s+/g,' ').slice(0,300);throw new Error(`Shopify respondió ${response.status}${detail?`: ${detail}`:''}`);}
     const body=record(await response.json());
     const errors=list(body.errors).map(record);
     if(errors.some(error=>text(record(error.extensions).code)==='THROTTLED')&&attempt<3){await wait(2000*(attempt+1));continue;}
