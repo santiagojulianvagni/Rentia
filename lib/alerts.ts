@@ -27,6 +27,8 @@ export type AlertInput={
   cashflow?:{status:string;shortfall:number;perDay:number|null;monthName:string;elapsed:number}|null;
   // Despachos de Mercado Libre: atrasados y los que vencen hoy (con la hora del primero).
   dispatch?:{overdue:number;today:number;firstTodayTime:string|null}|null;
+  // Mercado Libre cambió el monto de envío gratis obligatorio (últimos 30 días).
+  shippingRuleChange?:{threshold:number;previous:number;changedAt:string}|null;
 };
 
 const pct=(value:number)=>`${value.toFixed(1).replace('.',',')}%`;
@@ -40,6 +42,7 @@ export function buildAlerts(input:AlertInput):BusinessAlert[] {
   if(input.syncError)alerts.push({id:'sync',kind:'danger',icon:'!',title:'Una conexión necesita atención',detail:'La última sincronización falló. Los números pueden no incluir las ventas más recientes.',action:'Revisar integraciones',section:'integraciones'});
   if(input.dispatch?.overdue)alerts.push({id:'meli-dispatch-overdue',kind:'danger',icon:'⏱',title:input.dispatch.overdue===1?'1 venta de Mercado Libre atrasada para despachar':`${input.dispatch.overdue} ventas de Mercado Libre atrasadas para despachar`,detail:'Ya pasó el plazo que dio Mercado Libre. Despachalas cuanto antes: cada venta con demora cuenta para tu reputación.',action:'Ver despachos',section:'despachos'});
   if(input.dispatch?.today)alerts.push({id:'meli-dispatch-today',kind:'warning',icon:'📦',title:input.dispatch.today===1?'Hoy vence 1 despacho de Mercado Libre':`Hoy vencen ${input.dispatch.today} despachos de Mercado Libre`,detail:input.dispatch.firstTodayTime?`El primero hay que despacharlo antes de las ${input.dispatch.firstTodayTime}.`:'Despachalos hoy para no sumar demoras en tu reputación.',action:'Ver despachos',section:'despachos'});
+  if(input.shippingRuleChange){const rule=input.shippingRuleChange;alerts.push({id:`meli-shipping-rule-${rule.threshold}`,kind:'warning',icon:'🚚',title:`Mercado Libre cambió el envío gratis obligatorio a ${money(rule.threshold)}`,detail:`Ahora es desde ${money(rule.threshold)} (antes, desde ${money(rule.previous)}). Mirá en el simulador cuánto te queda con tus precios.`,action:'Simular precios',section:'precio-meli'});}
   if(input.missingCosts>0)alerts.push({id:'costs',kind:'danger',icon:'$',title:`${input.missingCosts} SKU sin costo`,detail:'La ganancia de las órdenes con estos productos puede estar sobreestimada.',action:'Completar costos',section:'costos'});
 
   const losingCampaigns=input.campaigns.filter(row=>row.verdict==='pierde'&&row.spend>=settings.campaignMinSpend);

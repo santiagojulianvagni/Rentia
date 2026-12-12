@@ -4,7 +4,7 @@
 import type { MeliPostSale } from '../../lib/meli-post-sale';
 import { type ProductAdsData } from '../../components/product-ads';
 import { createContext, useContext, useEffect, useId, useMemo, useRef, useState } from 'react';
-import { PackageCheck, Repeat, CalendarHeart, ShoppingBasket, Store, CalendarRange, Wallet, ArrowLeftRight, BadgeDollarSign, Boxes, CreditCard, FileChartColumn, LayoutDashboard, Megaphone, PackageSearch, PlugZap, ShieldCheck, ShoppingCart, SlidersHorizontal, Sparkles, Trophy, FileSpreadsheet, Calculator, UsersRound, X, type LucideIcon } from 'lucide-react';
+import { Tag, PackageCheck, Repeat, CalendarHeart, ShoppingBasket, Store, CalendarRange, Wallet, ArrowLeftRight, BadgeDollarSign, Boxes, CreditCard, FileChartColumn, LayoutDashboard, Megaphone, PackageSearch, PlugZap, ShieldCheck, ShoppingCart, SlidersHorizontal, Sparkles, Trophy, FileSpreadsheet, Calculator, UsersRound, X, type LucideIcon } from 'lucide-react';
 import type { ProductCostRow } from '../../components/product-costs';
 import ThemedSelect from '../../components/themed-select';
 import HelpPopover from '../../components/term-help';
@@ -40,6 +40,7 @@ export const overviewSections:NavItem[]=[
   {id:'cashflow',label:'Cashflow',icon:Wallet},
   {id:'resultados',label:'Estado de resultados',icon:FileSpreadsheet},
   {id:'simulador',label:'Simulador de lanzamiento',icon:Calculator},
+  {id:'precio-meli',label:'Simulador de precio',icon:Tag},
   {id:'acciones',label:'Acciones',icon:Sparkles},
   {id:'calidad',label:'Calidad de datos',icon:ShieldCheck},
   {id:'informes',label:'Informes',icon:FileChartColumn},
@@ -83,8 +84,10 @@ export type DataQuality={postSale?:{refundLoss?:number;refundPending?:number;cla
 export type SyncReliability={events:{total:number;processed:number;failed:number;pending:number;lastReceivedAt:string|null;lastProcessedAt:string|null};lastReconciliation:{trigger_source?:string;status?:string;started_at?:string;completed_at?:string;error?:string|null}|null};
 export type SyncState=null|{status:string;last_started_at:string|null;last_completed_at:string|null;last_error:string|null;orders_synced:number;products_synced:number;details_version:number;webhook_status:string;last_webhook_at:string|null;webhooks_registered_at:string|null;webhook_error:string|null;reliability?:SyncReliability};
 export type MetaAccount={external_account_id:string;name:string;currency:string;timezone_name:string|null;account_status:number;selected:number;synced_at:string};
-export type MetaCampaign={external_campaign_id:string;name:string;status:string|null;effective_status:string|null;daily_budget:number;lifetime_budget:number;spend:number;impressions:number;clicks:number;purchases:number;purchase_value:number;reported_roas:number;cpa:number};
-export type MetaAdsData={accounts:MetaAccount[];selected:MetaAccount|null;sync:SyncState;summary:{spend:number;impressions:number;clicks:number;purchases:number;purchaseValue:number;reportedRoas:number;cpa:number;ctr:number;cpc:number};campaigns:MetaCampaign[];daily:Array<{date:string;spend:number;impressions:number;clicks:number;purchases:number;purchase_value:number}>};
+export type MetaCampaign={external_campaign_id:string;name:string;status:string|null;effective_status:string|null;daily_budget:number;lifetime_budget:number;objective?:string|null;bid_strategy?:string|null;start_time?:string|null;stop_time?:string|null;adset_daily_budget?:number;adset_lifetime_budget?:number;active_adsets?:number;spend:number;impressions:number;clicks:number;purchases:number;purchase_value:number;reported_roas:number;cpa:number};
+export type MetaAdsData={accounts:MetaAccount[];selected:MetaAccount|null;sync:SyncState;summary:{spend:number;impressions:number;clicks:number;purchases:number;purchaseValue:number;reportedRoas:number;cpa:number;ctr:number;cpc:number};campaigns:MetaCampaign[];daily:Array<{date:string;spend:number;impressions:number;clicks:number;purchases:number;purchase_value:number}>;pacing?:MetaPacing|null};
+// Ritmo de gasto de Meta: siempre de las últimas semanas, no del período elegido.
+export type MetaPacing={today:number;yesterday:number;average:number;min:number;max:number;days:number;vsAverage:number|null;activeBudget:number;budgetUse:number|null;monthToDate:number;projection:number|null;todayDate:string;activeCampaigns:number;streaks:Record<string,number>;series:Array<{date:string;spend:number}>;averages:Record<string,number>};
 export type Dashboard={historyFrom?:string|null;meliAds?:ProductAdsData;metrics:{refundLoss?:number;meliAdSpend?:number;totalAdSpend?:number;meliAdsComparable?:boolean;revenue:number;externalRevenue:number;totalRevenue:number;profitBeforeAds:number;profit:number;margin:number;orders:number;externalOrders:number;totalOrders:number;aov:number;totalAov:number;netRevenue:number;productCost:number;shipping:number;commissions:number;taxes:number;additional:number;fixedCosts?:number;marginBeforeFixed?:number;adSpend:number;metaReportedRevenue:number;metaPurchases:number;reportedRoas:number;blendedRoas:number;cpa:number;adSpendComparable:boolean;metaCurrency:string};ads:{connected:boolean;selected:MetaAccount|null;sync:SyncState};integrations?:{tiendanube?:{paymentAccess:boolean}};orders:OrderRow[];paymentMethods?:string[];products:ProductRow[];metaTimeline?:TimelinePoint[];timeline:TimelinePoint[];channelTimelines?:Record<string,TimelinePoint[]>;channels:ChannelRow[];exchangeRate:ExchangeRate|null;sync:SyncState;quality:DataQuality};
 export type CostRule={due_day?:number|null;id:number;category:'commission'|'additional';name:string;match_value:string|null;calculation:'hybrid'|'fixed_monthly'|'percentage_revenue';amount:number;percentage:number;starts_at:string|null;ends_at:string|null;enabled:number};
 export type SubscriptionPlan=RentiaPlan;

@@ -2,6 +2,20 @@ import { NextResponse } from 'next/server';
 import { getMetaAnalyticsData } from '../../../db/database';
 import {planAnalyticsRange} from '../../../server/analytics-window';
 import { route } from '../../../server/http/route';
+import {campaignAverages,campaignDailyBudget,campaignIsActive,dailySeries,dayInZone,overBudgetStreak,spendPacing} from '../../../lib/ad-pacing';
+
+// Ritmo de gasto (hoy, ayer, promedio, mes) y racha de días por encima del presupuesto de cada
+// campaña activa. Se calcula con las últimas semanas, sin importar el período elegido en el panel.
+function pacing(data:Awaited<ReturnType<typeof getMetaAnalyticsData>>) {
+  if (!data.selected) return null;
+  const today=dayInZone((data.selected as {timezone_name?:string|null}).timezone_name);
+  const active=data.campaigns.filter(campaignIsActive);
+  const activeBudget=active.reduce((sum,row)=>sum+campaignDailyBudget(row),0);
+  const streaks:Record<string,number>={};
+  for (const row of active) {const streak=overBudgetStreak(data.recent,String(row.external_campaign_id),campaignDailyBudget(row),today);if(streak)streaks[String(row.external_campaign_id)]=streak;}
+  const pace=spendPacing({rows:data.recent,today,activeBudget});
+  return {...pace,todayDate:today,activeCampaigns:active.length,streaks,series:dailySeries(data.recent,today),averages:campaignAverages(data.recent,today,pace.days)};
+}
 
 function normalized(data:Awaited<ReturnType<typeof getMetaAnalyticsData>>) {
   const summary={
@@ -18,6 +32,7 @@ function normalized(data:Awaited<ReturnType<typeof getMetaAnalyticsData>>) {
       return {...row,spend,purchases,purchase_value:purchaseValue,impressions:Number(row.impressions||0),clicks:Number(row.clicks||0),reported_roas:spend?purchaseValue/spend:0,cpa:purchases?spend/purchases:0};
     }),
     daily:data.daily,
+    pacing:pacing(data),
   };
 }
 

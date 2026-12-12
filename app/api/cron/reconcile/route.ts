@@ -10,6 +10,7 @@ import {dailyBillingMaintenance} from '../../../../lib/billing-checkout';
 import {dailyTrialNotifications} from '../../../../lib/notifications';
 import {weeklySummaryEmails} from '../../../../server/weekly-email';
 import {dailyMeliDispatchNotices} from '../../../../lib/meli-dispatch-notices';
+import {refreshMeliShippingRule} from '../../../../lib/meli-shipping-rule-sync';
 
 function secureEqual(left:string,right:string) {
   if (left.length!==right.length) return false;
@@ -51,7 +52,9 @@ export async function POST(request:Request) {
   const weekly=await weeklySummaryEmails().catch(()=>({error:'weekly_summary_failed'}));
   // Despachos de Mercado Libre: aviso de la mañana con lo que vence hoy (y los atrasados).
   const dispatch=mercadoLibreConfigured()?await dailyMeliDispatchNotices().catch(()=>({error:'dispatch_notices_failed'})):null;
-  return NextResponse.json({ok:true,processed:results.length+mercadolibre.length+productAds.length,results,mercadolibre,productAds,billing,trials,weekly,dispatch});
+  // Regla de envío gratis obligatorio de Mercado Libre: se revisa una vez por día con sus tarifas oficiales.
+  const shippingRule=mercadoLibreConfigured()?await refreshMeliShippingRule().catch(()=>({error:'shipping_rule_failed'})):null;
+  return NextResponse.json({ok:true,processed:results.length+mercadolibre.length+productAds.length,results,mercadolibre,productAds,billing,trials,weekly,dispatch,shippingRule});
 }
 
 // Vercel Cron Jobs call the path with GET.

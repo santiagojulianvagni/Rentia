@@ -9,7 +9,7 @@ import { formatRate, metricHint, reputationAtRisk, reputationView, type ColorId,
 // sincronización); el panel los vuelve a pedir cuando cambian los datos del resumen y recalcula
 // "atrasada" / "vence hoy" cada minuto con la hora actual.
 
-export type MeliOpsData={connected:boolean;dispatch:DispatchRow[];reputation:{site:string|null;data:StoredReputation|null;checkedAt:string}|null};
+export type MeliOpsData={connected:boolean;dispatch:DispatchRow[];reputation:{site:string|null;data:StoredReputation|null;checkedAt:string}|null;shippingRuleChange?:{threshold:number;previous:number;changedAt:string}|null};
 
 export function useMeliOps(refreshKey:unknown) {
   const [data,setData]=useState<MeliOpsData|null>(null);
@@ -22,7 +22,7 @@ export function useMeliOps(refreshKey:unknown) {
   useEffect(()=>{queueMicrotask(()=>setNow(new Date()));const timer=window.setInterval(()=>setNow(new Date()),60000);return ()=>window.clearInterval(timer);},[]);
   const dispatch=data&&now?classifyDispatch(data.dispatch,now):null;
   const firstToday=dispatch?.items.find(item=>item.state==='today');
-  return {data,now,dispatch,alert:dispatch?{overdue:dispatch.overdue,today:dispatch.today,firstTodayTime:firstToday?.shipBy?argentinaTime(firstToday.shipBy):null}:null};
+  return {data,now,dispatch,shippingRuleChange:data?.shippingRuleChange??null,alert:dispatch?{overdue:dispatch.overdue,today:dispatch.today,firstTodayTime:firstToday?.shipBy?argentinaTime(firstToday.shipBy):null}:null};
 }
 
 const MAX_ROWS=6;

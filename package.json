@@ -14,7 +14,7 @@
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
     "test": "node --test \"tests/*.test.mjs\"",
-    "test:integration": "node scripts/test-connection-health.cjs && node scripts/test-meli-billing.cjs && node scripts/test-mercadolibre-oauth.cjs && node scripts/test-mercadolibre.cjs && node scripts/test-product-ads-refunds.cjs"
+    "test:integration": "node scripts/test-connection-health.cjs && node scripts/test-meli-billing.cjs && node scripts/test-mercadolibre-oauth.cjs && node scripts/test-mercadolibre.cjs && node scripts/test-product-ads-refunds.cjs && node scripts/test-meli-price.cjs"
   },
   "dependencies": {
     "@clerk/localizations": "^4.17.1",

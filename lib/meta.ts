@@ -13,7 +13,7 @@ import {
 } from '../db/database';
 import { decryptToken } from './token-crypto';
 import {importHistoryStart} from './import-history';
-import type {CreativeRow} from './creative-analysis';
+import type {CreativeBudget,CreativeRow} from './creative-analysis';
 
 type UnknownRecord=Record<string,unknown>;
 type MetaPage={data?:unknown[];paging?:{next?:string}};
@@ -90,6 +90,21 @@ function actionValue(value:unknown) {
   return 0;
 }
 
+// Suma el presupuesto de los conjuntos activos de cada campaña (Meta los informa en centavos).
+export function adsetBudgetsByCampaign(rows:UnknownRecord[]) {
+  const out=new Map<string,{daily:number;lifetime:number;active:number;bidStrategy:string|null}>();
+  for (const row of rows) {
+    const campaign=text(row.campaign_id);if(!campaign)continue;
+    const current=out.get(campaign)||{daily:0,lifetime:0,active:0,bidStrategy:null};
+    if (text(row.effective_status).toUpperCase()==='ACTIVE') {
+      current.daily+=number(row.daily_budget)/100;current.lifetime+=number(row.lifetime_budget)/100;current.active++;
+      current.bidStrategy=current.bidStrategy||text(row.bid_strategy)||null;
+    }
+    out.set(campaign,current);
+  }
+  return out;
+}
+
 export async function syncMetaAds(userId:string) {
   const runtime=metaRuntime();
   const integration=await getIntegrationCredentials(userId,'meta');
@@ -109,8 +124,8 @@ export async function syncMetaAds(userId:string) {
     const now=new Date();
     const fromDate=importHistoryStart(now).slice(0,10);
     const today=now.toISOString().slice(0,10);
-    const [campaignRows,insightRows]=await Promise.all([
-      fetchAll(`${accountId}/campaigns`,token,{fields:'id,name,status,effective_status,daily_budget,lifetime_budget',limit:'200'}),
+    const [campaignRows,insightRows,adsetRows]=await Promise.all([
+      fetchAll(`${accountId}/campaigns`,token,{fields:'id,name,status,effective_status,daily_budget,lifetime_budget,objective,bid_strategy,start_time,stop_time',limit:'200'}),
       fetchAll(`${accountId}/insights`,token,{
         level:'campaign',
         fields:'campaign_id,campaign_name,date_start,date_stop,spend,impressions,clicks,actions,action_values',
@@ -118,10 +133,16 @@ export async function syncMetaAds(userId:string) {
         time_increment:'1',
         limit:'500',
       }),
+      // Presupuesto de los conjuntos (campañas con presupuesto por conjunto). Si falla, la campaña queda sin ese dato.
+      fetchAll(`${accountId}/adsets`,token,{fields:'campaign_id,effective_status,daily_budget,lifetime_budget,bid_strategy',limit:'500'},5).catch(()=>[] as UnknownRecord[]),
     ]);
+    const adsetBudgets=adsetBudgetsByCampaign(adsetRows);
     const campaigns:MetaCampaignInput[]=campaignRows.map(row=>({
       externalId:text(row.id),name:text(row.name)||'Campaña sin nombre',status:text(row.status)||null,effectiveStatus:text(row.effective_status)||null,
       dailyBudget:number(row.daily_budget)/100,lifetimeBudget:number(row.lifetime_budget)/100,
+      objective:text(row.objective)||null,bidStrategy:text(row.bid_strategy)||adsetBudgets.get(text(row.id))?.bidStrategy||null,
+      startTime:text(row.start_time)||null,stopTime:text(row.stop_time)||null,
+      adsetDailyBudget:adsetBudgets.get(text(row.id))?.daily||0,adsetLifetimeBudget:adsetBudgets.get(text(row.id))?.lifetime||0,activeAdsets:adsetBudgets.get(text(row.id))?.active||0,
     })).filter(campaign=>Boolean(campaign.externalId));
     const insights:MetaInsightInput[]=insightRows.map(row=>({
       campaignId:text(row.campaign_id),date:text(row.date_start),spend:number(row.spend),impressions:Math.round(number(row.impressions)),clicks:Math.round(number(row.clicks)),
@@ -175,6 +196,18 @@ function actionWindow(value:unknown,window:string) {
 function actionCount(value:unknown,type:string) {
   return list(value).map(record).filter(action=>text(action.action_type)===type).reduce((sum,action)=>sum+number(action.value),0);
 }
+// Presupuesto que tiene asignado un anuncio: el de su conjunto o, si el presupuesto está en la
+// campaña (Advantage+ / CBO), el de la campaña, compartido entre sus conjuntos. Meta lo informa en centavos.
+export function adBudget(detail:UnknownRecord):CreativeBudget|null {
+  const sources:Array<['conjunto'|'campaña',UnknownRecord]>=[['conjunto',record(detail.adset)],['campaña',record(detail.campaign)]];
+  for (const [level,source] of sources) {
+    const id=text(source.id),daily=number(source.daily_budget)/100,total=number(source.lifetime_budget)/100;
+    if (daily>0) return {id:id||level,level,period:'día',amount:daily};
+    if (total>0) return {id:id||level,level,period:'total',amount:total};
+  }
+  return null;
+}
+
 export async function fetchMetaCreatives(userId:string,since:string,until:string) {
   const runtime=metaRuntime();
   const integration=await getIntegrationCredentials(userId,'meta');
@@ -197,7 +230,7 @@ export async function fetchMetaCreatives(userId:string,since:string,until:string
   for (let index=0;index<metrics.length;index+=50) {
     const ids=metrics.slice(index,index+50).map(row=>row.adId);
     // Mismo pedido que la revisión de UTMs (cuenta → anuncios), filtrado por los anuncios del período.
-    const found=await fetchAll(`${selected.external_account_id}/ads`,token,{fields:'id,effective_status,creative.thumbnail_width(480).thumbnail_height(480){thumbnail_url,image_url,object_type,video_id}',filtering:JSON.stringify([{field:'ad.id',operator:'IN',value:ids}]),limit:'50'},2).catch(()=>[] as UnknownRecord[]);
+    const found=await fetchAll(`${selected.external_account_id}/ads`,token,{fields:'id,effective_status,adset{id,daily_budget,lifetime_budget},campaign{id,daily_budget,lifetime_budget},creative.thumbnail_width(480).thumbnail_height(480){thumbnail_url,image_url,object_type,video_id}',filtering:JSON.stringify([{field:'ad.id',operator:'IN',value:ids}]),limit:'50'},2).catch(()=>[] as UnknownRecord[]);
     for (const row of found) details.set(text(row.id),row);
   }
   const ads=metrics.map((row):CreativeRow=>{
@@ -205,7 +238,7 @@ export async function fetchMetaCreatives(userId:string,since:string,until:string
     const video=row.videoViews3s>0||Boolean(text(creative.video_id))||text(creative.object_type).toUpperCase()==='VIDEO';
     // La imagen original si es un anuncio de imagen; si no, la miniatura grande del video.
     const thumbnail=text(creative.image_url)||text(creative.thumbnail_url);
-    return {...row,status:text(detail.effective_status),kind:video?'video':'imagen',thumbnail:/^https:\/\//.test(thumbnail)?thumbnail:null};
+    return {...row,status:text(detail.effective_status),kind:video?'video':'imagen',thumbnail:/^https:\/\//.test(thumbnail)?thumbnail:null,budget:adBudget(detail)};
   });
   return {account:{id:selected.external_account_id,name:selected.name||selected.external_account_id},currency:selected.currency||'ARS',ads};
 }

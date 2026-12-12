@@ -17,14 +17,16 @@ process.env.TOKEN_ENCRYPTION_KEY=Buffer.alloc(32,5).toString('base64');
 process.env.META_APP_SECRET='synthetic-meta-secret';
 const {setDatabase}=await import('../db/client.ts');
 const database=await import('../db/database.ts');
-const {syncMetaAds}=await import('../lib/meta.ts');
+const {syncMetaAds,adBudget}=await import('../lib/meta.ts');
 const {encryptToken}=await import('../lib/token-crypto.ts');
 const adsEndpoint=await import('../app/api/ads/route.ts');
 
 const day=new Date(Date.now()-86400000).toISOString().slice(0,10);
 const graph={
   'me/adaccounts':{data:[{id:'act_1',name:'Cuenta principal',account_status:1,currency:'ARS',timezone_name:'America/Argentina/Buenos_Aires'},{id:'act_2',name:'Otra cuenta',account_status:1,currency:'USD'}]},
-  'act_1/campaigns':{data:[{id:'c1',name:'Prospección',status:'ACTIVE',effective_status:'ACTIVE',daily_budget:'150000'},{id:'c2',name:'Retargeting',status:'PAUSED',effective_status:'PAUSED',lifetime_budget:'900000'}]},
+  'act_1/campaigns':{data:[{id:'c1',name:'Prospección',status:'ACTIVE',effective_status:'ACTIVE',daily_budget:'150000',objective:'OUTCOME_SALES',bid_strategy:'LOWEST_COST_WITHOUT_CAP',stop_time:'2027-01-31T23:59:00-0300'},{id:'c2',name:'Retargeting',status:'PAUSED',effective_status:'PAUSED',lifetime_budget:'900000'}]},
+  // Conjuntos: solo los activos suman presupuesto.
+  'act_1/adsets':{data:[{campaign_id:'c2',effective_status:'ACTIVE',daily_budget:'40000'},{campaign_id:'c2',effective_status:'ACTIVE',daily_budget:'60000',bid_strategy:'COST_CAP'},{campaign_id:'c2',effective_status:'PAUSED',daily_budget:'99900'}]},
   'act_1/insights':{data:[
     {campaign_id:'c1',campaign_name:'Prospección',date_start:day,date_stop:day,spend:'1500.50',impressions:'12000',clicks:'340',actions:[{action_type:'omni_purchase',value:'4'}],action_values:[{action_type:'omni_purchase',value:'60000'}]},
     {campaign_id:'c2',campaign_name:'Retargeting',date_start:day,date_stop:day,spend:'499.50',impressions:'3000',clicks:'90',actions:[{action_type:'purchase',value:'1'}],action_values:[{action_type:'purchase',value:'15000'}]},
@@ -71,9 +73,24 @@ test('Meta sync stores accounts, campaigns and daily insights, and the ads endpo
   assert.equal(body.summary.spend,2000);
   assert.equal(body.summary.reportedRoas,37.5);
   assert.equal(body.campaigns.find(row=>row.external_campaign_id==='c1').reported_roas,60000/1500.5);
+  // Configuración de cada campaña y presupuesto sumado de sus conjuntos activos.
+  const c1=body.campaigns.find(row=>row.external_campaign_id==='c1'),c2=body.campaigns.find(row=>row.external_campaign_id==='c2');
+  assert.deepEqual([c1.objective,c1.bid_strategy,c1.stop_time],['OUTCOME_SALES','LOWEST_COST_WITHOUT_CAP','2027-01-31T23:59:00-0300']);
+  assert.deepEqual([c2.adset_daily_budget,c2.active_adsets,c2.bid_strategy],[1000,2,'COST_CAP']);
+  // Ritmo de gasto: solo cuenta el presupuesto de las campañas activas (c1: 1.500 por día).
+  assert.equal(body.pacing.activeBudget,1500);
+  assert.equal(body.pacing.activeCampaigns,1);
+  assert.equal(body.pacing.today+body.pacing.yesterday+body.pacing.average>0,true);
 
   // Switching the selected account only shows that account's data.
   assert.equal(await database.selectMetaAdAccount('store-meta','act_2'),true);
   assert.equal((await database.getMetaAnalyticsData('store-meta',30)).summary.spend,0);
   setDatabase(null);await pg.close();
+});
+
+test('creative budget comes from the ad set, or from the campaign when the budget lives there',()=>{
+  assert.deepEqual(adBudget({adset:{id:'s1',daily_budget:'250000'},campaign:{id:'c1',daily_budget:'900000'}}),{id:'s1',level:'conjunto',period:'día',amount:2500});
+  assert.deepEqual(adBudget({adset:{id:'s1'},campaign:{id:'c1',daily_budget:'900000'}}),{id:'c1',level:'campaña',period:'día',amount:9000});
+  assert.deepEqual(adBudget({adset:{id:'s1',lifetime_budget:'5000000'}}),{id:'s1',level:'conjunto',period:'total',amount:50000});
+  assert.equal(adBudget({}),null);
 });

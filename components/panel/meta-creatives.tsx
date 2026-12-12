@@ -60,7 +60,7 @@ export default function MetaCreatives({money,margin,averageTicket,onConnect}:{mo
   },[preview]);
 
   const visibleRows=useMemo(()=>data?data.ads.filter(ad=>!onlyActive||adState(ad.status)[0]==='activo'):[],[data,onlyActive]);
-  const analysis=useMemo(()=>data?analyzeCreatives(visibleRows,{margin,averageTicket,clickOnly}):null,[data,visibleRows,margin,averageTicket,clickOnly]);
+  const analysis=useMemo(()=>data?analyzeCreatives(visibleRows,{margin,averageTicket,clickOnly,currency:data.currency||'ARS'}):null,[data,visibleRows,margin,averageTicket,clickOnly]);
   const hidden=data?data.ads.length-visibleRows.length:0;
   const currency=data?.currency||'ARS';
   const shown=useMemo(()=>{
@@ -98,6 +98,7 @@ export default function MetaCreatives({money,margin,averageTicket,onConnect}:{mo
       <div><small>Gasto del período</small><b className="p-mono">{money(summary.spend,currency)}</b></div>
       <div><small>Ganancia real</small><b className={`p-mono ${summary.profit===null?'':summary.profit>=0?'p-pos':'p-neg'}`}>{summary.profit===null?'—':money(summary.profit,currency)}</b></div>
       <div><small>En anuncios sin ventas</small><b className={`p-mono ${summary.spendWithoutSales>0?'p-neg':''}`}>{money(summary.spendWithoutSales,currency)}</b></div>
+      <div title="Suma del presupuesto diario de los conjuntos (o campañas) de estos anuncios, cada uno contado una vez."><small>Presupuesto asignado</small><b className="p-mono">{summary.dailyBudgets?`${money(summary.dailyBudget,currency)} / día`:'—'}</b>{summary.lifetimeBudgets>0&&<small className="p-sub">+ {summary.lifetimeBudgets} con presupuesto total</small>}</div>
     </div>
     <div className="p-crStats">
       <div><small>Para escalar</small><b className="p-pos">{summary.escalar}</b></div>
@@ -108,7 +109,7 @@ export default function MetaCreatives({money,margin,averageTicket,onConnect}:{mo
     </div>
     {!analysis.breakEven&&<div className="p-note p-warn">Todavía no sabemos tu margen: cargá el costo de tus productos para calcular la ganancia real de cada anuncio.</div>}
     {data.store&&data.store.ordersWithUtm===0&&<div className="p-note">Para confirmar desde tu tienda qué anuncio trajo cada venta, pegá los parámetros de URL de Rentia en tus anuncios (Publicidad → UTMs y nombres). Las ventas que entren desde ahora con esos parámetros aparecen como “Confirmadas por tu tienda”.</div>}
-    {analysis.insight&&<div className="p-crInsight"><Lightbulb className="p-i" aria-hidden="true"/><span>{analysis.insight}</span></div>}
+    {analysis.insights.map(text=><div className="p-crInsight" key={text}><Lightbulb className="p-i" aria-hidden="true"/><span>{text}</span></div>)}
     <div className="p-crTools">
       <div className="p-simChips" role="group" aria-label="Tipo de creativo">{(['todos','video','imagen'] as const).map(value=><button type="button" key={value} className={kind===value?'p-on':undefined} aria-pressed={kind===value} onClick={()=>setKind(value)}>{value==='todos'?'Todos':value==='video'?'Videos':'Imágenes'}</button>)}</div>
       <label className="p-check p-crToggle"><input type="checkbox" checked={onlyActive} onChange={event=>setOnlyActive(event.target.checked)}/><span>Solo activos{hidden>0?` (${hidden} pausado${hidden===1?'':'s'} o dado${hidden===1?'':'s'} de baja)`:''}</span></label>
@@ -123,6 +124,7 @@ export default function MetaCreatives({money,margin,averageTicket,onConnect}:{mo
         <small className="p-sub p-crCamp" title={`${ad.campaign} · ${ad.adset}`}>{ad.campaign}{ad.adset?` · ${ad.adset}`:''}</small>
         <dl>
           <dt>Gasto</dt><dd className="p-mono">{money(ad.spend,currency)}</dd>
+          <dt title={ad.budget?.level==='campaña'?'El presupuesto está en la campaña y lo comparten todos sus conjuntos.':'Presupuesto del conjunto de anuncios donde está este anuncio.'}>Presupuesto</dt><dd className="p-mono">{ad.budget?<><span style={{whiteSpace:'nowrap'}}>{money(ad.budget.amount,currency)}{ad.budget.period==='día'?'/día':' total'}</span><small className="p-sub" style={{display:'block'}}>{ad.budget.level==='campaña'?'de la campaña (compartido)':'del conjunto'}</small></>:'—'}</dd>
           <dt>Ganancia real</dt><dd className={`p-mono ${ad.profit===null?'':ad.profit>=0?'p-pos':'p-neg'}`}>{ad.profit===null?'—':money(ad.profit,currency)}</dd>
           <dt>ROAS</dt><dd className="p-mono">{times(ad.roas)}{analysis.breakEven?<small className="p-sub"> / {times(analysis.breakEven)}</small>:null}</dd>
           {ad.kind==='video'?<><dt>Hook rate</dt><dd className="p-mono">{percent(ad.hookRate)}</dd><dt>Retención</dt><dd className="p-mono">{percent(ad.holdRate)}</dd></>

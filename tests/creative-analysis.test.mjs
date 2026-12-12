@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 
 // Creativos: veredicto de cada anuncio según su ROAS contra el de equilibrio, con un mínimo de
 // gasto para decidir, y el porqué cuando conviene apagarlo.
-const {analyzeCreatives,confirmSales}=await import('../lib/creative-analysis.ts');
+const analyzeModule=await import('../lib/creative-analysis.ts');
+const {analyzeCreatives,confirmSales}=analyzeModule;
 const ad=(id,extra)=>({adId:id,name:id,campaign:'Ventas',adset:'Frío',status:'ACTIVE',kind:'video',thumbnail:null,spend:0,impressions:10000,linkClicks:150,purchases:0,purchaseValue:0,videoViews3s:3000,thruplays:600,purchasesClick:extra?.purchases??0,purchaseValueClick:extra?.purchaseValue??0,...extra});
 
 test('creatives get a verdict against the break-even ROAS',()=>{
@@ -72,4 +73,24 @@ test('store orders confirm the ad that brought them through utm_content',()=>{
   assert.deepEqual(result.ads.map(row=>row.confirmed),[{orders:1,revenue:123748},{orders:0,revenue:0}]);
   assert.equal(result.ordersWithUtm,2);
   assert.equal(result.ordersFromMeta,1);
+});
+
+test('lectura de creativos: el que más ganancia dejó al lado de cuánto gastó',()=>{
+  const {creativeInsights,assignedBudget}=analyzeModule;
+  // Margen 60 % → equilibrio 1,67x. "Demos UGC" deja más que nadie pero es el 2.º en gasto.
+  const rows=[
+    ad('Testing',{spend:300000,purchaseValue:240000,purchases:4,budget:{id:'c1',level:'campaña',period:'día',amount:20000}}),
+    ad('Demos UGC',{spend:200000,purchaseValue:900000,purchases:18,budget:{id:'s1',level:'conjunto',period:'día',amount:10000}}),
+    ad('Demos UGC v2',{spend:120000,purchaseValue:300000,purchases:6,budget:{id:'s1',level:'conjunto',period:'día',amount:10000}}),
+    ad('Lanzamiento',{spend:60000,purchaseValue:150000,purchases:3,budget:{id:'s9',level:'conjunto',period:'total',amount:500000}}),
+  ];
+  const {ads,summary,insights}=analyzeCreatives(rows,{margin:0.6,averageTicket:50000,currency:'ARS'});
+  assert.match(insights[0],/^"Demos UGC" es el anuncio que más ganancia dejó \(.*\), pero también es uno de los que más gastó: .*, el 2\.º de 4\.$/);
+  assert.match(insights[1],/^"Testing" es el que más gastó \(.*\) y perdió /);
+  // El conjunto s1 tiene dos anuncios pero se cuenta una vez; el presupuesto total va aparte.
+  assert.deepEqual(assignedBudget(rows),{dailyBudget:30000,dailyBudgets:2,lifetimeBudgets:1});
+  assert.equal(summary.dailyBudget,30000);
+  // Si además es el que más gastó, lo dice con el porcentaje de lo invertido.
+  const solo=creativeInsights(ads.filter(row=>row.adId!=='Testing'),'ARS');
+  assert.match(solo[0],/pero también es el que más gastó: .*, el 53 % de lo invertido\.$/);
 });

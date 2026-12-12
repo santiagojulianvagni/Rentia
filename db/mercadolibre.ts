@@ -157,3 +157,24 @@ export async function saveMeliReputation(userId:string,sellerId:string,lease:str
   await database().prepare(`INSERT INTO meli_reputation (user_id,seller_id,site_id,reputation_json,error,checked_at) SELECT ?,?,?,?,?,? WHERE ${writeGuard} ON CONFLICT(user_id) DO UPDATE SET seller_id=excluded.seller_id,site_id=COALESCE(excluded.site_id,meli_reputation.site_id),reputation_json=CASE WHEN excluded.error IS NULL OR meli_reputation.seller_id<>excluded.seller_id THEN excluded.reputation_json ELSE meli_reputation.reputation_json END,error=excluded.error,checked_at=excluded.checked_at`)
     .bind(userId,sellerId,input.siteId,input.reputationJson,input.error,new Date().toISOString(),...guardValues(userId,lease,sellerId)).run();
 }
+
+// Regla de envío gratis obligatorio de Mercado Libre (una por sitio, igual para todas las tiendas).
+export type MeliShippingRule={site_id:string;free_shipping_threshold:number;previous_threshold:number|null;status:'confirmado'|'dudoso';checked_at:string;changed_at:string|null;note:string|null};
+export async function getMeliShippingRule(siteId='MLA') {
+  const row=await database().prepare('SELECT site_id,free_shipping_threshold,previous_threshold,status,checked_at,changed_at,note FROM meli_shipping_rules WHERE site_id=?').bind(siteId).first<MeliShippingRule>();
+  return row?{...row,free_shipping_threshold:Number(row.free_shipping_threshold),previous_threshold:row.previous_threshold===null?null:Number(row.previous_threshold)}:null;
+}
+export async function saveMeliShippingRule(rule:MeliShippingRule) {
+  await database().prepare('INSERT INTO meli_shipping_rules (site_id,free_shipping_threshold,previous_threshold,status,checked_at,changed_at,note) VALUES (?,?,?,?,?,?,?) ON CONFLICT(site_id) DO UPDATE SET free_shipping_threshold=excluded.free_shipping_threshold,previous_threshold=excluded.previous_threshold,status=excluded.status,checked_at=excluded.checked_at,changed_at=excluded.changed_at,note=excluded.note')
+    .bind(rule.site_id,rule.free_shipping_threshold,rule.previous_threshold,rule.status,rule.checked_at,rule.changed_at,rule.note).run();
+}
+// Publicaciones de Mercado Libre de una tienda con precio cerca de un monto: para comparar con la marca
+// "envío gratis obligatorio" que pone Mercado Libre en cada una.
+export async function meliItemsNearPrice(userId:string,price:number,each=3) {
+  const query="SELECT external_product_id AS id,MAX(price) AS price FROM product_variants WHERE user_id=? AND provider='mercadolibre' AND price>0 GROUP BY external_product_id HAVING MAX(price)";
+  const [below,above]=await Promise.all([
+    database().prepare(`${query}<? AND MAX(price)>=? ORDER BY MAX(price) DESC LIMIT ?`).bind(userId,price,price*0.5,each).all<{id:string;price:number}>(),
+    database().prepare(`${query}>=? AND MAX(price)<=? ORDER BY MAX(price) ASC LIMIT ?`).bind(userId,price,price*2,each).all<{id:string;price:number}>(),
+  ]);
+  return [...below.results,...above.results].map(row=>({id:String(row.id),price:Number(row.price)}));
+}

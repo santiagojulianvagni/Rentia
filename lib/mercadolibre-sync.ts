@@ -75,8 +75,10 @@ export class MeliClient {
     // Notification payloads never supply hosts, arbitrary URLs or credentials.
     const url=new URL(path,'https://api.mercadolibre.com');
     const allowed=/^\/orders\/(?:search|\d+)$/.test(url.pathname)||/^\/items\/[A-Z]{3}\d+$/.test(url.pathname)||/^\/shipments\/\d+(?:\/(?:costs|orders|sla))?$/.test(url.pathname)||url.pathname===`/users/${this.sellerId}/items/search`||url.pathname===`/users/${this.sellerId}`||/^\/billing\/integration\/periods\/key\/\d{4}-\d{2}-01\/group\/(ML|MP)\/details$/.test(url.pathname)||/^\/post-purchase\/v1\/claims\/\d+$/.test(url.pathname)||(url.pathname==='/post-purchase/v1/claims/search'&&/^\d+$/.test(url.searchParams.get('order_id')||'')&&url.searchParams.get('players.user_id')===this.sellerId&&url.searchParams.get('players.role')==='respondent');
+    // Simulador de precio: tarifas oficiales de venta y costo del envío gratis de una publicación propia. Solo lectura.
+    const pricingAllowed=/^\/sites\/[A-Z]{3}\/listing_prices$/.test(url.pathname)||(url.pathname===`/users/${this.sellerId}/shipping_options/free`&&/^[A-Z]{3}\d+$/.test(url.searchParams.get('item_id')||''));
     const adsAllowed=(url.pathname==='/advertising/advertisers'&&url.searchParams.get('product_id')==='PADS')||/^\/advertising\/[A-Z]{3}\/advertisers\/\d+\/product_ads\/campaigns\/search$/.test(url.pathname)||/^\/advertising\/[A-Z]{3}\/product_ads\/campaigns\/\d+$/.test(url.pathname);
-    if(url.origin!=='https://api.mercadolibre.com'||!path.startsWith('/')||path.startsWith('//')||url.username||url.password||url.hash||!(allowed||adsAllowed))throw new MeliError('mercadolibre_invalid_resource');
+    if(url.origin!=='https://api.mercadolibre.com'||!path.startsWith('/')||path.startsWith('//')||url.username||url.password||url.hash||!(allowed||adsAllowed||pricingAllowed))throw new MeliError('mercadolibre_invalid_resource');
     let credentials=await accessToken(this.userId,this.deadline);
     if(credentials.row.external_store_id!==this.sellerId)throw new MeliError('mercadolibre_connection_changed');
     for(let attempt=0;attempt<2;attempt++) {

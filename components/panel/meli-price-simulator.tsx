@@ -1,0 +1,140 @@
+'use client';
+
+import { useEffect, useMemo, useState } from 'react';
+import { AlertTriangle, ArrowRight, Search } from 'lucide-react';
+import { channelRates, type ChannelInput } from '../../lib/launch-simulator';
+import { DEFAULT_FREE_SHIPPING_THRESHOLD, simulateMeliPrice, type MeliListing, type MeliPriceSide } from '../../lib/meli-price-calc';
+import { argentinaDay } from '../../lib/local-date';
+
+// Simulador de precio de Mercado Libre: "si le subo (o bajo) el precio, ¿cuánto me queda?". Usa las
+// tarifas oficiales de Mercado Libre para cada precio, así que si cambian, el cálculo cambia solo.
+type CatalogRow={provider:string;external_variant_id:string;product_name:string;sku:string|null;price:number;effective_cost:number;rentia_archived:number;units_sold:number};
+type Channel=ChannelInput&{provider:string};
+type Rule={threshold:number;status:'confirmado'|'dudoso';checkedAt:string|null;changedAt:string|null;previous:number|null;recent:boolean};
+type Quote={connected:boolean;threshold:number;rule?:Rule;listing:MeliListing;current:MeliPriceSide;proposed:MeliPriceSide};
+type Product={item:string;name:string;sku:string|null;price:number;cost:number;units:number};
+
+const DAY=24*60*60*1000;
+const iso=(value:number)=>new Date(value).toISOString().slice(0,10);
+const plain=(text:string)=>text.toLocaleLowerCase('es-AR').normalize('NFD').replace(/[̀-ͯ]/g,'');
+const number=(text:string)=>Number(text.replace(/[^\d,]/g,'').replace(',','.'))||0;
+const ERRORS:Record<string,string>={mercadolibre_rate_limit:'Mercado Libre nos pidió esperar un momento. Probá de nuevo en unos segundos.',mercadolibre_resource_unavailable:'Mercado Libre no encontró esta publicación. Puede estar finalizada.',mercadolibre_resource_owner:'Esta publicación no es de tu cuenta conectada.',mercadolibre_permission_missing:'Mercado Libre no dio permiso para consultar estas tarifas. Volvé a autorizar la cuenta en Integraciones.'};
+
+export default function MeliPriceSimulator({money,onConnect}:{money:(value:number)=>string;onConnect:()=>void}) {
+  const [catalog,setCatalog]=useState<Product[]|null>(null);
+  const [rates,setRates]=useState<{taxRate:number;otherRate:number}|null>(null);
+  const [query,setQuery]=useState('');
+  const [item,setItem]=useState<Product|null>(null);
+  const [price,setPrice]=useState('');
+  const [cost,setCost]=useState('');
+  const [freeBelow,setFreeBelow]=useState<boolean|null>(null);
+  const [quote,setQuote]=useState<Quote|null>(null);
+  const [state,setState]=useState<'idle'|'loading'|'error'|'disconnected'>('idle');
+  const [error,setError]=useState('');
+
+  useEffect(()=>{
+    const today=argentinaDay(new Date().toISOString()),base=Date.parse(`${today}T00:00:00Z`),range=`start=${iso(base-60*DAY)}&end=${iso(base-DAY)}`;
+    fetch(`/api/products/analytics?${range}`,{cache:'no-store'}).then(response=>response.ok?response.json():null).then((data:{products?:CatalogRow[]}|null)=>{
+      // Una fila por publicación (las variantes comparten precio y tarifas); el costo, de la primera variante con costo.
+      const byItem=new Map<string,Product>();
+      for (const row of data?.products||[]) {
+        if (row.provider!=='mercadolibre'||row.rentia_archived) continue;
+        const id=row.external_variant_id.split(':')[0];
+        if (!/^[A-Z]{3}\d+$/.test(id)) continue;
+        const current=byItem.get(id);
+        if (!current) byItem.set(id,{item:id,name:row.product_name,sku:row.sku,price:row.price,cost:row.effective_cost||0,units:row.units_sold||0});
+        else {current.units+=row.units_sold||0;if(!current.cost&&row.effective_cost)current.cost=row.effective_cost;}
+      }
+      setCatalog([...byItem.values()].sort((a,b)=>b.units-a.units));
+    }).catch(()=>setCatalog([]));
+    // Impuestos y otros costos variables: los de tus ventas reales de Mercado Libre de los últimos 60 días.
+    fetch(`/api/dashboard?${range}`,{cache:'no-store'}).then(response=>response.ok?response.json():null).then((data:{channels?:Channel[]}|null)=>{
+      const row=channelRates((data?.channels||[]).find(channel=>channel.provider==='mercadolibre'));
+      setRates({taxRate:row?.taxRate||0,otherRate:row?.otherRate||0});
+    }).catch(()=>setRates({taxRate:0,otherRate:0}));
+  },[]);
+
+  const proposedPrice=number(price);
+  useEffect(()=>{
+    if (!item) return;
+    const controller=new AbortController();
+    const timer=window.setTimeout(()=>{
+      setState('loading');setError('');
+      const params=new URLSearchParams({item:item.item});
+      if (proposedPrice>0) params.set('price',String(proposedPrice));
+      if (freeBelow!==null) params.set('free',freeBelow?'1':'0');
+      fetch(`/api/mercadolibre/price?${params}`,{cache:'no-store',signal:controller.signal}).then(async response=>{
+        const body=await response.json().catch(()=>null);
+        if (!response.ok) {setState('error');setError(ERRORS[body?.error as string]||'No pudimos consultar las tarifas de Mercado Libre. Probá de nuevo en unos minutos.');return;}
+        if (!body?.connected) {setState('disconnected');return;}
+        setQuote(body as Quote);setState('idle');
+      }).catch(()=>{if(!controller.signal.aborted){setState('error');setError('No pudimos consultar las tarifas de Mercado Libre. Probá de nuevo en unos minutos.');}});
+    },450);
+    return ()=>{controller.abort();window.clearTimeout(timer);};
+  },[item,proposedPrice,freeBelow]);
+
+  const matches=useMemo(()=>{const words=plain(query).split(/\s+/).filter(Boolean);return (catalog||[]).filter(row=>words.every(word=>plain(`${row.name} ${row.sku||''} ${row.item}`).includes(word))).slice(0,8);},[catalog,query]);
+  function choose(product:Product) {setItem(product);setQuery('');setPrice(String(product.price));setCost(product.cost?String(Math.round(product.cost)):'');setFreeBelow(null);setQuote(null);}
+
+  // Monto de envío gratis obligatorio: regla de Mercado Libre que Rentia revisa todos los días; no se edita.
+  const limit=quote?.rule?.threshold??quote?.threshold??DEFAULT_FREE_SHIPPING_THRESHOLD,rule=quote?.rule;
+  const shortDate=(value:string)=>new Date(value).toLocaleDateString('es-AR',{day:'numeric',month:'short'});
+  const recentChange=rule?.recent&&rule.changedAt&&rule.previous?rule:null;
+  const costs={unitCost:number(cost),taxRate:rates?.taxRate||0,otherRate:rates?.otherRate||0};
+  const fresh=quote&&item&&quote.listing.id===item.item?quote:null;
+  const now=fresh?simulateMeliPrice(fresh.current,costs):null,next=fresh?simulateMeliPrice(fresh.proposed,costs):null;
+  const delta=now&&next?next.profit-now.profit:0,priceDelta=fresh?fresh.proposed.price-fresh.current.price:0;
+  const crossesUp=fresh&&!fresh.current.mandatoryFree&&fresh.proposed.mandatoryFree,crossesDown=fresh&&fresh.current.mandatoryFree&&!fresh.proposed.mandatoryFree;
+  const signed=(value:number)=>`${value>0?'+':value<0?'−':''}${money(Math.abs(value))}`;
+  const chips=fresh?[[-10,'−10 %'],[-5,'−5 %'],[5,'+5 %'],[10,'+10 %']].map(([pct,label])=>[label as string,Math.round(fresh.current.price*(1+(pct as number)/100))] as const).concat(fresh.current.price>=limit?[[`Justo debajo de ${money(limit)}`,limit-1] as const]:[[`Desde ${money(limit)}`,limit] as const]):[];
+
+  const head=<div className="p-head"><div><div className="p-eyebrow">MERCADO LIBRE · TARIFAS OFICIALES</div><h1>Simulador de <em>precio</em></h1><p>Elegí una publicación, probá otro precio y mirá cuánto te queda de verdad: Rentia le pide a Mercado Libre la comisión, el costo fijo y el envío para cada precio. No cambia nada en tu publicación.</p></div></div>;
+  if (state==='disconnected') return <>{head}<div className="p-card p-empty"><p>Conectá Mercado Libre para simular precios con sus tarifas.</p><button type="button" className="p-btn p-primary p-small" onClick={onConnect}>Conectar Mercado Libre</button></div></>;
+  return <>
+    {head}
+    <div className="p-card p-reveal p-mps" style={{marginBottom:16}}>
+      <div className="p-mpsPick">
+        <label className="p-search" style={{flex:1}}><Search className="p-i" aria-hidden="true"/><input value={query} onChange={event=>setQuery(event.target.value)} placeholder={item?`${item.name} · cambiar de publicación`:'Buscá una publicación de Mercado Libre por nombre, SKU o MLA'} aria-label="Buscar publicación de Mercado Libre"/></label>
+      </div>
+      {query&&<ul className="p-mpsList">{matches.map(row=><li key={row.item}><button type="button" onClick={()=>choose(row)}><b>{row.name}</b><small className="p-sub">{row.item}{row.sku?` · ${row.sku}`:''} · {money(row.price)} · {row.units} vendidas en 60 días</small></button></li>)}{!matches.length&&<li className="p-sub" style={{padding:10}}>{catalog===null?'Cargando publicaciones…':'No encontramos publicaciones de Mercado Libre con ese nombre.'}</li>}</ul>}
+      {!item&&!query&&<div className="p-empty" style={{padding:'18px 0 4px'}}>{catalog===null?'Cargando tus publicaciones…':catalog.length?<>Elegí una publicación para empezar. Las más vendidas: {catalog.slice(0,3).map((row,index)=><button key={row.item} type="button" className="p-linkBtn" style={{display:'inline',marginLeft:index?8:4}} onClick={()=>choose(row)}>{row.name}</button>)}</>:'Todavía no hay publicaciones de Mercado Libre importadas.'}</div>}
+      {item&&<div className="p-mpsInputs">
+        <label><span className="p-sub">Precio nuevo</span><span className="p-input"><input inputMode="decimal" value={price} onChange={event=>setPrice(event.target.value)} aria-label="Precio nuevo"/></span></label>
+        <label><span className="p-sub">Costo del producto</span><span className="p-input"><input inputMode="decimal" value={cost} onChange={event=>setCost(event.target.value)} placeholder="Sin costo cargado" aria-label="Costo del producto"/></span></label>
+        <div className="p-mpsRule"><span className="p-sub">Envío gratis obligatorio</span><b className="p-mono">Desde {money(limit)}</b><small className="p-sub">{rule?.status==='dudoso'?'Regla de Mercado Libre · revisando un posible cambio':rule?.checkedAt?`Regla de Mercado Libre · revisada el ${shortDate(rule.checkedAt)}`:'Regla de Mercado Libre'}</small></div>
+        {fresh&&!fresh.proposed.mandatoryFree&&<label className="p-check" style={{alignSelf:'end',paddingBottom:8}}><input type="checkbox" checked={fresh.proposed.freeShipping} onChange={event=>setFreeBelow(event.target.checked)}/><span>Ofrecer envío gratis igual</span></label>}
+      </div>}
+      {item&&!!chips.length&&<div className="p-simChips" role="group" aria-label="Probar precios" style={{marginTop:10}}>{chips.map(([label,value])=><button type="button" key={label} className={proposedPrice===value?'p-on':undefined} onClick={()=>setPrice(String(value))}>{label}</button>)}</div>}
+    </div>
+
+    {recentChange&&<div className="p-note">Mercado Libre cambió el envío gratis obligatorio el {shortDate(recentChange.changedAt!)}: antes era desde {money(recentChange.previous!)} y ahora es desde {money(recentChange.threshold)}. El simulador ya usa el monto nuevo.</div>}
+    {rule?.status==='dudoso'&&<div className="p-note p-warn">Puede que Mercado Libre haya cambiado el monto del envío gratis obligatorio. Mientras lo confirmamos, seguimos usando {money(limit)}.</div>}
+    {item&&state==='error'&&<div className="p-note p-warn">{error}</div>}
+    {item&&!fresh&&state==='loading'&&<div className="p-card p-empty">Consultando las tarifas de Mercado Libre…</div>}
+    {fresh&&now&&next&&<>
+      <div className={`p-card p-reveal p-mpsVerdict ${delta<0?'p-neg':delta>0?'p-pos':''}`} style={{marginBottom:16}} aria-live="polite">
+        {priceDelta===0?<h2>Con el precio de hoy te quedan <b className="p-mono">{money(now.profit)}</b> por venta</h2>
+          :<h2>{priceDelta>0?'Le subís':'Le bajás'} {money(Math.abs(priceDelta))} al precio y {Math.round(delta)===0?<>te queda <b className="p-mono">lo mismo</b> por venta</>:<>te {Math.abs(delta)>=2?'quedan':'queda'} <b className="p-mono">{money(Math.abs(delta))} {delta<0?'menos':'más'}</b> por venta</>}</h2>}
+        {priceDelta!==0&&<p className="p-sub" style={{margin:'6px 0 0'}}>{priceDelta>0&&delta<0?`Cobrás más, pero te queda menos: Mercado Libre se lleva más de lo que subiste.`:priceDelta<0&&delta>0?'Cobrás menos, pero te queda más: bajás de un tramo de tarifas.':delta>=0?`De cada venta te queda ${money(next.profit)} en vez de ${money(now.profit)}.`:`De cada venta te queda ${money(next.profit)} en vez de ${money(now.profit)}.`}{state==='loading'?' · Actualizando…':''}</p>}
+        {crossesUp&&<p className="p-mpsAlert"><AlertTriangle className="p-i" aria-hidden="true"/>Pasás los {money(limit)}: el envío gratis pasa a ser obligatorio y lo pagás vos ({money(fresh.proposed.shipping)}{fresh.proposed.shippingKnown?'':', estimado'}).{fresh.current.fixedFee>fresh.proposed.fixedFee?` A cambio, deja de cobrarse el costo fijo de ${money(fresh.current.fixedFee)}.`:''}</p>}
+        {crossesDown&&<p className="p-mpsAlert"><AlertTriangle className="p-i" aria-hidden="true"/>Bajás de {money(limit)}: el envío gratis deja de ser obligatorio{fresh.proposed.fixedFee?` y Mercado Libre cobra un costo fijo de ${money(fresh.proposed.fixedFee)} por unidad`:''}. {fresh.proposed.freeShipping?'Lo estás calculando con envío gratis igual: destildalo para ver cuánto te queda si lo paga el comprador.':'Lo estás calculando sin envío gratis: lo paga el comprador.'}</p>}
+      </div>
+      <div className="p-grid p-g2 p-mpsCompare" style={{marginBottom:16}}>
+        {([['Hoy',fresh.current,now],[priceDelta===0?'Mismo precio':'Con el precio nuevo',fresh.proposed,next]] as const).map(([label,side,result],index)=><div className={`p-card p-reveal ${index===1&&priceDelta!==0?'p-mpsNew':''}`} key={label} style={{'--i':index} as React.CSSProperties}>
+          <span className="p-eyebrowS">{label.toUpperCase()}</span>
+          <div className="p-mpsPrice"><b className="p-mono">{money(side.price)}</b>{index===1&&priceDelta!==0&&<small className="p-sub">{signed(priceDelta)} de precio</small>}</div>
+          <div className="p-mpsLines">
+            <div><span>Precio de venta</span><b className="p-mono">{money(side.price)}</b></div>
+            {result.lines.filter(line=>line.key!=='product').map(line=><div key={line.key}><span>{line.label}</span><b className="p-mono p-neg">{signed(line.amount)}</b></div>)}
+            <div className="p-mpsSub"><span>Te queda (antes del costo)</span><b className="p-mono">{money(result.beforeCost)}</b></div>
+            <div><span>Costo del producto</span><b className="p-mono p-neg">{costs.unitCost?signed(-costs.unitCost):'Sin cargar'}</b></div>
+            <div className="p-mpsTotal"><span>Tu ganancia real</span><b className={`p-mono ${result.profit>=0?'p-pos':'p-neg'}`}>{money(result.profit)}{result.margin!==null?<small className="p-sub"> · {(result.margin*100).toFixed(1).replace('.',',')} %</small>:null}</b></div>
+          </div>
+          {!side.shippingKnown&&<p className="p-sub" style={{fontSize:12,margin:'8px 0 0'}}>No pudimos cotizar el envío con Mercado Libre: lo contamos en cero.</p>}
+        </div>)}
+      </div>
+      <div className="p-note p-reveal">Tarifas consultadas a Mercado Libre recién, para una unidad de “{fresh.listing.title}” ({fresh.listing.listingType==='gold_pro'?'Premium':fresh.listing.listingType==='gold_special'?'Clásica':fresh.listing.listingType}{fresh.listing.logisticType?` · ${fresh.listing.logisticType}`:''}). Impuestos y otros costos: los de tus ventas de Mercado Libre de los últimos 60 días ({((costs.taxRate+costs.otherRate)*100).toFixed(1).replace('.',',')} % del precio). Simular no cambia nada en tu publicación.</div>
+    </>}
+    {item&&!fresh&&state==='idle'&&<div className="p-card p-empty"><ArrowRight className="p-i" aria-hidden="true"/> Cargá un precio para comparar.</div>}
+  </>;
+}

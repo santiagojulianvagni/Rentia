@@ -2,7 +2,9 @@
 // de publicidad), su ROAS contra el de equilibrio y un veredicto: escalar, mantener, apagar o
 // "aprendiendo" cuando todavía gastó muy poco para decidir.
 
-export type CreativeRow={adId:string;name:string;campaign:string;adset:string;status:string;kind:'video'|'imagen';thumbnail:string|null;spend:number;impressions:number;linkClicks:number;purchases:number;purchaseValue:number;purchasesClick:number;purchaseValueClick:number;videoViews3s:number;thruplays:number;confirmed?:{orders:number;revenue:number}};
+// Presupuesto asignado: el del conjunto del anuncio o, si está en la campaña, el de la campaña (compartido).
+export type CreativeBudget={id:string;level:'conjunto'|'campaña';period:'día'|'total';amount:number};
+export type CreativeRow={adId:string;name:string;campaign:string;adset:string;status:string;kind:'video'|'imagen';thumbnail:string|null;spend:number;impressions:number;linkClicks:number;purchases:number;purchaseValue:number;purchasesClick:number;purchaseValueClick:number;videoViews3s:number;thruplays:number;budget?:CreativeBudget|null;confirmed?:{orders:number;revenue:number}};
 export type CreativeVerdict='escalar'|'mantener'|'apagar'|'aprendiendo';
 // purchases y purchaseValue son los que se usan (con o sin las compras por solo ver el anuncio);
 // viewPurchases son las que Meta cuenta solo porque la persona vio el anuncio, sin clic.
@@ -11,7 +13,7 @@ export type AnalyzedCreative=CreativeRow&{viewPurchases:number;roas:number|null;
 const SCALE_ABOVE=1.3,STOP_BELOW=0.95;
 const ratio=(part:number,total:number)=>total>0?part/total:null;
 
-export function analyzeCreatives(source:CreativeRow[],input:{margin:number|null;averageTicket:number|null;clickOnly?:boolean}) {
+export function analyzeCreatives(source:CreativeRow[],input:{margin:number|null;averageTicket:number|null;clickOnly?:boolean;currency?:string}) {
   const margin=input.margin&&input.margin>0?input.margin:null;
   // Con clickOnly, solo cuentan las compras que llegaron después de un clic en el anuncio.
   const rows=source.map(row=>{const viewPurchases=Math.max(0,row.purchases-row.purchasesClick);return input.clickOnly?{...row,purchases:row.purchasesClick,purchaseValue:row.purchaseValueClick,viewPurchases}:{...row,viewPurchases};});
@@ -41,11 +43,53 @@ export function analyzeCreatives(source:CreativeRow[],input:{margin:number|null;
   });
   const count=(verdict:CreativeVerdict)=>ads.filter(ad=>ad.verdict===verdict).length;
   const profits=ads.map(ad=>ad.profit).filter((value):value is number=>value!==null);
-  return {ads,breakEven,summary:{escalar:count('escalar'),mantener:count('mantener'),apagar:count('apagar'),aprendiendo:count('aprendiendo'),hookRate:ratio(totals.views,totals.videoImpressions),spend:totals.spend,profit:profits.length?profits.reduce((sum,value)=>sum+value,0):null,spendWithoutSales:ads.filter(ad=>ad.purchases<=0).reduce((sum,ad)=>sum+ad.spend,0)},insight:creativeInsight(ads)};
+  return {ads,breakEven,summary:{escalar:count('escalar'),mantener:count('mantener'),apagar:count('apagar'),aprendiendo:count('aprendiendo'),hookRate:ratio(totals.views,totals.videoImpressions),spend:totals.spend,profit:profits.length?profits.reduce((sum,value)=>sum+value,0):null,spendWithoutSales:ads.filter(ad=>ad.purchases<=0).reduce((sum,ad)=>sum+ad.spend,0),...assignedBudget(ads)},insight:creativeInsight(ads),insights:creativeInsights(ads,input.currency)};
+}
+
+// Presupuesto asignado a los anuncios: cada conjunto o campaña se cuenta una sola vez aunque tenga
+// varios anuncios. Los presupuestos totales (de por vida) se cuentan aparte: no son por día.
+export function assignedBudget(ads:CreativeRow[]) {
+  const daily=new Map<string,number>(),lifetime=new Map<string,number>();
+  for (const ad of ads) if (ad.budget) (ad.budget.period==='día'?daily:lifetime).set(`${ad.budget.level}:${ad.budget.id}`,ad.budget.amount);
+  return {dailyBudget:[...daily.values()].reduce((sum,value)=>sum+value,0),dailyBudgets:daily.size,lifetimeBudgets:lifetime.size};
+}
+
+function formatMoney(value:number,currency='ARS') {
+  try {return new Intl.NumberFormat('es-AR',{style:'currency',currency,maximumFractionDigits:0}).format(value);}
+  catch {return `${currency} ${Math.round(value).toLocaleString('es-AR')}`;}
+}
+
+// El anuncio que más ganancia dejó, al lado de cuánto gastó comparado con el resto; el que más
+// gastó, si perdió plata; y después el patrón de lo que mejor funciona (videos que enganchan, etc.).
+export function creativeInsights(ads:AnalyzedCreative[],currency='ARS'):string[] {
+  const money=(value:number)=>formatMoney(value,currency);
+  const ranked=ads.filter(ad=>ad.spend>0).sort((a,b)=>b.spend-a.spend);
+  const total=ranked.reduce((sum,ad)=>sum+ad.spend,0);
+  const best=ads.filter(ad=>ad.profit!==null&&ad.profit>0&&ad.verdict!=='aprendiendo').sort((a,b)=>(b.profit||0)-(a.profit||0))[0];
+  const out:string[]=[];
+  if (best) {
+    const rank=ranked.indexOf(best)+1,profit=money(best.profit||0),spend=money(best.spend);
+    if (ranked.length<3) out.push(`"${best.name}" es el anuncio que más ganancia dejó: ${profit}, con ${spend} de gasto.`);
+    else if (rank===1) out.push(`"${best.name}" es el anuncio que más ganancia dejó (${profit}), pero también es el que más gastó: ${spend}, el ${Math.round(best.spend/total*100)} % de lo invertido.`);
+    else if (rank<=3) out.push(`"${best.name}" es el anuncio que más ganancia dejó (${profit}), pero también es uno de los que más gastó: ${spend}, el ${rank}.º de ${ranked.length}.`);
+    else out.push(`"${best.name}" es el anuncio que más ganancia dejó (${profit}) y gastó poco: ${spend}, el ${rank}.º de ${ranked.length} en gasto.`);
+  }
+  const top=ranked[0];
+  if (top&&top!==best&&top.profit!==null&&top.profit<0&&top.verdict!=='aprendiendo') out.push(`"${top.name}" es el que más gastó (${money(top.spend)}) y perdió ${money(-top.profit)}.`);
+  const pattern=patternInsight(ads);
+  if (pattern) out.push(pattern);
+  return out;
 }
 
 // Un dato de lo que mejor le funciona a la tienda, si hay datos suficientes para decirlo.
 export function creativeInsight(ads:AnalyzedCreative[]):string|null {
+  const pattern=patternInsight(ads);
+  if (pattern) return pattern;
+  const best=[...ads].filter(ad=>ad.profit!==null&&ad.verdict!=='aprendiendo').sort((a,b)=>(b.profit||0)-(a.profit||0))[0];
+  return best&&(best.profit||0)>0?`Tu anuncio que más ganancia dejó es "${best.name}".`:null;
+}
+
+function patternInsight(ads:AnalyzedCreative[]):string|null {
   const roasOf=(list:AnalyzedCreative[])=>{const spend=list.reduce((sum,ad)=>sum+ad.spend,0),value=list.reduce((sum,ad)=>sum+ad.purchaseValue,0);return spend>0?value/spend:null;};
   const videos=ads.filter(ad=>ad.kind==='video'&&ad.hookRate!==null&&ad.spend>0);
   const hooked=videos.filter(ad=>(ad.hookRate||0)>=0.3),rest=videos.filter(ad=>(ad.hookRate||0)<0.3);
@@ -53,8 +97,7 @@ export function creativeInsight(ads:AnalyzedCreative[]):string|null {
   if(hooked.length&&rest.length&&high&&low&&high>=low*1.2)return `Tus videos que enganchan a más del 30 % en los primeros 3 segundos venden ${(high/low).toLocaleString('es-AR',{maximumFractionDigits:1})} veces más por peso invertido.`;
   const images=ads.filter(ad=>ad.kind==='imagen'&&ad.spend>0),videoRoas=roasOf(ads.filter(ad=>ad.kind==='video'&&ad.spend>0)),imageRoas=roasOf(images);
   if(videoRoas&&imageRoas&&Math.max(videoRoas,imageRoas)>=Math.min(videoRoas,imageRoas)*1.3)return videoRoas>imageRoas?`Tus videos venden ${(videoRoas/imageRoas).toLocaleString('es-AR',{maximumFractionDigits:1})} veces más por peso invertido que tus imágenes.`:`Tus imágenes venden ${(imageRoas/videoRoas).toLocaleString('es-AR',{maximumFractionDigits:1})} veces más por peso invertido que tus videos.`;
-  const best=[...ads].filter(ad=>ad.profit!==null&&ad.verdict!=='aprendiendo').sort((a,b)=>(b.profit||0)-(a.profit||0))[0];
-  return best&&(best.profit||0)>0?`Tu anuncio que más ganancia dejó es "${best.name}".`:null;
+  return null;
 }
 
 // Ventas que confirma la tienda: órdenes cuya UTM utm_content es el nombre del anuncio (así lo

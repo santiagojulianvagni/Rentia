@@ -48,6 +48,7 @@ export type MetaAdAccountInput = {
 
 export type MetaCampaignInput = {
   externalId:string; name:string; status:string|null; effectiveStatus:string|null; dailyBudget:number; lifetimeBudget:number;
+  objective?:string|null; bidStrategy?:string|null; startTime?:string|null; stopTime?:string|null; adsetDailyBudget?:number; adsetLifetimeBudget?:number; activeAdsets?:number;
 };
 
 export type MetaInsightInput = {
@@ -742,8 +743,8 @@ export async function replaceMetaCampaignsAndInsights(userId:string,accountId:st
   // Se actualiza en el lugar y recién al final se borran los días que Meta ya no informa:
   // si el panel lee a mitad de la sincronización, nunca ve la inversión a medio cargar.
   const statements:Statement[]=[];
-  for (const campaign of campaigns) statements.push(database().prepare("INSERT INTO meta_campaigns (user_id,external_account_id,external_campaign_id,name,status,effective_status,daily_budget,lifetime_budget,synced_at) VALUES (?,?,?,?,?,?,?,?,?) ON CONFLICT(user_id,external_campaign_id) DO UPDATE SET external_account_id=excluded.external_account_id,name=excluded.name,status=excluded.status,effective_status=excluded.effective_status,daily_budget=excluded.daily_budget,lifetime_budget=excluded.lifetime_budget,synced_at=excluded.synced_at")
-    .bind(userId,accountId,campaign.externalId,campaign.name,campaign.status,campaign.effectiveStatus,campaign.dailyBudget,campaign.lifetimeBudget,now));
+  for (const campaign of campaigns) statements.push(database().prepare("INSERT INTO meta_campaigns (user_id,external_account_id,external_campaign_id,name,status,effective_status,daily_budget,lifetime_budget,objective,bid_strategy,start_time,stop_time,adset_daily_budget,adset_lifetime_budget,active_adsets,synced_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(user_id,external_campaign_id) DO UPDATE SET external_account_id=excluded.external_account_id,name=excluded.name,status=excluded.status,effective_status=excluded.effective_status,daily_budget=excluded.daily_budget,lifetime_budget=excluded.lifetime_budget,objective=excluded.objective,bid_strategy=excluded.bid_strategy,start_time=excluded.start_time,stop_time=excluded.stop_time,adset_daily_budget=excluded.adset_daily_budget,adset_lifetime_budget=excluded.adset_lifetime_budget,active_adsets=excluded.active_adsets,synced_at=excluded.synced_at")
+    .bind(userId,accountId,campaign.externalId,campaign.name,campaign.status,campaign.effectiveStatus,campaign.dailyBudget,campaign.lifetimeBudget,campaign.objective??null,campaign.bidStrategy??null,campaign.startTime??null,campaign.stopTime??null,campaign.adsetDailyBudget??0,campaign.adsetLifetimeBudget??0,campaign.activeAdsets??0,now));
   for (const insight of insights) statements.push(database().prepare("INSERT INTO meta_insights_daily (user_id,external_account_id,external_campaign_id,insight_date,spend,impressions,clicks,purchases,purchase_value,synced_at) VALUES (?,?,?,?,?,?,?,?,?,?) ON CONFLICT(user_id,external_account_id,external_campaign_id,insight_date) DO UPDATE SET spend=excluded.spend,impressions=excluded.impressions,clicks=excluded.clicks,purchases=excluded.purchases,purchase_value=excluded.purchase_value,synced_at=excluded.synced_at")
     .bind(userId,accountId,insight.campaignId,insight.date,insight.spend,insight.impressions,insight.clicks,insight.purchases,insight.purchaseValue,now));
   await runInChunks(statements);
@@ -755,15 +756,18 @@ export async function getMetaAnalyticsData(userId:string,days:number,offsetDays=
   const window=analyticsWindow(days,offsetDays,range);
   const since=window.sinceDate;
   const until=window.untilDate;
-  const [accounts,selected,summary,campaigns,daily,sync]=await Promise.all([
+  const recentFrom=new Date(Date.now()-40*86400000).toISOString().slice(0,10);
+  const [accounts,selected,summary,campaigns,daily,sync,recent]=await Promise.all([
     getMetaAdAccounts(userId),
     getSelectedMetaAdAccount(userId),
     database().prepare("SELECT COALESCE(SUM(i.spend),0) AS spend,COALESCE(SUM(i.impressions),0) AS impressions,COALESCE(SUM(i.clicks),0) AS clicks,COALESCE(SUM(i.purchases),0) AS purchases,COALESCE(SUM(i.purchase_value),0) AS purchase_value FROM meta_insights_daily i JOIN meta_ad_accounts a ON a.user_id=i.user_id AND a.external_account_id=i.external_account_id AND a.selected=1 WHERE i.user_id=? AND i.insight_date>=? AND i.insight_date<?").bind(userId,since,until).first<Record<string,unknown>>(),
-    database().prepare("SELECT c.external_campaign_id,c.name,c.status,c.effective_status,c.daily_budget,c.lifetime_budget,COALESCE(SUM(i.spend),0) AS spend,COALESCE(SUM(i.impressions),0) AS impressions,COALESCE(SUM(i.clicks),0) AS clicks,COALESCE(SUM(i.purchases),0) AS purchases,COALESCE(SUM(i.purchase_value),0) AS purchase_value FROM meta_campaigns c JOIN meta_ad_accounts a ON a.user_id=c.user_id AND a.external_account_id=c.external_account_id AND a.selected=1 LEFT JOIN meta_insights_daily i ON i.user_id=c.user_id AND i.external_account_id=c.external_account_id AND i.external_campaign_id=c.external_campaign_id AND i.insight_date>=? AND i.insight_date<? WHERE c.user_id=? GROUP BY c.id ORDER BY spend DESC,c.name LIMIT 500").bind(since,until,userId).all<Record<string,unknown>>(),
+    database().prepare("SELECT c.external_campaign_id,c.name,c.status,c.effective_status,c.daily_budget,c.lifetime_budget,c.objective,c.bid_strategy,c.start_time,c.stop_time,c.adset_daily_budget,c.adset_lifetime_budget,c.active_adsets,COALESCE(SUM(i.spend),0) AS spend,COALESCE(SUM(i.impressions),0) AS impressions,COALESCE(SUM(i.clicks),0) AS clicks,COALESCE(SUM(i.purchases),0) AS purchases,COALESCE(SUM(i.purchase_value),0) AS purchase_value FROM meta_campaigns c JOIN meta_ad_accounts a ON a.user_id=c.user_id AND a.external_account_id=c.external_account_id AND a.selected=1 LEFT JOIN meta_insights_daily i ON i.user_id=c.user_id AND i.external_account_id=c.external_account_id AND i.external_campaign_id=c.external_campaign_id AND i.insight_date>=? AND i.insight_date<? WHERE c.user_id=? GROUP BY c.id ORDER BY spend DESC,c.name LIMIT 500").bind(since,until,userId).all<Record<string,unknown>>(),
     database().prepare("SELECT i.insight_date AS date,COALESCE(SUM(i.spend),0) AS spend,COALESCE(SUM(i.impressions),0) AS impressions,COALESCE(SUM(i.clicks),0) AS clicks,COALESCE(SUM(i.purchases),0) AS purchases,COALESCE(SUM(i.purchase_value),0) AS purchase_value FROM meta_insights_daily i JOIN meta_ad_accounts a ON a.user_id=i.user_id AND a.external_account_id=i.external_account_id AND a.selected=1 WHERE i.user_id=? AND i.insight_date>=? AND i.insight_date<? GROUP BY i.insight_date ORDER BY i.insight_date").bind(userId,since,until).all<Record<string,unknown>>(),
     getSyncStatus(userId,'meta'),
+    // Gasto por campaña y día de las últimas semanas, aparte del período elegido: alimenta hoy, ayer, el mes y las rachas.
+    database().prepare('SELECT i.external_campaign_id AS campaign,i.insight_date AS date,i.spend FROM meta_insights_daily i JOIN meta_ad_accounts a ON a.user_id=i.user_id AND a.external_account_id=i.external_account_id AND a.selected=1 WHERE i.user_id=? AND i.insight_date>=? ORDER BY i.insight_date').bind(userId,recentFrom).all<{campaign:string;date:string;spend:number}>(),
   ]);
-  return {accounts:accounts.results,selected,summary:summary||{spend:0,impressions:0,clicks:0,purchases:0,purchase_value:0},campaigns:campaigns.results,daily:daily.results,sync};
+  return {accounts:accounts.results,selected,summary:summary||{spend:0,impressions:0,clicks:0,purchases:0,purchase_value:0},campaigns:campaigns.results,daily:daily.results,sync,recent:recent.results.map(row=>({campaign:String(row.campaign),date:String(row.date),spend:Number(row.spend||0)}))};
 }
 
 export type ProductCostUpdate = {variantId:number;manualCost:number|null};
