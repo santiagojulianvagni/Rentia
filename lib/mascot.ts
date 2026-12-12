@@ -74,6 +74,7 @@ export function dailyGreeting(days:SalesDay[],today:string,hour:number,lang:Lang
     return {pose:'saluda',pieces:[{text:lang==='en'?'No sales yet today.':lang==='pt'?'Ainda não entrou nenhuma venda hoje.':'Todavía no entró ninguna venta hoy.'},...tail]};
   }
   // De madrugada el día recién empieza: se habla de ayer y de "cuando arranque el día", no de "mañana".
+  if(hour<5&&now.orders>0)return {pose:'duerme',pieces:[{text:lang==='en'?'It’s late and you already have ':lang==='pt'?'Já é madrugada e você já vendeu ':'Es de madrugada y ya llevás '},{text:money(now.revenue),strong:true},{text:lang==='en'?' in sales today. I’ll tell you how the day goes once it gets going.':lang==='pt'?' hoje. Quando o dia começar, te conto como vai.':' vendidos hoy. Cuando arranque el día te cuento cómo viene.'}]};
   if(hour<5&&now.orders===0){
     if(yesterday.revenue>0)return {pose:'duerme',pieces:[{text:lang==='en'?'It’s late. Yesterday closed at ':lang==='pt'?'Já é madrugada. Ontem fechou com ':'Es de madrugada. Ayer cerraste con '},{text:money(yesterday.revenue),strong:true},{text:lang==='en'?'. I’ll tell you how today goes once it gets going.':lang==='pt'?'. Quando o dia começar, te conto como vai.':'. Cuando arranque el día te cuento cómo viene.'}]};
     return {pose:'duerme',pieces:[{text:lang==='en'?'It’s late. I’ll tell you how today goes once it gets going.':lang==='pt'?'Já é madrugada. Quando o dia começar, te conto como vai.':'Es de madrugada. Cuando arranque el día te cuento cómo viene.'}]};

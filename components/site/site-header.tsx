@@ -47,6 +47,8 @@ export default function SiteHeader({ home = false, lang = 'es' }: { home?: boole
             <a href={`${anchor}#faq`}>{t.faq}</a>
             {lang === 'es' && <Link href="/blog">{t.blog}</Link>}
             <Link className="mobileLogin" href="/ingresar">{t.login}</Link>
+            {/* En celulares muy chicos el selector de idioma no entra arriba: va acá. */}
+            <div className="mobileLangs">{LANGS.map(item => <a key={item} href={LANG_PATH[item]} hrefLang={item} lang={item} aria-current={item === lang ? 'true' : undefined}>{LANG_NAME[item]}</a>)}</div>
           </nav>
         </details>
       </div>

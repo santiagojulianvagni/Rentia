@@ -710,3 +710,22 @@ html{scroll-behavior:smooth}
 /* Demo del inicio: cuando la demo completa los costos, el aviso "1 costo pendiente" ya no corresponde. */
 .rl .chip{transition:opacity .4s,visibility .4s}
 .rl .demoWrap:has(.demo.done) .chip.c2{opacity:0;visibility:hidden}
+/* Tablet: la etiqueta "Comisión real" no se monta sobre el borde de la tarjeta de la demo */
+@media (max-width:1060px) and (min-width:641px){.rl .chip.c1{left:14px;top:-66px}}
+/* Celulares: con el botón de menú, el encabezado necesita ser más compacto (solo el globo del idioma). */
+@media (max-width:640px){
+  .rl .navActions{gap:8px}
+  .rl .langPick summary{font-size:0;gap:0;padding:7px 8px}
+  .rl .langPick summary svg{width:17px;height:17px}
+  .rl .navActions .button.small{white-space:nowrap;padding-left:13px;padding-right:13px;font-size:13.5px}
+  .rl .brand{font-size:19px;gap:9px}
+  .rl .brand img{width:26px;height:26px}
+  .rl .mobileMenu summary{width:38px}
+}
+.rl .mobileLangs{display:none}
+@media (max-width:359px){
+  .rl .langPick{display:none}
+  .rl .mobileLangs{display:flex;gap:4px;margin-top:4px;padding-top:6px;border-top:1px solid var(--line2)}
+  .rl .mobileLangs a{flex:1;padding:8px 6px;text-align:center;font-size:12.5px}
+  .rl .mobileLangs a[aria-current]{color:var(--cyan)}
+}

@@ -43,6 +43,8 @@ test('late at night Renti talks about yesterday, not about "tomorrow"',()=>{
   const night=text(dailyGreeting(days,'2026-12-11',1,'es',money));
   assert.equal(night,'Es de madrugada. Ayer cerraste con $ 120.000. Cuando arranque el día te cuento cómo viene.');
   assert.doesNotMatch(night,/Mañana/);
+  // Con ventas pasada la medianoche, tampoco dice "mañana".
+  assert.equal(text(dailyGreeting([...days,{date:'2026-12-11',orders:1,revenue:64300}],'2026-12-11',0,'es',money)),'Es de madrugada y ya llevás $ 64.300 vendidos hoy. Cuando arranque el día te cuento cómo viene.');
   // A las 22 sigue el mensaje de siempre.
   assert.match(text(dailyGreeting([...days,{date:'2026-12-11',orders:2,revenue:50000}],'2026-12-11',22,'es',money)),/Mañana te cuento cómo cerró el día/);
 });
