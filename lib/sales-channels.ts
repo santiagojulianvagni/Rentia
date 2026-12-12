@@ -2,7 +2,7 @@
 const DIRECT_LABELS:Record<string,string>={directa_whatsapp:'WhatsApp',directa_instagram:'Instagram',directa_local:'Venta en local',directa_mayorista:'Mayorista',directa_feria:'Feria o evento',directa_otro:'Venta directa'};
 export function salesChannelLabel(provider:string) {
   if(DIRECT_LABELS[provider])return DIRECT_LABELS[provider];
-  return provider==='tiendanube'?'Tiendanube':provider==='mercadolibre'?'Mercado Libre':provider==='external'?'Facturación externa':'Otro canal';
+  return provider==='tiendanube'?'Tiendanube':provider==='shopify'?'Shopify':provider==='mercadolibre'?'Mercado Libre':provider==='external'?'Facturación externa':'Otro canal';
 }
 
 export type SalesChannelTotals={provider:string;orders:number;revenue:number;productCost:number;shipping:number;commissions:number;taxes:number;additional:number;completeOrders:number;coveredProfit:number;refundLoss:number;refundPending:number;refundOrders:number};
@@ -15,7 +15,7 @@ export function emptySalesChannel(provider:string):SalesChannelTotals {
 export function salesChannels(totals:Iterable<SalesChannelTotals>,integrations:Array<{provider:string;status:string}>) {
   const channels=new Map(Array.from(totals,row=>[row.provider,row]));
   for(const integration of integrations) {
-    if(['tiendanube','mercadolibre'].includes(integration.provider)&&['authorized','connected'].includes(integration.status)&&!channels.has(integration.provider))channels.set(integration.provider,emptySalesChannel(integration.provider));
+    if(['tiendanube','shopify','mercadolibre'].includes(integration.provider)&&['authorized','connected'].includes(integration.status)&&!channels.has(integration.provider))channels.set(integration.provider,emptySalesChannel(integration.provider));
   }
   return [...channels.values()].map(row=>{
     const costCoverage=row.completeOrders===row.orders;

@@ -40,7 +40,7 @@ test('a held install is connected to the account that claims it, only once',asyn
   assert.equal((await database.getPendingInstall(install.hashInstallToken(token))).store_name,'Casa Norte');
   assert.equal((await pg.query('SELECT COUNT(*)::int AS n FROM pending_installs WHERE token_hash=$1',[token])).rows[0].n,0,'only the hash is stored');
   const result=await install.claimTiendanubeInstall('a',token,options);
-  assert.deepEqual(result,{claimed:true,storeName:'Casa Norte',automatic:false});
+  assert.deepEqual(result,{claimed:true,storeName:'Casa Norte',automatic:false,provider:'tiendanube'});
   const integration=(await pg.query("SELECT user_id,external_store_id,encrypted_access_token,status FROM integrations WHERE provider='tiendanube'")).rows;
   assert.deepEqual(integration,[{user_id:'a',external_store_id:'777',encrypted_access_token:'sealed',status:'connected'}]);
   assert.deepEqual(await install.claimTiendanubeInstall('b',token,options),{claimed:false,reason:'none'},'it cannot be used twice');

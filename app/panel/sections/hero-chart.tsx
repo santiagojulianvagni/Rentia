@@ -12,7 +12,7 @@ type Metric='profit'|'revenue'|'orders';
 type Grain='día'|'semana'|'mes';
 type Series={key:string;label:string;color:string;points:Map<string,TimelinePoint>};
 
-const COLORS:Record<string,[string,string]>={tiendanube:['#4f8cff','#7aa8ff'],mercadolibre:['#ffd23f','#ffe27a'],otros:['#a78bfa','#c4b0ff']};
+const COLORS:Record<string,[string,string]>={tiendanube:['#4f8cff','#7aa8ff'],shopify:['#95bf47','#b5d77a'],mercadolibre:['#ffd23f','#ffe27a'],otros:['#a78bfa','#c4b0ff']};
 const METRIC_LABEL:Record<Metric,string>={profit:'Ganancia real',revenue:'Facturación',orders:'Órdenes'};
 const W=800,H=250,TOP=12;
 
@@ -72,7 +72,7 @@ export default function HeroChart({dashboard,previousDashboard,days,periodLabel,
         const created=new Date(order.source_created_at);
         if (`${created.getFullYear()}-${created.getMonth()}-${created.getDate()}`!==today) continue;
         if (['cancelled','canceled','voided'].includes(String(order.status).toLowerCase())) continue;
-        const key=order.provider==='tiendanube'||order.provider==='mercadolibre'?order.provider:'otros';
+        const key=['tiendanube','shopify','mercadolibre'].includes(order.provider)?order.provider:'otros';
         const series=groups.get(key)||{key,label:key==='otros'?'Otros canales':salesChannelLabel(key),color:COLORS[key]?.[0]||COLORS.otros[0],points:new Map()};
         const hour=String(created.getHours()).padStart(2,'0');
         const point=series.points.get(hour)||{date:hour,orders:0,storeRevenue:0,externalRevenue:0,profit:0,adSpend:0,operatingCosts:0};
@@ -92,7 +92,7 @@ export default function HeroChart({dashboard,previousDashboard,days,periodLabel,
       return {groups:[...groups.values()],keys:hours,labels:hours.map(hour=>`${Number(hour)} h`),real:null as Map<string,number>|null};
     }
     for (const [provider,points] of Object.entries(timelines)) {
-      const key=provider==='tiendanube'||provider==='mercadolibre'?provider:'otros';
+      const key=['tiendanube','shopify','mercadolibre'].includes(provider)?provider:'otros';
       const series=groups.get(key)||{key,label:key==='otros'?'Otros canales':salesChannelLabel(key),color:COLORS[key]?.[0]||COLORS.otros[0],points:new Map()};
       for (const point of points) {
         const bucket=bucketKey(point.date,grain);
@@ -105,7 +105,7 @@ export default function HeroChart({dashboard,previousDashboard,days,periodLabel,
     const keys=[...new Set((dashboard?.timeline||[]).map(point=>bucketKey(point.date,grain)))].sort();
     const real=new Map<string,number>();
     for (const point of dashboard?.timeline||[]) { const bucket=bucketKey(point.date,grain); real.set(bucket,(real.get(bucket)||0)+Number(point.profit||0)); }
-    return {groups:[...groups.values()].sort((a,b)=>['tiendanube','mercadolibre','otros'].indexOf(a.key)-['tiendanube','mercadolibre','otros'].indexOf(b.key)),keys,labels:keys.map(key=>bucketLabel(key,grain)),real};
+    return {groups:[...groups.values()].sort((a,b)=>['tiendanube','shopify','mercadolibre','otros'].indexOf(a.key)-['tiendanube','shopify','mercadolibre','otros'].indexOf(b.key)),keys,labels:keys.map(key=>bucketLabel(key,grain)),real};
   },[dashboard,grain,view,now]);
 
   const {groups,keys,labels,real}=chart;

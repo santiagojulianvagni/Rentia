@@ -1,0 +1,255 @@
+import { env } from './env';
+import { archiveProduct, checkpointImportJob, claimImportJob, claimWebhookEvent, disconnectIntegrationByStore, finishReconciliationRun, getIntegrationCredentials, getIntegrationUser, getRetryableWebhookEvents, getVariantStoreCosts, markSyncCompleted, markSyncFailed, markSyncPending, markSyncStarted, markWebhookEventFailed, markWebhookEventProcessed, markWebhookFailed, markWebhookProcessed, markWebhooksRegistered, registerWebhookEvent, releaseImportJob, saveIntegration, startReconciliationRun, upsertOrders, upsertProducts } from '../db/database';
+import { decryptToken, encryptToken } from './token-crypto';
+import { importHistoryStart } from './import-history';
+import { newShopifyImport, normalizeShopifyOrder, normalizeShopifyProduct, ORDER_QUERY, ORDERS_QUERY, parseShopifyImport, parseToken, PRODUCT_QUERY, PRODUCTS_QUERY, serializeToken, SHOP_QUERY, SHOPIFY_DEFAULT_API_VERSION, SHOPIFY_DEFAULT_SCOPES, SHOPIFY_IMPORT_VERSION, SHOPIFY_PAGE_SIZE, SHOPIFY_WEBHOOK_TOPICS, shopifySearch, tokenFromResponse, tokenNeedsRefresh, type ShopifyImportState, type ShopifyToken } from './shopify-core';
+
+type UnknownRecord=Record<string,unknown>;
+type ShopifyRuntime={SHOPIFY_CLIENT_ID?:string;SHOPIFY_CLIENT_SECRET?:string;SHOPIFY_SCOPES?:string;SHOPIFY_API_VERSION?:string;TOKEN_ENCRYPTION_KEY?:string;RENTIA_PUBLIC_ORIGIN?:string};
+const record=(value:unknown):UnknownRecord=>value&&typeof value==='object'&&!Array.isArray(value)?value as UnknownRecord:{};
+const list=(value:unknown):unknown[]=>Array.isArray(value)?value:[];
+const text=(value:unknown)=>value===null||value===undefined?'':String(value).trim();
+const wait=(ms:number)=>new Promise(resolve=>setTimeout(resolve,ms));
+
+export const shopifyRuntime=()=>env as unknown as ShopifyRuntime;
+// La conexión se muestra en el panel solo cuando la app de Shopify está configurada.
+export const shopifyConfigured=()=>{const config=shopifyRuntime();return Boolean(config.SHOPIFY_CLIENT_ID&&config.SHOPIFY_CLIENT_SECRET&&config.TOKEN_ENCRYPTION_KEY);};
+export const shopifyScopes=()=>(shopifyRuntime().SHOPIFY_SCOPES||SHOPIFY_DEFAULT_SCOPES).replace(/\s+/g,'');
+const apiVersion=()=>shopifyRuntime().SHOPIFY_API_VERSION||SHOPIFY_DEFAULT_API_VERSION;
+
+export function shopifyOrigin(requestUrl:string) {
+  return (shopifyRuntime().RENTIA_PUBLIC_ORIGIN||new URL(requestUrl).origin).replace(/\/$/,'');
+}
+export const shopifyCallbackUrl=(requestUrl:string)=>`${shopifyOrigin(requestUrl)}/api/integrations/shopify/callback`;
+export const shopifyWebhookUrl=(requestUrl:string)=>`${shopifyOrigin(requestUrl)}/api/webhooks/shopify`;
+
+export function shopifyAuthorizeUrl(shop:string,state:string,requestUrl:string) {
+  const url=new URL(`https://${shop}/admin/oauth/authorize`);
+  url.searchParams.set('client_id',shopifyRuntime().SHOPIFY_CLIENT_ID||'');
+  url.searchParams.set('scope',shopifyScopes());
+  url.searchParams.set('redirect_uri',shopifyCallbackUrl(requestUrl));
+  url.searchParams.set('state',state);
+  return url;
+}
+
+// Cambia el código del permiso por el token de la tienda.
+export async function exchangeShopifyCode(shop:string,code:string) {
+  const config=shopifyRuntime();
+  const response=await fetch(`https://${shop}/admin/oauth/access_token`,{method:'POST',headers:{'content-type':'application/json',accept:'application/json'},body:JSON.stringify({client_id:config.SHOPIFY_CLIENT_ID,client_secret:config.SHOPIFY_CLIENT_SECRET,code}),signal:AbortSignal.timeout(20000)});
+  if(!response.ok){await response.body?.cancel();return null;}
+  const body=await response.json().catch(()=>null);
+  const token=tokenFromResponse(body);
+  return token?{token,scopes:text(record(body).scope)}:null;
+}
+
+async function sealToken(token:ShopifyToken) {
+  const key=shopifyRuntime().TOKEN_ENCRYPTION_KEY;
+  if(!key)throw new Error('Falta la clave de cifrado del servidor');
+  return encryptToken(serializeToken(token),key);
+}
+
+export async function saveShopifyConnection(userId:string,shop:string,token:ShopifyToken,scopes:string) {
+  const sealed=await sealToken(token);
+  await saveIntegration({userId,provider:'shopify',storeId:shop,encryptedToken:sealed.encryptedToken,iv:sealed.iv,scopes:scopes||shopifyScopes()});
+}
+
+// Token de la tienda conectada, renovado si venció.
+async function credentials(userId:string) {
+  const config=shopifyRuntime();
+  const integration=await getIntegrationCredentials(userId,'shopify');
+  if(!integration)throw new Error('Shopify no está conectada');
+  if(!config.TOKEN_ENCRYPTION_KEY)throw new Error('Falta la clave de cifrado del servidor');
+  let token=parseToken(await decryptToken(integration.encrypted_access_token,integration.token_iv,config.TOKEN_ENCRYPTION_KEY));
+  const shop=integration.external_store_id;
+  if(tokenNeedsRefresh(token)){
+    const response=await fetch(`https://${shop}/admin/oauth/access_token`,{method:'POST',headers:{'content-type':'application/json',accept:'application/json'},body:JSON.stringify({client_id:config.SHOPIFY_CLIENT_ID,client_secret:config.SHOPIFY_CLIENT_SECRET,grant_type:'refresh_token',refresh_token:token.refresh}),signal:AbortSignal.timeout(20000)});
+    const renewed=response.ok?tokenFromResponse(await response.json().catch(()=>null)):null;
+    if(!renewed){await response.body?.cancel().catch(()=>undefined);await disconnectIntegrationByStore('shopify',shop);throw new Error('Shopify pidió volver a conectar la tienda');}
+    token=renewed;
+    await saveShopifyConnection(userId,shop,token,integration.scopes);
+  }
+  return {shop,token:token.access};
+}
+
+// Consulta GraphQL con reintentos cuando Shopify pide esperar (límite de consultas).
+export async function shopifyGraphql(shop:string,token:string,query:string,variables:Record<string,unknown>={}):Promise<UnknownRecord> {
+  for(let attempt=0;;attempt++){
+    const response=await fetch(`https://${shop}/admin/api/${apiVersion()}/graphql.json`,{method:'POST',headers:{'content-type':'application/json',accept:'application/json','x-shopify-access-token':token},body:JSON.stringify({query,variables}),signal:AbortSignal.timeout(30000)});
+    if(response.status===401){await response.body?.cancel();await disconnectIntegrationByStore('shopify',shop);throw new Error('Shopify ya no acepta el permiso de Rentia. Volvé a conectar la tienda.');}
+    if((response.status===429||response.status>=500)&&attempt<3){await response.body?.cancel();await wait(Number(response.headers.get('retry-after')||2)*1000);continue;}
+    if(!response.ok){await response.body?.cancel();throw new Error(`Shopify respondió ${response.status}`);}
+    const body=record(await response.json());
+    const errors=list(body.errors).map(record);
+    if(errors.some(error=>text(record(error.extensions).code)==='THROTTLED')&&attempt<3){await wait(2000*(attempt+1));continue;}
+    // Sin datos no hay nada que guardar; con datos parciales (un campo sin permiso) se sigue.
+    if(!body.data){throw new Error(`Shopify no devolvió datos: ${errors.map(error=>text(error.message)).join('; ').slice(0,200)||'respuesta vacía'}`);}
+    return record(body.data);
+  }
+}
+
+export async function shopifyShopName(shop:string,token:string) {
+  const data=await shopifyGraphql(shop,token,SHOP_QUERY).catch(()=>({}));
+  return text(record(record(data).shop).name).slice(0,80)||null;
+}
+
+// Avisos de ventas y productos: se registran en cada tienda. Si ya existían, Shopify avisa que la
+// dirección está tomada y se cuenta como activo.
+export async function ensureShopifyWebhooks(userId:string,shop:string,token:string,callbackUrl:string) {
+  try {
+    let created=0;
+    for(const topic of SHOPIFY_WEBHOOK_TOPICS){
+      const attempt=async(field:'uri'|'callbackUrl')=>{
+        const data=await shopifyGraphql(shop,token,`mutation RentiaWebhook($topic:WebhookSubscriptionTopic!,$subscription:WebhookSubscriptionInput!){webhookSubscriptionCreate(topic:$topic,webhookSubscription:$subscription){webhookSubscription{id} userErrors{message}}}`,{topic,subscription:{[field]:callbackUrl,format:'JSON'}});
+        return record(data.webhookSubscriptionCreate);
+      };
+      // Las versiones nuevas de la API usan "uri"; las anteriores, "callbackUrl".
+      let result:UnknownRecord;
+      try{result=await attempt('uri');}catch(error){if(!/uri|InputObject|argument/i.test(error instanceof Error?error.message:''))throw error;result=await attempt('callbackUrl');}
+      const problems=list(result.userErrors).map(error=>text(record(error).message)).filter(message=>message&&!/taken|already|existe/i.test(message));
+      if(problems.length)throw new Error(`Shopify no aceptó el aviso ${topic}: ${problems.join('; ')}`);
+      if(record(result.webhookSubscription).id)created++;
+    }
+    await markWebhooksRegistered(userId,'shopify');
+    return {active:true,created,total:SHOPIFY_WEBHOOK_TOPICS.length};
+  } catch(error) {
+    await markWebhookFailed(userId,'shopify',error instanceof Error?error.message:'No pudimos activar la actualización automática');
+    throw error;
+  }
+}
+
+export async function ensureShopifyWebhooksForUser(userId:string,requestUrl:string) {
+  const {shop,token}=await credentials(userId);
+  return ensureShopifyWebhooks(userId,shop,token,shopifyWebhookUrl(requestUrl));
+}
+
+// Importación por partes: cada llamada trae algunas páginas y guarda por dónde iba, para no
+// pasar el tiempo máximo de una función. El panel y la conciliación la siguen hasta terminar.
+const SYNC_BUDGET_MS=25000;
+export async function syncShopify(userId:string) {
+  const job=await claimImportJob(userId,'shopify',JSON.stringify(newShopifyImport(null)));
+  if(!job)return {orders:0,products:0,pending:true,skipped:true,incremental:true};
+  const started=Date.now();
+  try {
+    let state:ShopifyImportState=parseShopifyImport(job.stateJson);
+    if(state.done)state=newShopifyImport(state);
+    await markSyncStarted(userId,'shopify');
+    const {shop,token}=await credentials(userId);
+    const search=shopifySearch(state.since,importHistoryStart(new Date(state.until)),state.until);
+    while(!state.productsDone&&Date.now()-started<SYNC_BUDGET_MS){
+      const page=record(record(await shopifyGraphql(shop,token,PRODUCTS_QUERY,{first:SHOPIFY_PAGE_SIZE,after:state.productsCursor,query:state.since?search:null})).products);
+      const products=list(page.nodes).map(node=>normalizeShopifyProduct(record(node))).filter(product=>product!==null);
+      await upsertProducts(userId,'shopify',products);
+      state.products+=products.length;
+      const info=record(page.pageInfo);
+      state.productsCursor=text(info.endCursor)||null;
+      state.productsDone=info.hasNextPage!==true;
+      await checkpointImportJob(userId,'shopify',job.token,JSON.stringify(state));
+    }
+    if(state.productsDone){
+      const costs=await getVariantStoreCosts(userId,'shopify');
+      while(!state.ordersDone&&Date.now()-started<SYNC_BUDGET_MS){
+        const page=record(record(await shopifyGraphql(shop,token,ORDERS_QUERY,{first:SHOPIFY_PAGE_SIZE,after:state.ordersCursor,query:search})).orders);
+        const orders=list(page.nodes).map(node=>normalizeShopifyOrder(record(node),costs)).filter(order=>order!==null);
+        await upsertOrders(userId,'shopify',orders);
+        state.orders+=orders.length;
+        const info=record(page.pageInfo);
+        state.ordersCursor=text(info.endCursor)||null;
+        state.ordersDone=info.hasNextPage!==true;
+        await checkpointImportJob(userId,'shopify',job.token,JSON.stringify(state));
+      }
+    }
+    state.done=state.productsDone&&state.ordersDone;
+    if(!state.done){
+      await markSyncPending(userId,'shopify',state.orders,state.products);
+      await checkpointImportJob(userId,'shopify',job.token,JSON.stringify(state),true);
+      return {orders:state.orders,products:state.products,pending:true,skipped:false,incremental:Boolean(state.since)};
+    }
+    await markSyncCompleted(userId,'shopify',state.orders,state.products,SHOPIFY_IMPORT_VERSION,state.until);
+    await checkpointImportJob(userId,'shopify',job.token,JSON.stringify(state),true);
+    return {orders:state.orders,products:state.products,pending:false,skipped:false,incremental:Boolean(state.since)};
+  } catch(error) {
+    await markSyncFailed(userId,'shopify',error instanceof Error?error.message:'Error desconocido de sincronización');
+    throw error;
+  } finally {
+    await releaseImportJob(userId,'shopify',job.token);
+  }
+}
+
+// Un aviso trae el recurso en el formato viejo de Shopify; se vuelve a pedir por GraphQL para
+// guardarlo igual que en la importación.
+export async function processShopifyWebhook(shop:string,topic:string,payload:UnknownRecord) {
+  const owner=await getIntegrationUser('shopify',shop);
+  if(!owner)return {ignored:true,reason:'store_not_connected'};
+  if(topic==='app/uninstalled'){await disconnectIntegrationByStore('shopify',shop);return {processed:true,topic};}
+  const resourceId=text(payload.id);
+  if(!resourceId)throw new Error('El aviso no incluye el recurso');
+  const userId=owner.user_id;
+  try {
+    const {token}=await credentials(userId);
+    if(topic==='products/delete')await archiveProduct(userId,'shopify',resourceId);
+    else if(topic.startsWith('products/')){
+      const product=normalizeShopifyProduct(record(record(await shopifyGraphql(shop,token,PRODUCT_QUERY,{id:`gid://shopify/Product/${resourceId}`})).product));
+      if(product)await upsertProducts(userId,'shopify',[product]);
+    } else if(topic.startsWith('orders/')){
+      const [data,costs]=await Promise.all([shopifyGraphql(shop,token,ORDER_QUERY,{id:`gid://shopify/Order/${resourceId}`}),getVariantStoreCosts(userId,'shopify')]);
+      const order=normalizeShopifyOrder(record(data.order),costs);
+      if(order)await upsertOrders(userId,'shopify',[order]);
+    } else return {ignored:true,reason:'topic_not_used'};
+    await markWebhookProcessed(userId,'shopify');
+    return {processed:true,topic,resourceId};
+  } catch(error) {
+    await markWebhookFailed(userId,'shopify',error instanceof Error?error.message:'Error procesando el aviso');
+    throw error;
+  }
+}
+
+export async function handleShopifyWebhook(rawBody:string,shop:string,topic:string,deliveryId:string|null) {
+  const payload=record(JSON.parse(rawBody));
+  const owner=await getIntegrationUser('shopify',shop);
+  const registration=await registerWebhookEvent({provider:'shopify',eventKey:`shopify:${deliveryId||crypto.randomUUID()}`,userId:owner?.user_id||null,storeId:shop,eventType:topic,resourceId:text(payload.id)||null,payloadJson:JSON.stringify({shop,topic,payload})});
+  if(!registration.claimed)return {duplicate:true,topic};
+  try {
+    const result=await processShopifyWebhook(shop,topic,payload);
+    await markWebhookEventProcessed(registration.event.id,owner?.user_id||null);
+    return result;
+  } catch(error) {
+    await markWebhookEventFailed(registration.event.id,owner?.user_id||null,error instanceof Error?error.message:'Error procesando el aviso');
+    throw error;
+  }
+}
+
+async function retryFailedShopifyWebhooks(userId:string,limit=20) {
+  const queued=await getRetryableWebhookEvents('shopify',userId,limit);
+  let recovered=0,failed=0;
+  for(const queuedEvent of queued.results){
+    const event=await claimWebhookEvent(queuedEvent.id);
+    if(!event)continue;
+    try {
+      const stored=record(JSON.parse(event.payload_json));
+      await processShopifyWebhook(text(stored.shop),text(stored.topic),record(stored.payload));
+      await markWebhookEventProcessed(event.id,userId);recovered++;
+    } catch(error) {
+      failed++;await markWebhookEventFailed(event.id,userId,error instanceof Error?error.message:'Error procesando el aviso');
+    }
+  }
+  return {queued:queued.results.length,recovered,failed};
+}
+
+export async function reconcileShopify(userId:string,requestUrl:string,triggerSource:'manual'|'panel'|'scheduled'='manual') {
+  const runId=await startReconciliationRun(userId,'shopify',triggerSource);
+  try {
+    const retry=await retryFailedShopifyWebhooks(userId);
+    let automatic=true,automaticError:string|null=null;
+    if(triggerSource==='manual'){
+      try{await ensureShopifyWebhooksForUser(userId,requestUrl);}
+      catch(error){automatic=false;automaticError=error instanceof Error?error.message:'No pudimos activar los avisos';}
+    }
+    const sync=await syncShopify(userId);
+    const summary={...sync,retry,automatic,automaticError};
+    await finishReconciliationRun(runId,sync.pending?'pending':'success',summary);
+    return summary;
+  } catch(error) {
+    await finishReconciliationRun(runId,'failed',{},error instanceof Error?error.message:'Error desconocido de conciliación');
+    throw error;
+  }
+}

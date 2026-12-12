@@ -934,3 +934,9 @@ dialog.p-confirm::backdrop{background:rgba(3,8,15,.6);backdrop-filter:blur(3px)}
 .p-root .p-integSoon{opacity:.7}
 .p-root .p-integSoon .p-meta .p-chip{margin-left:6px}
 .p-root .p-soonIcon{display:grid;place-items:center;border-radius:10px;background:rgba(255,255,255,.06);color:var(--muted)}
+/* Shopify: dirección de la tienda para conectar */
+.p-root .p-shopifyForm{display:grid;gap:6px;margin-top:10px;max-width:360px}
+.p-root .p-shopifyField{display:flex;align-items:center;border:1px solid var(--line,rgba(255,255,255,.12));border-radius:10px;background:rgba(255,255,255,.04);overflow:hidden}
+.p-root .p-shopifyField input:not([type="checkbox"]):not([type="radio"]):not([type="range"]){flex:1;min-width:0;background:transparent!important;border:0!important;border-radius:0!important;box-shadow:none!important;padding:9px 4px 9px 12px;color:var(--text);font:inherit}
+.p-root .p-shopifyField span{padding:0 12px 0 0;color:var(--muted);font-size:13px;white-space:nowrap}
+.p-root .p-shopifyField:focus-within{border-color:var(--cyan,#21d4c2)}

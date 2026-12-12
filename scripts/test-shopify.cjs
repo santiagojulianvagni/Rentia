@@ -1,0 +1,124 @@
+// Conexión con Shopify de punta a punta: base Postgres en memoria con las migraciones reales y
+// respuestas sintéticas de Shopify. Sin red, sin tiendas reales y sin cambios en ninguna tienda.
+const assert=require('node:assert/strict');
+const {createHmac}=require('node:crypto');
+const {createPostgres,createLoader}=require('./lib/harness.cjs');
+const SECRET='shopify-fixture-secret';
+const env={SHOPIFY_CLIENT_ID:'fixture-client',SHOPIFY_CLIENT_SECRET:SECRET,TOKEN_ENCRYPTION_KEY:Buffer.alloc(32,7).toString('base64'),RENTIA_PUBLIC_ORIGIN:'https://fixture.example.invalid'};
+let user={id:'store-a',role:'owner',clerkUserId:'fixture-owner'};
+const redirect=(url,status=307)=>new Response(null,{status,headers:{location:String(url)}});
+const load=createLoader({env,session:{getRentiaUser:async()=>user,canManageRentia:v=>['owner','admin'].includes(v.role)},nextServer:{NextResponse:{json:Response.json,redirect}}});
+const client=load('db/client.ts'),database=load('db/database.ts'),shopify=load('lib/shopify.ts');
+const start=load('app/api/integrations/shopify/start/route.ts'),callback=load('app/api/integrations/shopify/callback/route.ts');
+const webhook=load('app/api/webhooks/shopify/route.ts'),claim=load('app/api/integrations/tiendanube/claim/route.ts'),status=load('app/api/integrations/shopify/status/route.ts');
+
+const SHOP='casa-norte.myshopify.com';
+const money=amount=>({shopMoney:{amount:String(amount)}});
+const product={id:'gid://shopify/Product/11',legacyResourceId:'11',title:'Remera lisa',status:'ACTIVE',productType:'Remeras',createdAt:'2026-10-01T10:00:00Z',updatedAt:'2026-12-01T10:00:00Z',featuredMedia:{preview:{image:{url:'https://cdn.shopify.com/s/remera.jpg'}}},variants:{nodes:[{id:'gid://shopify/ProductVariant/111',legacyResourceId:'111',sku:'REM-M',price:'20000.00',inventoryQuantity:7,inventoryItem:{tracked:true,unitCost:{amount:'8000.0'}}}]}};
+const order=(id,extra={})=>({id:`gid://shopify/Order/${id}`,legacyResourceId:String(id),name:`#${id}`,createdAt:'2026-12-05T15:00:00Z',updatedAt:'2026-12-05T15:00:00Z',cancelledAt:null,closed:false,displayFinancialStatus:'PAID',displayFulfillmentStatus:'UNFULFILLED',currencyCode:'ARS',paymentGatewayNames:['mercado_pago'],sourceName:'web',currentTotalPriceSet:money(43000),currentSubtotalPriceSet:money(40000),currentTotalDiscountsSet:money(0),customer:{id:'gid://shopify/Customer/9',legacyResourceId:'9'},shippingAddress:{province:'BUENOS AIRES',city:'la plata'},shippingLine:{title:'Andreani'},lineItems:{nodes:[{id:`gid://shopify/LineItem/${id}1`,name:'Remera lisa - M',sku:'REM-M',quantity:2,currentQuantity:2,variant:{id:'gid://shopify/ProductVariant/111',legacyResourceId:'111'},product:{id:'gid://shopify/Product/11',legacyResourceId:'11'},originalUnitPriceSet:money(20000)}]},...extra});
+const requests=[];
+let liveOrder=order(1002);
+globalThis.fetch=async(input,options={})=>{
+  const url=new URL(String(input));
+  assert.equal(url.hostname,SHOP,'solo habla con la tienda conectada');
+  requests.push(url.pathname);
+  if(url.pathname==='/admin/oauth/access_token'){
+    const body=JSON.parse(options.body);
+    assert.deepEqual([body.client_id,body.client_secret,body.code],['fixture-client',SECRET,'good-code']);
+    return Response.json({access_token:'shpat_synthetic',scope:'read_orders,read_products,read_inventory'});
+  }
+  assert.match(url.pathname,/^\/admin\/api\/[\d-]+\/graphql\.json$/);
+  assert.equal(options.headers['x-shopify-access-token'],'shpat_synthetic');
+  const {query,variables}=JSON.parse(options.body);
+  // Solo lectura: la única escritura permitida es registrar los avisos de Rentia.
+  if(/^\s*mutation/.test(query)){assert.match(query,/webhookSubscriptionCreate/);assert.equal(variables.subscription.uri,'https://fixture.example.invalid/api/webhooks/shopify');return Response.json({data:{webhookSubscriptionCreate:{webhookSubscription:{id:`gid://shopify/WebhookSubscription/${variables.topic}`},userErrors:[]}}});}
+  if(/RentiaShop/.test(query))return Response.json({data:{shop:{name:'Casa Norte',currencyCode:'ARS',myshopifyDomain:SHOP}}});
+  if(/RentiaProducts/.test(query))return Response.json({data:{products:{pageInfo:{hasNextPage:false,endCursor:'p1'},nodes:[product]}}});
+  if(/RentiaOrders/.test(query)){
+    assert.match(variables.query,/created_at:>=/,'la primera importación trae el historial');
+    // Dos páginas: se sigue el cursor hasta el final.
+    if(!variables.after)return Response.json({data:{orders:{pageInfo:{hasNextPage:true,endCursor:'o1'},nodes:[order(1001,{displayFinancialStatus:'PARTIALLY_REFUNDED',currentTotalPriceSet:money(23000)})]}}});
+    assert.equal(variables.after,'o1');
+    return Response.json({data:{orders:{pageInfo:{hasNextPage:false,endCursor:'o2'},nodes:[liveOrder]}}});
+  }
+  if(/RentiaOrder\(/.test(query)){assert.equal(variables.id,'gid://shopify/Order/1002');return Response.json({data:{order:liveOrder}});}
+  return Response.json({errors:[{message:'unexpected'}]},{status:400});
+};
+
+const sign=params=>{const message=[...params.entries()].sort(([a],[b])=>a<b?-1:1).map(([k,v])=>`${k}=${v}`).join('&');params.set('hmac',createHmac('sha256',SECRET).update(message).digest('hex'));return params;};
+const hook=(topic,body,secret=SECRET)=>{const raw=JSON.stringify(body);return webhook.POST(new Request(env.RENTIA_PUBLIC_ORIGIN+'/api/webhooks/shopify',{method:'POST',body:raw,headers:{'x-shopify-topic':topic,'x-shopify-shop-domain':SHOP,'x-shopify-webhook-id':`${topic}-${Math.random()}`,'x-shopify-hmac-sha256':createHmac('sha256',secret).update(raw).digest('base64')}}));};
+
+async function main(){
+  const sql=await createPostgres();client.setDatabase(sql.driver);
+  const now=new Date().toISOString();
+  for(const id of ['store-a','store-b'])await sql.run('INSERT INTO accounts(user_id,email,owner_name,store_name,trial_started_at,created_at,updated_at) VALUES(?,?,?,?,?,?,?)',id,id+'@example.invalid','Owner','Store',now,now,now);
+
+  // 1. Desde el panel: la persona escribe "casa-norte" y Rentia la manda a pedir el permiso.
+  const started=await start.GET(new Request(env.RENTIA_PUBLIC_ORIGIN+'/api/integrations/shopify/start?shop=Casa-Norte'));
+  assert.equal(started.status,307);
+  const authorize=new URL(started.headers.get('location'));
+  assert.equal(authorize.origin,`https://${SHOP}`);
+  assert.equal(authorize.searchParams.get('scope'),'read_orders,read_products,read_inventory','solo permisos de lectura');
+  assert.equal(authorize.searchParams.get('redirect_uri'),'https://fixture.example.invalid/api/integrations/shopify/callback');
+  const state=authorize.searchParams.get('state');
+  assert.match(started.headers.get('set-cookie'),new RegExp(`__Host-rentia_sh_state=${state};.*HttpOnly`));
+  assert.equal((await start.GET(new Request(env.RENTIA_PUBLIC_ORIGIN+'/api/integrations/shopify/start?shop=mi tienda.com'))).headers.get('location'),'https://fixture.example.invalid/panel?section=integraciones&error=shopify_invalid_shop');
+
+  // 2. Vuelta de Shopify: firma inválida o de otro navegador → no se conecta.
+  const back=(params,cookie=state)=>callback.GET(new Request(env.RENTIA_PUBLIC_ORIGIN+'/api/integrations/shopify/callback?'+params,{headers:{cookie:`__Host-rentia_sh_state=${cookie}`}}));
+  const forged=new URLSearchParams({code:'good-code',shop:SHOP,state,timestamp:'1',hmac:'0'.repeat(64)});
+  assert.match((await back(forged)).headers.get('location'),/error=invalid_oauth/);
+  assert.match((await back(sign(new URLSearchParams({code:'good-code',shop:SHOP,state,timestamp:'1'})),'f'.repeat(32))).headers.get('location'),/error=invalid_oauth/,'otro navegador');
+  const done=await back(sign(new URLSearchParams({code:'good-code',shop:SHOP,state,timestamp:'1'})));
+  assert.equal(done.headers.get('location'),'https://fixture.example.invalid/panel?section=integraciones&connected=shopify');
+  const saved=(await sql.pg.query("SELECT user_id,external_store_id,encrypted_access_token,status FROM integrations WHERE provider='shopify'")).rows;
+  assert.deepEqual(saved.map(row=>[row.user_id,row.external_store_id,row.status]),[['store-a',SHOP,'connected']]);
+  assert.ok(!saved[0].encrypted_access_token.includes('shpat'),'el token se guarda cifrado');
+  assert.equal(requests.filter(path=>path.endsWith('graphql.json')).length,7,'registra los 7 avisos');
+
+  // 3. Importación: productos con costo y ventas (un reembolso parcial cuenta con el total neto).
+  const result=await shopify.syncShopify('store-a');
+  assert.deepEqual([result.pending,result.products,result.orders],[false,1,2]);
+  const variant=(await sql.pg.query("SELECT sku,price,cost,stock FROM product_variants WHERE provider='shopify'")).rows[0];
+  assert.deepEqual([variant.sku,Number(variant.price),Number(variant.cost),Number(variant.stock)],['REM-M',20000,8000,7]);
+  const orders=(await sql.pg.query("SELECT external_order_id,order_number,payment_status,status,total,ship_province,ship_city,payment_method FROM orders WHERE provider='shopify' ORDER BY external_order_id")).rows;
+  assert.deepEqual(orders.map(row=>[row.external_order_id,row.order_number,row.payment_status,row.status,Number(row.total),row.ship_province,row.ship_city,row.payment_method]),[['1001','1001','paid','open',23000,'Buenos Aires','La Plata','mercado_pago'],['1002','1002','paid','open',43000,'Buenos Aires','La Plata','mercado_pago']]);
+  const item=(await sql.pg.query("SELECT quantity,unit_price,unit_cost FROM order_items WHERE provider='shopify' AND external_order_id='1002'")).rows[0];
+  assert.deepEqual([Number(item.quantity),Number(item.unit_price),Number(item.unit_cost)],[2,20000,8000],'el costo del producto llega a la venta');
+
+  // 4. Aviso de Shopify: la venta 1002 se canceló.
+  liveOrder=order(1002,{cancelledAt:'2026-12-06T10:00:00Z',displayFinancialStatus:'VOIDED',updatedAt:'2026-12-06T10:00:00Z'});
+  assert.equal((await hook('orders/updated',{id:1002},'wrong-secret')).status,401,'aviso sin firma válida');
+  const updated=await hook('orders/updated',{id:1002});
+  assert.equal(updated.status,200);
+  assert.deepEqual(Object.values((await sql.pg.query("SELECT status,payment_status FROM orders WHERE provider='shopify' AND external_order_id='1002'")).rows[0]),['cancelled','voided']);
+
+  // 5. Privacidad: borrar los datos de un comprador.
+  const redacted=await hook('customers/redact',{shop_id:1,shop_domain:SHOP,customer:{id:9,email:'x@example.invalid'},orders_to_redact:[1001]});
+  assert.equal(redacted.status,200);
+  assert.equal((await sql.pg.query("SELECT kind FROM privacy_requests WHERE provider='shopify'")).rows[0].kind,'customers/redact');
+
+  // 6. Estado para el panel y desinstalación desde Shopify.
+  const view=await (await status.GET(new Request(env.RENTIA_PUBLIC_ORIGIN+'/api/integrations/shopify/status'))).json();
+  assert.deepEqual([view.available,view.connection.shop],[true,SHOP]);
+  assert.equal((await hook('app/uninstalled',{id:1,domain:SHOP})).status,200);
+  assert.equal((await sql.pg.query("SELECT status FROM integrations WHERE provider='shopify'")).rows[0].status,'disconnected');
+
+  // 7. Instalación desde la tienda de apps sin cuenta: queda en espera y se reclama al registrarse.
+  user=null;
+  const install=await start.GET(new Request(env.RENTIA_PUBLIC_ORIGIN+'/api/integrations/shopify/start?'+sign(new URLSearchParams({shop:SHOP,timestamp:'2'}))));
+  const installState=new URL(install.headers.get('location')).searchParams.get('state');
+  const held=await back(sign(new URLSearchParams({code:'good-code',shop:SHOP,state:installState,timestamp:'3'})),installState);
+  assert.equal(held.headers.get('location'),'https://fixture.example.invalid/registro?origen=shopify');
+  const pending=(await sql.pg.query("SELECT provider,store_id,store_name FROM pending_installs")).rows[0];
+  assert.deepEqual([pending.provider,pending.store_id,pending.store_name],['shopify',SHOP,'Casa Norte']);
+  const cookie=held.headers.get('set-cookie').match(/__Host-rentia_tn_install=([^;]+)/)[1];
+  user={id:'store-b',role:'owner',clerkUserId:'fixture-b'};
+  const claimed=await claim.POST(new Request(env.RENTIA_PUBLIC_ORIGIN+'/api/integrations/tiendanube/claim',{method:'POST',headers:{cookie:`__Host-rentia_tn_install=${cookie}`,origin:env.RENTIA_PUBLIC_ORIGIN,'content-type':'application/json'},body:'{}'}));
+  const claimBody=await claimed.json();
+  assert.deepEqual([claimBody.claimed,claimBody.provider,claimBody.automatic],[true,'shopify',true]);
+  assert.deepEqual((await sql.pg.query("SELECT user_id,status FROM integrations WHERE provider='shopify' AND user_id='store-b'")).rows,[{user_id:'store-b',status:'connected'}]);
+  console.log('Shopify: conexión, importación, avisos, privacidad e instalación sin cuenta OK');
+}
+
+main().catch(error=>{console.error(error);process.exit(1);});

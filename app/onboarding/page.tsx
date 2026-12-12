@@ -43,20 +43,23 @@ export default function Onboarding() {
     fetch('/api/sync/mercadolibre',{cache:'no-store'}).then(response=>response.ok?response.json() as Promise<{available?:boolean}>:null).then(data=>setMeliAvailable(Boolean(data?.available))).catch(()=>setMeliAvailable(false));
   },[step,channels]);
 
-  // Si instaló Rentia desde la tienda de apps de Tiendanube, el nombre de esa tienda completa el formulario.
+  // Si instaló Rentia desde la tienda de apps de Tiendanube o Shopify, el nombre de esa tienda completa el formulario.
   const [installStore,setInstallStore]=useState<string|null>(null);
+  const [installProvider,setInstallProvider]=useState<'tiendanube'|'shopify'>('tiendanube');
+  const installLabel=installProvider==='shopify'?'Shopify':'Tiendanube';
   useEffect(()=>{
-    fetch('/api/integrations/tiendanube/claim',{cache:'no-store'}).then(response=>response.ok?response.json() as Promise<{pending?:boolean;storeName?:string|null}>:null)
-      .then(data=>{ if(data?.pending){ setInstallStore(data.storeName||''); if(data.storeName) setStore(current=>current||(data.storeName!.charAt(0).toLocaleUpperCase('es-AR')+data.storeName!.slice(1))); } }).catch(()=>undefined);
+    fetch('/api/integrations/tiendanube/claim',{cache:'no-store'}).then(response=>response.ok?response.json() as Promise<{pending?:boolean;storeName?:string|null;provider?:string}>:null)
+      .then(data=>{ if(data?.pending){ setInstallStore(data.storeName||''); if(data.provider==='shopify') setInstallProvider('shopify'); if(data.storeName) setStore(current=>current||(data.storeName!.charAt(0).toLocaleUpperCase('es-AR')+data.storeName!.slice(1))); } }).catch(()=>undefined);
   },[]);
 
   // Conecta la tienda que quedó en espera. Devuelve true si ya redirigió.
   async function finishInstall(needsChannels?:boolean) {
     try {
-      const result=await onboardingRequest<{claimed:boolean;automatic?:boolean;reason?:string}>('/api/integrations/tiendanube/claim',{});
+      const result=await onboardingRequest<{claimed:boolean;automatic?:boolean;reason?:string;provider?:string}>('/api/integrations/tiendanube/claim',{});
       if (result.claimed) {
-        if (needsChannels) await onboardingRequest('/api/settings',{type:'channels',channels:['tiendanube']}).catch(()=>undefined);
-        window.location.assign(`/panel?section=integraciones&connected=tiendanube${result.automatic?'':'&automation=pending'}`);
+        const provider=result.provider==='shopify'?'shopify':'tiendanube';
+        if (needsChannels&&provider==='tiendanube') await onboardingRequest('/api/settings',{type:'channels',channels:['tiendanube']}).catch(()=>undefined);
+        window.location.assign(`/panel?section=integraciones&connected=${provider}${result.automatic?'':'&automation=pending'}`);
         return true;
       }
       if (result.reason==='store_already_connected') { window.location.assign('/panel?section=integraciones&error=store_already_connected'); return true; }
@@ -157,7 +160,7 @@ export default function Onboarding() {
       <div className="progress" aria-hidden="true"><i className="done"/><i className={progress>=2?'done':'active'}/><i className={progress>=3?'done':step==='channels'?'active':''}/></div>
       {step==='store'?<div className="obGrid">
         <div>
-          <span className="tag">TU ESPACIO DE TRABAJO</span><h1>Contanos sobre tu tienda</h1><p className="onboardingLead">{installStore!==null?<>Ya conectamos {installStore?<b>{installStore}</b>:'tu tienda'} desde Tiendanube. Completá estos datos y entrás a tu panel.</>:'Con estos datos adaptamos Rentia a tu negocio. Te lleva menos de un minuto.'}</p>
+          <span className="tag">TU ESPACIO DE TRABAJO</span><h1>Contanos sobre tu tienda</h1><p className="onboardingLead">{installStore!==null?<>Ya conectamos {installStore?<b>{installStore}</b>:'tu tienda'} desde {installLabel}. Completá estos datos y entrás a tu panel.</>:'Con estos datos adaptamos Rentia a tu negocio. Te lleva menos de un minuto.'}</p>
           <form className="obForm" onSubmit={createStore}>
             <div className="obRow"><label><span>Tu nombre</span><input value={name} onChange={event=>setName(event.target.value)} placeholder="Martina García" autoComplete="name" required/></label><label><span>Nombre de la tienda</span><input value={store} onChange={event=>setStore(event.target.value)} placeholder="Casa Norte" required/></label></div>
             <fieldset className="obChips"><legend>¿Qué vendés?</legend><div>{BUSINESS_CATEGORIES.map(([id,label])=><button key={id} type="button" aria-pressed={category===id} className={category===id?'on':undefined} onClick={()=>setCategory(id)}>{label}</button>)}</div></fieldset>
@@ -172,7 +175,7 @@ export default function Onboarding() {
         <aside className="obPreview" aria-label="Vista previa">
           <div className="obHello"><img className="obMascot" src="/mascota/canguro-saluda-oscuro.svg" alt="Renti" width={112} height={140}/><p className="obBubble">Hola, soy <b>Renti</b>. Te voy a ayudar a ver cuánto ganás de verdad.</p></div>
           <div className="obCard"><small>Así va a verse en Rentia</small><div className="obStore"><i aria-hidden="true">{(store.trim()||'T').charAt(0).toLocaleUpperCase('es-AR')}</i><b>{store.trim()||'Tu tienda'}</b></div><div className="obTiles"><div><small>Ganancia real</small><b>$ —</b></div><div><small>Margen</small><b>— %</b></div></div></div>
-          <ul className="obCard obChecklist">{installStore!==null?<><li className="done">Tiendanube conectada</li><li className="now">Importando hasta 12 meses de ventas</li></>:<li className="now">Después conectás Tiendanube o Mercado Libre</li>}<li>Cargar el costo de tus productos</li>{monthlyOrders&&<li className="plan">Plan sugerido para tu volumen: <b>{SUGGESTED_PLAN[monthlyOrders]}</b></li>}</ul>
+          <ul className="obCard obChecklist">{installStore!==null?<><li className="done">{installLabel} conectada</li><li className="now">Importando hasta 12 meses de ventas</li></>:<li className="now">Después conectás Tiendanube o Mercado Libre</li>}<li>Cargar el costo de tus productos</li>{monthlyOrders&&<li className="plan">Plan sugerido para tu volumen: <b>{SUGGESTED_PLAN[monthlyOrders]}</b></li>}</ul>
         </aside>
       </div>
       :step==='channels'?<>

@@ -25,29 +25,32 @@ export function installCookie(value:string,maxAge=INSTALL_SECONDS) {
   return `${INSTALL_COOKIE}=${value}; Path=/; Max-Age=${maxAge}; HttpOnly; Secure; SameSite=Lax`;
 }
 
-export async function holdTiendanubeInstall(input:{storeId:string;storeName:string|null;encryptedToken:string;iv:string;scopes:string},now=Date.now()) {
+// También se usa para Shopify: quien instala desde su tienda de apps sin tener cuenta en Rentia.
+export type InstallProvider='tiendanube'|'shopify';
+export async function holdTiendanubeInstall(input:{storeId:string;storeName:string|null;encryptedToken:string;iv:string;scopes:string},now=Date.now(),provider:InstallProvider='tiendanube') {
   const token=newInstallToken();
-  await savePendingInstall({tokenHash:hashInstallToken(token),provider:'tiendanube',storeId:input.storeId,storeName:input.storeName,encryptedToken:input.encryptedToken,iv:input.iv,scopes:input.scopes,expiresAt:new Date(now+INSTALL_SECONDS*1000).toISOString()});
+  await savePendingInstall({tokenHash:hashInstallToken(token),provider,storeId:input.storeId,storeName:input.storeName,encryptedToken:input.encryptedToken,iv:input.iv,scopes:input.scopes,expiresAt:new Date(now+INSTALL_SECONDS*1000).toISOString()});
   return token;
 }
 
-export type ClaimResult={claimed:true;storeName:string|null;automatic:boolean}|{claimed:false;reason:'none'|'store_already_connected'};
+export type ClaimResult={claimed:true;storeName:string|null;automatic:boolean;provider:InstallProvider}|{claimed:false;reason:'none'|'store_already_connected'};
 
 // Conecta la tienda en espera a la cuenta de Rentia de quien tiene la cookie.
-export async function claimTiendanubeInstall(userId:string,token:string|null,options:{encryptionKey?:string;registerWebhooks?:(userId:string,storeId:string,accessToken:string)=>Promise<unknown>}):Promise<ClaimResult> {
+export async function claimTiendanubeInstall(userId:string,token:string|null,options:{encryptionKey?:string;registerWebhooks?:(userId:string,storeId:string,accessToken:string,provider:InstallProvider)=>Promise<unknown>}):Promise<ClaimResult> {
   if (!validToken(token)) return {claimed:false,reason:'none'};
   const pending=await takePendingInstall(hashInstallToken(token));
-  if (!pending||pending.provider!=='tiendanube') return {claimed:false,reason:'none'};
-  const owner=await getIntegrationUser('tiendanube',pending.store_id);
+  if (!pending||(pending.provider!=='tiendanube'&&pending.provider!=='shopify')) return {claimed:false,reason:'none'};
+  const provider=pending.provider as InstallProvider;
+  const owner=await getIntegrationUser(provider,pending.store_id);
   if (owner&&owner.user_id!==userId) return {claimed:false,reason:'store_already_connected'};
-  await saveIntegration({userId,provider:'tiendanube',storeId:pending.store_id,encryptedToken:pending.encrypted_access_token,iv:pending.token_iv,scopes:pending.scopes||''});
+  await saveIntegration({userId,provider,storeId:pending.store_id,encryptedToken:pending.encrypted_access_token,iv:pending.token_iv,scopes:pending.scopes||''});
   let automatic=false;
   if (options.encryptionKey&&options.registerWebhooks) {
     try {
       const access=await decryptToken(pending.encrypted_access_token,pending.token_iv,options.encryptionKey);
-      await options.registerWebhooks(userId,pending.store_id,access);
+      await options.registerWebhooks(userId,pending.store_id,access,provider);
       automatic=true;
     } catch { automatic=false; }
   }
-  return {claimed:true,storeName:pending.store_name,automatic};
+  return {claimed:true,storeName:pending.store_name,automatic,provider};
 }

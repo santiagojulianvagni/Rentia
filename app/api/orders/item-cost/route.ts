@@ -3,7 +3,7 @@ import {saveOrderItemCost} from '../../../../db/database';
 import {HttpError,route,validate} from '../../../../server/http/route';
 
 const ItemCost=z.object({
-  provider:z.enum(['mercadolibre','tiendanube']),
+  provider:z.enum(['mercadolibre','tiendanube','shopify']),
   orderId:z.string().regex(/^\d{1,20}$/),
   lineId:z.string().min(1).max(200),
   cost:z.number().min(0).max(1e9).nullable(),

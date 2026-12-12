@@ -1,6 +1,7 @@
 import { env } from '../../../../lib/env';
 import { NextResponse } from 'next/server';
-import { getTiendanubeUsersForReconciliation } from '../../../../db/database';
+import { getStoreUsersForReconciliation, getTiendanubeUsersForReconciliation } from '../../../../db/database';
+import { reconcileShopify, shopifyConfigured } from '../../../../lib/shopify';
 import { reconcileTiendanube } from '../../../../lib/tiendanube';
 import {meliUsersForReconciliation} from '../../../../db/mercadolibre';
 import {mercadoLibreConfigured} from '../../../../lib/mercadolibre';
@@ -42,6 +43,12 @@ export async function POST(request:Request) {
       results.push({userId,ok:false,error:error instanceof Error?error.message:'reconciliation_failed'});
     }
   }
+  // Shopify: misma lógica que Tiendanube (los avisos traen las ventas al instante; esto completa lo que falte).
+  const shopify=[];
+  for (const userId of shopifyConfigured()?await getStoreUsersForReconciliation('shopify',staleBefore,10):[]) {
+    try { const result=await reconcileShopify(userId,request.url,'scheduled');shopify.push({userId,ok:true,orders:result.orders,products:result.products}); }
+    catch { shopify.push({userId,ok:false,error:'shopify_reconciliation_pending'}); }
+  }
   const mercadolibre=await meliWork;
   const productAds=mercadoLibreConfigured()?await Promise.all((await meliAdsUsersForReconciliation()).map(async userId=>({userId,...await syncMeliAds(userId)}))):[];
   // Cobro de Rentia: monto en pesos al dólar del día y fin de gracias o períodos vencidos.
@@ -54,7 +61,7 @@ export async function POST(request:Request) {
   const dispatch=mercadoLibreConfigured()?await dailyMeliDispatchNotices().catch(()=>({error:'dispatch_notices_failed'})):null;
   // Regla de envío gratis obligatorio de Mercado Libre: se revisa una vez por día con sus tarifas oficiales.
   const shippingRule=mercadoLibreConfigured()?await refreshMeliShippingRule().catch(()=>({error:'shipping_rule_failed'})):null;
-  return NextResponse.json({ok:true,processed:results.length+mercadolibre.length+productAds.length,results,mercadolibre,productAds,billing,trials,weekly,dispatch,shippingRule});
+  return NextResponse.json({ok:true,processed:results.length+shopify.length+mercadolibre.length+productAds.length,results,shopify,mercadolibre,productAds,billing,trials,weekly,dispatch,shippingRule});
 }
 
 // Vercel Cron Jobs call the path with GET.

@@ -22,9 +22,9 @@ const ids=(value:unknown)=>Array.isArray(value)?[...new Set(value.map(text).filt
 const phoneTail=(value:unknown)=>text(value).replace(/\D/g,'').slice(-8);
 
 // Carritos cuyo contacto guardado (cifrado) es del comprador.
-async function matchingCarts(userId:string,email:string,phone:string,keyBase64:string|undefined) {
+async function matchingCarts(userId:string,email:string,phone:string,keyBase64:string|undefined,provider:string) {
   if(!email&&phone.length<8)return [];
-  const rows=await listCartContacts(userId,'tiendanube');
+  const rows=await listCartContacts(userId,provider);
   if(!rows.length)return [];
   if(!keyBase64)throw new Error('privacy_missing_encryption_key');
   const matched:string[]=[];
@@ -38,39 +38,40 @@ async function matchingCarts(userId:string,email:string,phone:string,keyBase64:s
   return matched;
 }
 
-export async function handleTiendanubePrivacy(topic:PrivacyTopic,payload:unknown,runtime:{TOKEN_ENCRYPTION_KEY?:string}=env as unknown as {TOKEN_ENCRYPTION_KEY?:string}) {
+// Shopify manda los mismos tres pedidos (con la tienda en shop_domain); se atienden igual.
+export async function handleTiendanubePrivacy(topic:PrivacyTopic,payload:unknown,runtime:{TOKEN_ENCRYPTION_KEY?:string}=env as unknown as {TOKEN_ENCRYPTION_KEY?:string},provider:'tiendanube'|'shopify'='tiendanube') {
   const body=record(payload);
-  const storeId=text(body.store_id);
+  const storeId=provider==='shopify'?text(body.shop_domain):text(body.store_id);
   const kind=PRIVACY_TOPICS[topic];
   if(!storeId)throw new Error('privacy_missing_store');
-  const owner=await findStoreOwner('tiendanube',storeId);
+  const owner=await findStoreOwner(provider,storeId);
   if(!owner){
     // Rentia no tiene nada de esa tienda: igual queda registrado que llegó el pedido.
-    await recordPrivacyRequest({provider:'tiendanube',storeId,userId:null,kind,externalId:null,result:{storeKnown:false}});
+    await recordPrivacyRequest({provider:provider,storeId,userId:null,kind,externalId:null,result:{storeKnown:false}});
     return {kind,storeKnown:false};
   }
   let result:Record<string,unknown>;
   let externalId:string|null=null;
   if(topic==='store-redact'){
     // Si la tienda volvió a instalar la app antes de que llegue el aviso, no se borra nada.
-    result=owner.status==='connected'?{skipped:'store_reconnected'}:await redactStoreCustomerData(owner.user_id,'tiendanube',storeId);
+    result=owner.status==='connected'?{skipped:'store_reconnected'}:await redactStoreCustomerData(owner.user_id,provider,storeId);
   } else {
     const customer=record(body.customer);
     const email=text(customer.email).toLowerCase();
-    const keys=[customerKey('tiendanube',text(customer.id)),customerKey('tiendanube',email)].filter((key):key is string=>Boolean(key));
-    const carts=await matchingCarts(owner.user_id,email,phoneTail(customer.phone),runtime.TOKEN_ENCRYPTION_KEY);
+    const keys=[customerKey(provider,text(customer.id)),customerKey(provider,email)].filter((key):key is string=>Boolean(key));
+    const carts=await matchingCarts(owner.user_id,email,phoneTail(customer.phone),runtime.TOKEN_ENCRYPTION_KEY,provider);
     if(topic==='customers-redact'){
-      result={orders:await redactCustomerOrders(owner.user_id,'tiendanube',keys,ids(body.orders_to_redact)),carts:await clearCartContacts(owner.user_id,'tiendanube',carts)};
+      result={orders:await redactCustomerOrders(owner.user_id,provider,keys,ids(body.orders_to_redact)),carts:await clearCartContacts(owner.user_id,provider,carts)};
     } else {
       // Todo lo que Rentia tiene del comprador sale de Tiendanube, que ya se lo entrega a la tienda.
       // Rentia solo agrega un código anónimo, la ciudad de envío y el contacto de carritos abandonados.
       externalId=text(record(body.data_request).id)||null;
-      const counts=await countCustomerData(owner.user_id,'tiendanube',keys,ids(body.orders_requested),ids(body.checkouts_requested));
+      const counts=await countCustomerData(owner.user_id,provider,keys,ids(body.orders_requested),ids(body.checkouts_requested));
       result={...counts,cartContacts:carts.length};
       // La tienda es quien le responde al comprador: se le avisa por mail con lo que tiene Rentia.
       await notify(owner.user_id,'customer_data_request',externalId||new Date().toISOString(),account=>customerDataRequestEmail({ownerName:account.owner_name,storeName:storeName(account),requestId:externalId,orders:counts.orders,carts:counts.carts,cartContacts:carts.length}));
     }
   }
-  await recordPrivacyRequest({provider:'tiendanube',storeId,userId:owner.user_id,kind,externalId,result});
+  await recordPrivacyRequest({provider:provider,storeId,userId:owner.user_id,kind,externalId,result});
   return {kind,...result};
 }

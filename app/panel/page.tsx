@@ -5,6 +5,7 @@ import ProductAds, { useProductAds } from '../../components/product-ads';
 import { analyticsRangeFromUrl } from '../../lib/analytics-range';
 import { useClerk, useUser } from '@clerk/nextjs';
 import { MercadoLibreIntegration, useMercadoLibreSync } from '../../components/mercadolibre-integration';
+import { ShopifyIntegration } from '../../components/shopify-integration';
 import { ConnectionNotice, ConnectionUpdatedAt } from '../../components/connection-status';
 import { automaticSyncDue, connectionHealth, tiendanubeSyncDue } from '../../lib/connection-health';
 import { FormEvent, useEffect, useRef, useState } from 'react';
@@ -202,6 +203,8 @@ function PanelApp() {
   const latestAds=useRef<MetaAdsData|null>(null);
   const periodDaysRef=useRef(30);
   const activeRangeRef=useRef<CustomDateRange|null>(null);
+  // Después de traer datos de Shopify: se recargan las conexiones, los números y los productos.
+  const refreshAfterStoreSync=()=>Promise.all([fetch('/api/integrations',{cache:'no-store'}).then(r=>r.ok?r.json() as Promise<{integrations?:Integration[]}>:null).then(data=>{if(data?.integrations)setIntegrations(data.integrations);}).catch(()=>undefined),loadDashboard(periodDaysRef.current),loadProductCosts(),loadProductAnalytics(periodDaysRef.current)]);
   const mercadoLibreState=useMercadoLibreSync(canManage,()=>Promise.all([loadDashboard(periodDaysRef.current),loadProductCosts(),loadProductAnalytics(periodDaysRef.current)]));
   // Despachos y reputación de Mercado Libre: se vuelven a pedir cada vez que cambia el resumen.
   const meliOps=useMeliOps(dashboard);
@@ -408,7 +411,8 @@ function PanelApp() {
       setSidebarCollapsed(window.localStorage.getItem('rentia-sidebar-collapsed')==='1');
       if (params.get('section')) setActive(sectionFromSlug(params.get('section'))!);
       if (params.get('connected')==='tiendanube') { setActive('integraciones'); setNotice('Tiendanube se conectó correctamente.'); }
-      if (params.get('automation')==='pending') { setActive('integraciones'); setNotice('Tiendanube está conectada. La actualización en tiempo real se activará automáticamente en el próximo reintento.'); }
+      if (params.get('connected')==='shopify') { setActive('integraciones'); setNotice(params.get('automation')==='pending'?'Shopify está conectada. Los avisos de ventas nuevas se activan en el próximo intento; mientras tanto podés usar “Actualizar ahora”.':'Shopify se conectó. Estamos trayendo tus productos y ventas; puede tardar unos minutos.'); }
+      if (params.get('automation')==='pending'&&params.get('connected')!=='shopify') { setActive('integraciones'); setNotice('Tiendanube está conectada. La actualización en tiempo real se activará automáticamente en el próximo reintento.'); }
       if (params.get('connected')==='meta') { setActive('integraciones'); setNotice('Meta Ads se conectó. Revisá en la tarjeta de Meta que la cuenta publicitaria elegida sea la que querés medir.'); }
       if (params.get('disconnected')==='meta') { setActive('integraciones'); setNotice('Meta Ads se desconectó. Rentia ya no lee tus campañas.'); }
       if (params.get('disconnected')==='mercadolibre') { setActive('integraciones'); setNotice('Mercado Libre se desconectó. Rentia ya no lee tus ventas ni publicaciones.'); }
@@ -416,7 +420,9 @@ function PanelApp() {
       if (params.get('setup')==='mercadolibre_import') { setActive('integraciones'); setNotice('Mercado Libre autorizó el acceso. Importamos el historial por lotes y conservamos el avance. Los costos pendientes quedan identificados.'); }
       if (params.has('error')) {
         const meliErrors:Record<string,string>={
-          store_already_connected:'Esa tienda de Tiendanube ya está conectada a otra cuenta de Rentia. Ingresá con esa cuenta o escribinos a hola@rentiaapp.com.',
+          shopify_not_configured:'La conexión con Shopify todavía no está habilitada.',
+          shopify_invalid_shop:'No reconocimos la tienda de Shopify. Escribí la dirección que termina en .myshopify.com (la ves en el administrador de Shopify, en Configuración → Dominios).',
+          store_already_connected:'Esa tienda ya está conectada a otra cuenta de Rentia. Ingresá con esa cuenta o escribinos a hola@rentiaapp.com.',
           mercadolibre_browser:'La validación de Mercado Libre venció o no llegó al volver. Iniciá la conexión nuevamente desde este navegador.',
           mercadolibre_session:'Tu sesión de Rentia cambió durante la autorización. Volvé a ingresar e iniciá la conexión nuevamente.',
           mercadolibre_state:'No pudimos validar el retorno de Mercado Libre. Iniciá una nueva conexión desde Rentia.',
@@ -557,7 +563,7 @@ function PanelApp() {
 
   const tiendanube=integrations.find(item=>item.provider==='tiendanube'&&item.status==='connected');
   const meta=integrations.find(item=>item.provider==='meta'&&item.status==='connected');
-  const hasSalesConnection=Boolean(tiendanube||integrations.some(item=>item.provider==='mercadolibre'&&['authorized','connected'].includes(mercadoLibreState.view?.connection?.status||item.status)));
+  const hasSalesConnection=Boolean(tiendanube||integrations.some(item=>item.provider==='shopify'&&item.status==='connected')||integrations.some(item=>item.provider==='mercadolibre'&&['authorized','connected'].includes(mercadoLibreState.view?.connection?.status||item.status)));
   const connections=connectionHealth({loaded:integrationsLoaded,integrations,tiendanube:dashboard?.sync||null,meta:dashboard?.ads?.sync||adsData?.sync||null,metaSelected:Boolean(dashboard?.ads?.selected||adsData?.selected),mercadolibre:mercadoLibreState.view,tiendanubeRunning:syncing,metaRunning:syncingMeta,meliRunning:mercadoLibreState.running,meliError:mercadoLibreState.error});
   const campaignMarginsNow=campaignMargins(dashboard);
   // ROAS de equilibrio de la marca y de cada producto, para la sección de publicidad.
@@ -659,7 +665,7 @@ function PanelApp() {
           <MercadoLibreIntegration state={mercadoLibreState} canManage={canManage} onBilling={()=>selectSection('cargos-meli')}/>
           <div className="p-card p-reveal p-integCard" style={{'--i':2} as React.CSSProperties}><div className="p-integ"><img className="p-logo32 p-lg" src="/brands/meta.png" alt=""/><div className="p-meta"><b>Meta Ads</b>{meta&&<span className="p-chip p-g">✓ Conectada</span>}<p>Inversión, compras atribuidas, ROAS, CPA y rendimiento por campaña.</p><small>{meta?`${adsData?.selected?.name||'Cuenta conectada'} · ${syncingMeta?'actualizando':'sincronización periódica mientras usás Rentia'}`:'OAuth 2 · permisos de solo lectura'}</small>{meta&&<ConnectionUpdatedAt value={dashboard?.ads?.sync?.last_completed_at||adsData?.sync?.last_completed_at}/>}{meta&&!!adsData?.accounts.length&&<div className="p-metaPick"><span><b style={{color:'var(--text)'}}>Cuenta publicitaria que mide Rentia</b><br/>{adsData.accounts.length>1?`Encontramos ${adsData.accounts.length} cuentas publicitarias. Elegí la que querés medir; podés cambiarla cuando quieras.`:'Es la única cuenta publicitaria de tu usuario de Meta.'}</span><MetaAccountPicker accounts={adsData.accounts} value={adsData.selected?.external_account_id||''} onChange={accountId=>void changeMetaAccount(accountId)} disabled={syncingMeta||!canManage}/>{metaMessage&&<small aria-live="polite">{metaMessage}</small>}</div>}</div><div className="p-actions">{meta?<button type="button" className={`p-btn ${syncingMeta?'p-spin':''}`} onClick={()=>void runMetaSync()} disabled={syncingMeta}><RefreshCw className="p-i" aria-hidden="true"/>{syncingMeta?'Actualizando…':'Actualizar ahora'}</button>:<a className="p-btn p-primary" href="/api/integrations/meta/start">Conectar</a>}{meta&&canManage&&<button type="button" className="p-btn" onClick={()=>void disconnectMeta()}>Desconectar</button>}</div></div></div>
           {/* Integraciones en desarrollo: visibles para que se sepa que vienen, sin conexión todavía. */}
-          <div className="p-card p-reveal p-integCard p-integSoon" style={{'--i':3} as React.CSSProperties}><div className="p-integ"><img className="p-logo32 p-lg" src="/brands/shopify.svg" alt=""/><div className="p-meta"><b>Shopify</b><span className="p-chip p-n">{t('Próximamente')}</span><p>{t('Ventas, productos y costos de tu tienda Shopify.')}</p></div><div className="p-actions"><button type="button" className="p-btn" disabled>{t('Próximamente')}</button></div></div></div>
+          <ShopifyIntegration canManage={canManage} translate={t} index={3} onChanged={refreshAfterStoreSync}/>
           <div className="p-card p-reveal p-integCard p-integSoon" style={{'--i':4} as React.CSSProperties}><div className="p-integ"><img className="p-logo32 p-lg" src="/brands/tiktok.png" alt=""/><div className="p-meta"><b>TikTok Ads</b><span className="p-chip p-n">{t('Próximamente')}</span><p>{t('Inversión y ventas atribuidas de tus campañas en TikTok.')}</p></div><div className="p-actions"><button type="button" className="p-btn" disabled>{t('Próximamente')}</button></div></div></div>
           <div className="p-card p-reveal p-integCard p-integSoon" style={{'--i':5} as React.CSSProperties}><div className="p-integ"><img className="p-logo32 p-lg" src="/brands/google-ads.png" alt=""/><div className="p-meta"><b>Google Ads</b><span className="p-chip p-n">{t('Próximamente')}</span><p>{t('Inversión, conversiones y ROAS de Google Ads.')}</p></div><div className="p-actions"><button type="button" className="p-btn" disabled>{t('Próximamente')}</button></div></div></div>
         </div>

@@ -1,5 +1,5 @@
 // Solo se piden fotos por https a los servidores de Tiendanube y Mercado Libre.
-const ALLOWED_HOSTS=['.mitiendanube.com','.tiendanube.com','.nuvemshop.com.br','.mlstatic.com'];
+const ALLOWED_HOSTS=['.shopify.com','.mitiendanube.com','.tiendanube.com','.nuvemshop.com.br','.mlstatic.com'];
 
 export function allowedImageUrl(value:string|null) {
   if(!value)return null;

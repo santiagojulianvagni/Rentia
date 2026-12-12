@@ -8,7 +8,7 @@ const MAX_BYTES=5*1024*1024;
 
 export const GET=route({},async({user,url})=>{
   const provider=url.searchParams.get('provider')||'',product=url.searchParams.get('product')||'';
-  if(!['tiendanube','mercadolibre'].includes(provider)||!product||product.length>100)throw new HttpError(400,'invalid_product');
+  if(!['tiendanube','shopify','mercadolibre'].includes(provider)||!product||product.length>100)throw new HttpError(400,'invalid_product');
   const source=allowedImageUrl(await getProductImageUrl(user.id,provider,product));
   if(!source)throw new HttpError(404,'image_not_found');
   const response=await fetch(source,{redirect:'error',signal:AbortSignal.timeout(8000)}).catch(()=>null);
