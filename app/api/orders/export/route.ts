@@ -14,7 +14,7 @@ export const GET=route({},async({user,request})=>{
   const url=new URL(request.url),{days,range}=await planAnalyticsRange(user.id,url),query=(url.searchParams.get('q')||'').trim().slice(0,256);
   const [settings,rulesData,totals]=await Promise.all([getSettings(user.id),getCostRules(user.id),getPaidOrderTotals(user.id,days,range)]);
   const config=costSettings(settings as Record<string,unknown>|null),rules=rulesData.results as unknown as CostRule[];
-  const additional=calculateVariableAdditionalCosts(totals.revenue,days,rules,new Date(analyticsWindow(days,0,range).until));
+  const additional=calculateVariableAdditionalCosts(totals.revenue,days,rules,new Date(analyticsWindow(days,0,range).periodEnd));
   const iterator=iterateAnalyticsOrders(user.id,days,0,range,query)[Symbol.asyncIterator](),encoder=new TextEncoder();
   let header=true;
   const stream=new ReadableStream<Uint8Array>({

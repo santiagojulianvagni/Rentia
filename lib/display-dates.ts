@@ -1,9 +1,11 @@
 export type DisplayDateRange={start:string;end:string};
 
-// Mirror the existing rolling analytics window; this only changes its label.
+// Los períodos rápidos son días calendario de Argentina: hoy y los `days - 1` anteriores
+// ("Últimos 7 días" = hoy y los 6 días previos). La misma cuenta que analyticsWindow.
 export function rollingDisplayRange(days:number,now=new Date()):DisplayDateRange {
-  const start=new Date(now.getTime()-days*24*60*60*1000);
-  return {start:start.toISOString().slice(0,10),end:now.toISOString().slice(0,10)};
+  const end=new Date(now.getTime()-3*60*60*1000).toISOString().slice(0,10);
+  const start=new Date(Date.parse(`${end}T00:00:00Z`)-(Math.max(1,days)-1)*24*60*60*1000).toISOString().slice(0,10);
+  return {start,end};
 }
 
 export function formatDisplayDate(value:string,locale='es-AR') {

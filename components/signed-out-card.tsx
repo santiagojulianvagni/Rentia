@@ -22,8 +22,8 @@ export function StatusCard({tag,title,text,actions,note,tone='default',busy=fals
 }
 
 export default function SignedOutCard() {
-  return <StatusCard tag="TU SESIÓN SE CERRÓ" title="Tus números te están esperando"
-    text="Por seguridad cerramos la sesión en este navegador. Ingresá y seguí viendo cuánto ganás de verdad."
+  return <StatusCard tag="INGRESÁ A TU CUENTA" title="Tus números te están esperando"
+    text="Para ver el panel tenés que iniciar sesión en este navegador. Ingresá y seguí viendo cuánto ganás de verdad."
     actions={<><Link className="signedOutPrimary" href="/ingresar">Ingresar</Link><Link className="signedOutSecondary" href="/registro">Crear cuenta gratis</Link></>}
     note="¿Primera vez? Probalo 14 días gratis, sin tarjeta."/>;
 }

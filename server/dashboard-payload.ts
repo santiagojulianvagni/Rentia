@@ -14,7 +14,7 @@ export async function dashboardPayload(userId:string,url:URL) {
   const requestedOffset=Number(url.searchParams.get('offset')||0);
   const offset=!range&&Number.isSafeInteger(requestedOffset)&&requestedOffset>=0?requestedOffset:0;
   const [data,meta,account,integrations,stores]=await Promise.all([getDashboardData(userId,days,offset,range),getMetaAnalyticsData(userId,days,offset,range),getAccount(userId),getIntegrations(userId),listPhysicalStores(userId)]);
-  const summary=await summarizeOrders(data.orders,costSettings(data.settings as Record<string,unknown>|null),data.costRules as unknown as CostRule[],days,data.paidTotals,Boolean(Number(data.settings?.onboarding_complete||0)),new Date(analyticsWindow(days,offset,range).until));
+  const summary=await summarizeOrders(data.orders,costSettings(data.settings as Record<string,unknown>|null),data.costRules as unknown as CostRule[],days,data.paidTotals,Boolean(Number(data.settings?.onboarding_complete||0)),new Date(analyticsWindow(days,offset,range).periodEnd));
   const {shipping,additional,refundLoss,fixed}=summary.totals;
   // Los locales físicos con costo conocido suman como un canal más; el resto queda como facturación sin costos.
   const locals=splitStoreSales(data.externalRevenue,stores);

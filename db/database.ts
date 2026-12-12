@@ -3,7 +3,7 @@ import { database, type Statement } from './client';
 import {ITEM_COST_JOINS,ITEM_UNIT_COST_SQL,ITEM_COST_SOURCE_SQL,ORDER_ANALYTICS_BATCH_SQL,ORDER_COUNT_SQL,ORDER_PAGE_SQL,PAID_TOTAL_SQL,PRODUCT_SALES_BATCH_SQL} from '../lib/commerce-queries';
 import type {AnalyticsOrder} from '../lib/order-calculations';
 import {atomicBatches} from '../lib/atomic-batches';
-import {ARGENTINA_DAY_SQL,ARGENTINA_MONTH_SQL,argentinaDayStart,argentinaMonth} from '../lib/local-date';
+import {ARGENTINA_DAY_SQL,ARGENTINA_MONTH_SQL,argentinaDay,argentinaDayStart,argentinaMonth} from '../lib/local-date';
 import {billingEnforced,monthKey,monthlyOrderLimit} from '../lib/billing';
 
 export type Account = {
@@ -584,12 +584,18 @@ export function analyticsWindow(days:number,offsetDays=0,range?:AnalyticsDateRan
     const untilValue=new Date(argentinaDayStart(range.end));
     untilValue.setUTCDate(untilValue.getUTCDate()+1);
     const until=untilValue.toISOString();
-    return {since,until,sinceDate:range.start,untilDate:until.slice(0,10)};
+    return {since,until,sinceDate:range.start,untilDate:until.slice(0,10),periodEnd:until};
   }
-  const periodEnd=new Date(Date.now()-offsetDays*24*60*60*1000);
-  const since=new Date(periodEnd.getTime()-days*24*60*60*1000).toISOString();
-  const until=periodEnd.toISOString();
-  return {since,until,sinceDate:since.slice(0,10),untilDate:offsetDays?until.slice(0,10):'9999-12-31'};
+  // Días calendario de Argentina: hoy y los `days - 1` anteriores (la publicidad, que se guarda por
+  // día, y las ventas, que tienen hora, cubren exactamente los mismos días). Con offset, el período
+  // anterior del mismo largo, completo.
+  const DAY=24*60*60*1000,day=(value:number)=>new Date(value).toISOString().slice(0,10);
+  const today=Date.parse(`${argentinaDay(new Date().toISOString())}T00:00:00Z`);
+  const last=today-offsetDays*DAY,first=last-(Math.max(1,days)-1)*DAY;
+  const since=argentinaDayStart(day(first));
+  const until=offsetDays?argentinaDayStart(day(last+DAY)):new Date().toISOString();
+  // periodEnd: fin del último día completo del período (para repartir gastos fijos por días enteros).
+  return {since,until,sinceDate:day(first),untilDate:offsetDays?day(last+DAY):'9999-12-31',periodEnd:argentinaDayStart(day(last+DAY))};
 }
 
 export async function getDashboardData(userId:string,days:number,offsetDays=0,range?:AnalyticsDateRange) {

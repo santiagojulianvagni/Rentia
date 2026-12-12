@@ -12,6 +12,6 @@ export const GET=route({},async({user,request})=>{
   const query=(url.searchParams.get('q')||'').trim().slice(0,256);
   const [data,settings,rulesData,totals]=await Promise.all([getOrdersPage(user.id,days,range,requested,query),getSettings(user.id),getCostRules(user.id),getPaidOrderTotals(user.id,days,range)]);
   const rules=rulesData.results as unknown as CostRule[],config=costSettings(settings as Record<string,unknown>|null);
-  const additional=calculateVariableAdditionalCosts(totals.revenue,days,rules,new Date(analyticsWindow(days,0,range).until));
+  const additional=calculateVariableAdditionalCosts(totals.revenue,days,rules,new Date(analyticsWindow(days,0,range).periodEnd));
   return NextResponse.json({orders:data.orders.map(order=>allocateOrderCosts(orderCosts(order,config,rules),totals.revenue,totals.orders,additional)),pagination:data.pagination});
 });

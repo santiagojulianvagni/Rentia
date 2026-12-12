@@ -729,3 +729,8 @@ html{scroll-behavior:smooth}
   .rl .mobileLangs a{flex:1;padding:8px 6px;text-align:center;font-size:12.5px}
   .rl .mobileLangs a[aria-current]{color:var(--cyan)}
 }
+/* Pie de página en celular: links con alto suficiente para tocarlos con el dedo (44 px) */
+@media (max-width:640px){
+  .rl footer nav{gap:0 14px}
+  .rl footer nav a{display:inline-flex;align-items:center;min-height:44px;padding:0 6px}
+}

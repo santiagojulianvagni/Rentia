@@ -6,6 +6,7 @@ export type CustomerOrder={
   createdAt:string;total:number;storefront:string|null;
 };
 import { countProvinces } from './provinces';
+import {paymentMethodLabel} from './payment-methods';
 
 export type Share={name:string;orders:number;revenue:number;share:number};
 
@@ -23,10 +24,11 @@ export function paymentLabel(order:Pick<CustomerOrder,'paymentType'|'paymentMeth
   const method=(order.paymentMethod||'').trim();
   if(!method)return 'Sin dato';
   if(/pago[-_ ]?nube|nuvem/i.test(method))return 'Pago Nube';
-  if(/mercado ?pago/i.test(method))return 'Mercado Pago';
+  if(/mercado[-_ ]?pago/i.test(method))return 'Mercado Pago';
+  if(/mercado[-_ ]?libre/i.test(method))return 'Mercado Libre';
   if(/transfer|deposito|depósito/i.test(method))return 'Transferencia';
   if(/efectivo|cash|contra ?entrega/i.test(method))return 'Efectivo';
-  return method.charAt(0).toUpperCase()+method.slice(1);
+  return paymentMethodLabel(method);
 }
 
 // Hora local de Argentina (UTC−3, sin horario de verano).

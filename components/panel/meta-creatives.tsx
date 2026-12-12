@@ -8,7 +8,7 @@ import RpSelect from './rp-select';
 type Response={connected:boolean;since:string;until:string;account:{id:string;name:string}|null;currency:string|null;ads:CreativeRow[];store?:{ordersWithUtm:number;ordersFromMeta:number}};
 type Preview={ad:AnalyzedCreative;format:string;src:string|null;width:number|null;height:number|null;adsManager:string|null;loading:boolean;failed:boolean};
 const VERDICTS:Record<CreativeVerdict,[string,string]>={escalar:['Escalar','p-g'],mantener:['Mantener','p-a'],apagar:['Apagar','p-r'],aprendiendo:['Aprendiendo','']};
-const SORTS={profit:'Ganancia real',spend:'Gasto',roas:'ROAS',hook:'Hook rate'} as const;
+const SORTS={profit:'Ganancia estimada',spend:'Gasto',roas:'ROAS',hook:'Hook rate'} as const;
 const FORMATS=[['INSTAGRAM_STANDARD','Instagram'],['INSTAGRAM_REELS','Reels'],['MOBILE_FEED_STANDARD','Facebook']] as const;
 type Sort=keyof typeof SORTS;
 const percent=(value:number|null,digits=0)=>value===null?'—':`${(value*100).toLocaleString('es-AR',{maximumFractionDigits:digits})} %`;
@@ -42,7 +42,7 @@ export default function MetaCreatives({money,margin,averageTicket,onConnect}:{mo
   const [data,setData]=useState<Response|null>(null);
   const [failed,setFailed]=useState(false);
   const [kind,setKind]=useState<'todos'|'video'|'imagen'>('todos');
-  const [sort,setSort]=useState<Sort>('profit');
+  const [sort,setSort]=useState<Sort>('spend');
   const [onlyActive,setOnlyActive]=useState(true);
   const [clickOnly,setClickOnly]=useState(true);
   const [preview,setPreview]=useState<Preview|null>(null);
@@ -96,7 +96,7 @@ export default function MetaCreatives({money,margin,averageTicket,onConnect}:{mo
     {head}
     <div className="p-crTotals">
       <div><small>Gasto del período</small><b className="p-mono">{money(summary.spend,currency)}</b></div>
-      <div><small>Ganancia real</small><b className={`p-mono ${summary.profit===null?'':summary.profit>=0?'p-pos':'p-neg'}`}>{summary.profit===null?'—':money(summary.profit,currency)}</b></div>
+      <div><small>Ganancia estimada</small><b className={`p-mono ${summary.profit===null?'':summary.profit>=0?'p-pos':'p-neg'}`}>{summary.profit===null?'—':money(summary.profit,currency)}</b></div>
       <div><small>En anuncios sin ventas</small><b className={`p-mono ${summary.spendWithoutSales>0?'p-neg':''}`}>{money(summary.spendWithoutSales,currency)}</b></div>
       <div title="Suma del presupuesto diario de los conjuntos (o campañas) de estos anuncios, cada uno contado una vez."><small>Presupuesto asignado</small><b className="p-mono">{summary.dailyBudgets?`${money(summary.dailyBudget,currency)} / día`:'—'}</b>{summary.lifetimeBudgets>0&&<small className="p-sub">+ {summary.lifetimeBudgets} con presupuesto total</small>}</div>
     </div>
@@ -125,7 +125,7 @@ export default function MetaCreatives({money,margin,averageTicket,onConnect}:{mo
         <dl>
           <dt>Gasto</dt><dd className="p-mono">{money(ad.spend,currency)}</dd>
           <dt title={ad.budget?.level==='campaña'?'El presupuesto está en la campaña y lo comparten todos sus conjuntos.':'Presupuesto del conjunto de anuncios donde está este anuncio.'}>Presupuesto</dt><dd className="p-mono">{ad.budget?<><span style={{whiteSpace:'nowrap'}}>{money(ad.budget.amount,currency)}{ad.budget.period==='día'?'/día':' total'}</span><small className="p-sub" style={{display:'block'}}>{ad.budget.level==='campaña'?'de la campaña (compartido)':'del conjunto'}</small></>:'—'}</dd>
-          <dt>Ganancia real</dt><dd className={`p-mono ${ad.profit===null?'':ad.profit>=0?'p-pos':'p-neg'}`}>{ad.profit===null?'—':money(ad.profit,currency)}</dd>
+          <dt>Ganancia estimada</dt><dd className={`p-mono ${ad.profit===null?'':ad.profit>=0?'p-pos':'p-neg'}`}>{ad.profit===null?'—':money(ad.profit,currency)}</dd>
           <dt>ROAS</dt><dd className="p-mono">{times(ad.roas)}{analysis.breakEven?<small className="p-sub"> / {times(analysis.breakEven)}</small>:null}</dd>
           {ad.kind==='video'?<><dt>Hook rate</dt><dd className="p-mono">{percent(ad.hookRate)}</dd><dt>Retención</dt><dd className="p-mono">{percent(ad.holdRate)}</dd></>
             :<><dt>CTR</dt><dd className="p-mono">{percent(ad.ctr,1)}</dd><dt>Costo por compra</dt><dd className="p-mono">{ad.cpa===null?'—':money(ad.cpa,currency)}</dd></>}
@@ -136,7 +136,7 @@ export default function MetaCreatives({money,margin,averageTicket,onConnect}:{mo
         <small className={`p-crReason ${ad.verdict==='apagar'?'p-neg':''}`}>{ad.reason}</small>
       </div>
     </article>;})}</div>
-    <p className="p-sub p-crFoot">Ganancia real = ventas atribuidas por Meta{clickOnly?' después de un clic':''} × tu margen antes de publicidad − gasto. Hook rate: de cada 100 personas que vieron el video, cuántas se quedaron al menos 3 segundos. Retención: de esas, cuántas lo vieron casi completo.</p>
+    <p className="p-sub p-crFoot">Ganancia estimada = ventas atribuidas por Meta{clickOnly?' después de un clic':''} × tu margen antes de publicidad − gasto. Hook rate: de cada 100 personas que vieron el video, cuántas se quedaron al menos 3 segundos. Retención: de esas, cuántas lo vieron casi completo.</p>
 
     {preview&&<>
       <button type="button" className="p-askScrim" onClick={()=>setPreview(null)} aria-label="Cerrar la vista previa"/>

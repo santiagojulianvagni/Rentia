@@ -27,11 +27,13 @@ export function completedWeek(offset:number,now=Date.now()):Week {
 const dayMonth=new Intl.DateTimeFormat('es-AR',{day:'numeric',month:'long',timeZone:'UTC'});
 const shortDay=new Intl.DateTimeFormat('es-AR',{weekday:'short',day:'numeric',timeZone:'UTC'});
 const weekLabel=(week:Week)=>`${week.start.slice(0,7)===week.end.slice(0,7)?dayMonth.format(new Date(`${week.start}T00:00:00Z`)).replace(/ de \w+$/,''):dayMonth.format(new Date(`${week.start}T00:00:00Z`))} al ${dayMonth.format(new Date(`${week.end}T00:00:00Z`))}`;
-const change=(current:number,previous:number|undefined)=>previous?((current-previous)/Math.abs(previous))*100:null;
-const signed=(value:number|null)=>value===null?'—':`${value>0?'+':''}${Math.round(value)}%`;
+// Igual que el tablero: con una base muy chica (o de distinto signo) el porcentaje no dice nada.
+const change=(current:number,previous:number|undefined)=>{if(!previous)return null;const value=((current-previous)/Math.abs(previous))*100;return Math.abs(value)>500||(previous<0&&current>0)?NaN:value;};
+const signed=(value:number|null)=>value===null?'—':Number.isNaN(value)?'sin base de comparación':`${value>0?'+':''}${Math.round(value)}%`;
 
 function Delta({value,inverse=false}:{value:number|null;inverse?:boolean}) {
   if(value===null)return <span className="p-sub">Sin semana anterior</span>;
+  if(Number.isNaN(value))return <span className="p-sub">Sin base de comparación</span>;
   const good=inverse?value<0:value>0;
   return <span className={`p-chip ${Math.abs(value)<1?'p-n':good?'p-g':'p-r'}`}>{signed(value)} vs semana anterior</span>;
 }
@@ -87,7 +89,7 @@ export default function WeeklySummary({money,storeName,settings,onNavigate}:{mon
     const story=[
       m.totalOrders?`Vendiste ${money(m.totalRevenue)} en ${m.totalOrders.toLocaleString('es-AR')} ${m.totalOrders===1?'orden':'órdenes'}${p?.totalRevenue?` (${signed(change(m.totalRevenue,p.totalRevenue))} frente a la semana anterior)`:''} y te quedó una ganancia de ${money(m.profit)}, un margen de ${m.margin.toFixed(1).replace('.',',')}%.`:'No hubo ventas registradas esta semana.',
       best&&best.storeRevenue+best.externalRevenue>0?`Tu mejor día fue el ${shortDay.format(new Date(`${best.date}T00:00:00Z`))}, con ${money(best.storeRevenue+best.externalRevenue)}.`:'',
-      topProducts[0]?`El producto que más ganancia dejó fue ${topProducts[0].product_name} (${money(topProducts[0].profit)}).`:'',
+      topProducts[0]?`El producto que más ganancia dejó fue ${topProducts[0].product_name}: ${money(topProducts[0].profit)} antes de publicidad.`:'',
       losing[0]?`Ojo: la campaña ${losing[0].name} perdió ${money(Math.abs(losing[0].profit||0))} estimados.`:winning[0]?`La campaña ${winning[0].name} dejó ${money(winning[0].profit||0)} de ganancia estimada.`:'',
     ].filter(Boolean);
     return {m,p,campaigns,alerts,wins,days,topProducts,losing,winning,story,series};
@@ -117,7 +119,7 @@ export default function WeeklySummary({money,storeName,settings,onNavigate}:{mon
       </div>
       <div className="p-grid p-g2" style={{marginBottom:16}}>
         <div className="p-card p-reveal"><div className="p-cardHead"><div><span className="p-eyebrowS">DÍA POR DÍA</span><h3>Facturación y ganancia</h3></div></div>{view.days.some(day=>day.revenue>0)?<RpChart data={view.days} valueKey="revenue" secondKey="profit" type="bar" color="#3b8cff" secondColor="#21d4c2" height={220} format={value=>money(value)} name="Facturación" secondName="Ganancia"/>:<div className="p-empty">Sin ventas esta semana.</div>}</div>
-        <div className="p-card p-reveal"><div className="p-cardHead"><div><span className="p-eyebrowS">PRODUCTOS</span><h3>Los que más ganancia dejaron</h3></div><button type="button" className="p-btn p-small" onClick={()=>onNavigate('productos')}>Ver productos</button></div>
+        <div className="p-card p-reveal"><div className="p-cardHead"><div><span className="p-eyebrowS">PRODUCTOS</span><h3>Los que más ganancia dejaron</h3><span className="p-sub">Antes de publicidad</span></div><button type="button" className="p-btn p-small" onClick={()=>onNavigate('productos')}>Ver productos</button></div>
           {view.topProducts.length?<ol className="p-weekList">{view.topProducts.map(row=><li key={row.product_name}><span title={row.product_name}>{row.product_name}</span><small className="p-sub">{row.units_sold} u.</small><b className={`p-mono ${row.profit<0?'p-neg':'p-pos'}`}>{money(row.profit)}</b></li>)}</ol>:<div className="p-empty">Sin productos vendidos esta semana.</div>}
         </div>
       </div>
@@ -130,7 +132,7 @@ export default function WeeklySummary({money,storeName,settings,onNavigate}:{mon
         </div>
       </div>
       {view.topProducts[0]&&view.topProducts[0].profit>0&&(()=>{const star=view.topProducts[0];return <div className="p-card p-reveal" style={{marginBottom:16}}><div className="p-cardHead"><div><span className="p-eyebrowS">PRODUCTO ESTRELLA</span><h3>El que más ganancia dejó</h3></div><button type="button" className="p-btn p-small" onClick={()=>setShare({eyebrow:'Producto estrella de la semana',title:star.product_name,value:money(star.profit),privateValue:`${star.units_sold.toLocaleString('es-AR')} vendidos`,period:`Semana del ${label}`,image:star.image_url?`/api/products/image?provider=${encodeURIComponent(star.provider)}&product=${encodeURIComponent(star.external_product_id)}`:null})}><Share2 className="p-i" aria-hidden="true"/>Compartir</button></div>
-        <div className="p-starProduct">{star.image_url?<img src={star.image_url} alt=""/>:<span/>}<div><b>{star.product_name}</b><p className="p-sub" style={{margin:'4px 0 0'}}>{star.units_sold.toLocaleString('es-AR')} vendidos · {money(star.profit)} de ganancia</p></div></div></div>;})()}
+        <div className="p-starProduct">{star.image_url?<img src={star.image_url} alt=""/>:<span/>}<div><b>{star.product_name}</b><p className="p-sub" style={{margin:'4px 0 0'}}>{star.units_sold.toLocaleString('es-AR')} vendidos · {money(star.profit)} de ganancia antes de publicidad</p></div></div></div>;})()}
       <div className="p-card p-reveal"><div className="p-cardHead"><div><span className="p-eyebrowS">LOGROS</span><h3>Para compartir</h3><span className="p-sub">Elegí uno y generá una imagen. Por defecto no muestra montos.</span></div></div>
         {view.wins.length?<div className="p-grid p-g3">{view.wins.map(win=><div key={win.id} className="p-win p-achievement"><small>{win.title}</small><b className="p-mono">{win.value}</b><span className="p-sub">{win.detail}</span><button type="button" className="p-btn p-small" onClick={()=>setShare({eyebrow:'Logro de la semana',title:win.title,value:win.value,privateValue:win.privateValue,period:`Semana del ${label}`,series:view.series})}><Share2 className="p-i" aria-hidden="true"/>Compartir</button></div>)}</div>:<div className="p-empty">Esta semana no hubo logros destacados. ¡La próxima seguro!</div>}
       </div>

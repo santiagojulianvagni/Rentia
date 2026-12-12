@@ -123,7 +123,7 @@ export function OrdersSection({orders:recentOrders,days,range,refreshKey,period,
           {notCounted(order)?<><td className="p-r p-mono p-sub">—</td><td className="p-r"><small className="p-sub">No cuenta</small></td></>:<>
           <td className="p-r p-mono">{review?(order.refund_loss==null?'Por conciliar':money(order.refund_loss,order.currency)):money(costsOf(order),order.currency)}</td>
           <td className={`p-r p-mono ${review&&order.refund_loss==null?'':order.profit<0?'p-neg':'p-pos'}`}>{review&&order.refund_loss==null?<span className="p-chip p-a">En revisión</span>:money(order.profit,order.currency)}</td></>}
-          <td><span className={`p-chip ${stateTone}`}>{stateLabel}</span></td>
+          <td>{notCounted(order)?<span className="p-chip p-n">No se concretó</span>:<span className={`p-chip ${stateTone}`}>{stateLabel}</span>}</td>
         </tr>;})}{!orders.length&&<tr><td colSpan={7} className="p-empty">No encontramos órdenes con esa búsqueda.</td></tr>}</tbody>
       </table></div>}
       <OrderPagination total={total} page={current} onChange={next=>changePage(next,true)} position="bottom"/>
@@ -173,6 +173,8 @@ function OrderBreakdown({order,checking,checkMessage,onCheck,onRefresh}:{order:O
     {order.provider==='mercadolibre'&&<MeliOrderReview orderId={order.external_order_id} currency={order.currency} postSale={order.post_sale} canManage={canManage} onRefresh={onRefresh}/>}
     {order.provider==='mercadolibre'&&['refunded','charged_back'].includes(order.payment_status)&&<RefundAdjustmentEditor key={`${order.external_order_id}:${order.refund_adjustment?.confirmedAt||''}`} orderId={order.external_order_id} currency={order.currency} value={order.refund_adjustment} loss={order.refund_loss} canManage={canManage} onRefresh={onRefresh}/>}
     <div className="p-kv"><span>Medio de pago</span><b>{paymentMethodLabel(order.payment_method)||'No informado'}</b></div>
+    {(order.payment_type||Number(order.payment_installments)>1)&&<div className="p-kv"><span>Forma de pago</span><b>{[order.payment_type?paymentMethodLabel(order.payment_type):null,Number(order.payment_installments)>1?`${order.payment_installments} cuotas`:'1 pago'].filter(Boolean).join(' · ')}</b></div>}
+    {Number(order.payment_installments)>1&&<p className="p-sub" style={{fontSize:12,margin:'0 0 6px'}}>En cuotas sin interés, el cargo de la plataforma incluye el costo de financiarlas: por eso la comisión es más alta que en un pago.</p>}
     <div className="p-kv"><span>Origen de comisión</span><b style={{fontWeight:500,fontSize:12.5,textAlign:'right'}}>{order.commission_source}</b></div>
     {order.provider==='mercadolibre'&&<a className="p-linkBtn" href={`/panel?section=cargos-meli&billing-order=${encodeURIComponent(order.external_order_id)}&billing-period=${encodeURIComponent(order.source_created_at.slice(0,7)+'-01')}`}><Receipt className="p-i" aria-hidden="true"/>Ver cargos oficiales relacionados con esta orden</a>}
     <h4 style={{margin:'18px 0 4px'}}><span className="p-eyebrowS">CUENTA REAL</span></h4>

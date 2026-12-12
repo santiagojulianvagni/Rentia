@@ -25,7 +25,7 @@ const priceText=(value:number)=>{const cents=Math.round(value*100)/100;return Nu
 
 export default function MeliPriceSimulator({money,onConnect}:{money:(value:number)=>string;onConnect:()=>void}) {
   const [catalog,setCatalog]=useState<Product[]|null>(null);
-  const [rates,setRates]=useState<{taxRate:number;otherRate:number}|null>(null);
+  const [rates,setRates]=useState<{taxRate:number;otherRate:number;known:boolean}|null>(null);
   const [query,setQuery]=useState('');
   const [item,setItem]=useState<Product|null>(null);
   const [price,setPrice]=useState('');
@@ -53,8 +53,8 @@ export default function MeliPriceSimulator({money,onConnect}:{money:(value:numbe
     // Impuestos y otros costos variables: los de tus ventas reales de Mercado Libre de los últimos 60 días.
     fetch(`/api/dashboard?${range}`,{cache:'no-store'}).then(response=>response.ok?response.json():null).then((data:{channels?:Channel[]}|null)=>{
       const row=channelRates((data?.channels||[]).find(channel=>channel.provider==='mercadolibre'));
-      setRates({taxRate:row?.taxRate||0,otherRate:row?.otherRate||0});
-    }).catch(()=>setRates({taxRate:0,otherRate:0}));
+      setRates({taxRate:row?.taxRate||0,otherRate:row?.otherRate||0,known:Boolean(row)});
+    }).catch(()=>setRates({taxRate:0,otherRate:0,known:false}));
   },[]);
 
   const proposedPrice=number(price);
@@ -100,7 +100,7 @@ export default function MeliPriceSimulator({money,onConnect}:{money:(value:numbe
         <label className="p-search" style={{flex:1}}><Search className="p-i" aria-hidden="true"/><input value={query} onChange={event=>setQuery(event.target.value)} placeholder={item?`${item.name} · cambiar de publicación`:'Buscá una publicación de Mercado Libre por nombre, SKU o MLA'} aria-label="Buscar publicación de Mercado Libre"/></label>
       </div>
       {query&&<ul className="p-mpsList">{matches.map(row=><li key={row.item}><button type="button" onClick={()=>choose(row)}><b>{row.name}</b><small className="p-sub">{row.item}{row.sku?` · ${row.sku}`:''} · {money(row.price)} · {row.units} vendidas en 60 días</small></button></li>)}{!matches.length&&<li className="p-sub" style={{padding:10}}>{catalog===null?'Cargando publicaciones…':'No encontramos publicaciones de Mercado Libre con ese nombre.'}</li>}</ul>}
-      {!item&&!query&&<div className="p-empty" style={{padding:'18px 0 4px'}}>{catalog===null?'Cargando tus publicaciones…':catalog.length?<>Elegí una publicación para empezar. Las más vendidas: {catalog.slice(0,3).map((row,index)=><button key={row.item} type="button" className="p-linkBtn" style={{display:'inline',marginLeft:index?8:4}} onClick={()=>choose(row)}>{row.name}</button>)}</>:'Todavía no hay publicaciones de Mercado Libre importadas.'}</div>}
+      {!item&&!query&&<div className="p-empty" style={{padding:'18px 0 4px'}}>{catalog===null?'Cargando tus publicaciones…':catalog.length?<>Elegí una publicación para empezar. {catalog.some(row=>row.units>0)?'Las más vendidas':'Tus publicaciones'}: {catalog.slice(0,3).map((row,index)=><button key={row.item} type="button" className="p-linkBtn" style={{display:'inline',marginLeft:index?8:4}} onClick={()=>choose(row)}>{row.name}</button>)}</>:'Todavía no hay publicaciones de Mercado Libre importadas.'}</div>}
       {item&&<div className="p-mpsInputs">
         <label><span className="p-sub">Precio nuevo</span><span className="p-input"><input inputMode="decimal" value={price} onChange={event=>setPrice(event.target.value)} aria-label="Precio nuevo"/></span></label>
         <label><span className="p-sub">Costo del producto</span><span className="p-input"><input inputMode="decimal" value={cost} onChange={event=>setCost(event.target.value)} placeholder="Sin costo cargado" aria-label="Costo del producto"/></span></label>
@@ -136,7 +136,7 @@ export default function MeliPriceSimulator({money,onConnect}:{money:(value:numbe
           {!side.shippingKnown&&<p className="p-sub" style={{fontSize:12,margin:'8px 0 0'}}>No pudimos cotizar el envío con Mercado Libre: lo contamos en cero.</p>}
         </div>)}
       </div>
-      <div className="p-note p-reveal">Tarifas consultadas a Mercado Libre recién, para una unidad de “{fresh.listing.title}” ({fresh.listing.listingType==='gold_pro'?'Premium':fresh.listing.listingType==='gold_special'?'Clásica':fresh.listing.listingType}{fresh.listing.logisticType?` · ${fresh.listing.logisticType}`:''}). Impuestos y otros costos: los de tus ventas de Mercado Libre de los últimos 60 días ({((costs.taxRate+costs.otherRate)*100).toFixed(1).replace('.',',')} % del precio). Simular no cambia nada en tu publicación.</div>
+      <div className="p-note p-reveal">Tarifas consultadas a Mercado Libre recién, para una unidad de “{fresh.listing.title}” ({fresh.listing.listingType==='gold_pro'?'Premium':fresh.listing.listingType==='gold_special'?'Clásica':fresh.listing.listingType}{fresh.listing.logisticType?` · ${fresh.listing.logisticType}`:''}). {rates?.known?<>Impuestos y otros costos: los de tus ventas de Mercado Libre de los últimos 60 días ({((costs.taxRate+costs.otherRate)*100).toFixed(1).replace('.',',')} % del precio).</>:<>No tuviste ventas de Mercado Libre en los últimos 60 días, así que no sumamos impuestos ni otros costos: si pagás Ingresos Brutos u otro impuesto sobre la venta, la ganancia real es menor.</>} Simular no cambia nada en tu publicación.</div>
     </>}
     {item&&!fresh&&state==='idle'&&<div className="p-card p-empty"><ArrowRight className="p-i" aria-hidden="true"/> Cargá un precio para comparar.</div>}
   </>;

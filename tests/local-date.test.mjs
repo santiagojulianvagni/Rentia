@@ -32,4 +32,10 @@ test('the database groups sales by Argentine day and custom ranges start at Arge
   assert.equal(window.since,'2026-11-20T03:00:00.000Z');
   assert.equal(window.until,'2026-11-21T03:00:00.000Z');
   assert.ok(FRIDAY_NIGHT>=window.since&&FRIDAY_NIGHT<window.until);
+  // Períodos rápidos: días calendario de Argentina, contiguos con el período anterior.
+  const quick=database.analyticsWindow(30,0),previous=database.analyticsWindow(30,30);
+  assert.match(quick.since,/T03:00:00\.000Z$/);
+  assert.equal(previous.until,quick.since,'el período anterior termina justo donde empieza el actual');
+  assert.equal((Date.parse(previous.until)-Date.parse(previous.since))/86400000,30);
+  assert.equal(previous.untilDate,quick.sinceDate);
 });

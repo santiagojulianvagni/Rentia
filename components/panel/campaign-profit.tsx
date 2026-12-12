@@ -22,7 +22,7 @@ function BrandBreakEven({brand}:{brand:Brand}) {
   return <div className="p-card p-reveal">
     <span className="p-eyebrowS">ROAS DE EQUILIBRIO DE TU MARCA</span>
     <div className="p-beBig p-mono">{ratio(breakEven)}</div>
-    <p className="p-sub" style={{margin:'2px 0 0'}}>Cada $ 1 en publicidad tiene que traer {`$ ${breakEven.toFixed(2).replace('.',',')}`} en ventas para no perder plata. Sale de tu margen real antes de publicidad ({percent(brand.margin)}) y se recalcula solo cuando cambian tus costos.</p>
+    <p className="p-sub" style={{margin:'2px 0 0'}}>Cada $ 1 en publicidad tiene que traer {`$ ${breakEven.toFixed(2).replace('.',',')}`} en ventas para no perder plata. Sale de tu margen real antes de publicidad ({percent(brand.margin)}) y se recalcula solo cuando cambian tus costos. En la tabla de campañas, el equilibrio usa el margen de cada canal (por ejemplo, el de las ventas de Tiendanube para Meta), por eso puede variar unos centavos.</p>
     <div className="p-beGauge" style={{background:`linear-gradient(90deg,#ff6678 0 ${red}%,#f5c451 ${red}% ${amber}%,#32d583 ${amber}% 100%)`}} role="img" aria-label={`ROAS de equilibrio ${ratio(breakEven)}${roas!==null?`, tu ROAS ${ratio(roas)}`:''}`}>
       <i style={{left:at(breakEven)}}/><span style={label(breakEven)}>Equilibrio {ratio(breakEven)}</span>
       {roas!==null&&<><i style={{left:at(roas)}}/><span className="p-beYou" style={label(roas)}>Vos {ratio(roas)}</span></>}

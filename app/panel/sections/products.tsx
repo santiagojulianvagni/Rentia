@@ -11,7 +11,7 @@ export function ProductAnalyticsSection({rows,period,syncing,onSync}:{rows:Produ
   const [query,setQuery]=useState('');
   const [filter,setFilter]=useState<'todos'|'ganancia'|'perdida'|'sin_ventas'>('todos');
   const [category,setCategory]=useState<string|null>(null);
-  const filtered=rows.filter(row=>inCategory(row,category)&&`${row.product_name} ${row.sku||''}`.toLowerCase().includes(query.toLowerCase())&&(filter==='todos'||(filter==='ganancia'&&row.profit>0)||(filter==='perdida'&&row.profit<0)||(filter==='sin_ventas'&&row.units_sold===0)));
+  const filtered=rows.filter(row=>inCategory(row,category)&&`${row.product_name} ${row.sku||''}`.toLowerCase().includes(query.toLowerCase())&&(filter==='todos'||(filter==='ganancia'&&row.profit>0)||(filter==='perdida'&&row.profit<0)||(filter==='sin_ventas'&&row.units_sold===0))).sort((a,b)=>b.profit-a.profit||b.units_sold-a.units_sold||a.product_name.localeCompare(b.product_name,'es'));
   const revenue=rows.reduce((sum,row)=>sum+Number(row.revenue||0),0);
   const profit=rows.reduce((sum,row)=>sum+Number(row.profit||0),0);
   const units=rows.reduce((sum,row)=>sum+Number(row.units_sold||0),0);
@@ -47,7 +47,7 @@ export function InventorySection({rows,period,syncing,onSync}:{rows:ProductAnaly
   const [query,setQuery]=useState('');
   const [filter,setFilter]=useState<'todos'|'alertas'|'sin_stock'|'sin_movimiento'>('todos');
   const withStatus=rows.map(row=>({...row,inventory_status:inventoryStatus(row)}));
-  const filtered=withStatus.filter(row=>`${row.product_name} ${row.sku||''}`.toLowerCase().includes(query.toLowerCase())&&(filter==='todos'||(filter==='alertas'&&['bajo','critico','sin_stock'].includes(row.inventory_status))||(filter==='sin_stock'&&row.inventory_status==='sin_stock')||(filter==='sin_movimiento'&&row.inventory_status==='sin_movimiento')));
+  const filtered=withStatus.filter(row=>`${row.product_name} ${row.sku||''}`.toLowerCase().includes(query.toLowerCase())&&(filter==='todos'||(filter==='alertas'&&['bajo','critico','sin_stock'].includes(row.inventory_status))||(filter==='sin_stock'&&row.inventory_status==='sin_stock')||(filter==='sin_movimiento'&&row.inventory_status==='sin_movimiento'))).sort((a,b)=>{const rank=(row:typeof a)=>row.stock===null?2:row.sales_per_day<=0?1:0;return rank(a)-rank(b)||(a.days_stock??Infinity)-(b.days_stock??Infinity)||a.product_name.localeCompare(b.product_name,'es');});
   const tracked=withStatus.filter(row=>row.stock!==null);
   const totalStock=tracked.reduce((sum,row)=>sum+Math.max(0,Number(row.stock||0)),0);
   const alerts=withStatus.filter(row=>['bajo','critico','sin_stock'].includes(row.inventory_status)).length;
@@ -66,7 +66,7 @@ export function InventorySection({rows,period,syncing,onSync}:{rows:ProductAnaly
           <td className="p-r p-mono">{row.stock===null?'—':row.stock.toLocaleString('es-AR')}</td>
           <td className="p-r p-mono">{row.units_sold.toLocaleString('es-AR')} u.</td>
           <td className="p-r p-mono">{row.sales_per_day.toFixed(2).replace('.',',')} u./día</td>
-          <td><div className="p-mbar"><span style={{width:120}}><i style={{width:`${row.stock===null||row.sales_per_day<=0?0:Math.min(100,Math.max(0,(row.days_stock||0)/60*100))}%`,background:barColor(row.inventory_status)}}/></span>{row.stock===null?'No controla':row.sales_per_day<=0?'Sin ventas':`${Math.max(0,row.days_stock||0).toFixed(0)} días`}</div></td>
+          <td><div className="p-mbar"><span style={{width:120}}><i style={{width:`${row.stock===null||row.sales_per_day<=0?0:Math.min(100,Math.max(0,(row.days_stock||0)/60*100))}%`,background:barColor(row.inventory_status)}}/></span>{row.stock===null?'No controla':row.sales_per_day<=0?'Sin ventas':(row.days_stock||0)>365?'Más de 1 año':`${Math.max(0,row.days_stock||0).toFixed(0)} días`}</div></td>
           <td><span className={`p-chip ${statusTone(row.inventory_status)}`}>{inventoryStatusLabel(row.inventory_status)}</span></td>
         </tr>)}{!filtered.length&&<tr><td colSpan={6} className="p-empty">No hay productos para este filtro.</td></tr>}</tbody>
       </table></div>

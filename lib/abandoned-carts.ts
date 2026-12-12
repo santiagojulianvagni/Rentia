@@ -29,11 +29,15 @@ export function cartSummary(carts:AbandonedCart[],paidOrders:number) {
   const products=new Map<string,{name:string;carts:number;units:number;value:number}>();
   for(const cart of open) {
     const seen=new Set<string>();
+    // El importe de cada producto es su parte del total del carrito (con descuentos), así la tabla
+    // suma lo mismo que "Plata en carritos abandonados".
+    const listTotal=cart.items.reduce((sum,item)=>sum+item.quantity*item.price,0);
+    const scale=listTotal>0?cart.total/listTotal:1;
     for(const item of cart.items) {
       const key=item.productId||item.name;
       const row=products.get(key)||{name:item.name,carts:0,units:0,value:0};
       if(!seen.has(key)){row.carts++;seen.add(key);}
-      row.units+=item.quantity;row.value+=item.quantity*item.price;
+      row.units+=item.quantity;row.value+=item.quantity*item.price*scale;
       products.set(key,row);
     }
   }

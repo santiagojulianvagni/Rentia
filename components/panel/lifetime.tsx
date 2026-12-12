@@ -5,7 +5,7 @@ import { acquisitionCheck, type lifetimeValue } from '../../lib/lifetime';
 
 type Lifetime=ReturnType<typeof lifetimeValue>;
 const pct=(value:number|null)=>value===null?'—':`${Math.round(value*100)}%`;
-const monthName=(month:string)=>new Intl.DateTimeFormat('es-AR',{month:'short',year:'2-digit',timeZone:'UTC'}).format(new Date(`${month}-15T12:00:00Z`));
+const monthName=(month:string)=>new Intl.DateTimeFormat('es-AR',{month:'short',year:'numeric',timeZone:'UTC'}).format(new Date(`${month}-15T12:00:00Z`));
 const longDate=(iso:string)=>new Intl.DateTimeFormat('es-AR',{day:'numeric',month:'long',year:'numeric',timeZone:'UTC'}).format(new Date(iso));
 
 // Valor de vida (LTV): cuánto te deja cada cliente desde su primera compra, cuántos vuelven y

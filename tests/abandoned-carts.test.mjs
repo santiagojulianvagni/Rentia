@@ -24,6 +24,8 @@ test('the summary counts open carts, money left behind, the abandonment rate and
   assert.equal(summary.rate,.25);
   assert.equal(summary.topProducts[0].name,'Remera');assert.equal(summary.topProducts[0].carts,2);
   assert.deepEqual(summary.daily,[{date:'2026-10-10',carts:2,value:14000}]);
+  // Los importes por producto suman lo mismo que el total de los carritos (con descuentos).
+  assert.equal(Math.round(summary.topProducts.reduce((sum,row)=>sum+row.value,0)),summary.value);
 });
 
 test('the contact for recovering a cart and a ready WhatsApp message',async()=>{

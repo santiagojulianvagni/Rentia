@@ -3,7 +3,7 @@
 // canal (costos, envíos, comisiones e impuestos que Rentia ya conoce), menos la inversión.
 
 export type ChannelMarginInput={revenue:number;orders:number;completeOrders:number;profit:number|null;profitBeforeAds?:number|null};
-export type MetaCampaignInput={external_campaign_id:string;name:string;status:string|null;effective_status:string|null;spend:number;purchases:number;purchase_value:number;daily_budget?:number|null};
+export type MetaCampaignInput={external_campaign_id:string;name:string;status:string|null;effective_status:string|null;spend:number;purchases:number;purchase_value:number;daily_budget?:number|null;adset_daily_budget?:number|null};
 export type MeliCampaignInput={id:string;name:string;status:string;spend:number;attributedRevenue:number;units:number};
 export type CampaignChannel='meta'|'mercadolibre';
 // gana = rentable (ROAS 15 % o más arriba del equilibrio); limite = entre el equilibrio −5 % y +15 %.
@@ -38,7 +38,7 @@ export function campaignProfits(input:{meta?:MetaCampaignInput[];mercadolibre?:M
   const rows:CampaignProfitRow[]=[];
   for(const campaign of input.meta||[]) {
     if(campaign.spend<=0&&campaign.purchase_value<=0)continue;
-    rows.push(row(`meta:${campaign.external_campaign_id}`,'meta',campaign.name,(campaign.effective_status||campaign.status)==='ACTIVE',campaign.spend,campaign.purchase_value,input.metaMargin,campaign.daily_budget!=null?Number(campaign.daily_budget):null));
+    rows.push(row(`meta:${campaign.external_campaign_id}`,'meta',campaign.name,(campaign.effective_status||campaign.status)==='ACTIVE',campaign.spend,campaign.purchase_value,input.metaMargin,Number(campaign.daily_budget)>0?Number(campaign.daily_budget):Number(campaign.adset_daily_budget)>0?Number(campaign.adset_daily_budget):null));
   }
   for(const campaign of input.mercadolibre||[]) {
     if(campaign.spend<=0&&campaign.attributedRevenue<=0)continue;

@@ -88,7 +88,7 @@ export function AdvancedCostRules({rules,paymentMethods,onChanged}:{rules:CostRu
     </section>
 
     <section className="p-block p-reveal" style={{'--i':4} as React.CSSProperties} aria-labelledby="additional-title">
-      <div className="p-blockHead"><span className="p-bIcon"><Coins aria-hidden="true"/></span><div><div className="p-num">05 · OTROS COSTOS</div><h3 id="additional-title">Gastos de tu operación</h3><p>Agencia, software o depósito: se distribuyen proporcionalmente entre las ventas. No cargues acá un costo que ya descontaste en otra sección.</p></div><span className="p-chip p-n">Opcional</span></div>
+      <div className="p-blockHead"><span className="p-bIcon"><Coins aria-hidden="true"/></span><div><div className="p-num">05 · OTROS COSTOS</div><h3 id="additional-title">Gastos de tu operación</h3><p>Agencia, software o depósito. Los gastos mensuales fijos se descuentan una sola vez del total del período, no de cada venta; los que son un porcentaje se aplican a cada venta. No cargues acá un costo que ya descontaste en otra sección.</p></div><span className="p-chip p-n">Opcional</span></div>
       <details className="p-subcard">
         <summary><b>Agregar un gasto adicional</b><Plus className="p-i" aria-hidden="true"/></summary>
         <form onSubmit={addExpense} style={{marginTop:12}}><fieldset disabled={saving} className="p-cfgFields"><div className="p-grid p-g2">
