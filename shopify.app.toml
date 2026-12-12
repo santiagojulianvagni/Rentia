@@ -1,17 +1,23 @@
-# Configuración de la app Rentia en Shopify. Se sube con `shopify app deploy` (Shopify CLI).
-# Tiene que coincidir con lo que ya está cargado en el panel de desarrolladores de Shopify.
+# Configuración de la app Rentia en Shopify (copia de lo que está cargado en Shopify, traída con
+# `shopify app config pull`). Para cambiarla: editar acá y subirla con `shopify app deploy`.
+
 client_id = "ccf06e7e9aa97f386a7869f2ee4eb5fc"
 name = "Rentia"
 application_url = "https://www.rentiaapp.com/api/integrations/shopify/start"
 embedded = false
 
-[build]
-include_config_on_deploy = true
+[webhooks]
+api_version = "2026-10"
+
+  [[webhooks.subscriptions]]
+  uri = "https://www.rentiaapp.com/api/webhooks/shopify"
+  compliance_topics = [ "customers/data_request", "customers/redact", "shop/redact" ]
 
 [access_scopes]
-# Solo lectura. Las ventas de más de 60 días necesitan además read_all_orders (pedido aparte a Shopify).
+# Learn more at https://shopify.dev/docs/apps/tools/cli/configuration#access_scopes
 scopes = "read_orders,read_products,read_inventory"
 use_legacy_install_flow = true
+optional_scopes = [ ]
 
 [auth]
 redirect_urls = [
@@ -19,14 +25,9 @@ redirect_urls = [
   "https://rentiaapp.com/api/integrations/shopify/callback"
 ]
 
-[webhooks]
-api_version = "2026-10"
-
-  # Los tres avisos de privacidad obligatorios. Los de ventas, productos y cobro los registra
-  # Rentia en cada tienda al conectarla.
-  [[webhooks.subscriptions]]
-  compliance_topics = [ "customers/data_request", "customers/redact", "shop/redact" ]
-  uri = "https://www.rentiaapp.com/api/webhooks/shopify"
-
 [pos]
 embedded = false
+
+[legal_compliance]
+buyer_privacy_policy_url = "https://www.rentiaapp.com/privacidad"
+buyer_terms_of_service_url = "https://www.rentiaapp.com/terminos"
