@@ -15,6 +15,8 @@ type Props = {
   detectedPlan: string | null;
   pagoNubePayoutDays: string;
   connected: boolean;
+  // Tienda de Shopify sin Tiendanube: Shopify no informa la comisión del medio de pago.
+  shopify?: boolean;
   loaded: boolean;
   saving: boolean;
   message: string;
@@ -39,6 +41,7 @@ function detectedPlanOption(detected: string | null) {
 }
 
 export default function ShippingCommissionSettings(props: Props) {
+  const shopifyOnly=Boolean(props.shopify)&&!props.connected;
   const actual = props.shippingMode === 'actual';
   const detected = detectedPlanOption(props.detectedPlan);
   return <form className="p-cfg" onSubmit={props.onSubmit}>
@@ -53,10 +56,12 @@ export default function ShippingCommissionSettings(props: Props) {
       </section>
 
       <section className="p-block p-reveal" style={{'--i':1} as React.CSSProperties} aria-labelledby="commission-title">
-        <div className="p-blockHead"><span className="p-bIcon"><img src="/brands/tiendanube-icon.png" alt=""/></span><div><div className="p-num">02 · COMISIONES DE PAGO</div><h3 id="commission-title">Primero, el cargo real</h3><p>Cuando Tiendanube informa una comisión —incluidos los cargos de Pago Nube— usamos ese importe. No le sumamos otra comisión manual.</p></div><span className={`p-chip ${props.connected ? 'p-g' : 'p-a'}`}>{props.connected ? 'Importación automática' : 'Tienda sin conectar'}</span></div>
+        <div className="p-blockHead">{shopifyOnly
+          ?<><span className="p-bIcon"><img src="/brands/shopify.svg" alt=""/></span><div><div className="p-num">02 · COMISIONES DE PAGO</div><h3 id="commission-title">La comisión de tu medio de pago</h3><p>Shopify no informa lo que te cobra el medio de pago (por ejemplo, Mercado Pago). Cargá abajo el porcentaje promedio que te cobran y lo descontamos de cada venta.</p></div><span className="p-chip p-a">Carga manual</span></>
+          :<><span className="p-bIcon"><img src="/brands/tiendanube-icon.png" alt=""/></span><div><div className="p-num">02 · COMISIONES DE PAGO</div><h3 id="commission-title">Primero, el cargo real</h3><p>Cuando Tiendanube informa una comisión —incluidos los cargos de Pago Nube— usamos ese importe. No le sumamos otra comisión manual.</p></div><span className={`p-chip ${props.connected ? 'p-g' : 'p-a'}`}>{props.connected ? 'Importación automática' : 'Tienda sin conectar'}</span></>}</div>
         <p className="p-warnLine p-soft"><ShieldCheck className="p-i" aria-hidden="true"/> Si el cargo todavía no está disponible, el cálculo queda pendiente o estimado. Nunca lo presentamos como un costo real.</p>
         <div className="p-cfgRow"><label className="p-field" htmlFor="general-commission"><span className="p-fieldLabel">Comisión general de respaldo</span><span className="p-input"><input id="general-commission" type="number" min="0" max="100" step="0.01" inputMode="decimal" value={props.fees} onChange={event => props.onFees(event.target.value)} placeholder="0"/><span>% sobre la venta</span></span></label><p className="p-sub">Último recurso: se usa si no hay cargo real, costo exacto manual, estimación de Pago Nube ni regla específica para ese medio.</p></div>
-        <details className="p-subcard" open={Boolean(props.pagoNubePlan || props.pagoNubePayoutDays) || undefined}>
+        {!shopifyOnly&&<details className="p-subcard" open={Boolean(props.pagoNubePlan || props.pagoNubePayoutDays) || undefined}>
           <summary><b>Estimación de Pago Nube <span className="p-chip p-n">Respaldo opcional</span></b><ChevronDown className="p-i" aria-hidden="true"/></summary>
           <p className="p-sub" style={{margin:'10px 0 12px'}}>No es necesaria para importar los cargos reales. Usala solo si conocés el plan y el plazo de tu tienda; las tarifas públicas pueden diferir de tu acuerdo.</p>
           <div className="p-grid p-g2">
@@ -64,7 +69,7 @@ export default function ShippingCommissionSettings(props: Props) {
             <label className="p-field"><span className="p-fieldLabel">Plazo de acreditación</span><span className="p-input"><RpSelect value={props.pagoNubePayoutDays} disabled={!props.loaded||props.saving} onChange={event=>props.onPayout(event.target.value)}><option value="">Sin plazo de respaldo</option><option value="1">1 día</option><option value="7">7 días</option><option value="14">14 días</option></RpSelect></span></label>
           </div>
           <p className="p-sub" style={{fontSize:12,margin:'10px 0 0'}}>El plan debe estar identificado; para tarjetas también se requiere el plazo. Cuotas y otros cargos pueden no estar incluidos. La comisión real tiene prioridad cuando llega.</p>
-        </details>
+        </details>}
       </section>
 
       <section className="p-block p-reveal" style={{'--i':2} as React.CSSProperties} aria-labelledby="tax-title">

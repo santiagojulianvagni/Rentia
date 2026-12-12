@@ -1,6 +1,7 @@
 'use client';
 
 import { salesChannelLabel } from '../../../lib/sales-channels';
+import { dashboardSections, STORE_CHANNEL_LABELS, type PanelChannel } from '../../../lib/panel-channels';
 import { useContext, useEffect, useRef, useState } from 'react';
 import { Share2, Trophy, ArrowRight, GripVertical, Plus, SlidersHorizontal, X } from 'lucide-react';
 import RpChart from '../../../components/panel/rp-chart';
@@ -55,7 +56,14 @@ export function DashboardEditor({layout,saving,message,onClose,onSave,onPreview}
   </div></>;
 }
 
-export function DashboardOverview({dashboard,previousDashboard,days,storeName,periodLabel,layout,savingLayout,onNavigate,onEdit,onLayoutReorder,onPeriodChange,monthGoal,meliOps}:{meliOps?:ReturnType<typeof useMeliOps>;dashboard:Dashboard|null;previousDashboard:Dashboard|null;syncing:boolean;days:number;storeName:string;periodLabel:string;layout:DashboardLayoutConfig;savingLayout:boolean;onNavigate:(section:string)=>void;onEdit:()=>void;onLayoutReorder:(layout:DashboardLayoutConfig)=>void;onChartChange:(chart:DashboardLayoutConfig['chart'])=>void;onPeriodChange?:(days:number)=>void;monthGoal?:{result:{breakEven:number|null;elapsed:number;totalDays:number;projectedRevenue:number;month:string}|null;revenue:number}}) {
+// Métricas de un bloque de tienda: prefijo del canal y dato que muestra.
+const STORE_PREFIX={tn:'tiendanube',sh:'shopify',ml:'mercadolibre'} as const;
+function storeMetric(key:string) {
+  const match=key.match(/^(tn|sh|ml)(Orders|Revenue|NetRevenue|Profit|Aov)$/);
+  return match?{provider:STORE_PREFIX[match[1] as keyof typeof STORE_PREFIX],field:match[2] as 'Orders'|'Revenue'|'NetRevenue'|'Profit'|'Aov'}:null;
+}
+
+export function DashboardOverview({connected,dashboard,previousDashboard,days,storeName,periodLabel,layout,savingLayout,onNavigate,onEdit,onLayoutReorder,onPeriodChange,monthGoal,meliOps}:{connected?:Set<PanelChannel>|null;meliOps?:ReturnType<typeof useMeliOps>;dashboard:Dashboard|null;previousDashboard:Dashboard|null;syncing:boolean;days:number;storeName:string;periodLabel:string;layout:DashboardLayoutConfig;savingLayout:boolean;onNavigate:(section:string)=>void;onEdit:()=>void;onLayoutReorder:(layout:DashboardLayoutConfig)=>void;onChartChange:(chart:DashboardLayoutConfig['chart'])=>void;onPeriodChange?:(days:number)=>void;monthGoal?:{result:{breakEven:number|null;elapsed:number;totalDays:number;projectedRevenue:number;month:string}|null;revenue:number}}) {
   const canManage=useContext(AccessContext);
   const money=useMoney();
   const t=useT();
@@ -87,10 +95,7 @@ export function DashboardOverview({dashboard,previousDashboard,days,storeName,pe
   const selectedChannel=dashboard?.channels.find(row=>row.provider===chartChannel);
   const points=chartChannel==='combined'||layout.chart.metric==='adSpend'?allPoints:dashboard?.channelTimelines?.[chartChannel]||[];
   const channelFor=(source:Dashboard|null,provider:string)=>source?.channels.find(channel=>channel.provider===provider)||null;
-  const tiendanube=channelFor(dashboard,'tiendanube');
-  const previousTiendanube=channelFor(previousDashboard,'tiendanube');
   const mercadoLibre=channelFor(dashboard,'mercadolibre');
-  const previousMercadoLibre=channelFor(previousDashboard,'mercadolibre');
   const axisMoney=(value:number)=>{const text=money(value);const digits=Number(text.replace(/[^\d,-]/g,'').replace(',','.'));return Math.abs(value)>=1e6?text.replace(/[\d.,]+/,(Math.abs(digits)/1e6).toLocaleString('es-AR',{maximumFractionDigits:1})+' M'):Math.abs(value)>=1e4?text.replace(/[\d.,]+/,Math.round(Math.abs(digits)/1e3)+'k'):text;};
   const moveDashboardCard=(targetSectionId:string,targetIndex:number)=>{
     if(!draggedCard)return;
@@ -105,9 +110,9 @@ export function DashboardOverview({dashboard,previousDashboard,days,storeName,pe
     target.metrics.splice(Math.max(0,Math.min(targetIndex,target.metrics.length)),0,draggedCard.metric);
     onLayoutReorder({...layout,sections});
   };
-  const logoFor=(channel:DashboardChannel)=>String(channel).startsWith('local:')?'/brands/local.svg':channel==='combined'?'/favicon.svg':channel==='tiendanube'?'/brands/tiendanube-icon.png':channel==='mercadolibre'?'/brands/mercado-libre-icon.png':channel==='meta'?'/brands/meta.png':'';
+  const logoFor=(channel:DashboardChannel)=>String(channel).startsWith('local:')?'/brands/local.svg':channel==='combined'?'/favicon.svg':channel==='tiendanube'?'/brands/tiendanube-icon.png':channel==='shopify'?'/brands/shopify.svg':channel==='mercadolibre'?'/brands/mercado-libre-icon.png':channel==='meta'?'/brands/meta.png':'';
   function sparkSeries(key:DashboardMetricKey) {
-    const source=key.startsWith('tn')?dashboard?.channelTimelines?.tiendanube||[]:key.startsWith('ml')?dashboard?.channelTimelines?.mercadolibre||[]:/meta|roas|cpa/i.test(key)?(dashboard?.metaTimeline?.length?dashboard.metaTimeline:allPoints):allPoints;
+    const source=storeMetric(key)?dashboard?.channelTimelines?.[storeMetric(key)!.provider]||[]:/meta|roas|cpa/i.test(key)?(dashboard?.metaTimeline?.length?dashboard.metaTimeline:allPoints):allPoints;
     const pick=(point:TimelinePoint)=>/orders/i.test(key)?point.orders:/profit|margin/i.test(key)?point.profit:/meta|adSpend|roas|cpa/i.test(key)?point.adSpend:point.storeRevenue+(key==='totalRevenue'?point.externalRevenue:0);
     return source.map(pick);
   }
@@ -127,26 +132,25 @@ export function DashboardOverview({dashboard,previousDashboard,days,storeName,pe
       if(key==='shipping'){current=metrics.shipping;previousValue=previous?.shipping;value=money(metrics.shipping);neutral=true;section='configuracion';}
       if(key==='commissions'){current=metrics.commissions;previousValue=previous?.commissions;value=money(metrics.commissions);neutral=true;section='configuracion';}
       if(key==='externalRevenue'){current=metrics.externalRevenue;previousValue=previous?.externalRevenue;value=money(metrics.externalRevenue);section='facturacion';}
-      if(key==='tnOrders'){section='ordenes';if(tiendanube){current=tiendanube.orders;previousValue=previousTiendanube?.orders;value=tiendanube.orders.toLocaleString('es-AR');}else pending='Disponible al conectar Tiendanube';}
-      if(key==='tnRevenue'){if(tiendanube){current=tiendanube.revenue;previousValue=previousTiendanube?.revenue;value=money(tiendanube.revenue);}else pending='Disponible al conectar Tiendanube';}
-      if(key==='tnNetRevenue'){if(tiendanube){current=tiendanube.netRevenue;previousValue=previousTiendanube?.netRevenue;value=money(tiendanube.netRevenue);}else pending='Disponible al conectar Tiendanube';}
-      if(key==='tnProfit'){if(tiendanube?.profit!==null&&tiendanube?.profit!==undefined){current=tiendanube.profit;previousValue=previousTiendanube?.profit??undefined;value=money(tiendanube.profit);valueClass=tiendanube.profit<0?'p-neg':'p-pos';}else pending=tiendanube?'Rentabilidad pendiente':'Disponible al conectar Tiendanube';}
-      if(key==='tnAov'){if(tiendanube){current=tiendanube.aov;previousValue=previousTiendanube?.aov;value=money(tiendanube.aov);}else pending='Disponible al conectar Tiendanube';}
+      // Bloques de cada tienda (tn = Tiendanube, sh = Shopify, ml = Mercado Libre): mismo cálculo con los datos del canal.
+      const store=storeMetric(key);
+      if(store){
+        const {provider,field}=store,data=channelFor(dashboard,provider),before=channelFor(previousDashboard,provider),name=STORE_CHANNEL_LABELS[provider];
+        if(field==='Orders')section='ordenes';
+        if(!data)pending=`Disponible al conectar ${name}`;
+        else if(field==='Profit'){if(data.profit!==null&&data.profit!==undefined){current=data.profit;previousValue=before?.profit??undefined;value=money(data.profit);valueClass=data.profit<0?'p-neg':'p-pos';}else pending='Rentabilidad pendiente';}
+        else {const pick=field==='Orders'?data.orders:field==='Revenue'?data.revenue:field==='NetRevenue'?data.netRevenue:data.aov;const prev=before?(field==='Orders'?before.orders:field==='Revenue'?before.revenue:field==='NetRevenue'?before.netRevenue:before.aov):undefined;current=pick;previousValue=prev;value=field==='Orders'?pick.toLocaleString('es-AR'):money(pick);}
+      }
       if(key==='metaSpend'){section='publicidad';neutral=true;if(dashboard?.ads.connected){current=metrics.adSpend;previousValue=previous?.adSpend;value=money(metrics.adSpend,metrics.metaCurrency);}else pending='Disponible al conectar Meta';}
       if(key==='metaRevenue'){section='publicidad';if(dashboard?.ads.connected){current=metrics.metaReportedRevenue;previousValue=previous?.metaReportedRevenue;value=money(metrics.metaReportedRevenue,metrics.metaCurrency);}else pending='Disponible al conectar Meta';}
       if(key==='metaRoas'){section='publicidad';if(dashboard?.ads.connected){current=metrics.reportedRoas;previousValue=previous?.reportedRoas;value=`${metrics.reportedRoas.toFixed(2).replace('.',',')}x`;}else pending='Disponible al conectar Meta';}
       if(key==='metaCpa'){section='publicidad';neutral=true;if(dashboard?.ads.connected){current=metrics.cpa;previousValue=previous?.cpa;value=money(metrics.cpa,metrics.metaCurrency);}else pending='Disponible al conectar Meta';}
-      if(key==='mlOrders'){section='ordenes';if(mercadoLibre){current=mercadoLibre.orders;previousValue=previousMercadoLibre?.orders;value=mercadoLibre.orders.toLocaleString('es-AR');}else pending='Disponible al conectar Mercado Libre';}
-      if(key==='mlRevenue'){if(mercadoLibre){current=mercadoLibre.revenue;previousValue=previousMercadoLibre?.revenue;value=money(mercadoLibre.revenue);}else pending='Disponible al conectar Mercado Libre';}
-      if(key==='mlNetRevenue'){if(mercadoLibre){current=mercadoLibre.netRevenue;previousValue=previousMercadoLibre?.netRevenue;value=money(mercadoLibre.netRevenue);}else pending='Disponible al conectar Mercado Libre';}
-      if(key==='mlProfit'){if(mercadoLibre?.profit!==null&&mercadoLibre?.profit!==undefined){current=mercadoLibre.profit;previousValue=previousMercadoLibre?.profit??undefined;value=money(mercadoLibre.profit);valueClass=mercadoLibre.profit<0?'p-neg':'p-pos';}else pending=mercadoLibre?'Rentabilidad pendiente':'Disponible al conectar Mercado Libre';}
-      if(key==='mlAov'){if(mercadoLibre){current=mercadoLibre.aov;previousValue=previousMercadoLibre?.aov;value=money(mercadoLibre.aov);}else pending='Disponible al conectar Mercado Libre';}
     }
-    const knownChannel=key==='mlProfit'?mercadoLibre:key==='tnProfit'?tiendanube:null;
+    const knownChannel=storeMetric(key)?.field==='Profit'?channelFor(dashboard,storeMetric(key)!.provider):null;
     const partial=!!knownChannel&&!knownChannel.costCoverage;
-    const target=partial||pending==='Rentabilidad pendiente'?'calidad':pending&&(key.startsWith('ml')||key.startsWith('tn'))?'integraciones':section;
+    const target=partial||pending==='Rentabilidad pendiente'?'calidad':pending&&storeMetric(key)?'integraciones':section;
     const label=t(partial?`Ganancia conocida ${knownChannel?.label}`:key==='profit'&&dashboard?.quality&&dashboard.quality.completeOrders<dashboard.quality.totalOrders?'Ganancia provisoria':dashboardMetricLabels[key]);
-    const sparkColor=channel==='meta'?'#ff6fae':channel==='mercadolibre'?'#ffd23f':channel==='tiendanube'?'#4f8cff':/profit|margin/i.test(key)?'#21d4c2':'#4f8cff';
+    const sparkColor=channel==='meta'?'#ff6fae':channel==='mercadolibre'?'#ffd23f':channel==='tiendanube'?'#4f8cff':channel==='shopify'?'#95bf47':/profit|margin/i.test(key)?'#21d4c2':'#4f8cff';
     const isTarget=dropTarget?.sectionId===sectionId&&dropTarget.index===index;
     return <button type="button" key={key} className={`p-card p-kpi p-metric p-reveal ${key==='profit'?'p-hero':''} ${pending?'p-pendingMetric':''} ${draggedCard?.metric===key?'p-dragging':''} ${isTarget?'p-dropT':''}`} style={{'--i':order} as React.CSSProperties} draggable={arranging}
       onDragStart={event=>{if(!arranging)return;event.dataTransfer.effectAllowed='move';event.dataTransfer.setData('text/plain',key);setDraggedCard({metric:key,sectionId,index});setDropTarget({sectionId,index});}}
@@ -155,14 +159,14 @@ export function DashboardOverview({dashboard,previousDashboard,days,storeName,pe
       onDragEnd={()=>{setDraggedCard(null);setDropTarget(null);}}
       onClick={()=>{if(!arranging)onNavigate(target);}}>
       {arranging&&<span className="p-grip"><GripVertical className="p-i" aria-hidden="true"/></span>}
-      <small>{channel!=='custom'&&logoFor(channel)&&<img className="p-mini" src={logoFor(channel)} alt=""/>}<span className="p-kpiLabel" title={label}>{channel==='tiendanube'||channel==='mercadolibre'?label.replace(/ (Tiendanube|Mercado Libre)$/,''):label}</span>{dashboardMetricHelp[key]&&<TermHelp term={dashboardMetricHelp[key]}/>}</small>
+      <small>{channel!=='custom'&&logoFor(channel)&&<img className="p-mini" src={logoFor(channel)} alt=""/>}<span className="p-kpiLabel" title={label}>{channel==='tiendanube'||channel==='shopify'||channel==='mercadolibre'?label.replace(/ (Tiendanube|Shopify|Mercado Libre)$/,''):label}</span>{dashboardMetricHelp[key]&&<TermHelp term={dashboardMetricHelp[key]}/>}</small>
       <b className={`p-mono ${valueClass}`}>{value}</b>
       {partial&&knownChannel?<span className="p-sub p-partial">{knownChannel.completeOrders} de {knownChannel.orders} órdenes · {knownChannel.pendingOrders} por revisar · {key==='mlProfit'?'Product Ads según cobertura':'antes de Meta Ads'}</span>:metrics&&!pending?<RpDelta current={current} previous={previousValue} mode={mode} neutral={neutral}/>:<span className="p-sub p-partial">{pending||t('Cargando')}</span>}
       {!pending&&key!=='roas'&&<Sparkline values={sparkSeries(key)} color={sparkColor}/>}
       <i className="p-more">{arranging?'Arrastrar':pending?'Configurar →':'Ver detalle →'}</i>
     </button>;
   }
-  const sectionDetail=(section:DashboardLayoutSection)=>{const channel=section.channel||'custom';if(channel==='combined')return 'Ventas de canales conectados + publicidad';if(channel==='tiendanube')return tiendanube?'Datos exclusivos del canal · ganancia antes de Ads':'Canal pendiente de conexión';if(channel==='meta')return dashboard?.ads.connected?'Datos publicitarios reales':'Cuenta pendiente de conexión';if(channel==='mercadolibre')return mercadoLibre?(mercadoLibre.adSpend===undefined?'Datos del canal · Product Ads sin consultar':`Ganancia después de Product Ads conocidos · ${mercadoLibre.adsCoverage?'período cubierto':'cobertura parcial'}`):'Canal pendiente de conexión';return 'Vista personalizada';};
+  const sectionDetail=(section:DashboardLayoutSection)=>{const channel=section.channel||'custom';if(channel==='combined')return 'Ventas de canales conectados + publicidad';if(channel==='tiendanube'||channel==='shopify')return channelFor(dashboard,channel)?'Datos exclusivos del canal · ganancia antes de Ads':'Canal pendiente de conexión';if(channel==='meta')return dashboard?.ads.connected?'Datos publicitarios reales':'Cuenta pendiente de conexión';if(channel==='mercadolibre')return mercadoLibre?(mercadoLibre.adSpend===undefined?'Datos del canal · Product Ads sin consultar':`Ganancia después de Product Ads conocidos · ${mercadoLibre.adsCoverage?'período cubierto':'cobertura parcial'}`):'Canal pendiente de conexión';return 'Vista personalizada';};
   // Vista del gráfico: automática según el período, o la que elija la persona (día, semana o mes).
   const [granularityChoice]=useState<Granularity|null>(null);
   const granularity=granularityChoice||timelineGranularity(days);
@@ -193,11 +197,11 @@ export function DashboardOverview({dashboard,previousDashboard,days,storeName,pe
       <HeroChart dashboard={dashboard} previousDashboard={previousDashboard} days={days} periodLabel={periodLabel} onPeriodChange={onPeriodChange}/>
       <TodayLive dashboard={dashboard} onNavigate={onNavigate}/>
     </div>
-    {layout.sections.map(section=>{const channel=section.channel||'custom';const logo=logoFor(channel);return <section className={`p-mSection ch-${channel} ${dropTarget?.sectionId===section.id&&dropTarget.index===section.metrics.length?'p-dropSection':''}`} key={section.id}
+    {dashboardSections(layout.sections,connected??null,channel=>Number(channelFor(dashboard,channel)?.orders||0)>0).map(section=>{const channel=section.channel||'custom';const logo=logoFor(channel);return <section className={`p-mSection ch-${channel} ${dropTarget?.sectionId===section.id&&dropTarget.index===section.metrics.length?'p-dropSection':''}`} key={section.id}
       onDragOver={event=>{if(!arranging||!draggedCard)return;event.preventDefault();setDropTarget({sectionId:section.id,index:section.metrics.length});}}
       onDrop={event=>{if(!arranging)return;event.preventDefault();moveDashboardCard(section.id,section.metrics.length);setDraggedCard(null);setDropTarget(null);}}>
       <div className="p-mHead"><div><span className="p-chIcon">{logo?<img src={logo} alt=""/>:'◇'}</span><span><h3>{section.title}</h3><small>{sectionDetail(section)}</small></span></div><span className="p-sub">{section.metrics.length} métricas</span></div>
-      {channel==='mercadolibre'&&mercadoLibre&&mercadoLibre.orders===0&&!arranging?<div className="p-empty" style={{padding:'14px 0'}}>{t('No hubo ventas de Mercado Libre en este período.')}</div>:<div className={`p-grid p-g4 p-mGrid p-n${Math.min(section.metrics.length,9)}`}>{section.metrics.map((metricKey,index)=>metricCard(metricKey,section.id,index,channel,cardOrder++))}{!section.metrics.length&&<div className="p-empty" style={{gridColumn:'1/-1'}}>Arrastrá o agregá métricas a esta sección.</div>}</div>}
+      {(channel==='mercadolibre'||channel==='tiendanube'||channel==='shopify')&&channelFor(dashboard,channel)?.orders===0&&!arranging?<div className="p-empty" style={{padding:'14px 0'}}>{t(`No hubo ventas de ${STORE_CHANNEL_LABELS[channel]} en este período.`)}</div>:<div className={`p-grid p-g4 p-mGrid p-n${Math.min(section.metrics.length,9)}`}>{section.metrics.map((metricKey,index)=>metricCard(metricKey,section.id,index,channel,cardOrder++))}{!section.metrics.length&&<div className="p-empty" style={{gridColumn:'1/-1'}}>Arrastrá o agregá métricas a esta sección.</div>}</div>}
     </section>;})}
     <div className="p-grid p-g2" style={{marginBottom:16}}>
       <div className="p-card p-reveal" style={{'--i':1} as React.CSSProperties}>

@@ -2,14 +2,15 @@ import { z } from 'zod';
 import { getDashboardPreferences, saveDashboardPreferences } from '../../../../db/database';
 import { HttpError, route } from '../../../../server/http/route';
 
-const allowedMetrics=new Set(['orders','totalRevenue','netRevenue','profit','margin','aov','adSpend','roas','cpa','productCost','shipping','commissions','externalRevenue','tnOrders','tnRevenue','tnNetRevenue','tnProfit','tnAov','metaSpend','metaRevenue','metaRoas','metaCpa','mlOrders','mlRevenue','mlNetRevenue','mlProfit','mlAov']);
-const allowedChannels=new Set(['combined','tiendanube','meta','mercadolibre','custom']);
+const allowedMetrics=new Set(['orders','totalRevenue','netRevenue','profit','margin','aov','adSpend','roas','cpa','productCost','shipping','commissions','externalRevenue','tnOrders','tnRevenue','tnNetRevenue','tnProfit','tnAov','shOrders','shRevenue','shNetRevenue','shProfit','shAov','metaSpend','metaRevenue','metaRoas','metaCpa','mlOrders','mlRevenue','mlNetRevenue','mlProfit','mlAov']);
+const allowedChannels=new Set(['combined','tiendanube','shopify','meta','mercadolibre','custom']);
 const allowedChartTypes=new Set(['area','line','bar']);
 const allowedChartMetrics=new Set(['revenue','profit','orders','adSpend']);
 type LayoutSection={id:string;title:string;metrics:string[];channel:string};
 
 const channelSections:LayoutSection[]=[
   {id:'tiendanube',title:'Tiendanube',channel:'tiendanube',metrics:['tnOrders','tnRevenue','tnNetRevenue','tnProfit','tnAov']},
+  {id:'shopify',title:'Shopify',channel:'shopify',metrics:['shOrders','shRevenue','shNetRevenue','shProfit','shAov']},
   {id:'meta',title:'Meta Ads',channel:'meta',metrics:['metaSpend','metaRevenue','metaRoas','metaCpa']},
   {id:'mercadolibre',title:'Mercado Libre',channel:'mercadolibre',metrics:['mlOrders','mlRevenue','mlNetRevenue','mlProfit','mlAov']},
 ];

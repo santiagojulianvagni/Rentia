@@ -8,10 +8,11 @@ import { BUSINESS_CATEGORIES, GOAL_SECTION, MAIN_GOALS, MONTHLY_ORDERS, SUGGESTE
 import SignedOutCard, { StatusCard } from '../../components/signed-out-card';
 
 type Step='checking'|'store'|'channels'|'connections';
-type Channel='tiendanube'|'mercadolibre';
+type Channel='tiendanube'|'shopify'|'mercadolibre';
 type BootstrapResult={organizationId:string;needsChannels?:boolean;error?:string};
 
 const tiendanubeLogo=<span className="integrationLogo brandLogo"><img src="/brands/tiendanube-icon.png" alt=""/></span>;
+const shopifyLogo=<span className="integrationLogo brandLogo"><img src="/brands/shopify.svg" alt=""/></span>;
 const mercadoLibreLogo=<span className="integrationLogo brandLogo"><img src="/brands/mercado-libre-icon.png" alt=""/></span>;
 
 export default function Onboarding() {
@@ -31,6 +32,7 @@ export default function Onboarding() {
   // El panel abre en lo que la persona dijo que más le importa.
   const landing=()=>`/panel?section=${GOAL_SECTION[goal]||'resumen'}`;
   const [channels,setChannels]=useState<Channel[]>(['tiendanube']);
+  const [shopifyShop,setShopifyShop]=useState('');
   const [saving,setSaving]=useState(false);
   const [error,setError]=useState('');
   const [attempt,setAttempt]=useState(0);
@@ -139,10 +141,13 @@ export default function Onboarding() {
   }
 
   async function connect(provider:Channel) {
-    if (saving) return;setSaving(true);setError('');
+    if (saving) return;
+    // Shopify necesita saber la tienda para pedir el permiso.
+    if (provider==='shopify'&&!shopifyShop.trim()) {setError('Escribí el nombre de tu tienda de Shopify (lo que va antes de .myshopify.com).');return;}
+    setSaving(true);setError('');
     try {
       await onboardingRequest('/api/settings',{type:'channels',channels});
-      window.location.href=`/api/integrations/${provider}/start`;
+      window.location.href=provider==='shopify'?`/api/integrations/shopify/start?shop=${encodeURIComponent(shopifyShop.trim())}`:`/api/integrations/${provider}/start`;
     } catch {setError('No pudimos preparar la conexión. Revisá tu conexión y volvé a intentarlo.');}
     finally {setSaving(false);}
   }
@@ -175,16 +180,16 @@ export default function Onboarding() {
         <aside className="obPreview" aria-label="Vista previa">
           <div className="obHello"><img className="obMascot" src="/mascota/canguro-saluda-oscuro.svg" alt="Renti" width={112} height={140}/><p className="obBubble">Hola, soy <b>Renti</b>. Te voy a ayudar a ver cuánto ganás de verdad.</p></div>
           <div className="obCard"><small>Así va a verse en Rentia</small><div className="obStore"><i aria-hidden="true">{(store.trim()||'T').charAt(0).toLocaleUpperCase('es-AR')}</i><b>{store.trim()||'Tu tienda'}</b></div><div className="obTiles"><div><small>Ganancia real</small><b>$ —</b></div><div><small>Margen</small><b>— %</b></div></div></div>
-          <ul className="obCard obChecklist">{installStore!==null?<><li className="done">{installLabel} conectada</li><li className="now">Importando hasta 12 meses de ventas</li></>:<li className="now">Después conectás Tiendanube o Mercado Libre</li>}<li>Cargar el costo de tus productos</li>{monthlyOrders&&<li className="plan">Plan sugerido para tu volumen: <b>{SUGGESTED_PLAN[monthlyOrders]}</b></li>}</ul>
+          <ul className="obCard obChecklist">{installStore!==null?<><li className="done">{installLabel} conectada</li><li className="now">Importando hasta 12 meses de ventas</li></>:<li className="now">Después conectás Tiendanube, Shopify o Mercado Libre</li>}<li>Cargar el costo de tus productos</li>{monthlyOrders&&<li className="plan">Plan sugerido para tu volumen: <b>{SUGGESTED_PLAN[monthlyOrders]}</b></li>}</ul>
         </aside>
       </div>
       :step==='channels'?<>
-        <span className="tag">TUS CANALES</span><h1>¿Dónde vendés hoy?</h1><p className="onboardingLead">Elegí uno o ambos. Esto adapta Rentia a tu operación; conectar las cuentas sigue siendo opcional.</p>
-        <div className="channelChoices"><button disabled={saving} aria-pressed={channels.includes('tiendanube')} className={channels.includes('tiendanube')?'selected':''} onClick={()=>toggleChannel('tiendanube')}>{tiendanubeLogo}<div><b>Tiendanube</b><small>Tienda, órdenes, productos y stock.</small></div><i>✓</i></button><button disabled={saving} aria-pressed={channels.includes('mercadolibre')} className={channels.includes('mercadolibre')?'selected':''} onClick={()=>toggleChannel('mercadolibre')}>{mercadoLibreLogo}<div><b>Mercado Libre</b><small>Marketplace, publicaciones y comisiones.</small></div><i>✓</i></button></div>
+        <span className="tag">TUS CANALES</span><h1>¿Dónde vendés hoy?</h1><p className="onboardingLead">Elegí uno o más. Esto adapta Rentia a tu operación; conectar las cuentas sigue siendo opcional.</p>
+        <div className="channelChoices"><button disabled={saving} aria-pressed={channels.includes('tiendanube')} className={channels.includes('tiendanube')?'selected':''} onClick={()=>toggleChannel('tiendanube')}>{tiendanubeLogo}<div><b>Tiendanube</b><small>Tienda, órdenes, productos y stock.</small></div><i>✓</i></button><button disabled={saving} aria-pressed={channels.includes('shopify')} className={channels.includes('shopify')?'selected':''} onClick={()=>toggleChannel('shopify')}>{shopifyLogo}<div><b>Shopify</b><small>Tienda, órdenes, productos y costos.</small></div><i>✓</i></button><button disabled={saving} aria-pressed={channels.includes('mercadolibre')} className={channels.includes('mercadolibre')?'selected':''} onClick={()=>toggleChannel('mercadolibre')}>{mercadoLibreLogo}<div><b>Mercado Libre</b><small>Marketplace, publicaciones y comisiones.</small></div><i>✓</i></button></div>
         {error&&<p className="formError" role="alert">{error}</p>}<div className="onboardingActions"><button className="outline" disabled={saving} onClick={skipOnboarding}>Configurar después</button><button className="button" disabled={saving||!channels.length} onClick={()=>persistChannels('connections')}>{saving?'Guardando…':'Continuar →'}</button></div>
       </>:<>
         <span className="tag">CONEXIONES OPCIONALES</span><h1>Conectá ahora o después</h1><p className="onboardingLead">Enlazar un canal sólo autoriza la lectura de datos. Envíos, impuestos y costos se revisan después desde Configuración.</p>
-        <div className="onboardingIntegrations">{channels.includes('tiendanube')&&<article>{tiendanubeLogo}<div><b>Tiendanube</b><small>Órdenes, productos, costos y stock en tiempo real.</small></div><button className="button" disabled={saving} onClick={()=>connect('tiendanube')}>Conectar</button></article>}{channels.includes('mercadolibre')&&<article className={meliAvailable?undefined:'disabled'}>{mercadoLibreLogo}<div><b>Mercado Libre</b><small>{meliAvailable?'Ventas, publicaciones, comisiones y costos de envío.':'Ventas, publicaciones y comisiones. Disponible próximamente.'}</small></div>{meliAvailable?<button className="button" disabled={saving} onClick={()=>connect('mercadolibre')}>Conectar</button>:<button disabled>Próximamente</button>}</article>}</div>
+        <div className="onboardingIntegrations">{channels.includes('tiendanube')&&<article>{tiendanubeLogo}<div><b>Tiendanube</b><small>Órdenes, productos, costos y stock en tiempo real.</small></div><button className="button" disabled={saving} onClick={()=>connect('tiendanube')}>Conectar</button></article>}{channels.includes('shopify')&&<article>{shopifyLogo}<div><b>Shopify</b><small>Órdenes, productos y costos. Escribí tu tienda:</small><span className="obShopify"><input value={shopifyShop} onChange={event=>setShopifyShop(event.target.value)} placeholder="mitienda" aria-label="Dirección de tu tienda de Shopify" autoComplete="off" spellCheck={false}/><em>.myshopify.com</em></span></div><button className="button" disabled={saving} onClick={()=>connect('shopify')}>Conectar</button></article>}{channels.includes('mercadolibre')&&<article className={meliAvailable?undefined:'disabled'}>{mercadoLibreLogo}<div><b>Mercado Libre</b><small>{meliAvailable?'Ventas, publicaciones, comisiones y costos de envío.':'Ventas, publicaciones y comisiones. Disponible próximamente.'}</small></div>{meliAvailable?<button className="button" disabled={saving} onClick={()=>connect('mercadolibre')}>Conectar</button>:<button disabled>Próximamente</button>}</article>}</div>
         {error&&<p className="formError" role="alert">{error}</p>}<div className="onboardingActions"><button className="outline" disabled={saving} onClick={()=>setStep('channels')}>← Volver</button><button className="button" disabled={saving} onClick={()=>persistChannels('panel')}>Ir al panel sin conectar →</button></div>
       </>}
     </section>

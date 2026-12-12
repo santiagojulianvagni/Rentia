@@ -247,6 +247,7 @@
 .p-root.p-glass .p-mSection{--ch:#21d4c2;position:relative;border-top:1px solid rgba(255,255,255,.08)}
 .p-root.p-glass .p-mSection.ch-tiendanube{--ch:#4f8cff}
 .p-root.p-glass .p-mSection.ch-mercadolibre{--ch:#ffd23f}
+.p-root.p-glass .p-mSection.ch-shopify{--ch:#95bf47}
 .p-root.p-glass .p-mSection.ch-meta{--ch:#ff6fae}
 .p-root.p-glass .p-mSection.ch-custom{--ch:#a78bfa}
 .p-root.p-glass .p-mSection::before{content:'';position:absolute;left:24px;right:24px;top:-1px;height:1px;background:linear-gradient(90deg,transparent,var(--ch),transparent);opacity:.75;pointer-events:none}

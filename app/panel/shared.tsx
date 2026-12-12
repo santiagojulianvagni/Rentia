@@ -2,6 +2,7 @@
 
 // Panel de Rentia: tipos, preferencias, helpers y componentes chicos que usan varias secciones.
 import type { MeliPostSale } from '../../lib/meli-post-sale';
+import type { PanelChannel } from '../../lib/panel-channels';
 import { type ProductAdsData } from '../../components/product-ads';
 import { createContext, useContext, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Tag, PackageCheck, Repeat, CalendarHeart, ShoppingBasket, Store, CalendarRange, Wallet, ArrowLeftRight, BadgeDollarSign, Boxes, CreditCard, FileChartColumn, LayoutDashboard, Megaphone, PackageSearch, PlugZap, ShieldCheck, ShoppingCart, SlidersHorizontal, Sparkles, Trophy, FileSpreadsheet, Calculator, UsersRound, X, type LucideIcon } from 'lucide-react';
@@ -32,7 +33,8 @@ export const CampaignProfit=dynamic(()=>import('../../components/panel/campaign-
 export const AlertSettingsCard=dynamic(()=>import('../../components/panel/alert-settings'));
 export const ShareDialog=dynamic(()=>import('../../components/panel/share-card'));
 
-export type NavItem={id:string;label:string;icon:LucideIcon;badge?:string};
+// channels: la sección se muestra solo si está conectado alguno de esos canales.
+export type NavItem={id:string;label:string;icon:LucideIcon;badge?:string;channels?:PanelChannel[]};
 export const overviewSections:NavItem[]=[
   {id:'resumen',label:'Dashboard',icon:LayoutDashboard},
   {id:'semanal',label:'Resumen semanal',icon:CalendarRange},
@@ -40,24 +42,24 @@ export const overviewSections:NavItem[]=[
   {id:'cashflow',label:'Cashflow',icon:Wallet},
   {id:'resultados',label:'Estado de resultados',icon:FileSpreadsheet},
   {id:'simulador',label:'Simulador de lanzamiento',icon:Calculator},
-  {id:'precio-meli',label:'Simulador de precio',icon:Tag},
+  {id:'precio-meli',label:'Simulador de precio',icon:Tag,channels:['mercadolibre']},
   {id:'acciones',label:'Acciones',icon:Sparkles},
   {id:'calidad',label:'Calidad de datos',icon:ShieldCheck},
   {id:'informes',label:'Informes',icon:FileChartColumn},
 ];
 export const operationSections:NavItem[]=[
   {id:'ordenes',label:'Órdenes',icon:ShoppingCart},
-  {id:'despachos',label:'Despachos',icon:PackageCheck},
-  {id:'carritos',label:'Carritos abandonados',icon:ShoppingBasket},
+  {id:'despachos',label:'Despachos',icon:PackageCheck,channels:['mercadolibre']},
+  {id:'carritos',label:'Carritos abandonados',icon:ShoppingBasket,channels:['tiendanube']},
   {id:'productos',label:'Productos',icon:PackageSearch},
   {id:'inventario',label:'Inventario',icon:Boxes},
   {id:'clientes',label:'Clientes',icon:UsersRound},
   {id:'lifetime',label:'Lifetime Value',icon:Repeat},
-  {id:'publicidad',label:'Publicidad',icon:Megaphone},
+  {id:'publicidad',label:'Publicidad',icon:Megaphone,channels:['meta','mercadolibre']},
 ];
 export const configurationSections:NavItem[]=[
   {id:'integraciones',label:'Integraciones',icon:PlugZap},
-  {id:'cargos-meli',label:'Cargos de Mercado Libre',icon:FileChartColumn},
+  {id:'cargos-meli',label:'Cargos de Mercado Libre',icon:FileChartColumn,channels:['mercadolibre']},
   {id:'equipo',label:'Equipo',icon:UsersRound},
   {id:'costos',label:'Costo de productos',icon:BadgeDollarSign},
   {id:'configuracion',label:'Envíos y comisiones',icon:SlidersHorizontal},
@@ -101,20 +103,21 @@ export type OrderQuota={enforced:boolean;month:string;limit:number|null;used:num
 export type DisplayCurrency='ARS'|'USD'|'EUR';
 export type DisplayLanguage='es'|'pt'|'en';
 export type CustomDateRange={start:string;end:string};
-export type DashboardMetricKey='orders'|'totalRevenue'|'netRevenue'|'profit'|'margin'|'aov'|'adSpend'|'roas'|'cpa'|'productCost'|'shipping'|'commissions'|'externalRevenue'|'tnOrders'|'tnRevenue'|'tnNetRevenue'|'tnProfit'|'tnAov'|'metaSpend'|'metaRevenue'|'metaRoas'|'metaCpa'|'mlOrders'|'mlRevenue'|'mlNetRevenue'|'mlProfit'|'mlAov';
-export type DashboardChannel='combined'|'tiendanube'|'meta'|'mercadolibre'|'custom';
+export type DashboardMetricKey='orders'|'totalRevenue'|'netRevenue'|'profit'|'margin'|'aov'|'adSpend'|'roas'|'cpa'|'productCost'|'shipping'|'commissions'|'externalRevenue'|'tnOrders'|'tnRevenue'|'tnNetRevenue'|'tnProfit'|'tnAov'|'shOrders'|'shRevenue'|'shNetRevenue'|'shProfit'|'shAov'|'metaSpend'|'metaRevenue'|'metaRoas'|'metaCpa'|'mlOrders'|'mlRevenue'|'mlNetRevenue'|'mlProfit'|'mlAov';
+export type DashboardChannel='combined'|'tiendanube'|'shopify'|'meta'|'mercadolibre'|'custom';
 export type DashboardChartType='area'|'line'|'bar';
 export type DashboardLayoutSection={id:string;title:string;metrics:DashboardMetricKey[];channel?:DashboardChannel};
 export type DashboardLayoutConfig={version:2;sections:DashboardLayoutSection[];chart:{type:DashboardChartType;metric:ChartMetric}};
-export const dashboardMetricKeys:DashboardMetricKey[]=['orders','totalRevenue','netRevenue','profit','margin','aov','adSpend','roas','cpa','productCost','shipping','commissions','externalRevenue','tnOrders','tnRevenue','tnNetRevenue','tnProfit','tnAov','metaSpend','metaRevenue','metaRoas','metaCpa','mlOrders','mlRevenue','mlNetRevenue','mlProfit','mlAov'];
+export const dashboardMetricKeys:DashboardMetricKey[]=['orders','totalRevenue','netRevenue','profit','margin','aov','adSpend','roas','cpa','productCost','shipping','commissions','externalRevenue','tnOrders','tnRevenue','tnNetRevenue','tnProfit','tnAov','shOrders','shRevenue','shNetRevenue','shProfit','shAov','metaSpend','metaRevenue','metaRoas','metaCpa','mlOrders','mlRevenue','mlNetRevenue','mlProfit','mlAov'];
 export const dashboardPresets:Record<'profitability'|'advertising'|'operation',DashboardLayoutConfig>={
   profitability:{version:2,sections:[{id:'profitability',title:'Rentabilidad 360',channel:'combined',metrics:['totalRevenue','netRevenue','profit','margin','productCost','shipping','commissions','adSpend']}],chart:{type:'area',metric:'profit'}},
   advertising:{version:2,sections:[{id:'advertising',title:'Publicidad y crecimiento',channel:'combined',metrics:['adSpend','roas','cpa','totalRevenue','profit','margin']},{id:'meta',title:'Meta Ads',channel:'meta',metrics:['metaSpend','metaRevenue','metaRoas','metaCpa']}],chart:{type:'area',metric:'adSpend'}},
-  operation:{version:2,sections:[{id:'operation',title:'Operación',channel:'combined',metrics:['orders','totalRevenue','aov','netRevenue','shipping','externalRevenue']},{id:'tiendanube',title:'Tiendanube',channel:'tiendanube',metrics:['tnOrders','tnRevenue','tnNetRevenue','tnProfit','tnAov']},{id:'mercadolibre',title:'Mercado Libre',channel:'mercadolibre',metrics:['mlOrders','mlRevenue','mlNetRevenue','mlProfit','mlAov']}],chart:{type:'area',metric:'revenue'}},
+  operation:{version:2,sections:[{id:'operation',title:'Operación',channel:'combined',metrics:['orders','totalRevenue','aov','netRevenue','shipping','externalRevenue']},{id:'tiendanube',title:'Tiendanube',channel:'tiendanube',metrics:['tnOrders','tnRevenue','tnNetRevenue','tnProfit','tnAov']},{id:'shopify',title:'Shopify',channel:'shopify',metrics:['shOrders','shRevenue','shNetRevenue','shProfit','shAov']},{id:'mercadolibre',title:'Mercado Libre',channel:'mercadolibre',metrics:['mlOrders','mlRevenue','mlNetRevenue','mlProfit','mlAov']}],chart:{type:'area',metric:'revenue'}},
 };
 export const defaultDashboardLayout:DashboardLayoutConfig={version:2,sections:[
   {id:'main',title:'Rentia 360',channel:'combined',metrics:['orders','totalRevenue','netRevenue','profit','margin','aov','adSpend','roas']},
   {id:'tiendanube',title:'Tiendanube',channel:'tiendanube',metrics:['tnOrders','tnRevenue','tnNetRevenue','tnProfit','tnAov']},
+  {id:'shopify',title:'Shopify',channel:'shopify',metrics:['shOrders','shRevenue','shNetRevenue','shProfit','shAov']},
   {id:'meta',title:'Meta Ads',channel:'meta',metrics:['metaSpend','metaRevenue','metaRoas','metaCpa']},
   {id:'mercadolibre',title:'Mercado Libre',channel:'mercadolibre',metrics:['mlOrders','mlRevenue','mlNetRevenue','mlProfit','mlAov']},
 ],chart:{type:'area',metric:'revenue'}};
@@ -304,8 +307,8 @@ export function InteractiveTimelineChart({points,days,metric='revenue',mode='sin
   </div>;
 }
 
-export const dashboardMetricLabels:Record<DashboardMetricKey,string>={orders:'Órdenes totales',totalRevenue:'Facturación total',netRevenue:'Facturación neta',profit:'Ganancia conocida',margin:'Margen real',aov:'Ticket promedio',adSpend:'Inversión publicitaria',roas:'ROAS global / Meta',cpa:'CPA Meta',productCost:'Costo de productos',shipping:'Costos de envío',commissions:'Comisiones',externalRevenue:'Facturación externa',tnOrders:'Órdenes Tiendanube',tnRevenue:'Facturación Tiendanube',tnNetRevenue:'Facturación neta Tiendanube',tnProfit:'Ganancia Tiendanube',tnAov:'Ticket promedio Tiendanube',metaSpend:'Inversión Meta',metaRevenue:'Ventas atribuidas por Meta',metaRoas:'ROAS reportado por Meta',metaCpa:'CPA Meta',mlOrders:'Órdenes Mercado Libre',mlRevenue:'Facturación Mercado Libre',mlNetRevenue:'Facturación neta Mercado Libre',mlProfit:'Ganancia Mercado Libre',mlAov:'Ticket promedio Mercado Libre'};
-export const dashboardMetricHelp:Partial<Record<DashboardMetricKey,GlossaryTerm>>={netRevenue:'Facturación neta',profit:'Ganancia conocida',margin:'Margen real',aov:'Ticket promedio',roas:'ROAS',cpa:'CPA',commissions:'Comisiones',tnNetRevenue:'Facturación neta',tnProfit:'Ganancia conocida',tnAov:'Ticket promedio',metaRoas:'ROAS',metaCpa:'CPA',mlNetRevenue:'Facturación neta',mlProfit:'Ganancia conocida',mlAov:'Ticket promedio'};
+export const dashboardMetricLabels:Record<DashboardMetricKey,string>={orders:'Órdenes totales',totalRevenue:'Facturación total',netRevenue:'Facturación neta',profit:'Ganancia conocida',margin:'Margen real',aov:'Ticket promedio',adSpend:'Inversión publicitaria',roas:'ROAS global / Meta',cpa:'CPA Meta',productCost:'Costo de productos',shipping:'Costos de envío',commissions:'Comisiones',externalRevenue:'Facturación externa',tnOrders:'Órdenes Tiendanube',tnRevenue:'Facturación Tiendanube',tnNetRevenue:'Facturación neta Tiendanube',tnProfit:'Ganancia Tiendanube',tnAov:'Ticket promedio Tiendanube',shOrders:'Órdenes Shopify',shRevenue:'Facturación Shopify',shNetRevenue:'Facturación neta Shopify',shProfit:'Ganancia Shopify',shAov:'Ticket promedio Shopify',metaSpend:'Inversión Meta',metaRevenue:'Ventas atribuidas por Meta',metaRoas:'ROAS reportado por Meta',metaCpa:'CPA Meta',mlOrders:'Órdenes Mercado Libre',mlRevenue:'Facturación Mercado Libre',mlNetRevenue:'Facturación neta Mercado Libre',mlProfit:'Ganancia Mercado Libre',mlAov:'Ticket promedio Mercado Libre'};
+export const dashboardMetricHelp:Partial<Record<DashboardMetricKey,GlossaryTerm>>={netRevenue:'Facturación neta',profit:'Ganancia conocida',margin:'Margen real',aov:'Ticket promedio',roas:'ROAS',cpa:'CPA',commissions:'Comisiones',tnNetRevenue:'Facturación neta',tnProfit:'Ganancia conocida',tnAov:'Ticket promedio',shNetRevenue:'Facturación neta',shProfit:'Ganancia conocida',shAov:'Ticket promedio',metaRoas:'ROAS',metaCpa:'CPA',mlNetRevenue:'Facturación neta',mlProfit:'Ganancia conocida',mlAov:'Ticket promedio'};
 
 export function ChannelChartFilter({value,onChange}:{value:string;onChange:(value:string)=>void}) {
   return <div className="channelChartFilter"><ThemedSelect label="Canal del análisis" value={value} onChange={onChange} options={[{value:'combined',label:'Todos los canales'},{value:'mercadolibre',label:'Mercado Libre'},{value:'tiendanube',label:'Tiendanube'}]}/><p>{value==='combined'?'Ventas de todos los canales, publicidad conocida y ajustes por reembolsos.':value==='mercadolibre'?'Ganancia conocida del canal, después de Product Ads consultados y pérdidas por reembolsos confirmadas. Revisá la cobertura publicitaria.':'Datos exclusivos de Tiendanube. Meta no se reparte al canal sin atribución; las devoluciones se revisan por separado.'}</p></div>;

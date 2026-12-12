@@ -5,7 +5,7 @@ import { HttpError, route, validate } from '../../../server/http/route';
 const emptyToNull=(value:unknown)=>value===''||value===null||value===undefined?null:value;
 const percent=z.coerce.number().min(0).max(100);
 
-const ChannelsBody=z.object({channels:z.array(z.enum(['tiendanube','mercadolibre']))});
+const ChannelsBody=z.object({channels:z.array(z.enum(['tiendanube','shopify','mercadolibre']))});
 
 const CostsBody=z.object({
   shipping:z.coerce.number().min(0).transform(Math.round),
