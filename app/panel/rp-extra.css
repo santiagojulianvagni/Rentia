@@ -84,7 +84,6 @@
 .p-root .p-subcard .p-actions{margin-top:10px}
 .p-root .p-ellipsis{display:grid;place-items:center;min-width:20px;color:var(--dim)}
 .p-root .p-pagerTop{margin:0 0 10px}
-.p-root .p-soonIcon{width:40px;height:40px;margin-bottom:12px;color:var(--cyan)}
 .p-root .p-soon .p-ring{margin:0 auto 18px}
 .p-root tr.p-click:focus-visible{outline:2px solid var(--cyan);outline-offset:-2px}
 .p-root .p-btn.p-spin svg{animation:p-rot 1s linear infinite}
@@ -931,3 +930,7 @@ dialog.p-confirm::backdrop{background:rgba(3,8,15,.6);backdrop-filter:blur(3px)}
   .p-root .p-statement th:first-child,.p-root .p-statement td:first-child{position:sticky;left:0;z-index:1;background:#0b1626;box-shadow:6px 0 10px -8px rgba(0,0,0,.6)}
   .p-root .p-statement{min-width:640px}
 }
+/* Integraciones próximas: visibles pero apagadas */
+.p-root .p-integSoon{opacity:.7}
+.p-root .p-integSoon .p-meta .p-chip{margin-left:6px}
+.p-root .p-soonIcon{display:grid;place-items:center;border-radius:10px;background:rgba(255,255,255,.06);color:var(--muted)}

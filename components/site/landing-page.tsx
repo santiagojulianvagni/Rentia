@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import type { CSSProperties } from 'react';
 import type { Metadata } from 'next';
-import { ArrowRight, Check, Info, KeyRound, LockKeyhole, ShieldCheck, UsersRound } from 'lucide-react';
+import { ArrowRight, Check, Clapperboard, Gauge, Info, KeyRound, LockKeyhole, PackageCheck, ShieldCheck, Tag, UsersRound, Wallet, type LucideIcon } from 'lucide-react';
 import SiteHeader from './site-header';
 import SiteFooter from './site-footer';
 import SiteEffects from './site-effects';
@@ -14,6 +14,8 @@ import { LANG_HREFLANG, LANG_PATH, LANGS, landingCopy, type Lang } from '../../l
 import { siteOrigin } from '../../lib/site-origin';
 
 const delay = (ms: number) => ({ '--d': `${ms}ms` }) as CSSProperties;
+// Íconos de la sección "Nuevo en Rentia" (la clave viene de los textos de cada idioma).
+const NEWS_ICONS: Record<string, LucideIcon> = { price: Tag, creatives: Clapperboard, pace: Gauge, cashflow: Wallet, dispatch: PackageCheck };
 const marqueeLogos = ['/brands/tiendanube-icon.png', '/brands/mercado-libre-icon.png', '/brands/meta.png', '/brands/mercado-libre-icon.png', '/brands/tiendanube-icon.png'];
 
 // Metadata with hreflang so Google relates the three versions of the home page.
@@ -88,6 +90,8 @@ export default function LandingPage({ lang }: { lang: Lang }) {
           <h2>{t.flow.h2a}<br/><em>{t.flow.h2b}</em></h2>
           <p className="lede">{t.flow.lede}</p>
           <ul className="flowList">{t.flow.list.map(item => <li key={item}><Check className="tick" aria-hidden="true"/>{item}</li>)}</ul>
+          {/* Integraciones en desarrollo: se muestran como próximas, sin botón para conectar. */}
+          <div className="soonRow"><span className="soonLabel">{t.flow.soon}</span><span className="soonChip"><img src="/brands/shopify.svg" alt=""/>Shopify</span><span className="soonChip"><img src="/brands/tiktok.png" alt=""/>TikTok Ads</span><span className="soonChip"><img src="/brands/google-ads.png" alt=""/>Google Ads</span></div>
         </div>
         <div className="diagram" data-reveal style={delay(150)}>
           <svg className="lines" viewBox="0 0 600 440" preserveAspectRatio="none" aria-hidden="true">
@@ -110,6 +114,18 @@ export default function LandingPage({ lang }: { lang: Lang }) {
     </section>
 
     <ProductTour lang={lang}/>
+
+    <section className="section newsSection" id="novedades">
+      <div className="shell">
+        <div className="newsHead" data-reveal><span className="tag">{t.news.tag}</span><h2>{t.news.h2a}<br/><em>{t.news.h2b}</em></h2></div>
+        <div className="newsGrid">{t.news.items.map(([key, title, text], index) => {
+          const Icon = NEWS_ICONS[key] || Tag;
+          return <article className="newsCard" data-reveal style={delay(index * 80)} key={key}><div className="newsTop"><i><Icon aria-hidden="true"/></i><span className="newsBadge">{t.news.badge}</span></div><h3>{title}</h3><p>{text}</p></article>;
+        })}
+          <article className="newsCard newsCtaCard" data-reveal style={delay(t.news.items.length * 80)}><h3>{t.news.lede}</h3><Link className="button" href="/registro">{t.news.cta} <ArrowRight aria-hidden="true"/></Link></article>
+        </div>
+      </div>
+    </section>
 
     <section className="section" style={{ paddingTop: 60 }}>
       <div className="shell glossary">

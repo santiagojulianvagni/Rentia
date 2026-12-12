@@ -734,3 +734,24 @@ html{scroll-behavior:smooth}
   .rl footer nav{gap:0 14px}
   .rl footer nav a{display:inline-flex;align-items:center;min-height:44px;padding:0 6px}
 }
+/* Integraciones próximas (sin conexión todavía) */
+.rl .soonRow{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:22px}
+.rl .soonLabel{color:var(--muted);font-size:12px;font-weight:800;letter-spacing:.12em;text-transform:uppercase;margin-right:4px}
+.rl .soonChip{display:inline-flex;align-items:center;gap:7px;padding:6px 11px;border:1px dashed var(--line2);border-radius:999px;color:#c6d4df;font-size:13px;font-weight:600;opacity:.85}
+.rl .soonChip img,.rl .soonChip svg{width:16px;height:16px;object-fit:contain}
+/* Nuevo en Rentia */
+.rl .newsHead{max-width:640px;margin-bottom:34px}
+.rl .newsHead h2{margin:12px 0 14px}
+.rl .newsGrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+.rl .newsCard{display:grid;align-content:start;gap:10px;padding:22px;border:1px solid var(--line2);border-radius:18px;background:linear-gradient(165deg,#102135,#0a1626)}
+.rl .newsTop{display:flex;align-items:center;justify-content:space-between}
+.rl .newsCard i{display:grid;place-items:center;width:42px;height:42px;border-radius:12px;background:rgba(33,212,194,.12);color:var(--cyan)}
+.rl .newsCard i svg{width:21px;height:21px}
+.rl .newsBadge{padding:3px 9px;border-radius:999px;background:rgba(245,196,81,.14);color:var(--amber);font-size:11px;font-weight:800;letter-spacing:.06em;text-transform:uppercase}
+.rl .newsCard h3{margin:4px 0 0;font-size:18px}
+.rl .newsCard p{margin:0;color:var(--muted);font-size:14.5px;line-height:1.55}
+.rl .newsCta{margin-top:26px}
+@media (max-width:1060px){.rl .newsGrid{grid-template-columns:1fr 1fr}}
+@media (max-width:640px){.rl .newsGrid{grid-template-columns:1fr}.rl .newsCard{padding:18px}}
+.rl .newsCtaCard{align-content:center;justify-items:start;gap:18px;background:linear-gradient(165deg,rgba(33,212,194,.14),rgba(10,22,38,.9));border-color:rgba(33,212,194,.35)}
+.rl .newsCtaCard h3{font-size:17px;line-height:1.45;font-weight:600;color:#dbe6ee}
