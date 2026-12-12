@@ -5,7 +5,7 @@ import { importHistoryStart } from './import-history';
 import { CHECKOUTS_QUERY, normalizeShopifyCheckout, newShopifyImport, normalizeShopifyOrder, normalizeShopifyProduct, ORDER_QUERY, ORDERS_QUERY, parseShopifyImport, parseToken, PRODUCT_QUERY, PRODUCTS_QUERY, serializeToken, SHOP_QUERY, SHOPIFY_DEFAULT_API_VERSION, SHOPIFY_DEFAULT_SCOPES, SHOPIFY_IMPORT_VERSION, SHOPIFY_PAGE_SIZE, SHOPIFY_WEBHOOK_TOPICS, shopifySearch, tokenFromResponse, tokenNeedsRefresh, type ShopifyImportState, type ShopifyToken } from './shopify-core';
 
 type UnknownRecord=Record<string,unknown>;
-type ShopifyRuntime={SHOPIFY_CLIENT_ID?:string;SHOPIFY_CLIENT_SECRET?:string;SHOPIFY_SCOPES?:string;SHOPIFY_API_VERSION?:string;TOKEN_ENCRYPTION_KEY?:string;RENTIA_PUBLIC_ORIGIN?:string};
+type ShopifyRuntime={SHOPIFY_APP_STORE_URL?:string;SHOPIFY_CLIENT_ID?:string;SHOPIFY_CLIENT_SECRET?:string;SHOPIFY_SCOPES?:string;SHOPIFY_API_VERSION?:string;TOKEN_ENCRYPTION_KEY?:string;RENTIA_PUBLIC_ORIGIN?:string};
 const record=(value:unknown):UnknownRecord=>value&&typeof value==='object'&&!Array.isArray(value)?value as UnknownRecord:{};
 const list=(value:unknown):unknown[]=>Array.isArray(value)?value:[];
 const text=(value:unknown)=>value===null||value===undefined?'':String(value).trim();
@@ -14,6 +14,14 @@ const wait=(ms:number)=>new Promise(resolve=>setTimeout(resolve,ms));
 export const shopifyRuntime=()=>env as unknown as ShopifyRuntime;
 // La conexión se muestra en el panel solo cuando la app de Shopify está configurada.
 export const shopifyConfigured=()=>{const config=shopifyRuntime();return Boolean(config.SHOPIFY_CLIENT_ID&&config.SHOPIFY_CLIENT_SECRET&&config.TOKEN_ENCRYPTION_KEY);};
+// Ficha de Rentia en la tienda de apps de Shopify. Shopify exige que la instalación arranque ahí,
+// sin pedirle a la persona que escriba la dirección .myshopify.com. Sin ficha (mientras se prueba),
+// el panel pide la dirección.
+export function shopifyInstallUrl() {
+  const value=(shopifyRuntime().SHOPIFY_APP_STORE_URL||'').trim();
+  try {const url=new URL(value);return url.protocol==='https:'&&/(^|\.)shopify\.com$/.test(url.hostname)?url.toString():null;}
+  catch {return null;}
+}
 export const shopifyScopes=()=>(shopifyRuntime().SHOPIFY_SCOPES||SHOPIFY_DEFAULT_SCOPES).replace(/\s+/g,'');
 const apiVersion=()=>shopifyRuntime().SHOPIFY_API_VERSION||SHOPIFY_DEFAULT_API_VERSION;
 

@@ -40,8 +40,10 @@ export default function Onboarding() {
   const bootstrap=useRef<{attempt:number;promise:Promise<BootstrapResult>}|null>(null);
   // Mercado Libre can be connected once its app credentials are configured.
   const [meliAvailable,setMeliAvailable]=useState(false);
+  const [shopifyInstallUrl,setShopifyInstallUrl]=useState<string|null>(null);
   useEffect(()=>{
     if(step!=='connections'||!channels.includes('mercadolibre'))return;
+    fetch('/api/integrations/shopify/status',{cache:'no-store'}).then(response=>response.ok?response.json() as Promise<{installUrl?:string|null}>:null).then(data=>setShopifyInstallUrl(data?.installUrl||null)).catch(()=>undefined);
     fetch('/api/sync/mercadolibre',{cache:'no-store'}).then(response=>response.ok?response.json() as Promise<{available?:boolean}>:null).then(data=>setMeliAvailable(Boolean(data?.available))).catch(()=>setMeliAvailable(false));
   },[step,channels]);
 
@@ -143,11 +145,11 @@ export default function Onboarding() {
   async function connect(provider:Channel) {
     if (saving) return;
     // Shopify necesita saber la tienda para pedir el permiso.
-    if (provider==='shopify'&&!shopifyShop.trim()) {setError('Escribí el nombre de tu tienda de Shopify (lo que va antes de .myshopify.com).');return;}
+    if (provider==='shopify'&&!shopifyInstallUrl&&!shopifyShop.trim()) {setError('Escribí el nombre de tu tienda de Shopify (lo que va antes de .myshopify.com).');return;}
     setSaving(true);setError('');
     try {
       await onboardingRequest('/api/settings',{type:'channels',channels});
-      window.location.href=provider==='shopify'?`/api/integrations/shopify/start?shop=${encodeURIComponent(shopifyShop.trim())}`:`/api/integrations/${provider}/start`;
+      window.location.href=provider==='shopify'&&shopifyInstallUrl?shopifyInstallUrl:provider==='shopify'?`/api/integrations/shopify/start?shop=${encodeURIComponent(shopifyShop.trim())}`:`/api/integrations/${provider}/start`;
     } catch {setError('No pudimos preparar la conexión. Revisá tu conexión y volvé a intentarlo.');}
     finally {setSaving(false);}
   }
@@ -189,7 +191,7 @@ export default function Onboarding() {
         {error&&<p className="formError" role="alert">{error}</p>}<div className="onboardingActions"><button className="outline" disabled={saving} onClick={skipOnboarding}>Configurar después</button><button className="button" disabled={saving||!channels.length} onClick={()=>persistChannels('connections')}>{saving?'Guardando…':'Continuar →'}</button></div>
       </>:<>
         <span className="tag">CONEXIONES OPCIONALES</span><h1>Conectá ahora o después</h1><p className="onboardingLead">Enlazar un canal sólo autoriza la lectura de datos. Envíos, impuestos y costos se revisan después desde Configuración.</p>
-        <div className="onboardingIntegrations">{channels.includes('tiendanube')&&<article>{tiendanubeLogo}<div><b>Tiendanube</b><small>Órdenes, productos, costos y stock en tiempo real.</small></div><button className="button" disabled={saving} onClick={()=>connect('tiendanube')}>Conectar</button></article>}{channels.includes('shopify')&&<article>{shopifyLogo}<div><b>Shopify</b><small>Órdenes, productos y costos. Escribí tu tienda:</small><span className="obShopify"><input value={shopifyShop} onChange={event=>setShopifyShop(event.target.value)} placeholder="mitienda" aria-label="Dirección de tu tienda de Shopify" autoComplete="off" spellCheck={false}/><em>.myshopify.com</em></span></div><button className="button" disabled={saving} onClick={()=>connect('shopify')}>Conectar</button></article>}{channels.includes('mercadolibre')&&<article className={meliAvailable?undefined:'disabled'}>{mercadoLibreLogo}<div><b>Mercado Libre</b><small>{meliAvailable?'Ventas, publicaciones, comisiones y costos de envío.':'Ventas, publicaciones y comisiones. Disponible próximamente.'}</small></div>{meliAvailable?<button className="button" disabled={saving} onClick={()=>connect('mercadolibre')}>Conectar</button>:<button disabled>Próximamente</button>}</article>}</div>
+        <div className="onboardingIntegrations">{channels.includes('tiendanube')&&<article>{tiendanubeLogo}<div><b>Tiendanube</b><small>Órdenes, productos, costos y stock en tiempo real.</small></div><button className="button" disabled={saving} onClick={()=>connect('tiendanube')}>Conectar</button></article>}{channels.includes('shopify')&&<article>{shopifyLogo}<div><b>Shopify</b><small>{shopifyInstallUrl?'Órdenes, productos y costos. Te llevamos a Shopify para instalar Rentia.':'Órdenes, productos y costos. Escribí tu tienda:'}</small>{!shopifyInstallUrl&&<span className="obShopify"><input value={shopifyShop} onChange={event=>setShopifyShop(event.target.value)} placeholder="mitienda" aria-label="Dirección de tu tienda de Shopify" autoComplete="off" spellCheck={false}/><em>.myshopify.com</em></span>}</div><button className="button" disabled={saving} onClick={()=>connect('shopify')}>Conectar</button></article>}{channels.includes('mercadolibre')&&<article className={meliAvailable?undefined:'disabled'}>{mercadoLibreLogo}<div><b>Mercado Libre</b><small>{meliAvailable?'Ventas, publicaciones, comisiones y costos de envío.':'Ventas, publicaciones y comisiones. Disponible próximamente.'}</small></div>{meliAvailable?<button className="button" disabled={saving} onClick={()=>connect('mercadolibre')}>Conectar</button>:<button disabled>Próximamente</button>}</article>}</div>
         {error&&<p className="formError" role="alert">{error}</p>}<div className="onboardingActions"><button className="outline" disabled={saving} onClick={()=>setStep('channels')}>← Volver</button><button className="button" disabled={saving} onClick={()=>persistChannels('panel')}>Ir al panel sin conectar →</button></div>
       </>}
     </section>

@@ -1,0 +1,32 @@
+# Configuración de la app Rentia en Shopify. Se sube con `shopify app deploy` (Shopify CLI).
+# Tiene que coincidir con lo que ya está cargado en el panel de desarrolladores de Shopify.
+client_id = "ccf06e7e9aa97f386a7869f2ee4eb5fc"
+name = "Rentia"
+application_url = "https://www.rentiaapp.com/api/integrations/shopify/start"
+embedded = false
+
+[build]
+include_config_on_deploy = true
+
+[access_scopes]
+# Solo lectura. Las ventas de más de 60 días necesitan además read_all_orders (pedido aparte a Shopify).
+scopes = "read_orders,read_products,read_inventory"
+use_legacy_install_flow = true
+
+[auth]
+redirect_urls = [
+  "https://www.rentiaapp.com/api/integrations/shopify/callback",
+  "https://rentiaapp.com/api/integrations/shopify/callback"
+]
+
+[webhooks]
+api_version = "2026-10"
+
+  # Los tres avisos de privacidad obligatorios. Los de ventas, productos y cobro los registra
+  # Rentia en cada tienda al conectarla.
+  [[webhooks.subscriptions]]
+  compliance_topics = [ "customers/data_request", "customers/redact", "shop/redact" ]
+  uri = "https://www.rentiaapp.com/api/webhooks/shopify"
+
+[pos]
+embedded = false
