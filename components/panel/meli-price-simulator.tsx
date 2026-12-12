@@ -20,6 +20,9 @@ const plain=(text:string)=>text.toLocaleLowerCase('es-AR').normalize('NFD').repl
 const number=(text:string)=>Number(text.replace(/[^\d,]/g,'').replace(',','.'))||0;
 const ERRORS:Record<string,string>={mercadolibre_rate_limit:'Mercado Libre nos pidió esperar un momento. Probá de nuevo en unos segundos.',mercadolibre_resource_unavailable:'Mercado Libre no encontró esta publicación. Puede estar finalizada.',mercadolibre_resource_owner:'Esta publicación no es de tu cuenta conectada.',mercadolibre_permission_missing:'Mercado Libre no dio permiso para consultar estas tarifas. Volvé a autorizar la cuenta en Integraciones.'};
 
+// El precio va en el campo con coma decimal (51802,4): con punto se leería como separador de miles.
+const priceText=(value:number)=>{const cents=Math.round(value*100)/100;return Number.isInteger(cents)?String(cents):cents.toFixed(2).replace('.',',');};
+
 export default function MeliPriceSimulator({money,onConnect}:{money:(value:number)=>string;onConnect:()=>void}) {
   const [catalog,setCatalog]=useState<Product[]|null>(null);
   const [rates,setRates]=useState<{taxRate:number;otherRate:number}|null>(null);
@@ -74,7 +77,7 @@ export default function MeliPriceSimulator({money,onConnect}:{money:(value:numbe
   },[item,proposedPrice,freeBelow]);
 
   const matches=useMemo(()=>{const words=plain(query).split(/\s+/).filter(Boolean);return (catalog||[]).filter(row=>words.every(word=>plain(`${row.name} ${row.sku||''} ${row.item}`).includes(word))).slice(0,8);},[catalog,query]);
-  function choose(product:Product) {setItem(product);setQuery('');setPrice(String(product.price));setCost(product.cost?String(Math.round(product.cost)):'');setFreeBelow(null);setQuote(null);}
+  function choose(product:Product) {setItem(product);setQuery('');setPrice(priceText(product.price));setCost(product.cost?String(Math.round(product.cost)):'');setFreeBelow(null);setQuote(null);}
 
   // Monto de envío gratis obligatorio: regla de Mercado Libre que Rentia revisa todos los días; no se edita.
   const limit=quote?.rule?.threshold??quote?.threshold??DEFAULT_FREE_SHIPPING_THRESHOLD,rule=quote?.rule;

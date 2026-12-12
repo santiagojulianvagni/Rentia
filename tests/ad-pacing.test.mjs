@@ -21,10 +21,17 @@ test('pace: hoy, ayer, promedio de 30 días completos y proyección del mes',()=
   const average=(26*18000+4*23000)/30;
   assert.equal(pace.average,Math.round(average*100)/100);
   assert.equal(pace.min,18000);assert.equal(pace.max,23000);
-  assert.ok(Math.abs(pace.budgetUse-average/20000)<1e-9);
+  // Uso del presupuesto y proyección: últimos 7 días completos (4 al 10/12: 3 a 18.000 y 4 a 23.000).
+  const recent=(3*18000+4*23000)/7;
+  assert.equal(pace.recentDays,7);
+  assert.ok(Math.abs(pace.budgetUse-recent/20000)<1e-9);
   // Del 1 al 10/12: 6 días a 18.000 y 4 a 23.000, más hoy.
   assert.equal(pace.monthToDate,6*18000+4*23000+18000);
-  assert.equal(pace.projection,Math.round((6*18000+4*23000+Math.max(18000,average)+average*20)*100)/100);
+  assert.equal(pace.projection,Math.round((6*18000+4*23000+Math.max(18000,recent)+recent*20)*100)/100);
+  // Con la lista de campañas activas, el gasto de las pausadas no cuenta para el uso del presupuesto.
+  const onlyA=spendPacing({rows:rows(),today:'2026-12-11',activeBudget:10000,activeIds:['a']});
+  assert.equal(onlyA.budgetUse,1,'la campaña a gastó 10.000 por día contra 10.000 de presupuesto');
+  assert.equal(onlyA.monthToDate,pace.monthToDate,'el gasto del mes sigue siendo el de toda la cuenta');
 });
 
 test('pace: una cuenta nueva promedia solo desde su primer día con gasto',()=>{
@@ -50,7 +57,7 @@ test('lectura rápida: ritmo, racha y campañas activas que pierden plata',()=>{
     {id:'b',name:'Testing',active:true,dailyBudget:10000,spend:250000,roas:2.2},
     {id:'c',name:'Vieja',active:false,dailyBudget:0,spend:9000,roas:0.5},
   ]});
-  assert.equal(notes[0].tone,'warning');assert.match(notes[0].text,/del presupuesto diario/);
+  assert.equal(notes[0].tone,'warning');assert.match(notes[0].text,/de su presupuesto diario/);
   assert.ok(notes.some(n=>n.campaign==='Testing'&&/4 días seguidos/.test(n.text)));
   assert.ok(notes.some(n=>n.campaign==='Ganadores'&&n.tone==='negative'));
   assert.ok(!notes.some(n=>n.campaign==='Vieja'),'las pausadas no generan avisos');

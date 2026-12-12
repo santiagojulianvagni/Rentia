@@ -14,7 +14,7 @@ const {prorateMonthly}=await import('../lib/cost-engine.ts');
 const {paymentMethodLabel}=await import('../lib/payment-methods.ts');
 const {dailyGreeting}=await import('../lib/mascot.ts');
 
-const DAY=86400000,at=date=>Date.parse(`${date}T00:00:00Z`);
+const DAY=86400000,at=date=>Date.parse(`${date}T03:00:00Z`);
 
 test('fixed monthly costs use the real days of each month',()=>{
   // Diciembre tiene 31 días: 11 días de $79.000 son 79.000 × 11/31, no × 11/30.
@@ -24,6 +24,9 @@ test('fixed monthly costs use the real days of each month',()=>{
   // Un período que cruza meses reparte con los días de cada uno.
   assert.ok(Math.abs(prorateMonthly(30000,at('2026-11-21'),at('2026-12-11'))-(30000*10/30+30000*10/31))<1e-6);
   assert.equal(prorateMonthly(1000,at('2026-12-10'),at('2026-12-10')),0);
+  // Noviembre en hora de Argentina (del 1/11 03:00 UTC al 1/12 03:00 UTC) suma exactamente el monto mensual.
+  const art=date=>Date.parse(`${date}T03:00:00Z`);
+  assert.ok(Math.abs(prorateMonthly(79000,art('2026-11-01'),art('2026-12-01'))-79000)<1e-6);
   assert.ok(DAY>0);
 });
 

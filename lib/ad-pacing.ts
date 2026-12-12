@@ -23,7 +23,10 @@ export function shiftDay(day:string,delta:number) {
 const round=(value:number)=>Math.round(value*100)/100;
 
 // today: día actual en la zona de la cuenta (YYYY-MM-DD). window: días completos para el promedio.
-export function spendPacing({rows,today,activeBudget,window=30}:{rows:CampaignDaySpend[];today:string;activeBudget:number;window?:number}) {
+// activeIds: campañas activas hoy. El uso del presupuesto compara su gasto de los últimos días
+// (recent) contra su presupuesto: el gasto de campañas ya pausadas no cuenta. La proyección del mes
+// también usa los últimos días, que reflejan el ritmo de hoy mejor que el promedio de 30.
+export function spendPacing({rows,today,activeBudget,window=30,activeIds,recent=7}:{rows:CampaignDaySpend[];today:string;activeBudget:number;window?:number;activeIds?:string[];recent?:number}) {
   const byDate=new Map<string,number>();
   for (const row of rows) byDate.set(row.date,(byDate.get(row.date)||0)+Math.max(0,Number(row.spend)||0));
   const yesterday=shiftDay(today,-1);
@@ -39,6 +42,13 @@ export function spendPacing({rows,today,activeBudget,window=30}:{rows:CampaignDa
   const daysInMonth=new Date(Date.UTC(Number(today.slice(0,4)),Number(today.slice(5,7)),0)).getUTCDate();
   let beforeToday=0;
   for (const [day,spend] of byDate) if (day.startsWith(month)&&day<today) beforeToday+=spend;
+  // Últimos días completos (hasta `recent`, sin pasar del primer día con datos).
+  const recentDays=Math.min(recent,days.length),recentStart=shiftDay(today,-recentDays);
+  const recentAverage=recentDays?days.slice(-recentDays).reduce((a,b)=>a+b,0)/recentDays:0;
+  const active=activeIds?new Set(activeIds):null;
+  let activeSpend=0;
+  if (active) for (const row of rows) if (active.has(row.campaign)&&row.date>=recentStart&&row.date<today) activeSpend+=Math.max(0,Number(row.spend)||0);
+  const activeAverage=active?(recentDays?activeSpend/recentDays:0):recentAverage;
   return {
     today:round(todaySpend),
     yesterday:round(yesterdaySpend),
@@ -48,10 +58,12 @@ export function spendPacing({rows,today,activeBudget,window=30}:{rows:CampaignDa
     days:days.length,
     vsAverage:average>0?yesterdaySpend/average-1:null,
     activeBudget:round(activeBudget),
-    budgetUse:activeBudget>0&&days.length?average/activeBudget:null,
+    recentDays,
+    recentAverage:round(recentAverage),
+    budgetUse:activeBudget>0&&recentDays?activeAverage/activeBudget:null,
     monthToDate:round(beforeToday+todaySpend),
-    // El resto del mes al ritmo promedio, contando hoy como un día promedio si todavía va por debajo.
-    projection:days.length?round(beforeToday+Math.max(todaySpend,average)+average*(daysInMonth-dayOfMonth)):null,
+    // El resto del mes al ritmo de los últimos días, contando hoy como un día así si todavía va por debajo.
+    projection:days.length?round(beforeToday+Math.max(todaySpend,recentAverage)+recentAverage*(daysInMonth-dayOfMonth)):null,
   };
 }
 
@@ -89,9 +101,9 @@ export function pacingNotes({pace,campaigns,rows=[],today,breakEvenRoas,platform
   const notes:PacingNote[]=[];
   if (pace.budgetUse!==null) {
     const use=Math.round(pace.budgetUse*100);
-    if (use<85) notes.push({tone:'warning',text:`Venís gastando ${use}% del presupuesto diario: ${platform} no llega a gastar todo lo que tenés asignado.`});
-    else if (use<=110) notes.push({tone:'positive',text:`Venís gastando ${use}% del presupuesto diario: el gasto va al ritmo que configuraste.`});
-    else notes.push({tone:'warning',text:`Venís gastando ${use}% del presupuesto diario: ${platform} puede pasarse algunos días para compensar los flojos.`});
+    if (use<85) notes.push({tone:'warning',text:`Tus campañas activas vienen gastando ${use}% de su presupuesto diario: ${platform} no llega a gastar todo lo que tenés asignado.`});
+    else if (use<=110) notes.push({tone:'positive',text:`Tus campañas activas vienen gastando ${use}% de su presupuesto diario: el gasto va al ritmo que configuraste.`});
+    else notes.push({tone:'warning',text:`Tus campañas activas vienen gastando ${use}% de su presupuesto diario: ${platform} puede pasarse algunos días para compensar los flojos.`});
   }
   for (const campaign of campaigns.filter(row=>row.active)) {
     const streak=campaign.streak??overBudgetStreak(rows,campaign.id,campaign.dailyBudget,today);

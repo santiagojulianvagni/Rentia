@@ -6,7 +6,7 @@ import type { PacingNote } from '../../lib/ad-pacing';
 // Ritmo de gasto de una plataforma publicitaria: hoy, ayer, promedio por día contra el presupuesto
 // asignado y el mes, un gráfico de gasto por día con la línea del presupuesto y avisos cortos.
 // Lo usan Meta Ads y Product Ads. Siempre muestra las últimas semanas, no el período elegido.
-export type SpendPaceData={today:number;yesterday:number;average:number;days:number;vsAverage:number|null;activeBudget:number;budgetUse:number|null;monthToDate:number;projection:number|null;todayDate:string;activeCampaigns:number;series:Array<{date:string;spend:number}>};
+export type SpendPaceData={today:number;yesterday:number;average:number;recentDays:number;recentAverage:number;days:number;vsAverage:number|null;activeBudget:number;budgetUse:number|null;monthToDate:number;projection:number|null;todayDate:string;activeCampaigns:number;series:Array<{date:string;spend:number}>};
 
 const W=800,H=170,TOP=18,BOTTOM=22;
 const dayLabel=(date:string)=>new Date(`${date}T12:00:00`).toLocaleDateString('es-AR',{day:'numeric',month:'short'});
@@ -19,8 +19,8 @@ export default function SpendPace({pace,notes,money,currency,platform,todayAvail
   const cards:Array<[string,string,string,string?]>=[
     ['Hoy',todayAvailable?money(pace.today,currency):'—',todayAvailable?`En curso: ${platform} lo actualiza durante el día`:`${platform} informa cada día recién al siguiente`],
     ['Ayer',money(pace.yesterday,currency),pace.vsAverage===null?'Sin promedio todavía':`${pct(pace.vsAverage)} contra tu promedio`,pace.vsAverage!==null&&Math.abs(pace.vsAverage)>=0.25?'p-tone-a':''],
-    ['Promedio por día',money(pace.average,currency),pace.activeBudget?`${pace.budgetUse===null?'—':`${Math.round(pace.budgetUse*100)}%`} de ${money(pace.activeBudget,currency)} / día asignados`:`Últimos ${pace.days} días · sin presupuesto diario activo`],
-    [`Gastado en ${month}`,money(pace.monthToDate,currency),pace.projection===null?'Sin datos para proyectar':`Al ritmo actual, cerrás el mes en ${money(pace.projection,currency)}`],
+    ['Promedio por día',money(pace.average,currency),pace.activeBudget?`Últimos ${pace.recentDays} días, campañas activas: ${pace.budgetUse===null?'—':`${Math.round(pace.budgetUse*100)}%`} de ${money(pace.activeBudget,currency)} / día`:`Últimos ${pace.days} días · sin presupuesto diario activo`],
+    [`Gastado en ${month}`,money(pace.monthToDate,currency),pace.projection===null?'Sin datos para proyectar':`Al ritmo de los últimos ${pace.recentDays} días, cerrás el mes en ${money(pace.projection,currency)}`],
   ];
   // Gráfico: una barra por día; la de hoy, más clara porque el día no terminó (o fuera si no hay dato).
   const series=todayAvailable?pace.series:pace.series.filter(point=>point.date<pace.todayDate);

@@ -87,7 +87,7 @@ function meliPacing(rows:Array<{campaign:string;date:string;spend:number}>,setti
   const activeBudget=active.reduce((sum,row)=>sum+Number(row.budget||0),0);
   const streaks:Record<string,number>={};
   for (const row of active) {const streak=overBudgetStreak(rows,row.id,Number(row.budget||0),today);if(streak)streaks[row.id]=streak;}
-  const pace=spendPacing({rows,today,activeBudget});
+  const pace=spendPacing({rows,today,activeBudget,activeIds:active.map(row=>row.id)});
   return {...pace,todayDate:today,activeCampaigns:active.length,streaks,series:dailySeries(rows,today),averages:campaignAverages(rows,today,pace.days)};
 }
 export async function getMeliAds(user:string,days:number,offset=0,range?:AnalyticsDateRange){

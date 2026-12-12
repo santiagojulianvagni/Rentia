@@ -13,7 +13,7 @@ function pacing(data:Awaited<ReturnType<typeof getMetaAnalyticsData>>) {
   const activeBudget=active.reduce((sum,row)=>sum+campaignDailyBudget(row),0);
   const streaks:Record<string,number>={};
   for (const row of active) {const streak=overBudgetStreak(data.recent,String(row.external_campaign_id),campaignDailyBudget(row),today);if(streak)streaks[String(row.external_campaign_id)]=streak;}
-  const pace=spendPacing({rows:data.recent,today,activeBudget});
+  const pace=spendPacing({rows:data.recent,today,activeBudget,activeIds:active.map(row=>String(row.external_campaign_id))});
   return {...pace,todayDate:today,activeCampaigns:active.length,streaks,series:dailySeries(data.recent,today),averages:campaignAverages(data.recent,today,pace.days)};
 }
 

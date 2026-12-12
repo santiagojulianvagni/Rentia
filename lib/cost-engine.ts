@@ -49,8 +49,9 @@ export function calculateFixedAdditionalCosts(revenue:number,days:number,rules:C
 
 // Un gasto mensual repartido por los días reales de cada mes (diciembre tiene 31, febrero 28 o 29),
 // igual que en Cashflow: un mes completo suma exactamente el monto mensual.
+// Los meses se cortan en hora de Argentina (UTC−3): el 1 de noviembre empieza a las 03:00 UTC.
 export function prorateMonthly(amount:number,startMs:number,endMs:number) {
-  const dayMs=24*60*60*1000;let total=0,cursor=startMs;
+  const dayMs=24*60*60*1000,offset=3*60*60*1000;let total=0,cursor=startMs-offset;endMs-=offset;
   while (cursor<endMs) {
     const date=new Date(cursor),monthStart=Date.UTC(date.getUTCFullYear(),date.getUTCMonth(),1),next=Date.UTC(date.getUTCFullYear(),date.getUTCMonth()+1,1);
     const days=(next-monthStart)/dayMs,until=Math.min(endMs,next);
