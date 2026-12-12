@@ -7,8 +7,13 @@ export function paymentsConfigured(env:Record<string,string|undefined>=process.e
 
 // Cancela los cobros futuros en el proveedor. Sin proveedor o sin suscripción en el
 // proveedor no hay nada que cancelar.
-export async function cancelProviderSubscription(subscription:{provider:string|null;provider_subscription_id:string|null},env:Record<string,string|undefined>=process.env) {
+export async function cancelProviderSubscription(subscription:{user_id?:string;provider:string|null;provider_subscription_id:string|null;provider_status?:string|null},env:Record<string,string|undefined>=process.env) {
   if(!subscription.provider||!subscription.provider_subscription_id)return {cancelled:false,reason:'no_provider_subscription'};
+  // Shopify: el cobro se cancela en la tienda. Uno ya cancelado (por ejemplo al desinstalar) no se toca.
+  if(subscription.provider==='shopify'){
+    if(subscription.provider_status==='cancelled'||!subscription.user_id)return {cancelled:true};
+    return (await import('./shopify-billing')).cancelShopifyCharge(subscription.user_id,subscription.provider_subscription_id);
+  }
   if(subscription.provider!=='mercadopago')throw new Error('unsupported_payment_provider');
   const token=env.MERCADOPAGO_ACCESS_TOKEN;
   if(!token)throw new Error('payments_not_configured');

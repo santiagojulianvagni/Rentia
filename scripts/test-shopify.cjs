@@ -8,7 +8,7 @@ const env={SHOPIFY_CLIENT_ID:'fixture-client',SHOPIFY_CLIENT_SECRET:SECRET,TOKEN
 let user={id:'store-a',role:'owner',clerkUserId:'fixture-owner'};
 const redirect=(url,status=307)=>new Response(null,{status,headers:{location:String(url)}});
 const load=createLoader({env,session:{getRentiaUser:async()=>user,canManageRentia:v=>['owner','admin'].includes(v.role)},nextServer:{NextResponse:{json:Response.json,redirect}}});
-const client=load('db/client.ts'),database=load('db/database.ts'),shopify=load('lib/shopify.ts');
+const client=load('db/client.ts'),database=load('db/database.ts'),shopify=load('lib/shopify.ts'),billing=load('lib/shopify-billing.ts'),plans=load('lib/plans.ts');
 const start=load('app/api/integrations/shopify/start/route.ts'),callback=load('app/api/integrations/shopify/callback/route.ts');
 const webhook=load('app/api/webhooks/shopify/route.ts'),claim=load('app/api/integrations/tiendanube/claim/route.ts'),status=load('app/api/integrations/shopify/status/route.ts');
 
@@ -18,6 +18,7 @@ const product={id:'gid://shopify/Product/11',legacyResourceId:'11',title:'Remera
 const order=(id,extra={})=>({id:`gid://shopify/Order/${id}`,legacyResourceId:String(id),name:`#${id}`,createdAt:'2026-12-05T15:00:00Z',updatedAt:'2026-12-05T15:00:00Z',cancelledAt:null,closed:false,displayFinancialStatus:'PAID',displayFulfillmentStatus:'UNFULFILLED',currencyCode:'ARS',paymentGatewayNames:['mercado_pago'],sourceName:'web',currentTotalPriceSet:money(43000),currentSubtotalPriceSet:money(40000),currentTotalDiscountsSet:money(0),customer:{id:'gid://shopify/Customer/9',legacyResourceId:'9'},shippingAddress:{province:'BUENOS AIRES',city:'la plata'},shippingLine:{title:'Andreani'},customerJourneySummary:{lastVisit:{landingPage:'https://casa-norte.example/products/remera?utm_source=facebook&utm_campaign=verano&fbclid=abc',utmParameters:{source:'facebook',campaign:'verano'}},firstVisit:null},lineItems:{nodes:[{id:`gid://shopify/LineItem/${id}1`,name:'Remera lisa - M',sku:'REM-M',quantity:2,currentQuantity:2,variant:{id:'gid://shopify/ProductVariant/111',legacyResourceId:'111'},product:{id:'gid://shopify/Product/11',legacyResourceId:'11'},originalUnitPriceSet:money(20000)}]},...extra});
 const requests=[],refreshes=[];let ordersSeen=0;
 let liveOrder=order(1002);
+let chargeStatus='PENDING';const charges=[];
 globalThis.fetch=async(input,options={})=>{
   const url=new URL(String(input));
   assert.equal(url.hostname,SHOP,'solo habla con la tienda conectada');
@@ -31,7 +32,12 @@ globalThis.fetch=async(input,options={})=>{
   assert.match(url.pathname,/^\/admin\/api\/[\d-]+\/graphql\.json$/);
   assert.equal(options.headers['x-shopify-access-token'],'shpat_synthetic');
   const {query,variables}=JSON.parse(options.body);
-  // Solo lectura: la única escritura permitida es registrar los avisos de Rentia.
+  // Cobro de Rentia por Shopify: crear, consultar y cancelar la suscripción de la app.
+  if(/RentiaDevStore/.test(query))return Response.json({data:{shop:{plan:{partnerDevelopment:true}}}});
+  if(/mutation RentiaCharge\(/.test(query)){charges.push(variables);return Response.json({data:{appSubscriptionCreate:{appSubscription:{id:'gid://shopify/AppSubscription/55',status:'PENDING'},confirmationUrl:`https://${SHOP}/admin/charges/1/55/RecurringApplicationCharge/confirm`,userErrors:[]}}});}
+  if(/RentiaChargeStatus/.test(query)){assert.equal(variables.id,'gid://shopify/AppSubscription/55');return Response.json({data:{node:{id:variables.id,status:chargeStatus,currentPeriodEnd:'2027-01-11T00:00:00Z',test:true}}});}
+  if(/RentiaChargeCancel/.test(query)){chargeStatus='CANCELLED';return Response.json({data:{appSubscriptionCancel:{appSubscription:{id:variables.id,status:'CANCELLED'},userErrors:[]}}});}
+  // Fuera del cobro, solo lectura: la única escritura permitida es registrar los avisos de Rentia.
   if(/^\s*mutation/.test(query)){assert.match(query,/webhookSubscriptionCreate/);assert.equal(variables.subscription.uri,'https://fixture.example.invalid/api/webhooks/shopify');return Response.json({data:{webhookSubscriptionCreate:{webhookSubscription:{id:`gid://shopify/WebhookSubscription/${variables.topic}`},userErrors:[]}}});}
   if(/RentiaShop/.test(query))return Response.json({data:{shop:{name:'Casa Norte',currencyCode:'ARS',myshopifyDomain:SHOP}}});
   if(/RentiaProducts/.test(query))return Response.json({data:{products:{pageInfo:{hasNextPage:false,endCursor:'p1'},nodes:[product]}}});
@@ -76,7 +82,7 @@ async function main(){
   const saved=(await sql.pg.query("SELECT user_id,external_store_id,encrypted_access_token,status FROM integrations WHERE provider='shopify'")).rows;
   assert.deepEqual(saved.map(row=>[row.user_id,row.external_store_id,row.status]),[['store-a',SHOP,'connected']]);
   assert.ok(!saved[0].encrypted_access_token.includes('shpat'),'el token se guarda cifrado');
-  assert.equal(requests.filter(path=>path.endsWith('graphql.json')).length,7,'registra los 7 avisos');
+  assert.equal(requests.filter(path=>path.endsWith('graphql.json')).length,8,'registra los 8 avisos');
 
   // 3. Importación: productos con costo y ventas (un reembolso parcial cuenta con el total neto).
   const result=await shopify.syncShopify('store-a');
@@ -112,8 +118,32 @@ async function main(){
   // 6. Estado para el panel y desinstalación desde Shopify.
   const view=await (await status.GET(new Request(env.RENTIA_PUBLIC_ORIGIN+'/api/integrations/shopify/status'))).json();
   assert.deepEqual([view.available,view.connection.shop],[true,SHOP]);
+
+  // Cobro mixto: con Shopify conectada, el plan se paga por Shopify en dólares.
+  const sub=()=>sql.pg.query("SELECT plan_id,status,provider,provider_status,provider_amount,current_period_end,cancel_at_period_end FROM subscriptions WHERE user_id='store-a'").then(r=>r.rows[0]);
+  await database.getOrCreateSubscription('store-a');
+  assert.equal(billing.billingProviderFor(await sub(),true),'shopify');
+  assert.equal(billing.billingProviderFor({provider:'mercadopago',provider_status:'authorized'},true),'mercadopago','una suscripción de Mercado Pago andando se respeta');
+  assert.deepEqual(await billing.shopifyCheckoutAccess('store-a',false,{}),{enabled:true,testMode:true},'tienda de prueba: cobro de prueba');
+  const checkout=await billing.createShopifyCheckout('store-a',{plan:plans.getPlan('growth'),cycle:'annual',returnUrl:'https://fixture.example.invalid/panel?section=plan&sh=volver',termsVersion:'t1'},{});
+  assert.match(checkout.confirmationUrl,/^https:\/\/casa-norte\.myshopify\.com\/admin\/charges\//);
+  assert.deepEqual([charges[0].test,charges[0].lineItems[0].plan.appRecurringPricingDetails.price,charges[0].lineItems[0].plan.appRecurringPricingDetails.interval],[true,{amount:390,currencyCode:'USD'},'ANNUAL'],'anual = 10 meses, en dólares');
+  assert.ok(charges[0].trialDays>=13&&charges[0].trialDays<=14,'respeta los días de prueba que quedan');
+  let row=await sub();
+  assert.deepEqual([row.status,row.provider,row.provider_status,Number(row.provider_amount)],['trialing','shopify','pending',390],'pendiente hasta que la tienda lo aprueba');
+  chargeStatus='ACTIVE';
+  await billing.syncShopifyCharge('store-a','55');
+  row=await sub();
+  assert.deepEqual([row.plan_id,row.status,row.provider_status,row.current_period_end],['growth','active','authorized','2027-01-11T00:00:00Z']);
+  // Aviso de Shopify: el cobro quedó congelado (la tienda no pagó su factura).
+  chargeStatus='FROZEN';
+  assert.equal((await hook('app_subscriptions/update',{app_subscription:{admin_graphql_api_id:'gid://shopify/AppSubscription/55',status:'FROZEN'}})).status,200);
+  assert.deepEqual(Object.values(await sub()).slice(1,4),['past_due','shopify','paused']);
+  // Desinstalar la app cancela el cobro: el plan sigue hasta el final del período pagado.
   assert.equal((await hook('app/uninstalled',{id:1,domain:SHOP})).status,200);
   assert.equal((await sql.pg.query("SELECT status FROM integrations WHERE provider='shopify'")).rows[0].status,'disconnected');
+  row=await sub();
+  assert.deepEqual([row.provider_status,row.cancel_at_period_end],['cancelled',true]);
 
   // 7. Instalación desde la tienda de apps sin cuenta: queda en espera y se reclama al registrarse.
   user=null;
@@ -129,7 +159,7 @@ async function main(){
   const claimBody=await claimed.json();
   assert.deepEqual([claimBody.claimed,claimBody.provider,claimBody.automatic],[true,'shopify',true]);
   assert.deepEqual((await sql.pg.query("SELECT user_id,status FROM integrations WHERE provider='shopify' AND user_id='store-b'")).rows,[{user_id:'store-b',status:'connected'}]);
-  console.log('Shopify: conexión, importación, avisos, privacidad e instalación sin cuenta OK');
+  console.log('Shopify: conexión, importación, avisos, cobro, privacidad e instalación sin cuenta OK');
 }
 
 main().catch(error=>{console.error(error);process.exit(1);});

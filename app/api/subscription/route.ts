@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { applyPreapprovalStatus, cancelSubscription, listEmailLog, getOrderQuota, getOrderUsageLast30Days, getOrCreateSubscription, listSubscriptionPayments, recordError, savePendingCheckout, saveRequestedPlan } from '../../../db/database';
-import { billingTestMode, checkoutEnabledFor, planAmountArs, syncPreapproval } from '../../../lib/billing-checkout';
+import { billingTestMode, checkoutEnabledFor, isBillingTester, planAmountArs, syncPreapproval } from '../../../lib/billing-checkout';
+import { billingProviderFor, createShopifyCheckout, shopifyCheckoutAccess, shopifyStoreFor, syncShopifyCharge, type BillingProvider } from '../../../lib/shopify-billing';
 import { createPreapproval, mercadoPagoToken } from '../../../lib/mercadopago';
 import { publicOrigin } from '../../../lib/public-origin';
 import { billingEnforced } from '../../../lib/billing';
@@ -13,7 +14,7 @@ import { canManageRentia } from '../../../lib/session';
 import { TERMS_VERSION } from '../../../lib/terms';
 import { HttpError, route } from '../../../server/http/route';
 
-type Checkout={checkoutEnabled:boolean;testMode:boolean;payerEmail:string;payments:Awaited<ReturnType<typeof listSubscriptionPayments>>};
+type Checkout={checkoutEnabled:boolean;testMode:boolean;payerEmail:string;payments:Awaited<ReturnType<typeof listSubscriptionPayments>>;billingProvider:BillingProvider};
 function serialize(userId:string,subscription:NonNullable<Awaited<ReturnType<typeof getOrCreateSubscription>>>,orders:number,canManage:boolean,quota:Awaited<ReturnType<typeof getOrderQuota>>,checkout?:Checkout) {
   const currentPlan=getPlan(subscription.plan_id);
   const recommendation=recommendedPlan(orders);
@@ -46,15 +47,27 @@ function serialize(userId:string,subscription:NonNullable<Awaited<ReturnType<typ
     termsVersion:TERMS_VERSION,
     quota,
     canManage,
-    ...(checkout||{checkoutEnabled:false,testMode:false,payerEmail:'',payments:[]}),
+    ...(checkout||{checkoutEnabled:false,testMode:false,payerEmail:'',payments:[],billingProvider:subscription.provider==='shopify'?'shopify':'mercadopago'}),
   };
 }
 
-async function checkoutInfo(user:{id:string;email:string}):Promise<Checkout> {
-  return {checkoutEnabled:checkoutEnabledFor(user.email),testMode:billingTestMode(),payerEmail:user.email,payments:await listSubscriptionPayments(user.id)};
+// Cobro mixto: con Shopify conectada se paga por Shopify; si no, con Mercado Pago.
+async function billingProvider(userId:string) {
+  const [subscription,shop]=await Promise.all([getOrCreateSubscription(userId),shopifyStoreFor(userId)]);
+  return billingProviderFor(subscription,Boolean(shop));
 }
 
-const PlanBody=z.object({action:z.unknown().optional(),planId:z.unknown().optional(),billingCycle:z.unknown().optional(),acceptTerms:z.unknown().optional(),confirmation:z.unknown().optional(),payerEmail:z.unknown().optional(),preapprovalId:z.unknown().optional()}).default({});
+async function checkoutInfo(user:{id:string;email:string}):Promise<Checkout> {
+  const provider=await billingProvider(user.id);
+  const payments=await listSubscriptionPayments(user.id);
+  if(provider==='shopify') {
+    const access=await shopifyCheckoutAccess(user.id,isBillingTester(user.email)).catch(()=>({enabled:false,testMode:false}));
+    return {checkoutEnabled:access.enabled,testMode:access.testMode,payerEmail:user.email,payments,billingProvider:'shopify'};
+  }
+  return {checkoutEnabled:checkoutEnabledFor(user.email),testMode:billingTestMode(),payerEmail:user.email,payments,billingProvider:'mercadopago'};
+}
+
+const PlanBody=z.object({chargeId:z.unknown().optional(),action:z.unknown().optional(),planId:z.unknown().optional(),billingCycle:z.unknown().optional(),acceptTerms:z.unknown().optional(),confirmation:z.unknown().optional(),payerEmail:z.unknown().optional(),preapprovalId:z.unknown().optional()}).default({});
 
 export const GET=route({},async({user})=>{
   const [subscription,orders]=await Promise.all([getOrCreateSubscription(user.id),getOrderUsageLast30Days(user.id)]);
@@ -65,12 +78,27 @@ export const GET=route({},async({user})=>{
 
 export const POST=route({access:'manager',body:PlanBody,invalidBody:'invalid_plan'},async({user,body})=>{
   if (body.action==='checkout') {
-    // Ir a Mercado Pago a cargar la tarjeta. El plan se activa recién cuando Mercado Pago lo autoriza.
-    if (!checkoutEnabledFor(user.email)) throw new HttpError(403,'checkout_disabled');
+    // Ir a Mercado Pago (o a Shopify) a aprobar el cobro. El plan se activa recién cuando lo confirman.
+    const info=await checkoutInfo(user);
+    if (!info.checkoutEnabled) throw new HttpError(403,'checkout_disabled');
     const plan=RENTIA_PLANS.find(item=>item.id===body.planId);
     const cycle=body.billingCycle==='annual'?'annual':'monthly';
     if (!plan||plan.id==='free'||plan.id==='enterprise') throw new HttpError(400,'invalid_plan');
     if (body.acceptTerms!==true) throw new HttpError(400,'terms_required');
+    if (info.billingProvider==='shopify') {
+      const current=await getOrCreateSubscription(user.id);
+      if (!current) throw new HttpError(404,'account_not_found');
+      if (current.provider==='complimentary') throw new HttpError(409,'complimentary_plan');
+      if (current.status==='active'&&current.provider_status==='authorized') throw new HttpError(409,'already_subscribed');
+      try {
+        const charge=await createShopifyCheckout(user.id,{plan,cycle,returnUrl:`${publicOrigin()}/panel?section=plan&sh=volver`,termsVersion:TERMS_VERSION});
+        return {ok:true,initPoint:charge.confirmationUrl,amount:charge.amount,currency:'USD'};
+      } catch (error) {
+        const detail=error instanceof Error?error.message:String(error);
+        await recordError({source:'server',path:'/api/subscription checkout shopify',message:detail}).catch(()=>undefined);
+        throw new HttpError(502,'checkout_failed',info.testMode?{detail}:undefined);
+      }
+    }
     const payerEmail=typeof body.payerEmail==='string'&&/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(body.payerEmail.trim())?body.payerEmail.trim().toLowerCase():user.email;
     const current=await getOrCreateSubscription(user.id);
     if (!current) throw new HttpError(404,'account_not_found');
@@ -93,8 +121,15 @@ export const POST=route({access:'manager',body:PlanBody,invalidBody:'invalid_pla
     }
   }
   if (body.action==='sync') {
-    // Al volver de Mercado Pago: se lee el estado real allá, no se confía en la dirección.
+    // Al volver de Mercado Pago o Shopify: se lee el estado real allá, no se confía en la dirección.
     const current=await getOrCreateSubscription(user.id);
+    if (current?.provider==='shopify') {
+      try { await syncShopifyCharge(user.id,typeof body.chargeId==='string'&&body.chargeId?body.chargeId:null); } catch { throw new HttpError(502,'sync_failed'); }
+      const subscription=await getOrCreateSubscription(user.id);
+      const orders=await getOrderUsageLast30Days(user.id);
+      const message=subscription?.status==='active'&&subscription.provider_status==='authorized'?`¡Listo! Tu plan ${getPlan(subscription.plan_id).name} ya está activo. El cobro se suma a tu factura de Shopify.`:subscription?.provider_status==='pending'?'Shopify todavía no confirmó el cobro. Si ya lo aprobaste, se activa solo en unos minutos.':'No se aprobó el cobro en Shopify.';
+      return {...serialize(user.id,subscription!,orders,true,await getOrderQuota(user.id),await checkoutInfo(user)),message};
+    }
     const preapprovalId=typeof body.preapprovalId==='string'&&body.preapprovalId?body.preapprovalId:current?.provider_subscription_id;
     if (!preapprovalId) throw new HttpError(404,'no_checkout');
     try { await syncPreapproval(preapprovalId,user.id); } catch { throw new HttpError(502,'sync_failed'); }

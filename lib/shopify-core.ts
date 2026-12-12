@@ -196,6 +196,6 @@ export function parseShopifyImport(value:string):ShopifyImportState {
 }
 
 // Temas de los avisos que registra Rentia en cada tienda.
-export const SHOPIFY_WEBHOOK_TOPICS=['ORDERS_CREATE','ORDERS_UPDATED','ORDERS_CANCELLED','PRODUCTS_CREATE','PRODUCTS_UPDATE','PRODUCTS_DELETE','APP_UNINSTALLED'] as const;
+export const SHOPIFY_WEBHOOK_TOPICS=['ORDERS_CREATE','ORDERS_UPDATED','ORDERS_CANCELLED','PRODUCTS_CREATE','PRODUCTS_UPDATE','PRODUCTS_DELETE','APP_UNINSTALLED','APP_SUBSCRIPTIONS_UPDATE'] as const;
 // Avisos de privacidad obligatorios (se configuran en la app de Shopify, no por API).
 export const SHOPIFY_PRIVACY_TOPICS={'customers/data_request':'customers-data-request','customers/redact':'customers-redact','shop/redact':'store-redact'} as const;

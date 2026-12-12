@@ -1181,14 +1181,15 @@ export async function getLifetimeOrders(userId:string) {
 
 // --- Cobro de la suscripción con Mercado Pago ---
 // La persona eligió un plan y fue a Mercado Pago a cargar la tarjeta: queda pendiente.
-export async function savePendingCheckout(userId:string,input:{planId:string;cycle:string;preapprovalId:string;amount:number;termsVersion:string}) {
+// Con Shopify es igual: queda pendiente hasta que la tienda aprueba el cobro en Shopify.
+export async function savePendingCheckout(userId:string,input:{planId:string;cycle:string;preapprovalId:string;amount:number;termsVersion:string;provider?:'mercadopago'|'shopify'}) {
   const now=new Date().toISOString();
-  await database().prepare("UPDATE subscriptions SET requested_plan_id=?,billing_cycle=?,provider='mercadopago',provider_subscription_id=?,provider_amount=?,provider_status='pending',terms_version=?,terms_accepted_at=?,cancel_at_period_end=FALSE,canceled_at=NULL,canceled_by=NULL,updated_at=? WHERE user_id=?")
-    .bind(input.planId,input.cycle,input.preapprovalId,input.amount,input.termsVersion,now,now,userId).run();
+  await database().prepare("UPDATE subscriptions SET requested_plan_id=?,billing_cycle=?,provider=?,provider_subscription_id=?,provider_amount=?,provider_status='pending',terms_version=?,terms_accepted_at=?,cancel_at_period_end=FALSE,canceled_at=NULL,canceled_by=NULL,updated_at=? WHERE user_id=?")
+    .bind(input.planId,input.cycle,input.provider||'mercadopago',input.preapprovalId,input.amount,input.termsVersion,now,now,userId).run();
 }
 
-export async function findSubscriptionByPreapproval(preapprovalId:string) {
-  return database().prepare('SELECT * FROM subscriptions WHERE provider=? AND provider_subscription_id=?').bind('mercadopago',preapprovalId).first<SubscriptionRecord>();
+export async function findSubscriptionByPreapproval(preapprovalId:string,provider:'mercadopago'|'shopify'='mercadopago') {
+  return database().prepare('SELECT * FROM subscriptions WHERE provider=? AND provider_subscription_id=?').bind(provider,preapprovalId).first<SubscriptionRecord>();
 }
 
 // Aplica el estado que informa Mercado Pago. "authorized" activa el plan elegido; "paused"

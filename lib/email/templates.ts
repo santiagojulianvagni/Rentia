@@ -88,17 +88,19 @@ export function trialEndedEmail(input:{ownerName:string|null;storeName:string}):
   })};
 }
 
-export function subscriptionActiveEmail(input:{ownerName:string|null;storeName:string;planName:string;amount:number|null;cycle:string;nextPaymentDate:string|null}):Email {
+export function subscriptionActiveEmail(input:{ownerName:string|null;storeName:string;planName:string;amount:number|null;cycle:string;nextPaymentDate:string|null;provider?:'mercadopago'|'shopify'}):Email {
+  const shopify=input.provider==='shopify';
+  const payer=shopify?'Shopify':'Mercado Pago';
   const rows:Array<[string,string]>=[['Plan',input.planName],['Facturación',input.cycle==='annual'?'Anual':'Mensual']];
-  if (input.amount) rows.push(['Monto de hoy',pesos(input.amount)]);
+  if (input.amount) rows.push([shopify?'Monto':'Monto de hoy',shopify?`USD ${new Intl.NumberFormat('es-AR',{maximumFractionDigits:2}).format(input.amount)}`:pesos(input.amount)]);
   if (input.nextPaymentDate) rows.push(['Próximo cobro',longDate(input.nextPaymentDate)]);
   return {subject:`¡Listo! Tu plan ${input.planName} está activo`,...render({
-    preheader:`Mercado Pago confirmó el pago. ${input.storeName} ya tiene el plan ${input.planName}.`,
+    preheader:`${payer} confirmó el pago. ${input.storeName} ya tiene el plan ${input.planName}.`,
     eyebrow:'Suscripción',title:`Tu plan ${input.planName} está activo`,greeting:hello(input.ownerName),
     blocks:[
-      {kind:'p',text:`Mercado Pago confirmó el pago y ${input.storeName} ya tiene el plan ${input.planName}. ¡Gracias por confiar en Rentia!`},
+      {kind:'p',text:`${payer} confirmó el pago y ${input.storeName} ya tiene el plan ${input.planName}. ¡Gracias por confiar en Rentia!`},
       {kind:'rows',rows},
-      {kind:'p',text:'El monto en pesos se ajusta al dólar oficial del día anterior a cada cobro. Podés ver tus pagos y darte de baja cuando quieras desde Plan y facturación.'},
+      {kind:'p',text:shopify?'El cobro se suma a tu factura de Shopify. Podés darte de baja cuando quieras desde Plan y facturación.':'El monto en pesos se ajusta al dólar oficial del día anterior a cada cobro. Podés ver tus pagos y darte de baja cuando quieras desde Plan y facturación.'},
     ],
     cta:{label:'Ir a mi panel',url:`${APP_URL}/panel`},
   })};

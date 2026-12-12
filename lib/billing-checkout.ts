@@ -20,6 +20,10 @@ export const isRentiaOwnerEmail=(email:string|null|undefined)=>Boolean(email)&&O
 export function checkoutEnabledFor(email:string|null|undefined,env:Env=process.env) {
   if(!mercadoPagoToken(env))return false;
   if(env.RENTIA_BILLING_OPEN==='1')return true;
+  return isBillingTester(email,env);
+}
+
+export function isBillingTester(email:string|null|undefined,env:Env=process.env) {
   if(!email)return false;
   const testers=(env.RENTIA_BILLING_TESTERS||'').split(',').map(item=>item.trim().toLowerCase()).filter(Boolean);
   return testers.includes(email.toLowerCase())||OWNER_HASHES.has(ownerHash(email));

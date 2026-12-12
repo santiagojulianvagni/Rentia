@@ -55,7 +55,7 @@ export async function saveShopifyConnection(userId:string,shop:string,token:Shop
 }
 
 // Token de la tienda conectada, renovado si venció.
-async function credentials(userId:string) {
+export async function shopifyCredentials(userId:string) {
   const config=shopifyRuntime();
   const integration=await getIntegrationCredentials(userId,'shopify');
   if(!integration)throw new Error('Shopify no está conectada');
@@ -128,7 +128,7 @@ export async function ensureShopifyWebhooks(userId:string,shop:string,token:stri
 }
 
 export async function ensureShopifyWebhooksForUser(userId:string,requestUrl:string) {
-  const {shop,token}=await credentials(userId);
+  const {shop,token}=await shopifyCredentials(userId);
   return ensureShopifyWebhooks(userId,shop,token,shopifyWebhookUrl(requestUrl));
 }
 
@@ -143,7 +143,7 @@ export async function syncShopify(userId:string) {
     let state:ShopifyImportState=parseShopifyImport(job.stateJson);
     if(state.done)state=newShopifyImport(state);
     await markSyncStarted(userId,'shopify');
-    const {shop,token}=await credentials(userId);
+    const {shop,token}=await shopifyCredentials(userId);
     const search=shopifySearch(state.since,importHistoryStart(new Date(state.until)),state.until);
     while(!state.productsDone&&Date.now()-started<SYNC_BUDGET_MS){
       const page=record(record(await shopifyGraphql(shop,token,PRODUCTS_QUERY,{first:SHOPIFY_PAGE_SIZE,after:state.productsCursor,query:state.since?search:null})).products);
@@ -190,12 +190,22 @@ export async function syncShopify(userId:string) {
 export async function processShopifyWebhook(shop:string,topic:string,payload:UnknownRecord) {
   const owner=await getIntegrationUser('shopify',shop);
   if(!owner)return {ignored:true,reason:'store_not_connected'};
-  if(topic==='app/uninstalled'){await disconnectIntegrationByStore('shopify',shop);return {processed:true,topic};}
+  if(topic==='app/uninstalled'){
+    await disconnectIntegrationByStore('shopify',shop);
+    await (await import('./shopify-billing')).shopifyUninstalledBilling(owner.user_id);
+    return {processed:true,topic};
+  }
+  // Cambió el estado del cobro de Rentia en Shopify (aprobado, congelado, cancelado).
+  if(topic==='app_subscriptions/update'){
+    const chargeId=text(record(payload.app_subscription).admin_graphql_api_id);
+    if(chargeId)await (await import('./shopify-billing')).syncShopifyCharge(owner.user_id,chargeId);
+    return {processed:true,topic};
+  }
   const resourceId=text(payload.id);
   if(!resourceId)throw new Error('El aviso no incluye el recurso');
   const userId=owner.user_id;
   try {
-    const {token}=await credentials(userId);
+    const {token}=await shopifyCredentials(userId);
     if(topic==='products/delete')await archiveProduct(userId,'shopify',resourceId);
     else if(topic.startsWith('products/')){
       const product=normalizeShopifyProduct(record(record(await shopifyGraphql(shop,token,PRODUCT_QUERY,{id:`gid://shopify/Product/${resourceId}`})).product));
@@ -247,7 +257,7 @@ async function retryFailedShopifyWebhooks(userId:string,limit=20) {
 
 // Carritos abandonados de los últimos 30 días, como con Tiendanube. Sin contacto del comprador.
 export async function syncShopifyCheckouts(userId:string) {
-  const {shop,token}=await credentials(userId);
+  const {shop,token}=await shopifyCredentials(userId);
   const since=new Date(Date.now()-30*24*60*60*1000).toISOString();
   let after:string|null=null,saved=0;
   for (let page=0;page<10;page++) {
