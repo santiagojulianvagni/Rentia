@@ -3,8 +3,9 @@ import Link from 'next/link';
 import LegalPage from '../../components/site/legal-page';
 import { LEGAL, LEGAL_UPDATED } from '../../lib/legal';
 import '../landing-v2.css';
+import { siteOrigin } from '../../lib/site-origin';
 
-export const metadata: Metadata = { title: 'Baja del servicio — Rentia', description: 'Cómo darte de baja de Rentia cuando quieras, sin penalidades, y cómo arrepentirte de una contratación.' };
+export const metadata: Metadata = { title: 'Baja del servicio — Rentia', description: 'Cómo darte de baja de Rentia cuando quieras, sin penalidades, y cómo arrepentirte de una contratación.', alternates: { canonical: `${siteOrigin()}/baja` } };
 
 export default function CancelPage() {
   return <LegalPage eyebrow="Botón de baja" title="Darte de baja es simple." updated={LEGAL_UPDATED}

@@ -138,8 +138,8 @@ export default function HeroChart({dashboard,previousDashboard,days,periodLabel,
     <div className="p-heroHead">
       <div>
         <span className="p-heroLabel">{view==='hoy'?`${METRIC_LABEL[metric]==='Ganancia real'?'Ganancia':METRIC_LABEL[metric]} de hoy`:`${METRIC_LABEL[metric]} · ${periodLabel.toLowerCase()}`}</span>
-        <div className="p-heroValue"><b className="p-mono">{format(big)}</b>{delta!==null&&Number.isFinite(delta)&&<span className={`p-heroDelta ${delta<0?'p-down':''}`}>{delta<0?'▼':'▲'} {Math.abs(delta).toFixed(1).replace('.',',')} %</span>}</div>
-        <span className="p-sub">{view==='hoy'?'antes de publicidad · acumulado del día':delta!==null?'frente al período anterior':' '}</span>
+        <div className="p-heroValue"><b className="p-mono">{format(big)}</b>{delta!==null&&Number.isFinite(delta)&&Math.abs(delta)<=500&&<span className={`p-heroDelta ${delta<0?'p-down':''}`}>{delta<0?'▼':'▲'} {Math.abs(delta).toFixed(1).replace('.',',')} %</span>}</div>
+        <span className="p-sub">{view==='hoy'?'antes de publicidad · acumulado del día':delta!==null&&Math.abs(delta)>500?'sin base de comparación con el período anterior':delta!==null?'frente al período anterior':' '}</span>
       </div>
       <div className="p-heroTools">
         <div className="p-heroTabs" role="group" aria-label="Período del gráfico">{tabs.map(([id,label,value])=><button type="button" key={id} className={activeTab===id?'p-on':''} onClick={()=>{setHover(null);if(value===null){setView('hoy');return;}setView('periodo');if(value!==days)onPeriodChange?.(value);}}>{label}</button>)}</div>
@@ -154,7 +154,7 @@ export default function HeroChart({dashboard,previousDashboard,days,periodLabel,
       </div>
     </div>
     <div className="p-heroChips">{totals.map(({series,total})=><button type="button" key={series.key} className={`p-heroChip ${focus&&focus!==series.key?'p-dim':''} ${focus===series.key?'p-on':''}`} onClick={()=>setFocus(current=>current===series.key?null:series.key)} aria-pressed={focus===series.key}><i style={{background:series.color}}/>{series.label}<b className="p-mono">{format(total)}</b></button>)}
-      {metric==='profit'&&view==='periodo'&&<span className="p-heroNote"><i/>Ganancia real (después de publicidad)</span>}
+      {metric==='profit'&&view==='periodo'&&<span className="p-heroNote"><i/>Línea: ganancia real (después de publicidad y gastos fijos) · Canales: ganancia antes de publicidad</span>}
     </div>
     <div className="p-heroPlot" onMouseLeave={()=>setHover(null)}>
       {keys.length>1&&layers.some(layer=>layer.d)?<svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" role="img" aria-label={`${METRIC_LABEL[metric]} por canal`}>

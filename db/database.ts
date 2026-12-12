@@ -458,7 +458,7 @@ export async function disconnectIntegrationByStore(provider:string,storeId:strin
 export async function disconnectIntegration(userId:string,provider:string) {
   await ensureSchema();
   const now=new Date().toISOString();
-  const result=await database().prepare("UPDATE integrations SET status='disconnected',encrypted_access_token='',token_iv='',updated_at=? WHERE user_id=? AND provider=? AND status='connected'")
+  const result=await database().prepare("UPDATE integrations SET status='disconnected',encrypted_access_token='',token_iv='',updated_at=? WHERE user_id=? AND provider=? AND status IN ('connected','authorized','reauthorization_required')")
     .bind(now,userId,provider).run();
   await database().prepare("UPDATE sync_status SET webhook_status='disconnected',webhook_error=NULL WHERE user_id=? AND provider=?")
     .bind(userId,provider).run();

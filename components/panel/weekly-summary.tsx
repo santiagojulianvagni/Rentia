@@ -74,7 +74,7 @@ export default function WeeklySummary({money,storeName,settings,onNavigate}:{mon
     const campaigns=campaignProfits({meta:m.adSpendComparable?data.meta:[],mercadolibre:m.meliAdsComparable?current.meliAds?.campaigns||[]:[],metaMargin:margins.meta,meliMargin:margins.mercadolibre});
     const metrics={revenue:m.totalRevenue,profit:m.profit,margin:m.margin,orders:m.totalOrders};
     const previousMetrics=p?{revenue:p.totalRevenue,profit:p.profit,margin:p.margin,orders:p.totalOrders}:null;
-    const alerts=buildAlerts({metrics:{...metrics,margin:m.marginBeforeFixed??m.margin},previous:previousMetrics&&p?{...previousMetrics,margin:p.marginBeforeFixed??p.margin}:null,quality:current.quality,adsConnected:current.ads.connected,syncError:current.sync?.status==='error',products:data.products,missingCosts:0,campaigns,settings,money});
+    const alerts=buildAlerts({metrics:{...metrics,margin:m.margin},previous:previousMetrics&&p?{...previousMetrics,margin:p.margin}:null,quality:current.quality,adsConnected:current.ads.connected,syncError:current.sync?.status==='error',products:data.products,missingCosts:0,campaigns,settings,money});
     const wins=[...recordAchievements(history,week,money),...achievements({...metrics,reportedRoas:m.reportedRoas,adSpend:m.adSpend},previousMetrics,current.timeline,money)];
     // Los siete días de la semana, con cero en los días sin ventas, para dibujar la curva completa.
     const byDate=new Map(current.timeline.map(day=>[day.date,day.storeRevenue+day.externalRevenue]));

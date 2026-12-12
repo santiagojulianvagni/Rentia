@@ -25,7 +25,7 @@ import { MeliDispatchSection, dispatchBadge, useMeliOps } from '../../components
 import { campaignMargins, campaignProfits, brandBreakEven, productBreakEvens } from '../../lib/campaign-profit';
 import dynamic from 'next/dynamic';
 import { confirmDialog } from '../../components/panel/rp-confirm';
-import { sectionLoading, RpRing, ProductCosts, MeliBilling, ShippingCommissionSettings, Cashflow, WeeklySummary, UtmTools, AbandonedCarts, LifetimeValue, Customers, SalesEvents, CampaignProfit, NavItem, overviewSections, operationSections, configurationSections, accountSections, sections, periodOptions, Integration, ProductAnalyticsRow, MetaAdsData, Dashboard, CostRule, SubscriptionData, OrderQuota, DisplayCurrency, DisplayLanguage, CustomDateRange, DashboardLayoutConfig, defaultDashboardLayout, ExchangeRates, PreferencesContext, locales, AccessContext, usePreferences, useT, useMoney, analyticsQuery, inclusiveRangeDays, previousDateRange, defaultDateRange, parseCost, automaticSyncLabel, ComingSoonSection } from './shared';
+import { sectionSlug, sectionFromSlug, sectionLoading, RpRing, ProductCosts, MeliBilling, ShippingCommissionSettings, Cashflow, WeeklySummary, UtmTools, AbandonedCarts, LifetimeValue, Customers, SalesEvents, CampaignProfit, NavItem, overviewSections, operationSections, configurationSections, accountSections, sections, periodOptions, Integration, ProductAnalyticsRow, MetaAdsData, Dashboard, CostRule, SubscriptionData, OrderQuota, DisplayCurrency, DisplayLanguage, CustomDateRange, DashboardLayoutConfig, defaultDashboardLayout, ExchangeRates, PreferencesContext, locales, AccessContext, usePreferences, useT, useMoney, analyticsQuery, inclusiveRangeDays, previousDateRange, defaultDateRange, parseCost, automaticSyncLabel, ComingSoonSection } from './shared';
 import '../report-details.css';
 import '../order-review.css';
 import './panel-v2.css';
@@ -106,7 +106,7 @@ function PanelApp() {
   const [active,setActive]=useState('resumen');
   // La sección de la dirección (por ejemplo ?section=semanal) se aplica apenas carga el panel,
   // sin esperar al resto de la carga inicial.
-  useEffect(()=>{const section=new URLSearchParams(window.location.search).get('section');if(section&&sections.some(item=>item.id===section))void Promise.resolve().then(()=>setActive(section));},[]);
+  useEffect(()=>{const section=sectionFromSlug(new URLSearchParams(window.location.search).get('section'));if(section&&sections.some(item=>item.id===section))void Promise.resolve().then(()=>setActive(section));},[]);
   const [sidebarCollapsed,setSidebarCollapsed]=useState(false);
   const [mobileNavOpen,setMobileNavOpen]=useState(false);
   const [settingsOpen,setSettingsOpen]=useState(true);
@@ -406,11 +406,12 @@ function PanelApp() {
       setCustomRange(initialWindow.range||null);
       setPeriod(periodOptions.find(option=>option.days===initialWindow.days)?.label||'30 días');
       setSidebarCollapsed(window.localStorage.getItem('rentia-sidebar-collapsed')==='1');
-      if (params.get('section')) setActive(params.get('section')!);
+      if (params.get('section')) setActive(sectionFromSlug(params.get('section'))!);
       if (params.get('connected')==='tiendanube') { setActive('integraciones'); setNotice('Tiendanube se conectó correctamente.'); }
       if (params.get('automation')==='pending') { setActive('integraciones'); setNotice('Tiendanube está conectada. La actualización en tiempo real se activará automáticamente en el próximo reintento.'); }
       if (params.get('connected')==='meta') { setActive('integraciones'); setNotice('Meta Ads se conectó. Revisá en la tarjeta de Meta que la cuenta publicitaria elegida sea la que querés medir.'); }
       if (params.get('disconnected')==='meta') { setActive('integraciones'); setNotice('Meta Ads se desconectó. Rentia ya no lee tus campañas.'); }
+      if (params.get('disconnected')==='mercadolibre') { setActive('integraciones'); setNotice('Mercado Libre se desconectó. Rentia ya no lee tus ventas ni publicaciones.'); }
       if (params.get('setup')==='meta') { setActive('integraciones'); setNotice('La integración está lista. Falta cargar el App ID y el App Secret de Meta en el servidor.'); }
       if (params.get('setup')==='mercadolibre_import') { setActive('integraciones'); setNotice('Mercado Libre autorizó el acceso. Importamos el historial por lotes y conservamos el avance. Los costos pendientes quedan identificados.'); }
       if (params.has('error')) {
@@ -471,7 +472,7 @@ function PanelApp() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   },[]);
 
-  function selectSection(section:string) { setActive(section);setMobileNavOpen(false);setProfileOpen(false);setPeriodOpen(false);setCustomRangeOpen(false);setCurrencyOpen(false);setLanguageOpen(false);setDashboardMenuOpen(false);history.replaceState(null,'',`/panel?section=${section}`); }
+  function selectSection(section:string) { setActive(section);setMobileNavOpen(false);setProfileOpen(false);setPeriodOpen(false);setCustomRangeOpen(false);setCurrencyOpen(false);setLanguageOpen(false);setDashboardMenuOpen(false);history.replaceState(null,'',`/panel?section=${sectionSlug(section)}`); }
 
   function toggleSidebar() {
     setSidebarCollapsed(current=>{
@@ -567,7 +568,7 @@ function PanelApp() {
   const cashflowNow=cashflowViewNow?.result??null;
   const cashflowAlert=cashflowNow?{status:cashflowNow.status,shortfall:cashflowNow.shortfall,perDay:cashflowNow.perDay,monthName:new Intl.DateTimeFormat('es-AR',{month:'long',timeZone:'UTC'}).format(new Date(`${cashflowNow.month}-01T00:00:00Z`)),elapsed:cashflowNow.elapsed}:null;
   // Las alertas de margen miran el margen antes de gastos fijos; la cobertura de los fijos la avisa Cashflow.
-  const alertMetrics=(value:Dashboard|null)=>value?{revenue:value.metrics.totalRevenue,profit:value.metrics.profit,margin:value.metrics.marginBeforeFixed??value.metrics.margin,orders:value.metrics.totalOrders}:null;
+  const alertMetrics=(value:Dashboard|null)=>value?{revenue:value.metrics.totalRevenue,profit:value.metrics.profit,margin:value.metrics.margin,orders:value.metrics.totalOrders}:null;
   const businessAlerts=buildAlerts({metrics:alertMetrics(dashboard),previous:alertMetrics(previousDashboard),quality:dashboard?.quality?{completeOrders:dashboard.quality.completeOrders,totalOrders:dashboard.quality.totalOrders}:null,adsConnected:Boolean(dashboard?.ads.connected),syncError:dashboard?.sync?.status==='error',products:productAnalytics.filter(row=>!row.rentia_archived),missingCosts:costRows.filter(row=>!row.rentia_archived&&row.effective_cost<=0).length,campaigns:campaignRows,settings:alertSettings,money,cashflow:cashflowAlert,dispatch:meliOps.alert,shippingRuleChange:meliOps.shippingRuleChange});
   const navBadges={
     costs:costRows.filter(row=>!row.rentia_archived&&row.effective_cost<=0).length,
@@ -608,7 +609,7 @@ function PanelApp() {
           <div className="p-ctrl"><button type="button" className="p-ctrlBtn" onClick={()=>toggleMenu('period')} aria-expanded={periodOpen||customRangeOpen} aria-label={`${t('Período')}: ${displayPeriod}`}><CalendarDays className="p-i" aria-hidden="true"/><span>{periodLabel}</span><ChevronDown className="p-i" aria-hidden="true"/></button>
             <div className={`p-menu p-wide ${periodOpen||customRangeOpen?'p-open':''}`}>{periodOptions.map(option=><button type="button" key={option.days} className={!customRange&&selectedPeriodDays===option.days?'p-on':''} onClick={()=>{changePeriod(option.days);closeMenus();}}><span>{t(option.days===90?'Trimestre':option.days===365?'Año':`Últimos ${option.label}`)}<small>{formatDisplayRange(rollingDisplayRange(option.days),locales[language])}</small></span>{!customRange&&selectedPeriodDays===option.days&&'✓'}</button>)}<hr/><small className="p-menuCap">{t('PERSONALIZADO')}</small><form className="p-range" onSubmit={applyCustomRange}><label>{t('Desde')}<RpDate value={rangeDraft.start} max={rangeDraft.end} onChange={event=>setRangeDraft(current=>({...current,start:event.target.value}))} required/></label><label>{t('Hasta')}<RpDate value={rangeDraft.end} min={rangeDraft.start} max={new Date().toISOString().slice(0,10)} onChange={event=>setRangeDraft(current=>({...current,end:event.target.value}))} required/></label>{rangeError&&<small className="p-rangeError">{rangeError}</small>}<button className="p-btn p-small p-primary" type="submit" style={{gridColumn:'1/-1'}}>{t('Aplicar rango')}</button></form></div></div>
           <div className="p-ctrl p-hideSm" title={`${rateSource}${rates[currency]?` · 1 ${currency} = ${new Intl.NumberFormat('es-AR',{maximumFractionDigits:2}).format(rates[currency]||1)} ARS`:''}`}><button type="button" className="p-ctrlBtn" onClick={()=>toggleMenu('currency')} aria-expanded={currencyOpen} aria-label="Moneda de visualización"><Coins className="p-i" aria-hidden="true"/><span>{currency}</span><ChevronDown className="p-i" aria-hidden="true"/></button>
-            <div className={`p-menu ${currencyOpen?'p-open':''}`}>{(['ARS','USD','EUR'] as DisplayCurrency[]).map(value=><button type="button" key={value} className={currency===value?'p-on':''} disabled={!rates[value]} onClick={()=>{setCurrency(value);setCurrencyOpen(false);}}><span>{value}<small>{value==='ARS'?'Pesos argentinos':rates[value]?`1 ${value} = $ ${new Intl.NumberFormat('es-AR',{maximumFractionDigits:2}).format(rates[value]||1)}`:'Sin cotización'}</small></span>{currency===value&&'✓'}</button>)}<hr/><button type="button" onClick={()=>{closeMenus();selectSection('moneda');}}>{t('Configurar cotización')}</button></div></div>
+            <div className={`p-menu ${currencyOpen?'p-open':''}`}>{(['ARS','USD','EUR'] as DisplayCurrency[]).map(value=><button type="button" key={value} className={currency===value?'p-on':''} disabled={!rates[value]} onClick={()=>{setCurrency(value);setCurrencyOpen(false);}}><span>{value}<small>{value==='ARS'?'Pesos argentinos':rates[value]?`1 ${value} = $ ${new Intl.NumberFormat('es-AR',{minimumFractionDigits:2,maximumFractionDigits:2}).format(rates[value]||1)}`:'Sin cotización'}</small></span>{currency===value&&'✓'}</button>)}<hr/><button type="button" onClick={()=>{closeMenus();selectSection('moneda');}}>{t('Configurar cotización')}</button></div></div>
           <div className="p-ctrl p-hideSm"><button type="button" className="p-ctrlBtn" onClick={()=>toggleMenu('language')} aria-expanded={languageOpen} aria-label="Idioma"><Languages className="p-i" aria-hidden="true"/><span className="p-ctrlLabel">{language.toUpperCase()}</span></button>
             <div className={`p-menu ${languageOpen?'p-open':''}`}>{([['es','Español'],['pt','Português'],['en','English']] as const).map(([value,label])=><button type="button" key={value} className={language===value?'p-on':''} onClick={()=>{setLanguage(value);setLanguageOpen(false);}}><span>{label}</span>{language===value&&'✓'}</button>)}</div></div>
           {canManage&&<button type="button" className="p-btn p-primary p-small p-costBtn" onClick={()=>{closeMenus();selectSection('costos');}}><Plus className="p-i" aria-hidden="true"/><span className="p-hideSm">Cargar costo</span></button>}

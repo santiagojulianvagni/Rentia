@@ -13,7 +13,7 @@ export default function AlertsBell({alerts,reads,open,onToggle,onClose,onMark,on
   const unseen=visible.filter(alert=>!reads[alertKey(alert)]);
   const hidden=urgentAlerts(alerts).length-visible.length;
   return <div className="p-ctrl">
-    <button type="button" className="p-ctrlBtn p-bellBtn" onClick={onToggle} aria-expanded={open} aria-label={unseen.length?`${unseen.length} alertas nuevas`:'Alertas'}>
+    <button type="button" className="p-ctrlBtn p-bellBtn" onClick={onToggle} aria-expanded={open} aria-label={unseen.length?`${unseen.length} ${unseen.length===1?'alerta nueva':'alertas nuevas'}`:'Alertas'}>
       <Bell className="p-i" aria-hidden="true"/>{unseen.length>0&&<span className="p-bellCount">{unseen.length>9?'9+':unseen.length}</span>}
     </button>
     <div className={`p-menu p-wide p-alertsMenu ${open?'p-open':''}`} role="dialog" aria-label="Alertas">

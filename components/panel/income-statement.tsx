@@ -84,7 +84,8 @@ export default function IncomeStatement({money,storeName}:{money:(value:number)=
     :state?.error||!state?.current?<div className="p-card p-empty">No pudimos cargar ese mes. Probá de nuevo en unos minutos.</div>
     :<div className="p-card p-reveal">
       <div className="p-cardHead"><div><span className="p-eyebrowS">ESTADO DE RESULTADOS</span><h3>{monthLabel(month)}{partial?' · en curso':''}</h3></div><span className="p-sub">{state.current.metrics.orders.toLocaleString('es-AR')} órdenes</span></div>
-      <div className="p-tableWrap"><table className="p-statement">
+      <p className="p-sub p-swipeHint" aria-hidden="true">Deslizá la tabla para ver todos los meses →</p>
+      <div className="p-tableWrap p-stWrap"><table className="p-statement">
         <thead><tr><th>Concepto</th><th className="p-r">% de facturación</th><th className="p-r">{monthLabel(month)}</th><th className="p-r">{monthLabel(previousMonth(month))}</th></tr></thead>
         <tbody>{lines.map(line=><tr key={line.key} className={`p-st-${line.kind}`}>
           <td>{line.label}</td>

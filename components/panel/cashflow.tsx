@@ -140,7 +140,7 @@ export default function Cashflow({data,error,rules,money,onNavigate}:{data:Cashf
         <div className="p-cardHead"><div><span className="p-eyebrowS">PRÓXIMAS SEMANAS</span><h3>Calendario de plata</h3><span className="p-sub">Entradas y salidas estimadas, semana por semana.</span></div>
           <label className="p-balanceField"><span>Saldo de hoy · opcional</span><span className="p-input"><span>$</span><input value={balanceText} onChange={event=>saveBalance(event.target.value)} inputMode="decimal" placeholder="0" aria-label="Saldo disponible hoy"/></span></label></div>
         <div className="p-tableWrap"><table className="p-cashTable">
-          <thead><tr><th>Semana</th><th className="p-r">Cobros</th><th className="p-r">Ventas nuevas</th><th className="p-r">Gastos fijos</th><th className="p-r">Publicidad</th><th className="p-r">Neto</th>{balance!==null&&<th className="p-r">Saldo</th>}</tr></thead>
+          <thead><tr><th>Semana</th><th className="p-r">Cobros</th><th className="p-r" title="Lo que te dejan las ventas nuevas al ritmo actual, después de sus costos (no la facturación)">Margen de ventas nuevas</th><th className="p-r">Gastos fijos</th><th className="p-r">Publicidad</th><th className="p-r">Neto</th>{balance!==null&&<th className="p-r">Saldo</th>}</tr></thead>
           <tbody>{schedule.map(week=><tr key={week.start}>
             <td><b>{shortDate.format(asDate(week.start))} al {shortDate.format(asDate(week.end))}</b>{week.fixedItems.length>0&&<><br/><small className="p-sub">{week.fixedItems.map(item=>`${item.name} el ${shortDate.format(asDate(item.date))}`).join(' · ')}</small></>}</td>
             <td className="p-r p-mono">{money(week.collections)}</td>
@@ -151,7 +151,7 @@ export default function Cashflow({data,error,rules,money,onNavigate}:{data:Cashf
             {balance!==null&&<td className={`p-r p-mono ${(week.balance||0)<0?'p-neg':''}`}><b>{money(week.balance||0)}</b></td>}
           </tr>)}</tbody>
         </table></div>
-        <p className="p-sub" style={{margin:'10px 0 0'}}>Ventas nuevas: el margen de lo que vendas al ritmo actual, suponiendo que reponés la mercadería que vendés. Los gastos sin día de pago se reparten parejo en el mes. El saldo de hoy queda guardado solo en este navegador.</p>
+        <p className="p-sub" style={{margin:'10px 0 0'}}>Margen de ventas nuevas: lo que te dejan las ventas al ritmo actual, suponiendo que reponés la mercadería que vendés. Los gastos sin día de pago se reparten parejo en el mes. El saldo de hoy queda guardado solo en este navegador.</p>
       </div>
       {view.simulation&&<GoalCard base={view.simulation} money={money} monthName={monthName} days={view.result.totalDays}/>}
       <div className="p-grid p-g2" style={{marginBottom:16}}>

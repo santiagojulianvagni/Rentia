@@ -5,8 +5,9 @@ import { LEGAL, LEGAL_UPDATED } from '../../lib/legal';
 import { SUBSCRIPTION_SUMMARY, TERMS_VERSION } from '../../lib/terms';
 import { RENTIA_PLANS, TRIAL_DAYS } from '../../lib/plans';
 import '../landing-v2.css';
+import { siteOrigin } from '../../lib/site-origin';
 
-export const metadata: Metadata = { title: 'Términos y condiciones — Rentia', description: 'Condiciones de uso de Rentia: prueba gratuita, planes, cobro mensual, límites y cómo darte de baja cuando quieras.' };
+export const metadata: Metadata = { title: 'Términos y condiciones — Rentia', description: 'Condiciones de uso de Rentia: prueba gratuita, planes, cobro mensual, límites y cómo darte de baja cuando quieras.', alternates: { canonical: `${siteOrigin()}/terminos` } };
 
 const operator = LEGAL.company ? `${LEGAL.company}${LEGAL.taxId ? ` (CUIT ${LEGAL.taxId})` : ''}${LEGAL.address ? `, con domicilio en ${LEGAL.address}` : ''}` : 'el titular de Rentia';
 

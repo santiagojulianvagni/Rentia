@@ -685,3 +685,28 @@ html{scroll-behavior:smooth}
 .rl .footLegal a{color:var(--muted)}
 .rl .footLegal a:hover{color:var(--text)}
 @media (max-width:760px){.rl footer nav{justify-content:flex-start}.rl .footLegal{flex-direction:column;align-items:flex-start}}
+/* Menú para pantallas chicas: aparece cuando no entran las secciones (1060 px o menos) */
+.rl .mobileMenu{display:none;position:relative}
+.rl .mobileMenu summary{display:flex;align-items:center;justify-content:center;width:40px;height:38px;border:1px solid var(--line2);border-radius:10px;color:#c6d4df;cursor:pointer;list-style:none}
+.rl .mobileMenu summary::-webkit-details-marker{display:none}
+.rl .mobileMenu summary svg{width:19px;height:19px}
+.rl .mobileMenu[open] summary{border-color:var(--cyan);color:var(--text)}
+.rl .mobilePanel{position:absolute;right:0;top:calc(100% + 10px);display:grid;min-width:220px;padding:8px;border:1px solid var(--line2);border-radius:14px;background:#0c1828;box-shadow:var(--shadow);z-index:60}
+.rl .mobilePanel a{padding:11px 12px;border-radius:9px;color:#c6d4df;font-weight:600}
+.rl .mobilePanel a:hover,.rl .mobilePanel a:focus-visible{background:rgba(33,212,194,.08);color:var(--text)}
+.rl .mobilePanel .mobileLogin{margin-top:4px;border-top:1px solid var(--line2);border-radius:0 0 9px 9px;color:var(--cyan)}
+@media (max-width:1060px){.rl .mobileMenu{display:block}}
+/* Celulares muy chicos (menos de 360 px): solo el globo del idioma y botones más compactos */
+@media (max-width:359px){
+  .rl .navActions{gap:6px}
+  .rl .langPick summary{font-size:0;gap:0;padding:6px 7px}
+  .rl .langPick summary svg{width:16px;height:16px}
+  .rl .navActions .button.small{padding-left:11px;padding-right:11px;white-space:nowrap;font-size:13px}
+  .rl .brand{font-size:18px;gap:8px}
+  .rl .mobileMenu summary{width:36px}
+}
+.rl .langNote{max-width:190px;padding:8px 12px 4px;border-top:1px solid var(--line2);margin-top:4px;color:var(--muted);font-size:11.5px;font-weight:500;line-height:1.4}
+@media (max-width:359px){.rl .billing button{white-space:nowrap;font-size:12.5px;padding-left:8px;padding-right:8px}.rl .billing em{font-size:10.5px}}
+/* Demo del inicio: cuando la demo completa los costos, el aviso "1 costo pendiente" ya no corresponde. */
+.rl .chip{transition:opacity .4s,visibility .4s}
+.rl .demoWrap:has(.demo.done) .chip.c2{opacity:0;visibility:hidden}

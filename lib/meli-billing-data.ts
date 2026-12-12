@@ -73,10 +73,10 @@ export function readBillingProgress(value:string|null,sellerId:string):BillingPr
   }catch{return null;}
 }
 export function billingErrorMessage(error:string|null) {
-  if(error==='mercadolibre_permission_missing')return 'Mercado Libre no habilitó el acceso a estos reportes para la aplicación. Los cargos no se consideran cero.';
+  if(error==='mercadolibre_permission_missing')return 'Mercado Libre todavía no nos da acceso a tu facturación. Mientras tanto, Rentia usa los cargos que vienen en cada venta; esta sección se completa sola cuando Mercado Libre lo habilite.';
   if(error==='mercadolibre_reauthorize')return 'Hace falta volver a autorizar Mercado Libre en Integraciones.';
-  if(error==='mercadolibre_partial_report')return 'Mercado Libre entregó un reporte parcial. Conservamos el avance y volveremos a consultar la misma página.';
-  if(error==='mercadolibre_rate_limit')return 'Mercado Libre pidió una pausa. El desglose continuará desde el último avance guardado.';
-  if(error)return 'No pudimos completar el reporte. Conservamos el avance; los importes siguen siendo parciales.';
+  if(error==='mercadolibre_partial_report')return 'Mercado Libre mandó el reporte incompleto. Lo volvemos a pedir solos.';
+  if(error==='mercadolibre_rate_limit')return 'Mercado Libre nos pidió esperar un rato. Seguimos solos desde donde quedamos.';
+  if(error)return 'No pudimos terminar de traer el reporte. Lo reintentamos solos; mientras tanto los importes pueden estar incompletos.';
   return null;
 }

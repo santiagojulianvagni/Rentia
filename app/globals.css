@@ -571,3 +571,8 @@ html.i18n-wait body{visibility:hidden}
 /* Aviso en las páginas legales traducidas: solo aparece cuando la página no está en español. */
 .legalLangNote{display:none;margin:10px 0 0;font-size:13px;opacity:.75}
 html:not([lang^="es"]) .legalLangNote{display:block}
+/* Ingresar y registro: aviso mientras carga el formulario de Clerk (antes quedaba la pantalla vacía). */
+.clerkLoading{display:flex;align-items:center;justify-content:center;gap:12px;min-height:360px;border:1px solid #233b4e;border-radius:.8rem;background:#0b1826;color:#9bb0c3;font-size:14.5px}
+.clerkSpinner{width:20px;height:20px;border:2px solid #233b4e;border-top-color:#21d4c2;border-radius:50%;animation:clerkSpin .8s linear infinite}
+@keyframes clerkSpin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.clerkSpinner{animation:none}}

@@ -1,0 +1,46 @@
+import { esES } from '@clerk/localizations';
+
+// Textos de Clerk (ingreso, registro y verificación) en español rioplatense, con voseo como el
+// resto del sitio. Parte de esES, que mezcla usted y tú y deja algunos textos en inglés.
+export const esAR = {
+  ...esES,
+  locale:'es-AR',
+  backButton:'Volver',
+  formButtonPrimary:'Continuar',
+  formFieldAction__forgotPassword:'¿Olvidaste tu contraseña?',
+  formFieldError__verificationLinkExpired:'El enlace de verificación venció. Pedí uno nuevo.',
+  formFieldLabel__emailAddress:'Email',
+  formFieldLabel__emailAddress_username:'Email o nombre de usuario',
+  formFieldLabel__confirmPassword:'Repetí la contraseña',
+  formFieldInputPlaceholder__emailAddress:'Ingresá tu email',
+  formFieldInputPlaceholder__emailAddress_username:'Ingresá tu email o nombre de usuario',
+  formFieldInputPlaceholder__password:'Ingresá tu contraseña',
+  formFieldInputPlaceholder__signUpPassword:'Elegí una contraseña',
+  formFieldInputPlaceholder__firstName:'Tu nombre',
+  formFieldInputPlaceholder__lastName:'Tu apellido',
+  formFieldInputPlaceholder__phoneNumber:'Tu número de teléfono',
+  formFieldInputPlaceholder__username:'Tu nombre de usuario',
+  formFieldInputPlaceholder__backupCode:'Ingresá tu código de respaldo',
+  formFieldInput__emailAddress_format:'Por ejemplo: nombre@tutienda.com',
+  footerActionLink__useAnotherMethod:'Usar otro método',
+  signIn:{
+    ...esES.signIn,
+    start:{...esES.signIn?.start,title:'Ingresar a Rentia',titleCombined:'Ingresar a Rentia',subtitle:'Con el email o la cuenta de Google que usaste al registrarte',subtitleCombined:'Con el email o la cuenta de Google que usaste al registrarte',actionText:'¿No tenés cuenta?',actionLink:'Registrate'},
+    password:{...esES.signIn?.password,title:'Ingresá tu contraseña',subtitle:'para seguir a Rentia',actionLink:'Usar otro método'},
+    emailCode:{...esES.signIn?.emailCode,title:'Revisá tu email',subtitle:'para seguir a Rentia',formTitle:'Código de verificación',resendButton:'¿No te llegó? Reenviar código'},
+    emailCodeMfa:{...esES.signIn?.emailCodeMfa,title:'Revisá tu email',subtitle:'para seguir a Rentia',formTitle:'Revisá tu email',resendButton:'¿No te llegó? Reenviar código'},
+    forgotPassword:{...esES.signIn?.forgotPassword,subtitle_email:'Primero, ingresá el código que te mandamos por email',subtitle_phone:'Primero, ingresá el código que te mandamos al teléfono',subtitle:'para cambiar tu contraseña',resendButton:'¿No te llegó? Reenviar código'},
+    forgotPasswordAlternativeMethods:{...esES.signIn?.forgotPasswordAlternativeMethods,label__alternativeMethods:'O ingresá con otro método',blockButton__resetPassword:'Cambiar tu contraseña'},
+    resetPassword:{...esES.signIn?.resetPassword,title:'Elegí una contraseña nueva',formButtonPrimary:'Cambiar contraseña',requiredMessage:'Por seguridad, tenés que cambiar tu contraseña.',successMessage:'Listo, cambiaste tu contraseña. Te estamos haciendo ingresar.'},
+    passwordPwned:{...esES.signIn?.passwordPwned,title:'Esta contraseña apareció en una filtración'},
+    passwordCompromised:{...esES.signIn?.passwordCompromised,title:'Esta contraseña no es segura'},
+    passwordUntrusted:{...esES.signIn?.passwordUntrusted,title:'Esta contraseña no es segura'},
+  },
+  signUp:{
+    ...esES.signUp,
+    start:{...esES.signUp?.start,title:'Creá tu cuenta',titleCombined:'Creá tu cuenta',subtitle:'14 días gratis, sin tarjeta',subtitleCombined:'14 días gratis, sin tarjeta',actionText:'¿Ya tenés cuenta?',actionLink:'Ingresá'},
+    continue:{...esES.signUp?.continue,title:'Completá los datos que faltan',subtitle:'para seguir a Rentia',actionText:'¿Ya tenés cuenta?',actionLink:'Ingresá'},
+    emailCode:{...esES.signUp?.emailCode,title:'Verificá tu email',subtitle:'para seguir a Rentia',formTitle:'Código de verificación',formSubtitle:'Ingresá el código que te mandamos por email',resendButton:'¿No te llegó? Reenviar código'},
+    emailLink:{...esES.signUp?.emailLink,formSubtitle:'Usá el enlace que te mandamos por email'},
+  },
+};

@@ -113,7 +113,8 @@ export default function SiteEffects() {
     }));
 
     // Glossary cards flip; FAQ keeps one answer open.
-    all('.term').forEach(term => listen(term, 'click', () => term.classList.toggle('flip')));
+    // aria-pressed avisa a los lectores de pantalla si la tarjeta está dada vuelta.
+    all('.term').forEach(term => listen(term, 'click', () => term.setAttribute('aria-pressed', String(term.classList.toggle('flip')))));
     all('.qa > button').forEach(button => listen(button, 'click', () => {
       const item = button.parentElement!, open = !item.classList.contains('open');
       all('.qa', item.parentElement!).forEach(other => {

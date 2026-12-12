@@ -10,8 +10,9 @@ import Words from '../../components/site/words';
 import { landingProducts } from '../../lib/landing-products';
 import { productIcons } from '../../components/site/product-icons';
 import '../landing-v2.css';
+import { siteOrigin } from '../../lib/site-origin';
 
-export const metadata: Metadata = { title: 'Producto — Rentia', description: 'Explorá ganancia y costos, productos, inventario y publicidad de tu tienda en Rentia.' };
+export const metadata: Metadata = { title: 'Producto — Rentia', description: 'Explorá ganancia y costos, productos, inventario y publicidad de tu tienda en Rentia.', alternates: { canonical: `${siteOrigin()}/producto` } };
 const delay = (ms: number) => ({ '--d': `${ms}ms` }) as CSSProperties;
 
 export default function ProductOverviewPage() {

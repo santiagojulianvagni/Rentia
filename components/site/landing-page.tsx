@@ -113,7 +113,7 @@ export default function LandingPage({ lang }: { lang: Lang }) {
 
     <section className="section" style={{ paddingTop: 60 }}>
       <div className="shell glossary">
-        <div className="terms" data-reveal>{t.glossary.terms.map(([term, value, label, meaning, example]) => <button className="term" type="button" key={term} aria-label={`${term}: ${meaning}`}>
+        <div className="terms" data-reveal>{t.glossary.terms.map(([term, value, label, meaning, example]) => <button className="term" type="button" key={term} aria-pressed="false" aria-label={`${term}: ${meaning}`}>
           <div className="termIn"><div className="face"><small>{term}</small><strong className="mono">{value}</strong><span>{label}</span><span className="hint">{t.glossary.hint}</span></div><div className="face back"><small>{term}</small><p>{meaning}</p><span className="ex">{example}</span></div></div>
         </button>)}</div>
         <div className="glossaryCopy" data-reveal style={delay(150)}>

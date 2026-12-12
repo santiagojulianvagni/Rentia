@@ -69,6 +69,10 @@ export const configurationSections:NavItem[]=[
 export const accountSections:NavItem[]=[
   {id:'logros',label:'Mis logros',icon:Trophy},
 ];
+// Nombres de sección que se ven en la dirección. Las direcciones viejas (?section=configuracion) siguen andando.
+const SECTION_SLUGS:Record<string,string>={configuracion:'envios-y-comisiones',facturacion:'otros-canales'};
+export const sectionSlug=(id:string)=>SECTION_SLUGS[id]||id;
+export const sectionFromSlug=(slug:string|null)=>slug?Object.entries(SECTION_SLUGS).find(([,value])=>value===slug)?.[0]||slug:null;
 export const sections=[...overviewSections,...operationSections,...configurationSections,...accountSections];
 export const periodOptions=[{label:'7 días',days:7},{label:'30 días',days:30},{label:'90 días',days:90},{label:'365 días',days:365}];
 export type Integration={provider:string;external_store_id:string;scopes:string;status:string;connected_at:string};
@@ -340,6 +344,8 @@ export function RpDelta({current,previous,mode='relative',neutral=false}:{curren
   const threshold=mode==='points'?0.05:Math.max(0.01,Math.abs(previous)*0.001);
   if(Math.abs(difference)<threshold)return <span className="p-delta p-flat">{t('Sin cambios')}</span>;
   if(previous===0)return <span className="p-delta p-flat">{t('Sin historial anterior')}</span>;
+  // Con una base muy chica (por ejemplo, 1 orden el período anterior) el porcentaje no dice nada: "▲12538%".
+  if(mode==='relative'&&target>500)return <span className="p-delta p-flat" title={t('El período anterior tuvo valores muy bajos para comparar en porcentaje.')}>{t('Sin base de comparación')}</span>;
   const up=difference>0;
   const value=mode==='points'?`${shown.toFixed(1).replace('.',',')} pp`:`${shown.toFixed(1).replace('.',',')}%`;
   return <><span className={`p-delta ${neutral?'p-flat':up?'p-up':'p-down'}`}>{up?'▲':'▼'} {value}</span> <span className="p-sub p-deltaNote">{t('vs. período anterior')}</span></>;

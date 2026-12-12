@@ -71,6 +71,8 @@ export async function summarizeOrders(source:AsyncIterable<AnalyticsOrder>,setti
   const dimension=(key:keyof typeof dimensions)=>({complete:dimensions[key].complete,total:totals.orders,missing:totals.orders-dimensions[key].complete,percent:totals.orders?Math.round(dimensions[key].complete/totals.orders*100):0});
   const qualityDimensions={products:dimension('products'),shipping:dimension('shipping'),commissions:dimension('commissions'),taxes:dimension('taxes')};
   const weighted=totals.orders?Math.round(qualityDimensions.products.percent*.5+qualityDimensions.shipping.percent*.2+qualityDimensions.commissions.percent*.2+qualityDimensions.taxes.percent*.1):0;
-  const score=completeOrders===totals.orders?weighted:Math.min(99,weighted);
+  // Con reembolsos por conciliar o reclamos abiertos, la ganancia todavía puede cambiar: no llega a 100 ni a "Excelente".
+  const postSalePending=refundPending+openClaims;
+  const score=completeOrders===totals.orders&&!postSalePending?weighted:Math.min(postSalePending?89:99,weighted);
   return {totals,channels:[...channels.values()],timeline,channelTimelines:Object.fromEntries([...channelTimelines].map(([provider,points])=>[provider,[...points.values()].sort((a,b)=>a.date.localeCompare(b.date))])),latest:latest.reverse().map(order=>({...order,items:[]})),quality:{score,status:totals.orders===0?'empty':score>=90?'excellent':score>=70?'good':score>=40?'warning':'critical',totalOrders:totals.orders,completeOrders,coveredRevenue,coveredProfit,configurationSaved,dimensions:qualityDimensions,incompleteOrders:incompleteOrders.reverse(),postSale:{openClaims,refundOrders,refundPending,claimsUnchecked,refundLoss:totals.refundLoss,orders:postSaleOrders.reverse()}}};
 }

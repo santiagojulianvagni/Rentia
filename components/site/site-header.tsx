@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { ArrowRight, ChevronDown, Globe } from 'lucide-react';
+import { ArrowRight, ChevronDown, Globe, Menu } from 'lucide-react';
 import { landingProducts } from '../../lib/landing-products';
 import { LANG_NAME, LANG_PATH, LANGS, landingCopy, type Lang } from '../../lib/landing-i18n';
 import { productIcons } from './product-icons';
@@ -32,9 +32,23 @@ export default function SiteHeader({ home = false, lang = 'es' }: { home?: boole
       <div className="navActions">
         <details className="langPick">
           <summary aria-label={`${t.language}: ${LANG_NAME[lang]}`}><Globe aria-hidden="true"/>{lang.toUpperCase()}</summary>
-          <div className="langMenu">{LANGS.map(item => <a key={item} href={LANG_PATH[item]} hrefLang={item} lang={item} aria-current={item === lang ? 'true' : undefined}>{LANG_NAME[item]}</a>)}</div>
+          <div className="langMenu">{LANGS.map(item => <a key={item} href={LANG_PATH[item]} hrefLang={item} lang={item} aria-current={item === lang ? 'true' : undefined}>{LANG_NAME[item]}</a>)}
+            {/* Las páginas internas existen solo en español: avisamos que el cambio de idioma lleva al inicio. */}
+            {!home && <small className="langNote">Esta página está solo en español. Los otros idiomas te llevan al inicio.</small>}</div>
         </details>
         <Link className="login" href="/ingresar">{t.login}</Link><Link className="button small" href="/registro">{t.signup}</Link>
+        {/* Menú para pantallas chicas (sin JavaScript): las secciones y el ingreso, que arriba no entran. */}
+        <details className="mobileMenu">
+          <summary aria-label={t.menu}><Menu aria-hidden="true"/></summary>
+          <nav className="mobilePanel" aria-label={t.menu}>
+            <Link href={lang === 'es' ? '/producto' : `${LANG_PATH[lang]}#tour`}>{t.product}</Link>
+            <a href={`${anchor}#integraciones`}>{t.integrations}</a>
+            <a href={`${anchor}#precios`}>{t.pricing}</a>
+            <a href={`${anchor}#faq`}>{t.faq}</a>
+            {lang === 'es' && <Link href="/blog">{t.blog}</Link>}
+            <Link className="mobileLogin" href="/ingresar">{t.login}</Link>
+          </nav>
+        </details>
       </div>
     </div>
   </header>;

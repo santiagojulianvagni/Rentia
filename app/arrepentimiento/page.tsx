@@ -4,8 +4,9 @@ import LegalPage from '../../components/site/legal-page';
 import WithdrawalForm from '../../components/site/withdrawal-form';
 import { LEGAL_UPDATED } from '../../lib/legal';
 import '../landing-v2.css';
+import { siteOrigin } from '../../lib/site-origin';
 
-export const metadata: Metadata = { title: 'Botón de arrepentimiento — Rentia', description: 'Revocá tu contratación de Rentia dentro de los 10 días, sin cuenta y con código de trámite al instante.' };
+export const metadata: Metadata = { title: 'Botón de arrepentimiento — Rentia', description: 'Revocá tu contratación de Rentia dentro de los 10 días, sin cuenta y con código de trámite al instante.', alternates: { canonical: `${siteOrigin()}/arrepentimiento` } };
 
 export default function WithdrawalPage() {
   return <LegalPage eyebrow="Botón de arrepentimiento" title="Te arrepentiste: lo resolvemos." updated={LEGAL_UPDATED}

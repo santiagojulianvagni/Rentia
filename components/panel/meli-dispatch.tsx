@@ -81,7 +81,7 @@ export function MeliReputationCard({reputation,now}:{reputation:NonNullable<Meli
         <div className="p-repRow p-repHint"><small>{hint}</small>{metric.limit!==null&&metric.state!=='not_counted'&&<small>Límite <span className="p-mono">{formatRate(metric.limit)}</span></small>}</div>
       </li>;
     })}</ul>
-    <p className="p-shipFoot">Datos de Mercado Libre, actualizados <span>{formatShipBy(reputation.checkedAt,now)}</span>. La cuenta usa tus ventas de hoy: con cada venta nueva el margen crece.</p>
+    <p className="p-shipFoot">Datos de Mercado Libre, actualizados <span>{formatShipBy(reputation.checkedAt,now)}</span>. Los porcentajes se calculan sobre tus ventas recientes: cuantas más ventas tenés, más lejos quedás del límite.</p>
   </section>;
 }
 

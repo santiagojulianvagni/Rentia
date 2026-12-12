@@ -3965,5 +3965,7 @@
 "Desconectar Tiendanube":"Desconectar a Tiendanube",
 "Tiendanube se desconecta desinstalando Rentia desde tu Administrador Nube, en Aplicaciones. Te abrimos esa pantalla en otra pestaña: cuando la desinstales, Rentia corta la conexión sola. Las ventas ya importadas quedan guardadas.":"Para desconectar a Tiendanube, desinstale a Rentia no Administrador Nube, em Aplicativos. Abrimos essa tela em outra aba: quando você desinstalar, a Rentia encerra a conexão sozinha. As vendas já importadas ficam salvas.",
 "Ir a Tiendanube":"Ir para a Tiendanube",
-"Meta Ads se desconectó. Rentia ya no lee tus campañas.":"O Meta Ads foi desconectado. A Rentia não lê mais suas campanhas."
+"Meta Ads se desconectó. Rentia ya no lee tus campañas.":"O Meta Ads foi desconectado. A Rentia não lê mais suas campanhas.",
+"Sin base de comparación":"Sem base de comparação",
+"El período anterior tuvo valores muy bajos para comparar en porcentaje.":"O período anterior teve valores baixos demais para comparar em porcentagem."
 }

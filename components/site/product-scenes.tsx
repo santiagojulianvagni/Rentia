@@ -32,20 +32,20 @@ function ProfitScene({ uid, t }: { uid: string; t: Copy }) {
   </>;
 }
 
-// [name index in the copy, units, bar width, margin, tone]
+// [name index in the copy, units, bar width, margin, tone] — de mayor a menor margen, como dice el título.
 const productRows: Array<[number, number, number, string, 'g' | 'a' | 'r']> = [
   [0, 412, 72, '48%', 'g'],
   [1, 356, 58, '39%', 'g'],
   [2, 198, 44, '27%', 'a'],
-  [3, 640, 16, '9%', 'r'],
   [4, 281, 36, '22%', 'a'],
+  [3, 640, 16, '9%', 'r'],
 ];
 
 function ProductsScene({ t }: { t: Copy }) {
   return <>
     <div className="sceneTitle"><b>{t.productsTitle}</b><small>{t.last30}</small></div>
     <div className="table">
-      <div className="tr th"><span>{t.product}</span><span>{t.units}</span><span>{t.margin}</span><span/></div>
+      <div className="tr th"><span>{t.product}</span><span>{t.units}</span><span/><span>{t.margin}</span></div>
       {productRows.map(([name, units, width, margin, tone], index) => <div className="tr" key={name}>
         <b>{t.products[name]}</b><span className="mono">{units}</span>
         <div className={`mbar${tone === 'r' ? ' low' : ''}`}><i style={vars({ '--w': `${width}%`, '--i': index })}/></div>
@@ -56,13 +56,14 @@ function ProductsScene({ t }: { t: Copy }) {
   </>;
 }
 
-// [name index, bar width, color, tone, days left (null = no movement)]
+// [name index, bar width, color, tone, days left (null = no movement)] — los días se redondean siempre para abajo
+// (stock / ventas por día), y lo que no se mueve no lleva barra.
 const stockRows: Array<[number, number, string, string, number | null]> = [
   [3, 12, 'linear-gradient(90deg,#ff6678,#ff9aa5)', 'r', 6],
   [0, 34, 'linear-gradient(90deg,#f5c451,#ffe08a)', 'a', 14],
   [1, 78, 'linear-gradient(90deg,#21d4c2,#32d583)', 'g', 46],
-  [2, 66, 'linear-gradient(90deg,#21d4c2,#32d583)', 'g', 47],
-  [5, 52, '#3a5268', 'idle', null],
+  [2, 66, 'linear-gradient(90deg,#21d4c2,#32d583)', 'g', 46],
+  [5, 0, '#3a5268', 'idle', null],
 ];
 
 function InventoryScene({ t }: { t: Copy }) {

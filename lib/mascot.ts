@@ -73,6 +73,11 @@ export function dailyGreeting(days:SalesDay[],today:string,hour:number,lang:Lang
     const tail:Piece[]=yesterday.revenue>0?[{text:lang==='en'?' Yesterday closed at ':lang==='pt'?' Ontem fechou com ':' Ayer cerraste con '},{text:money(yesterday.revenue),strong:true},{text:'.'}]:[];
     return {pose:'saluda',pieces:[{text:lang==='en'?'No sales yet today.':lang==='pt'?'Ainda não entrou nenhuma venda hoje.':'Todavía no entró ninguna venta hoy.'},...tail]};
   }
+  // De madrugada el día recién empieza: se habla de ayer y de "cuando arranque el día", no de "mañana".
+  if(hour<5&&now.orders===0){
+    if(yesterday.revenue>0)return {pose:'duerme',pieces:[{text:lang==='en'?'It’s late. Yesterday closed at ':lang==='pt'?'Já é madrugada. Ontem fechou com ':'Es de madrugada. Ayer cerraste con '},{text:money(yesterday.revenue),strong:true},{text:lang==='en'?'. I’ll tell you how today goes once it gets going.':lang==='pt'?'. Quando o dia começar, te conto como vai.':'. Cuando arranque el día te cuento cómo viene.'}]};
+    return {pose:'duerme',pieces:[{text:lang==='en'?'It’s late. I’ll tell you how today goes once it gets going.':lang==='pt'?'Já é madrugada. Quando o dia começar, te conto como vai.':'Es de madrugada. Cuando arranque el día te cuento cómo viene.'}]};
+  }
   if(now.orders>0){
     const lead=lang==='en'?'Good work today: ':lang==='pt'?'Hoje você vendeu ':'Hoy llevás ';
     const tail=lang==='en'?` in sales. Tomorrow I’ll tell you how the day closed.`:lang==='pt'?`. Amanhã te conto como o dia fechou.`:` vendidos. Mañana te cuento cómo cerró el día.`;

@@ -47,6 +47,18 @@ export function calculateFixedAdditionalCosts(revenue:number,days:number,rules:C
   return additionalCosts(revenue,days,rules,periodEnd,'fixed');
 }
 
+// Un gasto mensual repartido por los días reales de cada mes (diciembre tiene 31, febrero 28 o 29),
+// igual que en Cashflow: un mes completo suma exactamente el monto mensual.
+export function prorateMonthly(amount:number,startMs:number,endMs:number) {
+  const dayMs=24*60*60*1000;let total=0,cursor=startMs;
+  while (cursor<endMs) {
+    const date=new Date(cursor),monthStart=Date.UTC(date.getUTCFullYear(),date.getUTCMonth(),1),next=Date.UTC(date.getUTCFullYear(),date.getUTCMonth()+1,1);
+    const days=(next-monthStart)/dayMs,until=Math.min(endMs,next);
+    total+=amount*((until-cursor)/dayMs)/days;cursor=until;
+  }
+  return total;
+}
+
 function additionalCosts(revenue:number,days:number,rules:CostRule[],periodEnd:Date,kind:'all'|'variable'|'fixed') {
   const dayMs=24*60*60*1000;
   const end=periodEnd.getTime();
@@ -56,7 +68,7 @@ function additionalCosts(revenue:number,days:number,rules:CostRule[],periodEnd:D
     const activeEnd=Math.min(end,dateValue(rule.ends_at,'end'));
     if (activeEnd<=activeStart) return sum;
     const activeDays=(activeEnd-activeStart)/dayMs;
-    if (rule.calculation==='fixed_monthly') return sum+Number(rule.amount||0)*activeDays/30;
+    if (rule.calculation==='fixed_monthly') return sum+prorateMonthly(Number(rule.amount||0),activeStart,activeEnd);
     return sum+Number(revenue||0)*Number(rule.percentage||0)/100*(activeDays/days);
   },0);
 }

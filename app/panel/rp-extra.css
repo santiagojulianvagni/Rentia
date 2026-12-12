@@ -923,3 +923,11 @@ dialog.p-confirm::backdrop{background:rgba(3,8,15,.6);backdrop-filter:blur(3px)}
 /* Buscadores con lupa: el campo no lleva fondo propio (la regla general de campos le ponía un recuadro adentro). */
 .p-root .p-search input:not([type="checkbox"]):not([type="radio"]):not([type="range"]){background:transparent!important;border:0!important;border-radius:0;box-shadow:none!important}
 .p-root .p-mpsRule{display:grid;gap:3px;align-content:start}.p-root .p-mpsRule b{font-size:15px;padding-top:6px}
+/* Estado de resultados en el celular: la columna Concepto queda fija y se avisa que la tabla se desliza. */
+.p-root .p-swipeHint{display:none;margin:0 0 6px;font-size:12px}
+@media (max-width:760px){
+  .p-root .p-swipeHint{display:block}
+  .p-root .p-stWrap{overflow-x:auto;-webkit-overflow-scrolling:touch}
+  .p-root .p-statement th:first-child,.p-root .p-statement td:first-child{position:sticky;left:0;z-index:1;background:#0b1626;box-shadow:6px 0 10px -8px rgba(0,0,0,.6)}
+  .p-root .p-statement{min-width:640px}
+}

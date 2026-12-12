@@ -4,6 +4,9 @@ import { getOrCreateSubscription } from '../db/database';
 import { teamEntitlement } from './plans';
 import type { RentiaUser } from './session';
 
+// Personas que incluye Enterprise hasta acordar otro cupo.
+export const ENTERPRISE_TEAM_SIZE=20;
+
 export type TeamCapacity={limit:number|null;used:number;active:number;pending:number;remaining:number;planName:string;overLimit:boolean};
 type Client=Awaited<ReturnType<typeof clerkClient>>;
 
@@ -28,11 +31,12 @@ export async function teamSnapshot(client:Client,user:RentiaUser) {
   const active=memberships.length+(ownerPresent?0:1);
   const subscription=await getOrCreateSubscription(user.id);
   const entitlement=teamEntitlement(subscription);
-  // Enterprise seats must be explicitly agreed, never inferred from a request.
+  // Enterprise: arranca con ENTERPRISE_TEAM_SIZE personas; un cupo mayor se acuerda con Rentia y se guarda
+  // en la organización (nunca se toma de un pedido).
   if(entitlement.limit===null) {
     const organization=await client.organizations.getOrganization({organizationId});
     const agreed=organization.privateMetadata.rentiaTeamLimit;
-    if(typeof agreed==='number'&&Number.isInteger(agreed)&&agreed>0) entitlement.limit=agreed;
+    entitlement.limit=typeof agreed==='number'&&Number.isInteger(agreed)&&agreed>0?agreed:ENTERPRISE_TEAM_SIZE;
   }
   const used=active+pending.length;
   const capacity:TeamCapacity={...entitlement,used,active,pending:pending.length,remaining:entitlement.limit===null?0:Math.max(0,entitlement.limit-used),overLimit:entitlement.limit!==null&&used>entitlement.limit};

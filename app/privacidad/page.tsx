@@ -3,8 +3,9 @@ import Link from 'next/link';
 import LegalPage from '../../components/site/legal-page';
 import { LEGAL, PRIVACY_UPDATED } from '../../lib/legal';
 import '../landing-v2.css';
+import { siteOrigin } from '../../lib/site-origin';
 
-export const metadata: Metadata = { title: 'Política de privacidad — Rentia', description: 'Qué datos usa Rentia, para qué, con quién se comparten y cómo pedir que los borremos.' };
+export const metadata: Metadata = { title: 'Política de privacidad — Rentia', description: 'Qué datos usa Rentia, para qué, con quién se comparten y cómo pedir que los borremos.', alternates: { canonical: `${siteOrigin()}/privacidad` } };
 
 export default function PrivacyPage() {
   return <LegalPage eyebrow="Política de privacidad" title="Tus datos, cuidados y bajo tu control." updated={PRIVACY_UPDATED}

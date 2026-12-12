@@ -4,6 +4,7 @@ import {Receipt,RefreshCw} from 'lucide-react';
 import {useEffect,useRef,useState} from 'react';
 import {meliAutoSyncDue,meliSyncAction,meliSyncMessage,type MeliView} from '../lib/mercadolibre-status';
 import {ConnectionUpdatedAt} from './connection-status';
+import {confirmDialog} from './panel/rp-confirm';
 
 // Mounted for the entire panel, not just the connections tab. Navigation does
 // not stop a historical import; roles only govern POSTs, never token access.
@@ -67,9 +68,15 @@ export function MercadoLibreIntegration({state,canManage,onBilling}:{state:Retur
   const {view,running,error,run}=state;
   const connected=view?.connection?.status==='connected',reauthorize=view?.connection?.status==='reauthorization_required';
   const action=meliSyncAction(view,running,canManage);
+  // Igual que Meta Ads: corta la conexión y borra el permiso; lo importado queda guardado.
+  async function disconnect() {
+    if (!await confirmDialog({title:'¿Desconectar Mercado Libre?',message:'Rentia deja de leer tus ventas y publicaciones de Mercado Libre y borra el permiso guardado. Lo que ya se importó queda en tu cuenta. Podés volver a conectarlo cuando quieras.',confirmLabel:'Desconectar',danger:true})) return;
+    const response=await fetch('/api/integrations/mercadolibre/disconnect',{method:'POST'}).catch(()=>null);
+    if (response?.ok) window.location.assign('/panel?section=integraciones&disconnected=mercadolibre');
+  }
   return <div className="p-card p-reveal p-integCard" style={{'--i':1} as React.CSSProperties}><div className="p-integ">
     <img className="p-logo32 p-lg" src="/brands/mercado-libre-icon.png" alt=""/>
     <div className="p-meta"><b>Mercado Libre</b>{view?.connection&&!reauthorize&&<span className={`p-chip ${connected?'p-g':'p-a'}`}>{connected?'✓ ':''}{action.badge}</span>}<p>Ventas, publicaciones, tarifas de venta y costos de envío informados.</p><small aria-live="polite">{error||meliSyncMessage(view)}</small>{view?.connection&&<><ConnectionUpdatedAt value={view.status?.last_completed_at}/><small>Hasta 12 meses de historial inicial · costos por SKU · devoluciones en revisión.</small>{onBilling&&<button className="p-linkBtn" type="button" onClick={onBilling}><Receipt className="p-i" aria-hidden="true"/>Ver desglose de cargos</button>}</>}</div>
-    <div className="p-actions">{view?.connection&&!reauthorize?<button type="button" className={`p-btn ${action.busy?'p-spin':''}`} onClick={()=>void run(true)} disabled={action.disabled} aria-busy={action.busy}><RefreshCw className="p-i" aria-hidden="true"/>{action.label}</button>:view?.available&&canManage?<a className="p-btn p-primary" href="/api/integrations/mercadolibre/start">{reauthorize?'Volver a autorizar':'Conectar'}</a>:<button type="button" className="p-btn" disabled>{canManage?'En preparación':'Acceso de consulta'}</button>}</div>
+    <div className="p-actions">{view?.connection&&!reauthorize?<button type="button" className={`p-btn ${action.busy?'p-spin':''}`} onClick={()=>void run(true)} disabled={action.disabled} aria-busy={action.busy}><RefreshCw className="p-i" aria-hidden="true"/>{action.label}</button>:view?.available&&canManage?<a className="p-btn p-primary" href="/api/integrations/mercadolibre/start">{reauthorize?'Volver a autorizar':'Conectar'}</a>:<button type="button" className="p-btn" disabled>{canManage?'En preparación':'Acceso de consulta'}</button>}{view?.connection&&canManage&&<button type="button" className="p-btn" onClick={()=>void disconnect()}>Desconectar</button>}</div>
   </div></div>;
 }

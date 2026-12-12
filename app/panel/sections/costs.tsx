@@ -6,6 +6,7 @@ import RpDate from '../../../components/panel/rp-date';
 import { FormEvent, useContext, useState } from 'react';
 import { Coins, CreditCard, Plus } from 'lucide-react';
 import { PhysicalStores, ExchangeRateSettings, CostRule, AccessContext, usePreferences, useMoney, parseCost } from '../shared';
+import { paymentMethodLabel } from '../../../lib/payment-methods';
 
 export function ExternalRevenueSection({onChanged}:{onChanged:()=>Promise<unknown>}) {
   return <PhysicalStores onChanged={onChanged} money={useMoney()} canManage={useContext(AccessContext)}/>;
@@ -78,7 +79,7 @@ export function AdvancedCostRules({rules,paymentMethods,onChanged}:{rules:CostRu
       <div className="p-blockHead"><span className="p-bIcon"><CreditCard aria-hidden="true"/></span><div><div className="p-num">04 · PAGOS PERSONALIZADOS</div><h3 id="custom-payment-title">Una regla para cada medio</h3><p>Para transferencias, pasarelas u otros medios sin cargo exacto ni estimación de Pago Nube. La regla reemplaza la comisión general; no se suma a ella.</p></div><span className="p-chip p-c">Se guarda al agregar</span></div>
       <form onSubmit={addCommission}><fieldset disabled={saving} className="p-cfgFields">
         <label className="p-field"><span className="p-fieldLabel">Medio de pago</span><span className="p-input"><input value={method} onChange={event=>{setMethod(event.target.value);setRuleState('')}} maxLength={80} placeholder="Escribí el nombre del medio" required/></span></label>
-        {!!paymentMethods.length&&<div className="p-detectedRow"><span className="p-sub">Detectados en el período seleccionado</span>{paymentMethods.map(value=><button key={value} type="button" className={`p-chipBtn ${method===value?'p-on':''}`} aria-pressed={method===value} onClick={()=>{setMethod(value);setRuleState('')}}>{value}</button>)}</div>}
+        {!!paymentMethods.length&&<div className="p-detectedRow"><span className="p-sub">Detectados en el período seleccionado</span>{paymentMethods.map(value=><button key={value} type="button" className={`p-chipBtn ${method===value?'p-on':''}`} aria-pressed={method===value} onClick={()=>{setMethod(value);setRuleState('')}}>{paymentMethodLabel(value)}</button>)}</div>}
         <div className="p-commRow"><label className="p-field"><span className="p-fieldLabel">Comisión porcentual</span><span className="p-input"><input type="number" min="0" max="100" step="0.01" value={commissionPercent} onChange={event=>setCommissionPercent(event.target.value)} inputMode="decimal" placeholder="0"/><span>%</span></span></label><span className="p-plus" aria-hidden="true">+</span><label className="p-field"><span className="p-fieldLabel">Fijo por orden</span><span className="p-input"><span>ARS</span><input type="number" min="0" step="0.01" value={commissionFixed} onChange={event=>setCommissionFixed(event.target.value)} inputMode="decimal" placeholder="0"/></span></label><button className="p-btn" type="submit" disabled={saving}><Plus className="p-i" aria-hidden="true"/>Agregar comisión</button></div>
         <small className="p-sub">El nombre debe coincidir con el medio informado en la orden. Completá el porcentaje, el monto fijo o ambos según tu acuerdo.</small>
       </fieldset></form>
