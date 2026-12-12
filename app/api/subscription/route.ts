@@ -162,7 +162,7 @@ export const POST=route({access:'manager',body:PlanBody,invalidBody:'invalid_pla
     const message=current.status==='active'||current.status==='past_due'
       ?`Listo, te diste de baja. No se te va a cobrar más y seguís con ${getPlan(current.plan_id).name} hasta el final del período pagado.`
       :'Listo, quitamos el plan que habías elegido. No se realizó ni se realizará ningún cobro.';
-    return {...serialize(user.id,subscription,orders,true,await getOrderQuota(user.id)),message};
+    return {...serialize(user.id,subscription,orders,true,await getOrderQuota(user.id),await checkoutInfo(user)),message};
   }
   const plan=RENTIA_PLANS.find(item=>item.id===body.planId);
   const billingCycle=body.billingCycle==='annual'?'annual':'monthly';
@@ -171,5 +171,5 @@ export const POST=route({access:'manager',body:PlanBody,invalidBody:'invalid_pla
   const subscription=await saveRequestedPlan(user.id,plan.id,billingCycle,TERMS_VERSION);
   if (!subscription) throw new HttpError(404,'account_not_found');
   const orders=await getOrderUsageLast30Days(user.id);
-  return {...serialize(user.id,subscription,orders,true,await getOrderQuota(user.id)),message:'Plan guardado. Todavía no se realizó ningún cobro.'};
+  return {...serialize(user.id,subscription,orders,true,await getOrderQuota(user.id),await checkoutInfo(user)),message:'Plan guardado. Todavía no se realizó ningún cobro.'};
 });

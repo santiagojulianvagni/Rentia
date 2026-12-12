@@ -3984,5 +3984,8 @@
 "Ticket promedio Shopify":"Shopify average order",
 "No hubo ventas de Shopify en este período.":"There were no Shopify sales in this period.",
 "No hubo ventas de Tiendanube en este período.":"There were no Tiendanube sales in this period.",
-"Importá tus ventas y productos de tu tienda.":"Import your sales and products from your store."
+"Importá tus ventas y productos de tu tienda.":"Import your sales and products from your store.",
+"Conexiones disponibles: Tiendanube, Shopify, Mercado Libre y Meta Ads":"Available connections: Tiendanube, Shopify, Mercado Libre and Meta Ads",
+"Facturación mensual en USD, en tu factura de Shopify.":"Monthly billing in USD, on your Shopify bill.",
+"Está en dólares y se suma a tu factura de Shopify. Shopify puede agregar los impuestos que correspondan en tu país.":"It is in US dollars and added to your Shopify bill. Shopify may add the taxes that apply in your country."
 }

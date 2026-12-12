@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { useReverification } from '@clerk/nextjs';
 import { isReverificationCancelledError } from '@clerk/nextjs/errors';
 import { CalendarDays, ShieldCheck, X } from 'lucide-react';
-import { SUBSCRIPTION_SUMMARY } from '../../lib/terms';
+import { subscriptionSummary } from '../../lib/terms';
 import { formatArs, rateDate, type OfficialRate } from '../plan-configurator';
 
 type Plan={id:string;name:string;monthlyPrice:number|null};
@@ -25,7 +25,7 @@ export function ConfirmPlanDialog({plan,annual,saving,officialRate=null,checkout
       <div className="p-drawerBody">
         {price!==null&&officialRate&&!shopify&&<div className="p-arsCalc"><span>Referencia de hoy</span><b className="p-mono">USD {usd(price)} × ${formatArs(officialRate.sell)} = ARS {formatArs(price*officialRate.sell)}</b><small>Dólar oficial, venta{rateDate(officialRate.updatedAt)?`, del ${rateDate(officialRate.updatedAt)}`:''}. Cada cobro usa la cotización del día anterior, así que el monto en pesos puede variar.</small></div>}
         <b style={{display:'block',marginBottom:8}}>Antes de confirmar</b>
-        <ul className="p-incl">{SUBSCRIPTION_SUMMARY.map(item=><li key={item}><ShieldCheck aria-hidden="true"/>{item}</li>)}</ul>
+        <ul className="p-incl">{subscriptionSummary(checkout?.provider).map(item=><li key={item}><ShieldCheck aria-hidden="true"/>{item}</li>)}</ul>
         <label className="p-check"><input type="checkbox" checked={accepted} onChange={event=>setAccepted(event.target.checked)}/> <span>Leí y acepto los <a href="/terminos" target="_blank" rel="noopener noreferrer" style={{color:'var(--cyan)'}}>Términos y condiciones</a> y la <a href="/privacidad" target="_blank" rel="noopener noreferrer" style={{color:'var(--cyan)'}}>Política de privacidad</a>.</span></label>
         {checkout&&shopify?<>
           <p className="p-note" style={{margin:'14px 0 0'}}>Te llevamos a Shopify para aprobar el cobro. Se suma a tu factura de Shopify, en dólares, y se renueva solo {annual?'cada año':'cada mes'}. Si todavía te quedan días de prueba, el primer cobro llega cuando terminan. Podés darte de baja cuando quieras desde acá.</p>

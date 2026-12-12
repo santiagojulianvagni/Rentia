@@ -10,3 +10,9 @@ export const SUBSCRIPTION_SUMMARY=[
   'Si te das de baja, no se te cobra más y seguís usando el plan hasta el final del período ya pagado.',
   'Después pasás al plan Gratis: tus datos e historial se conservan.',
 ];
+
+// Con Shopify el cobro va en dólares en la factura de Shopify: no hay pesos ni dólar oficial.
+export const SHOPIFY_PRICE_TERM='Está en dólares y se suma a tu factura de Shopify. Shopify puede agregar los impuestos que correspondan en tu país.';
+export function subscriptionSummary(provider?:'mercadopago'|'shopify') {
+  return provider==='shopify'?SUBSCRIPTION_SUMMARY.map((item,index)=>index===1?SHOPIFY_PRICE_TERM:item):SUBSCRIPTION_SUMMARY;
+}

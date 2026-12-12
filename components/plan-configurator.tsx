@@ -20,6 +20,7 @@ type Props={
   publicPricing?:boolean;
   officialRate?:OfficialRate|null;
   checkoutEnabled?:boolean;
+  shopifyBilling?:boolean;
 };
 
 export type OfficialRate={sell:number;updatedAt:string|null};
@@ -29,7 +30,7 @@ export const rateDate=(value:string|null)=>value?new Intl.DateTimeFormat('es-AR'
 const formatNumber=(value:number)=>new Intl.NumberFormat('es-AR',{minimumFractionDigits:Number.isInteger(value)?0:2,maximumFractionDigits:2}).format(value);
 const capacity=(plan:RentiaPlan)=>plan.orders===null?'Más de 10.000':`Hasta ${formatNumber(plan.orders)}`;
 
-export default function PlanConfigurator({plans,initialPlanId='growth',recommendedPlanId,usageOrders,annual,onAnnualChange,onChoose,currentPlanId,requestedPlanId,requestedBillingCycle,savingPlanId,canManage=true,publicPricing=false,officialRate=null,checkoutEnabled=false}:Props) {
+export default function PlanConfigurator({plans,initialPlanId='growth',recommendedPlanId,usageOrders,annual,onAnnualChange,onChoose,currentPlanId,requestedPlanId,requestedBillingCycle,savingPlanId,canManage=true,publicPricing=false,officialRate=null,checkoutEnabled=false,shopifyBilling=false}:Props) {
   const initialIndex=Math.max(0,plans.findIndex(plan=>plan.id===initialPlanId));
   const [sliderPosition,setSliderPosition]=useState(initialIndex);
   const [dragging,setDragging]=useState(false);
@@ -74,13 +75,13 @@ export default function PlanConfigurator({plans,initialPlanId='growth',recommend
           <div key={plan.id} className="p-swap">
             <h3 style={{fontSize:24,margin:'8px 0 2px'}}>{plan.name}</h3><p className="p-sub" style={{margin:'0 0 10px'}}>{plan.description}</p>
             <div aria-live="polite" aria-atomic="true">{quote.monthlyEquivalent===null?<b className="p-mono" style={{fontSize:32}}>A medida</b>:<><b className="p-mono" style={{fontSize:32}}>USD {formatNumber(quote.monthlyEquivalent)}</b><span className="p-sub"> / mes{annual?' · equivalente anual':''}</span></>}</div>
-            <p className="p-sub" style={{margin:'2px 0 0'}}>{quote.monthlyEquivalent===null?'Una propuesta pensada para tu operación.':quote.total===0?'Sin costo. Sin tarjeta.':annual?<>USD {formatNumber(quote.total!)} facturados al año · <b style={{color:'var(--green)'}}>Ahorrás USD {formatNumber(quote.savings)}</b></>:'Facturación mensual. Precio final en USD, con IVA incluido.'}</p>
+            <p className="p-sub" style={{margin:'2px 0 0'}}>{quote.monthlyEquivalent===null?'Una propuesta pensada para tu operación.':quote.total===0?'Sin costo. Sin tarjeta.':annual?<>USD {formatNumber(quote.total!)} facturados al año · <b style={{color:'var(--green)'}}>Ahorrás USD {formatNumber(quote.savings)}</b></>:shopifyBilling?'Facturación mensual en USD, en tu factura de Shopify.':'Facturación mensual. Precio final en USD, con IVA incluido.'}</p>
             {officialRate&&quote.total?<p className="p-arsRef">Hoy serían <b>ARS {formatArs(quote.total*officialRate.sell)}</b> {annual?'por año':'por mes'} · dólar oficial ${formatArs(officialRate.sell)}{rateDate(officialRate.updatedAt)?` del ${rateDate(officialRate.updatedAt)}`:''}. Se cobra a la cotización del día anterior a cada cobro.</p>:null}
             <div className="p-kv" style={{marginTop:12}}><span>Órdenes por mes</span><b>{plan.orders===null?'+10.000':formatNumber(plan.orders)}</b></div><div className="p-kv"><span>Usuarios</span><b>{plan.users===null?'A medida':plan.users}</b></div><div className="p-kv"><span>Historial visible</span><b>{plan.history}</b></div>
           </div>
           <small className="p-sub" style={{display:'block',margin:'8px 0'}}>El cupo incluye al propietario. Cada invitación pendiente reserva un lugar hasta que se acepta, vence o se cancela.</small>
           <b style={{fontSize:13}}>Todo claro, desde el primer día.</b>
-          <ul className="p-incl">{['Dashboard de ventas y rentabilidad','Costos de productos, envíos y comisiones','Órdenes, productos e inventario','Conexiones disponibles: Tiendanube, Mercado Libre y Meta Ads','Informes y comparación entre períodos'].map(item=><li key={item}><Check aria-hidden="true"/>{item}</li>)}<li><Check aria-hidden="true"/>Soporte {plan.support.toLowerCase()}</li></ul>
+          <ul className="p-incl">{['Dashboard de ventas y rentabilidad','Costos de productos, envíos y comisiones','Órdenes, productos e inventario',publicPricing?'Conexiones disponibles: Tiendanube, Mercado Libre y Meta Ads':'Conexiones disponibles: Tiendanube, Shopify, Mercado Libre y Meta Ads','Informes y comparación entre períodos'].map(item=><li key={item}><Check aria-hidden="true"/>{item}</li>)}<li><Check aria-hidden="true"/>Soporte {plan.support.toLowerCase()}</li></ul>
           {publicPricing?<a className="p-btn p-primary" style={{width:'100%'}} href={`/registro?plan=${plan.id}&billing=${annual?'annual':'monthly'}`}>{plan.id==='free'?'Empezar gratis':plan.id==='enterprise'?'Consultar por Enterprise':'Probar 14 días'}<ArrowRight size={17} aria-hidden="true"/></a>:<button type="button" className="p-btn p-primary" style={{width:'100%'}} disabled={locked} onClick={()=>onChoose?.(plan.id)}>{actionLabel}{!locked&&<ArrowRight size={17} aria-hidden="true"/>}</button>}
           <p className="p-sub" style={{fontSize:12,margin:'8px 0 0',display:'flex',gap:6,alignItems:'center'}}><ShieldCheck size={14} aria-hidden="true"/>{publicPricing?'14 días de prueba. No pedimos tarjeta.':!canManage?'Solo un administrador puede guardar el plan.':saved?'Esta preferencia no generó ningún cobro.':current?'La simulación no modifica tu suscripción.':'Solo guardamos tu preferencia. No se cobra todavía.'}</p>
         </div>
