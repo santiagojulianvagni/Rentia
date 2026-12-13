@@ -90,7 +90,7 @@ async function main(){
   const variant=(await sql.pg.query("SELECT sku,price,cost,stock FROM product_variants WHERE provider='shopify'")).rows[0];
   assert.deepEqual([variant.sku,Number(variant.price),Number(variant.cost),Number(variant.stock)],['REM-M',20000,8000,7]);
   const orders=(await sql.pg.query("SELECT external_order_id,order_number,payment_status,status,total,ship_province,ship_city,payment_method FROM orders WHERE provider='shopify' ORDER BY external_order_id")).rows;
-  assert.deepEqual(orders.map(row=>[row.external_order_id,row.order_number,row.payment_status,row.status,Number(row.total),row.ship_province,row.ship_city,row.payment_method]),[['1001','1001','paid','open',23000,'Buenos Aires','La Plata','mercado_pago'],['1002','1002','paid','open',43000,'Buenos Aires','La Plata','mercado_pago']]);
+  assert.deepEqual(orders.map(row=>[row.external_order_id,row.order_number,row.payment_status,row.status,Number(row.total),row.ship_province,row.ship_city,row.payment_method]),[['1001','1001','paid','open',23000,null,null,'mercado_pago'],['1002','1002','paid','open',43000,null,null,'mercado_pago']]);
   assert.equal((await sql.pg.query("SELECT landing_utm FROM orders WHERE provider='shopify' AND external_order_id='1002'")).rows[0].landing_utm,'utm_source=facebook&utm_campaign=verano&fbclid=1','campaña de origen de la venta');
   assert.equal(await shopify.syncShopifyCheckouts('store-a'),1);
   const cart=(await sql.pg.query("SELECT external_id,total,units,contact_encrypted FROM abandoned_checkouts WHERE provider='shopify'")).rows[0];

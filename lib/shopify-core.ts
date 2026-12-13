@@ -1,5 +1,5 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
-import { customerKey, landingUtm, placeName } from './order-customer';
+import { customerKey, landingUtm } from './order-customer';
 import type { AbandonedCart } from './abandoned-carts';
 import type { SyncedOrder, SyncedProduct } from '../db/database';
 
@@ -85,7 +85,7 @@ const idOf=(node:UnknownRecord)=>text(node.legacyResourceId)||text(node.id).spli
 export function normalizeShopifyOrder(order:UnknownRecord,costs:Map<string,number>):SyncedOrder|null {
   const externalId=idOf(order);
   if(!externalId)return null;
-  const customer=record(order.customer),address=record(order.shippingAddress);
+  const customer=record(order.customer);
   const customerId=idOf(customer);
   const gateway=list(order.paymentGatewayNames).map(text).filter(Boolean)[0]||null;
   const items=list(record(order.lineItems).nodes).map((value,index)=>{
@@ -94,7 +94,6 @@ export function normalizeShopifyOrder(order:UnknownRecord,costs:Map<string,numbe
     const quantity=nullableNumber(item.currentQuantity)??number(item.quantity);
     return {externalLineId:idOf(item)||`${externalId}-${index}`,productId:idOf(product)||null,variantId,name:text(item.name)||'Producto',sku:text(item.sku)||null,quantity:Math.max(0,Math.round(quantity)),unitPrice:money(item.originalUnitPriceSet),unitCost:variantId?costs.get(variantId)||0:0};
   }).filter(item=>item.quantity>0);
-  const province=text(address.province),city=text(address.city);
   return {
     externalId,number:text(order.name).replace(/^#/,'')||null,currency:text(order.currencyCode)||'ARS',
     status:text(order.cancelledAt)?'cancelled':order.closed===true?'closed':'open',
@@ -106,7 +105,8 @@ export function normalizeShopifyOrder(order:UnknownRecord,costs:Map<string,numbe
     total:money(order.currentTotalPriceSet??order.totalPriceSet),subtotal:money(order.currentSubtotalPriceSet??order.subtotalPriceSet),discount:money(order.currentTotalDiscountsSet??order.totalDiscountsSet),
     createdAt:text(order.createdAt)||new Date().toISOString(),updatedAt:text(order.updatedAt)||null,
     customerKey:customerId?customerKey('shopify',customerId):null,
-    province:province?placeName(province):null,city:city?placeName(city):null,
+    // La dirección es un dato protegido de nivel 2 en Shopify: por ahora no se pide, así que no hay provincia ni ciudad.
+    province:null,city:null,
     shippingMethod:text(record(order.shippingLine).title)||null,storefront:text(order.sourceName)||null,
     landingUtm:shopifyLandingUtm(order),
     items,
@@ -163,7 +163,7 @@ export function normalizeShopifyProduct(product:UnknownRecord):SyncedProduct|nul
 export const SHOPIFY_PAGE_SIZE=20;
 const ORDER_FIELDS=`id legacyResourceId name createdAt updatedAt cancelledAt closed displayFinancialStatus displayFulfillmentStatus currencyCode paymentGatewayNames sourceName
   currentTotalPriceSet{shopMoney{amount}} currentSubtotalPriceSet{shopMoney{amount}} currentTotalDiscountsSet{shopMoney{amount}}
-  customer{id legacyResourceId} shippingAddress{province city} shippingLine{title}
+  customer{id legacyResourceId} shippingLine{title}
   customerJourneySummary{lastVisit{landingPage utmParameters{source medium campaign content term}} firstVisit{landingPage utmParameters{source medium campaign content term}}}
   lineItems(first:40){nodes{id name sku quantity currentQuantity variant{id legacyResourceId} product{id legacyResourceId} originalUnitPriceSet{shopMoney{amount}}}}`;
 const PRODUCT_FIELDS=`id legacyResourceId title status productType createdAt updatedAt featuredMedia{preview{image{url}}}
