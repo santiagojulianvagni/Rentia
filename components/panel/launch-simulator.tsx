@@ -50,7 +50,7 @@ export default function LaunchSimulator({money}:{money:(value:number)=>string}) 
       .catch(()=>undefined);
   },[]);
 
-  const head=<div className="p-head"><div><div className="p-eyebrow">ANTES DE LANZAR</div><h1>Simulador de <em>lanzamiento</em></h1><p>Cargá el precio y el costo de un producto nuevo o de un combo y mirá cuánto te deja de verdad, con las comisiones, impuestos y envíos reales de tu tienda.</p></div></div>;
+  const head=<div className="p-head"><div><div className="p-eyebrow">ANTES DE LANZAR</div><h1 data-i18n-group="">Simulador de <em>lanzamiento</em></h1><p>Cargá el precio y el costo de un producto nuevo o de un combo y mirá cuánto te deja de verdad, con las comisiones, impuestos y envíos reales de tu tienda.</p></div></div>;
   if(error)return <>{head}<div className="p-card p-empty">No pudimos cargar tus costos de los últimos 60 días. Probá de nuevo en unos minutos.</div></>;
   if(!channels)return <>{head}<div className="p-card p-empty">Buscando tus costos reales…</div></>;
   if(!channels.length)return <>{head}<div className="p-card p-empty">Necesitamos ventas de los últimos 60 días para conocer tus comisiones, impuestos y envíos.</div></>;

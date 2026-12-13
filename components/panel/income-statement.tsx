@@ -73,7 +73,7 @@ export default function IncomeStatement({money,storeName}:{money:(value:number)=
   }
 
   return <>
-    <div className="p-head"><div><div className="p-eyebrow">FINANZAS</div><h1>Estado de <em>resultados</em></h1><p>Lo que facturaste, lo que costó y lo que te quedó, mes por mes. Listo para descargar y mandarle a tu contador.</p></div>
+    <div className="p-head"><div><div className="p-eyebrow">FINANZAS</div><h1 data-i18n-group="">Estado de <em>resultados</em></h1><p>Lo que facturaste, lo que costó y lo que te quedó, mes por mes. Listo para descargar y mandarle a tu contador.</p></div>
       <div className="p-actions">
         <span className="p-input p-stMonth"><RpSelect value={month} onChange={event=>setMonth(event.target.value)} aria-label="Mes">{months.map(value=><option key={value} value={value}>{monthLabel(value)}</option>)}</RpSelect></span>
         <button type="button" className="p-btn" onClick={downloadExcel} disabled={loading||!state?.current}><Download className="p-i" aria-hidden="true"/>Descargar Excel</button>
