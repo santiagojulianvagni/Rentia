@@ -4589,5 +4589,12 @@
 "Costo exacto · cargado por la tienda":"Exact cost · entered by the store",
 "Mercado Libre · cargo pendiente":"Mercado Libre · fee pending",
 "Pago Nube · calculada con tarifa pública":"Pago Nube · calculated with public rate",
-"Sin costo de pago informado":"No payment fee reported"
+"Sin costo de pago informado":"No payment fee reported",
+"NO PUDIMOS ENTRAR SOLOS":"WE COULDN'T SIGN YOU IN",
+"Ingresá para seguir":"Sign in to continue",
+"El acceso desde Shopify venció o ya se usó. Tu tienda sigue conectada: ingresá con tu cuenta o volvé a abrir Rentia desde Shopify.":"The access from Shopify expired or was already used. Your store is still connected: sign in with your account or open Rentia again from Shopify.",
+"SHOPIFY CONECTADA":"SHOPIFY CONNECTED",
+"Entrando a Rentia…":"Opening Rentia…",
+"Estamos abriendo tu cuenta. Tu tienda ya está conectada y las ventas se empiezan a cargar.":"We're opening your account. Your store is already connected and your sales are starting to load.",
+"Al entrar aceptás los":"By continuing you accept the"
 }

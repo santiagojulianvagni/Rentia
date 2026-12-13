@@ -1,9 +1,8 @@
 import { auth, clerkClient, currentUser } from '@clerk/nextjs/server';
 import { NextResponse } from 'next/server';
-import { getAccount, getAccountByEmail, getSettings, getStoreIdentityByOrganization, getStoreIdentityByOwner, recordError, saveAccount, saveAccountContact, saveStoreIdentityLink } from '../../../../db/database';
+import { getAccount, getAccountByEmail, getSettings, getStoreIdentityByOrganization, getStoreIdentityByOwner, recordError } from '../../../../db/database';
 import { notify, storeName as storeName_ } from '../../../../lib/notifications';
-import { parseBusinessProfile } from '../../../../lib/business-profile';
-import { saveBusinessProfile } from '../../../../db/database';
+import { createStoreAccount } from '../../../../lib/store-account';
 import { welcomeEmail } from '../../../../lib/email/templates';
 import { TRIAL_DAYS } from '../../../../lib/plans';
 
@@ -51,32 +50,14 @@ async function bootstrap(request:Request) {
   // Validate before creating the organization or persisting an account.
   if (phoneDigits&&(phoneDigits.length<6||phoneDigits.length>13)) return NextResponse.json({error:'invalid_phone'},{status:400});
   if (storeName.length>200||ownerName.length>200) return NextResponse.json({error:'invalid_details'},{status:400});
-  const storeUserId=legacyAccount?.user_id || `rentia:${crypto.randomUUID()}`;
-
-  const organization=await client.organizations.createOrganization({
-    name:storeName,
-    createdBy:userId,
-    privateMetadata:{storeUserId},
-  });
-
-  try {
-    await saveAccount({userId:storeUserId,email:primaryEmail.toLowerCase(),name:ownerName,store:storeName});
-    await saveBusinessProfile(storeUserId,parseBusinessProfile(body as Record<string,unknown>));
-    if (phoneDigits) {
-      await saveAccountContact({userId:storeUserId,phoneCountry:'AR',phoneNumber:phoneDigits,phoneE164:`+54${phoneDigits}`});
-    }
-    await saveStoreIdentityLink({storeUserId,organizationId:organization.id,ownerClerkUserId:userId});
-  } catch (error) {
-    await client.organizations.deleteOrganization(organization.id).catch(()=>undefined);
-    throw error;
-  }
+  const {storeUserId,organizationId}=await createStoreAccount({clerkUserId:userId,email:primaryEmail,storeName,ownerName,storeUserId:legacyAccount?.user_id,profile:body as Record<string,unknown>,phoneDigits});
 
   // Una tienda que ya existía (por ejemplo, al pasar el inicio de sesión a otra instancia de
   // Clerk) se reconecta por email con todos sus datos y no repite la elección de canales.
   const needsChannels=legacyAccount?!await getSettings(storeUserId):true;
   // Mail de bienvenida solo para tiendas nuevas (una vez por cuenta).
   if (!legacyAccount) await notify(storeUserId,'welcome','account',account=>welcomeEmail({ownerName:account.owner_name,storeName:storeName_(account),trialDays:TRIAL_DAYS}));
-  return NextResponse.json({ok:true,organizationId:organization.id,account:await getAccount(storeUserId),migrated:Boolean(legacyAccount),needsChannels});
+  return NextResponse.json({ok:true,organizationId,account:await getAccount(storeUserId),migrated:Boolean(legacyAccount),needsChannels});
 }
 
 // Clerk and database failures are logged with the provider's error code, so a

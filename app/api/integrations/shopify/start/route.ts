@@ -20,12 +20,14 @@ export async function GET(request:Request) {
   if (!fromShopify) {
     if (!user) return NextResponse.redirect(new URL('/ingresar',request.url));
     if (!canManageRentia(user)) return panel('forbidden');
-  } else if (await getIntegrationUser('shopify',shop)) {
-    // La tienda ya está conectada: abrir Rentia desde Shopify lleva directo al panel.
-    return NextResponse.redirect(new URL('/panel',request.url));
   }
+  // Abrir Rentia desde Shopify con la tienda ya conectada: si ya hay sesión en esa cuenta, directo
+  // al panel; si no, se pasa por el permiso de Shopify (sin pantalla, ya está aprobado) y la vuelta
+  // abre la cuenta de la tienda.
+  const connected=fromShopify?await getIntegrationUser('shopify',shop):null;
+  if (connected&&user?.id===connected.user_id) return NextResponse.redirect(new URL('/panel',request.url));
   const state=crypto.randomUUID().replaceAll('-','');
-  if (user&&canManageRentia(user)) await createOAuthState(user.id,'shopify',state);
+  if (user&&canManageRentia(user)&&!connected) await createOAuthState(user.id,'shopify',state);
   const response=NextResponse.redirect(shopifyAuthorizeUrl(shop,state,request.url));
   response.headers.append('set-cookie',shopifyStateCookie(state));
   return response;

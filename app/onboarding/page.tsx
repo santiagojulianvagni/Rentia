@@ -6,6 +6,7 @@ import Link from 'next/link';
 import { onboardingRequest, OnboardingRequestError } from '../../lib/onboarding-request';
 import { BUSINESS_CATEGORIES, GOAL_SECTION, MAIN_GOALS, MONTHLY_ORDERS, SUGGESTED_PLAN, TAX_CONDITIONS } from '../../lib/business-profile';
 import SignedOutCard, { StatusCard } from '../../components/signed-out-card';
+import { NEXT_KEY } from '../../lib/after-onboarding';
 
 type Step='checking'|'store'|'channels'|'connections';
 type Channel='tiendanube'|'shopify'|'mercadolibre';
@@ -30,7 +31,8 @@ export default function Onboarding() {
   const [taxCondition,setTaxCondition]=useState('');
   const [goal,setGoal]=useState('');
   // El panel abre en lo que la persona dijo que más le importa.
-  const landing=()=>`/panel?section=${GOAL_SECTION[goal]||'resumen'}`;
+  // Después del ingreso directo desde Shopify, sigue a la pantalla que se pidió (por ejemplo, Integraciones).
+  const landing=()=>{ const next=window.sessionStorage.getItem(NEXT_KEY); if(next){ window.sessionStorage.removeItem(NEXT_KEY); if(/^\/panel(\?|$)/.test(next)) return next; } return `/panel?section=${GOAL_SECTION[goal]||'resumen'}`; };
   const [channels,setChannels]=useState<Channel[]>(['tiendanube']);
   const [shopifyShop,setShopifyShop]=useState('');
   const [saving,setSaving]=useState(false);

@@ -1,0 +1,72 @@
+import { clerkClient } from '@clerk/nextjs/server';
+import { NextResponse } from 'next/server';
+import { getAccountByEmail, getStoreIdentityByAccount, saveChannels } from '../db/database';
+import { notify, storeName as accountStoreName } from './notifications';
+import { welcomeEmail } from './email/templates';
+import { TRIAL_DAYS } from './plans';
+import { shopifyGraphql } from './shopify';
+import { createStoreAccount } from './store-account';
+
+// Ingreso directo desde Shopify: quien instala Rentia desde la tienda de apps entra al panel sin
+// registrarse. El permiso de Shopify (OAuth) prueba que la persona administra esa tienda; con eso
+// Rentia crea la cuenta con el mail del dueño de la tienda o, si la tienda ya estaba conectada,
+// abre la cuenta que la tiene. La sesión se abre con un pase de un solo uso que vence en minutos.
+
+export const SHOP_OWNER_QUERY=`query RentiaShopOwner{shop{name email shopOwnerName}}`;
+const TICKET_SECONDS=300;
+const EMAIL=/^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+const text=(value:unknown)=>typeof value==='string'?value.trim():'';
+
+export async function shopifyOwner(shop:string,token:string) {
+  const data=await shopifyGraphql(shop,token,SHOP_OWNER_QUERY);
+  const info=(data as {shop?:Record<string,unknown>}).shop||{};
+  const email=text(info.email).toLowerCase();
+  if (!EMAIL.test(email)||email.length>254) return null;
+  const storeName=text(info.name).slice(0,120)||shop.replace(/\.myshopify\.com$/,'');
+  const ownerName=text(info.shopOwnerName).slice(0,120)||email.split('@')[0];
+  return {email,storeName,ownerName};
+}
+
+export type DirectAccount={storeUserId:string;clerkUserId:string};
+export type DirectResult={created:true;account:DirectAccount}|{created:false;reason:'no_email'|'email_in_use'};
+
+// Crea la cuenta de Rentia para una tienda nueva. Si el mail ya tiene cuenta (en Rentia o en el
+// inicio de sesión), no se entra solo: esa persona tiene que ingresar con su contraseña, para que
+// nadie pueda abrir una cuenta ajena poniendo ese mail en su tienda.
+export async function createDirectAccount(shop:string,token:string):Promise<DirectResult> {
+  const owner=await shopifyOwner(shop,token);
+  if (!owner) return {created:false,reason:'no_email'};
+  if (await getAccountByEmail(owner.email)) return {created:false,reason:'email_in_use'};
+  const client=await clerkClient();
+  const existing=await client.users.getUserList({emailAddress:[owner.email],limit:1});
+  if (existing.totalCount>0||existing.data.length) return {created:false,reason:'email_in_use'};
+  const [firstName,...rest]=owner.ownerName.split(/\s+/);
+  const user=await client.users.createUser({emailAddress:[owner.email],firstName:firstName||undefined,lastName:rest.join(' ')||undefined,skipPasswordRequirement:true,legalAcceptedAt:new Date()});
+  try {
+    const {storeUserId}=await createStoreAccount({clerkUserId:user.id,email:owner.email,storeName:owner.storeName,ownerName:owner.ownerName});
+    await saveChannels(storeUserId,['shopify']);
+    await notify(storeUserId,'welcome','account',account=>welcomeEmail({ownerName:account.owner_name,storeName:accountStoreName(account),trialDays:TRIAL_DAYS})).catch(()=>undefined);
+    return {created:true,account:{storeUserId,clerkUserId:user.id}};
+  } catch (error) {
+    await client.users.deleteUser(user.id).catch(()=>undefined);
+    throw error;
+  }
+}
+
+// Dueño (en el inicio de sesión) de la cuenta de Rentia que tiene la tienda.
+export async function ownerClerkUser(storeUserId:string) {
+  return (await getStoreIdentityByAccount(storeUserId))?.owner_clerk_user_id||null;
+}
+
+export async function signInTicket(clerkUserId:string) {
+  const client=await clerkClient();
+  return (await client.signInTokens.createSignInToken({userId:clerkUserId,expiresInSeconds:TICKET_SECONDS})).token;
+}
+
+// El pase va después de "#": el navegador no lo manda al servidor ni queda en los registros.
+export function ticketRedirect(requestUrl:string,ticket:string,next:string) {
+  const target=new URL('/ingresar/shopify',requestUrl);
+  target.hash=new URLSearchParams({ticket,next}).toString();
+  return NextResponse.redirect(target);
+}

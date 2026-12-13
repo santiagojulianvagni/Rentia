@@ -7,7 +7,15 @@ const SECRET='shopify-fixture-secret';
 const env={SHOPIFY_CLIENT_ID:'fixture-client',SHOPIFY_CLIENT_SECRET:SECRET,TOKEN_ENCRYPTION_KEY:Buffer.alloc(32,7).toString('base64'),RENTIA_PUBLIC_ORIGIN:'https://fixture.example.invalid'};
 let user={id:'store-a',role:'owner',clerkUserId:'fixture-owner'};
 const redirect=(url,status=307)=>new Response(null,{status,headers:{location:String(url)}});
-const load=createLoader({env,session:{getRentiaUser:async()=>user,canManageRentia:v=>['owner','admin'].includes(v.role)},nextServer:{NextResponse:{json:Response.json,redirect}}});
+// Clerk (inicio de sesión) simulado: usuarios, equipos y pases de un solo uso.
+const clerk={users:[],orgs:[],tickets:[],existingEmails:new Set()};
+const clerkClient=async()=>({
+  users:{getUserList:async({emailAddress})=>{const hit=clerk.existingEmails.has(emailAddress[0]);return {data:hit?[{id:'clerk-existing'}]:[],totalCount:hit?1:0};},createUser:async params=>{const created={id:'clerk-new-'+(clerk.users.length+1),...params};clerk.users.push(created);return created;},deleteUser:async()=>undefined},
+  organizations:{createOrganization:async params=>{const org={id:'org-'+(clerk.orgs.length+1),...params};clerk.orgs.push(org);return org;},deleteOrganization:async()=>undefined},
+  signInTokens:{createSignInToken:async({userId,expiresInSeconds})=>{assert.ok(expiresInSeconds<=300,'el pase vence en minutos');clerk.tickets.push(userId);return {token:'ticket-'+userId};}},
+});
+const load=createLoader({env,session:{getRentiaUser:async()=>user,canManageRentia:v=>['owner','admin'].includes(v.role)},nextServer:{NextResponse:{json:Response.json,redirect}},extra:specifier=>specifier==='@clerk/nextjs/server'?{clerkClient,auth:async()=>({}),currentUser:async()=>null}:undefined});
+let ownerEmail='store-a@example.invalid';
 const core=load('lib/shopify-core.ts');
 const client=load('db/client.ts'),database=load('db/database.ts'),shopify=load('lib/shopify.ts'),billing=load('lib/shopify-billing.ts'),plans=load('lib/plans.ts');
 const start=load('app/api/integrations/shopify/start/route.ts'),callback=load('app/api/integrations/shopify/callback/route.ts');
@@ -44,6 +52,7 @@ globalThis.fetch=async(input,options={})=>{
   if(/RentiaChargeCancel/.test(query)){if(variables.id.endsWith('/55'))chargeStatus='CANCELLED';else chargeStatuses[variables.id]='CANCELLED';return Response.json({data:{appSubscriptionCancel:{appSubscription:{id:variables.id,status:'CANCELLED'},userErrors:[]}}});}
   // Fuera del cobro, solo lectura: la única escritura permitida es registrar los avisos de Rentia.
   if(/^\s*mutation/.test(query)){assert.match(query,/webhookSubscriptionCreate/);assert.equal(variables.subscription.uri,'https://fixture.example.invalid/api/webhooks/shopify');return Response.json({data:{webhookSubscriptionCreate:{webhookSubscription:{id:`gid://shopify/WebhookSubscription/${variables.topic}`},userErrors:[]}}});}
+  if(/RentiaShopOwner/.test(query))return Response.json({data:{shop:{name:'Casa Norte',email:ownerEmail,shopOwnerName:'Martina García'}}});
   if(/RentiaShop/.test(query))return Response.json({data:{shop:{name:'Casa Norte',currencyCode:'ARS',myshopifyDomain:SHOP}}});
   if(/RentiaProducts/.test(query))return Response.json({data:{products:{pageInfo:{hasNextPage:false,endCursor:'p1'},nodes:[product]}}});
   if(/RentiaOrders/.test(query)){
@@ -179,7 +188,9 @@ async function main(){
   const install=await start.GET(new Request(env.RENTIA_PUBLIC_ORIGIN+'/api/integrations/shopify/start?'+sign(new URLSearchParams({shop:SHOP,timestamp:'2'}))));
   const installState=new URL(install.headers.get('location')).searchParams.get('state');
   const held=await back(sign(new URLSearchParams({code:'good-code',shop:SHOP,state:installState,timestamp:'3'})),installState);
-  assert.equal(held.headers.get('location'),'https://fixture.example.invalid/registro?origen=shopify');
+  // El mail del dueño ya tiene cuenta en Rentia: no se entra solo, se pide ingresar.
+  assert.equal(held.headers.get('location'),'https://fixture.example.invalid/ingresar?origen=shopify');
+  assert.equal(clerk.users.length,0,'no crea otra cuenta con un mail que ya existe');
   const pending=(await sql.pg.query("SELECT provider,store_id,store_name FROM pending_installs")).rows[0];
   assert.deepEqual([pending.provider,pending.store_id,pending.store_name],['shopify',SHOP,'Casa Norte']);
   const cookie=held.headers.get('set-cookie').match(/__Host-rentia_tn_install=([^;]+)/)[1];
@@ -188,7 +199,53 @@ async function main(){
   const claimBody=await claimed.json();
   assert.deepEqual([claimBody.claimed,claimBody.provider,claimBody.automatic],[true,'shopify',true]);
   assert.deepEqual((await sql.pg.query("SELECT user_id,status FROM integrations WHERE provider='shopify' AND user_id='store-b'")).rows,[{user_id:'store-b',status:'connected'}]);
-  console.log('Shopify: conexión, importación, avisos, cobro, privacidad e instalación sin cuenta OK');
+  // 8. Abrir Rentia desde Shopify con la tienda ya conectada y sin sesión: pasa por el permiso
+  // (ya aprobado) y entra directo a la cuenta que tiene la tienda, con un pase de un solo uso.
+  await sql.run('INSERT INTO store_identity_links(store_user_id,clerk_organization_id,owner_clerk_user_id,created_at,updated_at) VALUES(?,?,?,?,?)','store-b','org-b','clerk-b',now,now);
+  user=null;
+  const reopen=await start.GET(new Request(env.RENTIA_PUBLIC_ORIGIN+'/api/integrations/shopify/start?'+sign(new URLSearchParams({shop:SHOP,timestamp:'4'}))));
+  const reopenState=new URL(reopen.headers.get('location')).searchParams.get('state');
+  assert.ok(reopenState,'pide el permiso de Shopify');
+  const entered=await back(sign(new URLSearchParams({code:'good-code',shop:SHOP,state:reopenState,timestamp:'5'})),reopenState);
+  const enteredUrl=new URL(entered.headers.get('location'));
+  assert.equal(enteredUrl.pathname,'/ingresar/shopify');
+  assert.equal(enteredUrl.search,'','el pase no viaja en la dirección que ve el servidor');
+  assert.deepEqual(Object.fromEntries(new URLSearchParams(enteredUrl.hash.slice(1))),{ticket:'ticket-clerk-b',next:'/panel'});
+  // Con la sesión de esa cuenta ya abierta, va directo al panel.
+  user={id:'store-b',role:'owner',clerkUserId:'clerk-b'};
+  assert.equal((await start.GET(new Request(env.RENTIA_PUBLIC_ORIGIN+'/api/integrations/shopify/start?'+sign(new URLSearchParams({shop:SHOP,timestamp:'6'}))))).headers.get('location'),'https://fixture.example.invalid/panel');
+  // Con otra cuenta abierta no se conecta la tienda a esa cuenta: se abre la de la tienda.
+  user={id:'store-a',role:'owner',clerkUserId:'fixture-owner'};
+  const other=await start.GET(new Request(env.RENTIA_PUBLIC_ORIGIN+'/api/integrations/shopify/start?'+sign(new URLSearchParams({shop:SHOP,timestamp:'7'}))));
+  const otherState=new URL(other.headers.get('location')).searchParams.get('state');
+  const otherBack=await back(sign(new URLSearchParams({code:'good-code',shop:SHOP,state:otherState,timestamp:'8'})),otherState);
+  assert.equal(new URL(otherBack.headers.get('location')).pathname,'/ingresar/shopify');
+  assert.deepEqual((await sql.pg.query("SELECT user_id FROM integrations WHERE provider='shopify' AND status='connected'")).rows,[{user_id:'store-b'}]);
+
+  // 9. Tienda nueva cuyo dueño no tiene cuenta: Rentia la crea sola y entra directo al panel.
+  await sql.run("DELETE FROM integrations WHERE provider='shopify'");
+  ownerEmail='Martina@Casanorte.example';user=null;
+  const fresh=await start.GET(new Request(env.RENTIA_PUBLIC_ORIGIN+'/api/integrations/shopify/start?'+sign(new URLSearchParams({shop:SHOP,timestamp:'9'}))));
+  const freshState=new URL(fresh.headers.get('location')).searchParams.get('state');
+  const created=await back(sign(new URLSearchParams({code:'good-code',shop:SHOP,state:freshState,timestamp:'10'})),freshState);
+  const createdUrl=new URL(created.headers.get('location'));
+  assert.equal(createdUrl.pathname,'/ingresar/shopify');
+  assert.deepEqual(clerk.users.map(u=>[u.emailAddress[0],u.firstName,u.lastName,u.skipPasswordRequirement]),[['martina@casanorte.example','Martina','García',true]]);
+  const account=(await sql.pg.query("SELECT user_id,email,owner_name,store_name FROM accounts WHERE email='martina@casanorte.example'")).rows[0];
+  assert.deepEqual([account.owner_name,account.store_name],['Martina García','Casa Norte']);
+  assert.deepEqual((await sql.pg.query("SELECT user_id,status FROM integrations WHERE provider='shopify'")).rows,[{user_id:account.user_id,status:'connected'}],'la tienda queda conectada a la cuenta nueva');
+  assert.equal((await sql.pg.query('SELECT primary_channel FROM store_settings WHERE user_id=$1',[account.user_id])).rows[0].primary_channel,'shopify','no vuelve a preguntar los canales');
+  assert.equal((await database.getStoreIdentityByAccount(account.user_id)).owner_clerk_user_id,'clerk-new-1');
+  assert.deepEqual(Object.fromEntries(new URLSearchParams(createdUrl.hash.slice(1))),{ticket:'ticket-clerk-new-1',next:'/panel?section=integraciones&connected=shopify'});
+
+  // 10. El mail existe en el inicio de sesión pero no en Rentia: tampoco entra solo.
+  await sql.run("DELETE FROM integrations WHERE provider='shopify'");
+  ownerEmail='ya-registrada@example.invalid';clerk.existingEmails.add(ownerEmail);
+  const known=await start.GET(new Request(env.RENTIA_PUBLIC_ORIGIN+'/api/integrations/shopify/start?'+sign(new URLSearchParams({shop:SHOP,timestamp:'11'}))));
+  const knownState=new URL(known.headers.get('location')).searchParams.get('state');
+  assert.equal((await back(sign(new URLSearchParams({code:'good-code',shop:SHOP,state:knownState,timestamp:'12'})),knownState)).headers.get('location'),'https://fixture.example.invalid/ingresar?origen=shopify');
+  assert.equal(clerk.users.length,1);
+  console.log('Shopify: conexión, importación, avisos, cobro, privacidad, instalación sin cuenta e ingreso directo OK');
 }
 
 main().catch(error=>{console.error(error);process.exit(1);});
