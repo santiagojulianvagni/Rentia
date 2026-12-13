@@ -87,12 +87,14 @@ export class GoogleAdsError extends Error {
   constructor(status:number,code:string,message:string) { super(message); this.name='GoogleAdsError'; this.status=status; this.code=code; }
 }
 
-const REAUTHORIZE=['invalid_grant','unauthorized_client','UNAUTHENTICATED','PERMISSION_DENIED','USER_PERMISSION_DENIED','OAUTH_TOKEN_INVALID','OAUTH_TOKEN_EXPIRED','OAUTH_TOKEN_REVOKED','OAUTH_TOKEN_DISABLED','CUSTOMER_NOT_ENABLED','NOT_ADS_USER'];
+const REAUTHORIZE=['invalid_grant','unauthorized_client','UNAUTHENTICATED','PERMISSION_DENIED','USER_PERMISSION_DENIED','OAUTH_TOKEN_INVALID','OAUTH_TOKEN_EXPIRED','OAUTH_TOKEN_REVOKED','OAUTH_TOKEN_DISABLED','NOT_ADS_USER'];
 const THROTTLED=['RESOURCE_EXHAUSTED','RESOURCE_TEMPORARILY_EXHAUSTED','RATE_EXCEEDED'];
 
 // Lo que ve la persona en el panel: nunca el mensaje en inglés de Google.
 export function googleAdsErrorMessage(error:unknown) {
   if (error instanceof GoogleAdsError) {
+    // Cuenta cancelada o con el alta sin terminar en Google Ads: el permiso está bien, la cuenta no se puede leer.
+    if (error.code==='CUSTOMER_NOT_ENABLED') return 'Tus cuentas de Google Ads están canceladas o sin terminar de configurar. Terminá de configurar una en Google Ads y tocá "Actualizar ahora".';
     if (REAUTHORIZE.includes(error.code)||error.status===401) return 'Google rechazó el permiso guardado. Volvé a conectar Google Ads desde Integraciones.';
     if (THROTTLED.includes(error.code)||error.status===429) return 'Google Ads pidió una pausa. Probá de nuevo en unos minutos.';
   }
