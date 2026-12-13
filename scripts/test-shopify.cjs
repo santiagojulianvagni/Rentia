@@ -54,7 +54,7 @@ globalThis.fetch=async(input,options={})=>{
     return Response.json({data:{orders:{pageInfo:{hasNextPage:false,endCursor:'o2'},nodes:[liveOrder]}}});
   }
   if(/RentiaCheckouts/.test(query)){assert.doesNotMatch(query,/abandonedCheckoutUrl|email|phone/,'sin datos de contacto');return Response.json({data:{abandonedCheckouts:{pageInfo:{hasNextPage:false,endCursor:'c1'},nodes:[{id:'gid://shopify/AbandonedCheckout/77',createdAt:new Date().toISOString(),completedAt:null,totalPriceSet:{shopMoney:{amount:'40000.0',currencyCode:'ARS'}},lineItems:{nodes:[{title:'Remera lisa',quantity:2,variant:{id:'gid://shopify/ProductVariant/111',legacyResourceId:'111'},product:{id:'gid://shopify/Product/11',legacyResourceId:'11'},originalUnitPriceSet:money(20000)}]}}]}}});}
-  if(/RentiaOrder\(/.test(query)){assert.equal(variables.id,'gid://shopify/Order/1002');return Response.json({data:{order:liveOrder}});}
+  if(/RentiaOrder\(/.test(query)){if(variables.id==='gid://shopify/Order/999')return Response.json({data:{order:null}});if(variables.id==='gid://shopify/Order/1003')return Response.json({data:{order:order(1003)}});assert.equal(variables.id,'gid://shopify/Order/1002');return Response.json({data:{order:liveOrder}});}
   return Response.json({errors:[{message:'unexpected'}]},{status:400});
 };
 
@@ -161,6 +161,13 @@ async function main(){
   chargeStatuses['gid://shopify/AppSubscription/56']='FROZEN';
   assert.equal((await hook('app_subscriptions/update',{app_subscription:{admin_graphql_api_id:'gid://shopify/AppSubscription/56',status:'FROZEN'}})).status,200);
   assert.deepEqual(Object.values(await sub()).slice(1,4),['past_due','shopify','paused']);
+  // Órdenes que quedaron afuera por el límite del plan: con lugar en el plan se recuperan solas.
+  const enforced=process.env.RENTIA_BILLING_ENFORCED;process.env.RENTIA_BILLING_ENFORCED='1';
+  await sql.pg.query("INSERT INTO skipped_orders (user_id,provider,external_order_id,source_created_at,skipped_at) VALUES ('store-a','shopify','1003','2026-12-05T15:00:00Z','2026-12-05T15:00:00Z'),('store-a','shopify','999','2026-12-05T15:00:00Z','2026-12-05T15:00:00Z')");
+  assert.equal(await shopify.recoverSkippedShopifyOrders('store-a'),1,'la orden que sigue en Shopify se recupera');
+  assert.equal((await sql.pg.query("SELECT COUNT(*)::int AS n FROM orders WHERE provider='shopify' AND external_order_id='1003'")).rows[0].n,1);
+  assert.equal((await sql.pg.query("SELECT COUNT(*)::int AS n FROM skipped_orders WHERE user_id='store-a'")).rows[0].n,0,'la que Shopify ya no tiene se olvida');
+  if(enforced===undefined)delete process.env.RENTIA_BILLING_ENFORCED;else process.env.RENTIA_BILLING_ENFORCED=enforced;
   // Desinstalar la app cancela el cobro: el plan sigue hasta el final del período pagado.
   assert.equal((await hook('app/uninstalled',{id:1,domain:SHOP})).status,200);
   assert.equal((await sql.pg.query("SELECT status FROM integrations WHERE provider='shopify'")).rows[0].status,'disconnected');

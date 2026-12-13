@@ -1,5 +1,5 @@
 import { env } from './env';
-import { archiveProduct, checkpointImportJob, claimImportJob, claimWebhookEvent, disconnectIntegrationByStore, finishReconciliationRun, getIntegrationCredentials, getIntegrationUser, getRetryableWebhookEvents, getVariantStoreCosts, markSyncCompleted, markSyncFailed, markSyncPending, markSyncStarted, markWebhookEventFailed, markWebhookEventProcessed, markWebhookFailed, markWebhookProcessed, markWebhooksRegistered, registerWebhookEvent, releaseImportJob, saveIntegration, startReconciliationRun, upsertAbandonedCarts, upsertOrders, upsertProducts } from '../db/database';
+import { archiveProduct, checkpointImportJob, claimImportJob, forgetSkippedOrder, recoverableSkippedOrders, claimWebhookEvent, disconnectIntegrationByStore, finishReconciliationRun, getIntegrationCredentials, getIntegrationUser, getRetryableWebhookEvents, getVariantStoreCosts, markSyncCompleted, markSyncFailed, markSyncPending, markSyncStarted, markWebhookEventFailed, markWebhookEventProcessed, markWebhookFailed, markWebhookProcessed, markWebhooksRegistered, registerWebhookEvent, releaseImportJob, saveIntegration, startReconciliationRun, upsertAbandonedCarts, upsertOrders, upsertProducts } from '../db/database';
 import { decryptToken, encryptToken } from './token-crypto';
 import { importHistoryStart } from './import-history';
 import { CHECKOUTS_QUERY, normalizeShopifyCheckout, newShopifyImport, normalizeShopifyOrder, normalizeShopifyProduct, ORDER_QUERY, ORDERS_QUERY, parseShopifyImport, parseToken, PRODUCT_QUERY, PRODUCTS_QUERY, serializeToken, SHOP_QUERY, SHOPIFY_DEFAULT_API_VERSION, SHOPIFY_DEFAULT_SCOPES, SHOPIFY_IMPORT_VERSION, SHOPIFY_PAGE_SIZE, SHOPIFY_WEBHOOK_TOPICS, shopifySearch, tokenFromResponse, tokenNeedsRefresh, type ShopifyImportState, type ShopifyToken } from './shopify-core';
@@ -280,6 +280,25 @@ export async function syncShopifyCheckouts(userId:string) {
   return saved;
 }
 
+// Recupera las órdenes que quedaron afuera por el límite del plan cuando ya hay lugar (por
+// ejemplo, al pasar a un plan mayor). Una orden que Shopify ya no tiene se olvida; un error
+// temporal se reintenta en la próxima vuelta.
+export async function recoverSkippedShopifyOrders(userId:string) {
+  const ids=await recoverableSkippedOrders(userId,'shopify');
+  if(!ids.length)return 0;
+  const {shop,token}=await shopifyCredentials(userId);
+  const costs=await getVariantStoreCosts(userId,'shopify');
+  let recovered=0;
+  for(const id of ids){
+    const data=await shopifyGraphql(shop,token,ORDER_QUERY,{id:`gid://shopify/Order/${id}`});
+    const order=normalizeShopifyOrder(record(data.order),costs);
+    if(!order){await forgetSkippedOrder(userId,'shopify',id);continue;}
+    await upsertOrders(userId,'shopify',[order]);
+    recovered++;
+  }
+  return recovered;
+}
+
 export async function reconcileShopify(userId:string,requestUrl:string,triggerSource:'manual'|'panel'|'scheduled'='manual') {
   const runId=await startReconciliationRun(userId,'shopify',triggerSource);
   try {
@@ -293,7 +312,8 @@ export async function reconcileShopify(userId:string,requestUrl:string,triggerSo
     // Los carritos no frenan la actualización: si fallan, se reintentan en la próxima vuelta.
     let carts:number|null=null,cartsError:string|null=null;
     if (!sync.pending) { try { carts=await syncShopifyCheckouts(userId); } catch (error) { cartsError=error instanceof Error?error.message.slice(0,300):'carts_failed'; } }
-    const summary={...sync,retry,automatic,automaticError,carts,cartsError};
+    const recoveredOrders=sync.pending?0:await recoverSkippedShopifyOrders(userId).catch(()=>0);
+    const summary={...sync,retry,automatic,automaticError,carts,cartsError,recoveredOrders};
     await finishReconciliationRun(runId,sync.pending?'pending':'success',summary);
     return summary;
   } catch(error) {
