@@ -160,11 +160,12 @@ export function normalizeShopifyProduct(product:UnknownRecord):SyncedProduct|nul
 }
 
 // Consultas a la API de Shopify (GraphQL). Se piden 20 por página y hasta 40 líneas o variantes
-// para quedar debajo del costo máximo por consulta.
+// para quedar debajo del costo máximo por consulta. El cliente de cada venta no se pide: necesita el
+// permiso de clientes (read_customers), que Rentia no tiene, y Shopify respondería con un error.
 export const SHOPIFY_PAGE_SIZE=20;
 const ORDER_FIELDS=`id legacyResourceId name createdAt processedAt updatedAt cancelledAt closed displayFinancialStatus displayFulfillmentStatus currencyCode paymentGatewayNames sourceName
   currentTotalPriceSet{shopMoney{amount}} currentSubtotalPriceSet{shopMoney{amount}} currentTotalDiscountsSet{shopMoney{amount}}
-  customer{id legacyResourceId} shippingLine{title}
+  shippingLine{title}
   customerJourneySummary{lastVisit{landingPage utmParameters{source medium campaign content term}} firstVisit{landingPage utmParameters{source medium campaign content term}}}
   lineItems(first:40){nodes{id name sku quantity currentQuantity variant{id legacyResourceId} product{id legacyResourceId} originalUnitPriceSet{shopMoney{amount}}}}`;
 const PRODUCT_FIELDS=`id legacyResourceId title status productType createdAt updatedAt featuredMedia{preview{image{url}}}

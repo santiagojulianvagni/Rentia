@@ -56,6 +56,7 @@ globalThis.fetch=async(input,options={})=>{
   if(/RentiaShop/.test(query))return Response.json({data:{shop:{name:'Casa Norte',currencyCode:'ARS',myshopifyDomain:SHOP}}});
   if(/RentiaProducts/.test(query))return Response.json({data:{products:{pageInfo:{hasNextPage:false,endCursor:'p1'},nodes:[product]}}});
   if(/RentiaOrders/.test(query)){
+    assert.doesNotMatch(query,/customer\{/,'no pide el cliente: sin permiso de clientes, Shopify lo niega');
     assert.match(variables.query,ordersSeen++<2?/^created_at:>=/:/^updated_at:>=/,'la primera importación (dos páginas) trae el historial; las siguientes, lo que cambió');
     // Dos páginas: se sigue el cursor hasta el final.
     if(!variables.after)return Response.json({data:{orders:{pageInfo:{hasNextPage:true,endCursor:'o1'},nodes:[order(1001,{displayFinancialStatus:'PARTIALLY_REFUNDED',currentTotalPriceSet:money(23000)})]}}});
