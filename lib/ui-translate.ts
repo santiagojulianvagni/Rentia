@@ -230,7 +230,8 @@ export function translateDocument(dictionary:Dictionary,root:Element=document.bo
     wordNodes.forEach((node,index)=>assigned.set(node,index<wordNodes.length-1?(words[index]??''):words.slice(index).join(' ')));
     let next=0;
     texts.forEach((text,index)=>{
-      if (sources[index].trim()!=='') { write(text,assigned.get(text)??''); next++; return; }
+      // Se conservan los espacios de cada parte ("Estado de " + <em>resultados</em>).
+      if (sources[index].trim()!=='') { const value=assigned.get(text)??''; write(text,value?(sources[index].match(/^\s*/)?.[0]||'')+value+(sources[index].match(/\s*$/)?.[0]||''):''); next++; return; }
       const following=wordNodes[next];
       write(text,following&&assigned.get(following)?sources[index]:'');
     });
