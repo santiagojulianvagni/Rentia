@@ -257,6 +257,14 @@ export async function saveIntegration(input:{userId:string;provider:string;store
     .bind(input.userId,input.provider,input.storeId,input.encryptedToken,input.iv,input.scopes,now,now).run();
 }
 
+// Última cuenta que tuvo conectada la tienda, aunque ahora esté desconectada (por ejemplo, después de
+// desinstalar la app). Sirve para que al reinstalar vuelva a la misma cuenta.
+export async function getPreviousIntegrationUser(provider:string, storeId:string) {
+  await ensureSchema();
+  return database().prepare('SELECT user_id FROM integrations WHERE provider = ? AND external_store_id = ? ORDER BY updated_at DESC LIMIT 1')
+    .bind(provider,storeId).first<{user_id:string}>();
+}
+
 export async function getIntegrationUser(provider:string, storeId:string) {
   await ensureSchema();
   return database().prepare("SELECT user_id FROM integrations WHERE provider = ? AND external_store_id = ? AND status = 'connected' ORDER BY updated_at DESC LIMIT 1")

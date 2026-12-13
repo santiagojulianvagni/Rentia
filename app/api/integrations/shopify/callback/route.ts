@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { consumeOAuthState, getIntegrationUser } from '../../../../../db/database';
+import { consumeOAuthState, getIntegrationUser, getPreviousIntegrationUser } from '../../../../../db/database';
 import { encryptToken } from '../../../../../lib/token-crypto';
 import { ensureShopifyWebhooks, exchangeShopifyCode, saveShopifyConnection, shopifyRuntime, shopifyShopName, shopifyWebhookUrl } from '../../../../../lib/shopify';
 import { normalizeShopDomain, serializeToken, verifyShopifyQuery } from '../../../../../lib/shopify-core';
@@ -25,7 +25,10 @@ export async function GET(request:Request) {
   const clearState=(response:NextResponse)=>{response.headers.append('set-cookie',shopifyStateCookie('',0));return response;};
 
   if (!userId) {
-    if (owner) {
+    // Si la tienda ya estuvo en Rentia y se desinstaló, al reinstalar vuelve a su misma cuenta.
+    const previous=owner||await getPreviousIntegrationUser('shopify',shop);
+    if (previous) {
+      const owner=previous;
       // La tienda ya tiene cuenta en Rentia: se renueva el permiso y se entra directo a esa cuenta
       // (el permiso de Shopify prueba que quien abre Rentia administra la tienda).
       await saveShopifyConnection(owner.user_id,shop,exchanged.token,exchanged.scopes);

@@ -184,6 +184,8 @@ async function main(){
   assert.deepEqual([row.provider_status,row.cancel_at_period_end],['cancelled',true]);
 
   // 7. Instalación desde la tienda de apps sin cuenta: queda en espera y se reclama al registrarse.
+  // (Tienda que nunca estuvo en Rentia: se borra la conexión anterior de la prueba.)
+  await sql.run("DELETE FROM integrations WHERE provider='shopify'");
   user=null;
   const install=await start.GET(new Request(env.RENTIA_PUBLIC_ORIGIN+'/api/integrations/shopify/start?'+sign(new URLSearchParams({shop:SHOP,timestamp:'2'}))));
   const installState=new URL(install.headers.get('location')).searchParams.get('state');
@@ -237,6 +239,16 @@ async function main(){
   assert.equal((await sql.pg.query('SELECT primary_channel FROM store_settings WHERE user_id=$1',[account.user_id])).rows[0].primary_channel,'shopify','no vuelve a preguntar los canales');
   assert.equal((await database.getStoreIdentityByAccount(account.user_id)).owner_clerk_user_id,'clerk-new-1');
   assert.deepEqual(Object.fromEntries(new URLSearchParams(createdUrl.hash.slice(1))),{ticket:'ticket-clerk-new-1',next:'/panel?section=integraciones&connected=shopify'});
+
+  // 9b. Desinstala y vuelve a instalar: entra directo a la misma cuenta, sin pedir contraseña.
+  await sql.run("UPDATE integrations SET status='disconnected' WHERE provider='shopify'");
+  const again=await start.GET(new Request(env.RENTIA_PUBLIC_ORIGIN+'/api/integrations/shopify/start?'+sign(new URLSearchParams({shop:SHOP,timestamp:'13'}))));
+  const againState=new URL(again.headers.get('location')).searchParams.get('state');
+  const back2=new URL((await back(sign(new URLSearchParams({code:'good-code',shop:SHOP,state:againState,timestamp:'14'})),againState)).headers.get('location'));
+  assert.equal(back2.pathname,'/ingresar/shopify');
+  assert.equal(new URLSearchParams(back2.hash.slice(1)).get('ticket'),'ticket-clerk-new-1');
+  assert.equal(clerk.users.length,1,'no crea otra cuenta');
+  assert.deepEqual((await sql.pg.query("SELECT user_id,status FROM integrations WHERE provider='shopify'")).rows,[{user_id:account.user_id,status:'connected'}]);
 
   // 10. El mail existe en el inicio de sesión pero no en Rentia: tampoco entra solo.
   await sql.run("DELETE FROM integrations WHERE provider='shopify'");

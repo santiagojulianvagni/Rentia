@@ -4596,5 +4596,20 @@
 "SHOPIFY CONECTADA":"SHOPIFY CONNECTED",
 "Entrando a Rentia…":"Opening Rentia…",
 "Estamos abriendo tu cuenta. Tu tienda ya está conectada y las ventas se empiezan a cargar.":"We're opening your account. Your store is already connected and your sales are starting to load.",
-"Al entrar aceptás los":"By continuing you accept the"
+"Al entrar aceptás los":"By continuing you accept the",
+"mensual":"monthly",
+"anual":"annual",
+"Ir a Shopify":"Go to Shopify",
+"Ir a Mercado Pago":"Go to Mercado Pago",
+"USD {0} por mes, cobrado por Shopify en dólares":"USD {0} per month, billed by Shopify in US dollars",
+"USD {0} por año, cobrado por Shopify en dólares":"USD {0} per year, billed by Shopify in US dollars",
+"USD {0} por mes, cobrado en pesos al dólar oficial del día":"USD {0} per month, charged in pesos at the day's official rate",
+"USD {0} por año, cobrado en pesos al dólar oficial del día":"USD {0} per year, charged in pesos at the day's official rate",
+"Te llevamos a Shopify para aprobar el cobro. Se suma a tu factura de Shopify, en dólares, y se renueva solo":"We'll take you to Shopify to approve the charge. It's added to your Shopify bill, in US dollars, and renews automatically",
+". Si todavía te quedan días de prueba, el primer cobro llega cuando terminan. Podés darte de baja cuando quieras desde acá.":". If you still have trial days left, the first charge comes when they end. You can cancel anytime from here.",
+"Conexiones opcionales":"Optional connections",
+"CONEXIONES OPCIONALES":"OPTIONAL CONNECTIONS",
+"Primeros pasos":"Getting started",
+"Órdenes, productos y costos. Escribí tu tienda:":"Orders, products and costs. Enter your store:",
+"Órdenes, productos y costos. Te llevamos a Shopify para instalar Rentia.":"Orders, products and costs. We'll take you to Shopify to install Rentia."
 }
