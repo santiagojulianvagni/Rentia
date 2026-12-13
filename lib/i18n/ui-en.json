@@ -4573,5 +4573,21 @@
 "Detectado: {0}":"Detected: {0}",
 "Respaldo opcional":"Optional fallback",
 "Desconectar Shopify":"Disconnect Shopify",
-"Continuar →":"Continue →"
+"Continuar →":"Continue →",
+"{0} · {1} · costo {2}":"{0} · {1} · cost: {2}",
+"manual de esta venta":"manual for this sale",
+"mismo sku en otra tienda":"same SKU in another store",
+"catálogo de esta publicación (variante histórica)":"this listing's catalog (historical variant)",
+"sin costo":"no cost",
+"orden":"order",
+"Promedio general":"General average",
+"promedio":"average",
+"real":"actual",
+"pendiente":"pending",
+"Tiendanube · cargo informado":"Tiendanube · reported fee",
+"Mercado Libre · tarifa de venta informada":"Mercado Libre · reported selling fee",
+"Costo exacto · cargado por la tienda":"Exact cost · entered by the store",
+"Mercado Libre · cargo pendiente":"Mercado Libre · fee pending",
+"Pago Nube · calculada con tarifa pública":"Pago Nube · calculated with public rate",
+"Sin costo de pago informado":"No payment fee reported"
 }
