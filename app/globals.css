@@ -577,7 +577,3 @@ html:not([lang^="es"]) .legalLangNote{display:block}
 @keyframes clerkSpin{to{transform:rotate(360deg)}}
 @media (prefers-reduced-motion:reduce){.clerkSpinner{animation:none}}
 /* Registro: dirección de la tienda de Shopify */
-.onboardingIntegrations .obShopify{display:flex;align-items:center;margin-top:8px;border:1px solid #263d51;border-radius:10px;background:#0a1520;overflow:hidden;max-width:280px}
-.onboardingIntegrations .obShopify input{flex:1;min-width:0;border:0;background:transparent;color:inherit;font:inherit;padding:8px 4px 8px 10px;outline:none}
-.onboardingIntegrations .obShopify em{font-style:normal;color:#8ea4b6;font-size:13px;padding-right:10px;white-space:nowrap}
-.onboardingIntegrations .obShopify:focus-within{border-color:#21d4c2}

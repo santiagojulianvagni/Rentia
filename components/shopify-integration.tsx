@@ -12,7 +12,7 @@ type SyncResult={pending?:boolean;orders?:number;products?:number};
 export function ShopifyIntegration({canManage,onChanged,translate=(value:string)=>value,index=3}:{canManage:boolean;onChanged:()=>unknown;translate?:(value:string)=>string;index?:number}) {
   const t=translate;
   const [status,setStatus]=useState<ShopifyStatus|null>(null);
-  const [shop,setShop]=useState(''),[syncing,setSyncing]=useState(false),[message,setMessage]=useState('');
+  const [syncing,setSyncing]=useState(false),[message,setMessage]=useState('');
   const changed=useRef(onChanged),busy=useRef(false);
   useEffect(()=>{changed.current=onChanged;},[onChanged]);
 
@@ -58,11 +58,9 @@ export function ShopifyIntegration({canManage,onChanged,translate=(value:string)
     await load();await changed.current();
   }
 
-  function connect(event:{preventDefault():void}) {
-    event.preventDefault();
-    if(status?.installUrl){window.location.assign(status.installUrl);return;}
-    if(!shop.trim()){setMessage('Escribí el nombre de tu tienda de Shopify.');return;}
-    window.location.assign(`/api/integrations/shopify/start?shop=${encodeURIComponent(shop.trim())}`);
+  // Shopify exige que la instalación arranque en Shopify: se va a la tienda de apps de Shopify.
+  function connect() {
+    window.location.assign(status?.installUrl||'/api/integrations/shopify/start');
   }
 
   const style={'--i':index} as CSSProperties;
@@ -73,7 +71,7 @@ export function ShopifyIntegration({canManage,onChanged,translate=(value:string)
     <div className="p-meta"><b>Shopify</b>{connection&&<span className="p-chip p-g">✓ {t('Conectada')}</span>}
       <p>{t('Ventas, productos y costos de tu tienda Shopify.')}</p>
       {connection?<><small>{connection.shop} · {t('ventas nuevas al instante')}</small><ConnectionUpdatedAt value={status.sync?.last_completed_at}/></>:<small>{t('Solo lectura · no cambiamos nada en tu tienda')}</small>}
-      {!connection&&canManage&&!status.installUrl&&<form className="p-shopifyForm" onSubmit={connect}><label className="p-sub" htmlFor="shopify-shop">{t('Dirección de tu tienda')}</label><div className="p-shopifyField"><input id="shopify-shop" value={shop} onChange={event=>setShop(event.target.value)} placeholder="mitienda" autoComplete="off" spellCheck={false} inputMode="url"/><span>.myshopify.com</span></div></form>}
+      {!connection&&canManage&&<small className="p-sub">{t('Te llevamos a la tienda de apps de Shopify para instalar Rentia en tu tienda.')}</small>}
       {message&&<small aria-live="polite">{t(message)}</small>}
     </div>
     <div className="p-actions">{connection

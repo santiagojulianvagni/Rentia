@@ -34,7 +34,6 @@ export default function Onboarding() {
   // Después del ingreso directo desde Shopify, sigue a la pantalla que se pidió (por ejemplo, Integraciones).
   const landing=()=>{ const next=window.sessionStorage.getItem(NEXT_KEY); if(next){ window.sessionStorage.removeItem(NEXT_KEY); if(/^\/panel(\?|$)/.test(next)) return next; } return `/panel?section=${GOAL_SECTION[goal]||'resumen'}`; };
   const [channels,setChannels]=useState<Channel[]>(['tiendanube']);
-  const [shopifyShop,setShopifyShop]=useState('');
   const [saving,setSaving]=useState(false);
   const [error,setError]=useState('');
   const [attempt,setAttempt]=useState(0);
@@ -147,11 +146,10 @@ export default function Onboarding() {
   async function connect(provider:Channel) {
     if (saving) return;
     // Shopify necesita saber la tienda para pedir el permiso.
-    if (provider==='shopify'&&!shopifyInstallUrl&&!shopifyShop.trim()) {setError('Escribí el nombre de tu tienda de Shopify (lo que va antes de .myshopify.com).');return;}
     setSaving(true);setError('');
     try {
       await onboardingRequest('/api/settings',{type:'channels',channels});
-      window.location.href=provider==='shopify'&&shopifyInstallUrl?shopifyInstallUrl:provider==='shopify'?`/api/integrations/shopify/start?shop=${encodeURIComponent(shopifyShop.trim())}`:`/api/integrations/${provider}/start`;
+      window.location.href=provider==='shopify'?shopifyInstallUrl||'/api/integrations/shopify/start':`/api/integrations/${provider}/start`;
     } catch {setError('No pudimos preparar la conexión. Revisá tu conexión y volvé a intentarlo.');}
     finally {setSaving(false);}
   }
@@ -193,7 +191,7 @@ export default function Onboarding() {
         {error&&<p className="formError" role="alert">{error}</p>}<div className="onboardingActions"><button className="outline" disabled={saving} onClick={skipOnboarding}>Configurar después</button><button className="button" disabled={saving||!channels.length} onClick={()=>persistChannels('connections')}>{saving?'Guardando…':'Continuar →'}</button></div>
       </>:<>
         <span className="tag">CONEXIONES OPCIONALES</span><h1>Conectá ahora o después</h1><p className="onboardingLead">Enlazar un canal sólo autoriza la lectura de datos. Envíos, impuestos y costos se revisan después desde Configuración.</p>
-        <div className="onboardingIntegrations">{channels.includes('tiendanube')&&<article>{tiendanubeLogo}<div><b>Tiendanube</b><small>Órdenes, productos, costos y stock en tiempo real.</small></div><button className="button" disabled={saving} onClick={()=>connect('tiendanube')}>Conectar</button></article>}{channels.includes('shopify')&&<article>{shopifyLogo}<div><b>Shopify</b><small>{shopifyInstallUrl?'Órdenes, productos y costos. Te llevamos a Shopify para instalar Rentia.':'Órdenes, productos y costos. Escribí tu tienda:'}</small>{!shopifyInstallUrl&&<span className="obShopify"><input value={shopifyShop} onChange={event=>setShopifyShop(event.target.value)} placeholder="mitienda" aria-label="Dirección de tu tienda de Shopify" autoComplete="off" spellCheck={false}/><em>.myshopify.com</em></span>}</div><button className="button" disabled={saving} onClick={()=>connect('shopify')}>Conectar</button></article>}{channels.includes('mercadolibre')&&<article className={meliAvailable?undefined:'disabled'}>{mercadoLibreLogo}<div><b>Mercado Libre</b><small>{meliAvailable?'Ventas, publicaciones, comisiones y costos de envío.':'Ventas, publicaciones y comisiones. Disponible próximamente.'}</small></div>{meliAvailable?<button className="button" disabled={saving} onClick={()=>connect('mercadolibre')}>Conectar</button>:<button disabled>Próximamente</button>}</article>}</div>
+        <div className="onboardingIntegrations">{channels.includes('tiendanube')&&<article>{tiendanubeLogo}<div><b>Tiendanube</b><small>Órdenes, productos, costos y stock en tiempo real.</small></div><button className="button" disabled={saving} onClick={()=>connect('tiendanube')}>Conectar</button></article>}{channels.includes('shopify')&&<article>{shopifyLogo}<div><b>Shopify</b><small>Órdenes, productos y costos. Te llevamos a la tienda de apps de Shopify para instalar Rentia.</small></div><button className="button" disabled={saving} onClick={()=>connect('shopify')}>Conectar</button></article>}{channels.includes('mercadolibre')&&<article className={meliAvailable?undefined:'disabled'}>{mercadoLibreLogo}<div><b>Mercado Libre</b><small>{meliAvailable?'Ventas, publicaciones, comisiones y costos de envío.':'Ventas, publicaciones y comisiones. Disponible próximamente.'}</small></div>{meliAvailable?<button className="button" disabled={saving} onClick={()=>connect('mercadolibre')}>Conectar</button>:<button disabled>Próximamente</button>}</article>}</div>
         {error&&<p className="formError" role="alert">{error}</p>}<div className="onboardingActions"><button className="outline" disabled={saving} onClick={()=>setStep('channels')}>← Volver</button><button className="button" disabled={saving} onClick={()=>persistChannels('panel')}>Ir al panel sin conectar →</button></div>
       </>}
     </section>

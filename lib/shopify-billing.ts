@@ -14,9 +14,16 @@ const text=(value:unknown)=>value===null||value===undefined?'':String(value).tri
 // de Mercado Pago que ya está andando se respeta.
 export type BillingProvider='mercadopago'|'shopify';
 
-export function billingProviderFor(subscription:{provider:string|null;provider_status?:string|null}|null,shopifyConnected:boolean):BillingProvider {
+// Quien usa Rentia desde Shopify paga por Shopify (lo exige la Shopify App Store), aunque haya
+// desconectado la tienda desde el panel: la app sigue instalada en su Shopify. Solo vuelve a Mercado
+// Pago quien ya no tiene Shopify y vende por otro canal (Tiendanube o Mercado Libre). Una
+// suscripción de Mercado Pago que ya estaba andando se respeta hasta que termine.
+export type ShopifyPresence={connected:boolean;ever?:boolean;otherStore?:boolean};
+export function billingProviderFor(subscription:{provider:string|null;provider_status?:string|null}|null,shopify:boolean|ShopifyPresence):BillingProvider {
+  const presence=typeof shopify==='boolean'?{connected:shopify}:shopify;
   if(subscription?.provider==='mercadopago'&&['authorized','paused'].includes(subscription.provider_status||''))return 'mercadopago';
-  return shopifyConnected?'shopify':'mercadopago';
+  if(presence.connected)return 'shopify';
+  return presence.ever&&!presence.otherStore?'shopify':'mercadopago';
 }
 
 export async function shopifyStoreFor(userId:string) {
@@ -63,14 +70,13 @@ async function isDevelopmentStore(shop:string,token:string,env:Env) {
   return record(record(record(data).shop).plan).partnerDevelopment===true;
 }
 
-// Quién puede pagar por Shopify: mientras se prueba, los dueños y testers de Rentia, o cualquier
-// tienda de desarrollo (cobro de prueba). Con SHOPIFY_BILLING_OPEN=1 o RENTIA_BILLING_OPEN=1, todas.
-export async function shopifyCheckoutAccess(userId:string,isTester:boolean,env:Env=process.env) {
+// Toda tienda con Shopify conectada puede pagar por Shopify (lo pide la Shopify App Store). Las
+// tiendas de desarrollo pagan con cobros de prueba, que no mueven plata real.
+export async function shopifyCheckoutAccess(userId:string,env:Env=process.env) {
   if(!shopifyConfigured())return {enabled:false,testMode:false};
   const {shop,token}=await shopifyCredentials(userId);
   const test=await isDevelopmentStore(shop,token,env);
-  const open=env.SHOPIFY_BILLING_OPEN==='1'||env.RENTIA_BILLING_OPEN==='1';
-  return {enabled:open||isTester||test,testMode:test};
+  return {enabled:true,testMode:test};
 }
 
 // change: quien ya paga un plan por Shopify y elige otro. Shopify reemplaza el cobro anterior al

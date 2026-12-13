@@ -422,7 +422,7 @@ function PanelApp() {
       if (params.has('error')) {
         const meliErrors:Record<string,string>={
           shopify_not_configured:'La conexión con Shopify todavía no está habilitada.',
-          shopify_invalid_shop:'No reconocimos la tienda de Shopify. Escribí la dirección que termina en .myshopify.com (la ves en el administrador de Shopify, en Configuración → Dominios).',
+          shopify_invalid_shop:'No reconocimos la tienda de Shopify. Instalá Rentia desde la tienda de apps de Shopify.',
           store_already_connected:'Esa tienda ya está conectada a otra cuenta de Rentia. Ingresá con esa cuenta o escribinos a hola@rentiaapp.com.',
           mercadolibre_browser:'La validación de Mercado Libre venció o no llegó al volver. Iniciá la conexión nuevamente desde este navegador.',
           mercadolibre_session:'Tu sesión de Rentia cambió durante la autorización. Volvé a ingresar e iniciá la conexión nuevamente.',

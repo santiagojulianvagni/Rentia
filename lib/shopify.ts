@@ -14,13 +14,15 @@ const wait=(ms:number)=>new Promise(resolve=>setTimeout(resolve,ms));
 export const shopifyRuntime=()=>env as unknown as ShopifyRuntime;
 // La conexión se muestra en el panel solo cuando la app de Shopify está configurada.
 export const shopifyConfigured=()=>{const config=shopifyRuntime();return Boolean(config.SHOPIFY_CLIENT_ID&&config.SHOPIFY_CLIENT_SECRET&&config.TOKEN_ENCRYPTION_KEY);};
-// Ficha de Rentia en la tienda de apps de Shopify. Shopify exige que la instalación arranque ahí,
-// sin pedirle a la persona que escriba la dirección .myshopify.com. Sin ficha (mientras se prueba),
-// el panel pide la dirección.
+// Ficha de Rentia en la tienda de apps de Shopify. Shopify exige que la instalación arranque en una
+// página de Shopify, sin pedirle a la persona que escriba la dirección .myshopify.com. Hasta tener
+// la ficha publicada (SHOPIFY_APP_STORE_URL), se usa la búsqueda de Rentia en la tienda de apps.
+export const SHOPIFY_APP_STORE_SEARCH='https://apps.shopify.com/search?q=rentia';
 export function shopifyInstallUrl() {
   const value=(shopifyRuntime().SHOPIFY_APP_STORE_URL||'').trim();
-  try {const url=new URL(value);return url.protocol==='https:'&&/(^|\.)shopify\.com$/.test(url.hostname)?url.toString():null;}
-  catch {return null;}
+  try {const url=new URL(value);if(url.protocol==='https:'&&/(^|\.)shopify\.com$/.test(url.hostname))return url.toString();}
+  catch {/* sin ficha propia */}
+  return SHOPIFY_APP_STORE_SEARCH;
 }
 export const shopifyScopes=()=>(shopifyRuntime().SHOPIFY_SCOPES||SHOPIFY_DEFAULT_SCOPES).replace(/\s+/g,'');
 const apiVersion=()=>shopifyRuntime().SHOPIFY_API_VERSION||SHOPIFY_DEFAULT_API_VERSION;

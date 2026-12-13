@@ -76,8 +76,10 @@ async function main(){
   const now=new Date().toISOString();
   for(const id of ['store-a','store-b'])await sql.run('INSERT INTO accounts(user_id,email,owner_name,store_name,trial_started_at,created_at,updated_at) VALUES(?,?,?,?,?,?,?)',id,id+'@example.invalid','Owner','Store',now,now,now);
 
-  // 1. Desde el panel: la persona escribe "casa-norte" y Rentia la manda a pedir el permiso.
-  const started=await start.GET(new Request(env.RENTIA_PUBLIC_ORIGIN+'/api/integrations/shopify/start?shop=Casa-Norte'));
+  // 1. Sin la firma de Shopify no se acepta una tienda escrita a mano: se va a la tienda de apps.
+  assert.equal((await start.GET(new Request(env.RENTIA_PUBLIC_ORIGIN+'/api/integrations/shopify/start?shop=Casa-Norte'))).headers.get('location'),'https://apps.shopify.com/search?q=rentia','la instalación arranca en Shopify');
+  // Con sesión en Rentia, instalar desde Shopify pide el permiso para esta cuenta.
+  const started=await start.GET(new Request(env.RENTIA_PUBLIC_ORIGIN+'/api/integrations/shopify/start?'+sign(new URLSearchParams({shop:SHOP,timestamp:'0'}))));
   assert.equal(started.status,307);
   const authorize=new URL(started.headers.get('location'));
   assert.equal(authorize.origin,`https://${SHOP}`);
@@ -85,7 +87,7 @@ async function main(){
   assert.equal(authorize.searchParams.get('redirect_uri'),'https://fixture.example.invalid/api/integrations/shopify/callback');
   const state=authorize.searchParams.get('state');
   assert.match(started.headers.get('set-cookie'),new RegExp(`__Host-rentia_sh_state=${state};.*HttpOnly`));
-  assert.equal((await start.GET(new Request(env.RENTIA_PUBLIC_ORIGIN+'/api/integrations/shopify/start?shop=mi tienda.com'))).headers.get('location'),'https://fixture.example.invalid/panel?section=integraciones&error=shopify_invalid_shop');
+  assert.equal((await start.GET(new Request(env.RENTIA_PUBLIC_ORIGIN+'/api/integrations/shopify/start?'+sign(new URLSearchParams({shop:'mi tienda.com',timestamp:'0'}))))).status,400);
 
   // 2. Vuelta de Shopify: firma inválida o de otro navegador → no se conecta.
   const back=(params,cookie=state)=>callback.GET(new Request(env.RENTIA_PUBLIC_ORIGIN+'/api/integrations/shopify/callback?'+params,{headers:{cookie:`__Host-rentia_sh_state=${cookie}`}}));
@@ -139,7 +141,10 @@ async function main(){
   await database.getOrCreateSubscription('store-a');
   assert.equal(billing.billingProviderFor(await sub(),true),'shopify');
   assert.equal(billing.billingProviderFor({provider:'mercadopago',provider_status:'authorized'},true),'mercadopago','una suscripción de Mercado Pago andando se respeta');
-  assert.deepEqual(await billing.shopifyCheckoutAccess('store-a',false,{}),{enabled:true,testMode:true},'tienda de prueba: cobro de prueba');
+  assert.equal(billing.billingProviderFor(null,{connected:false,ever:true}),'shopify','desconectada desde el panel: la app sigue instalada y se cobra por Shopify');
+  assert.equal(billing.billingProviderFor(null,{connected:false,ever:true,otherStore:true}),'mercadopago','sin Shopify y vendiendo por otro canal: Mercado Pago');
+  assert.equal(billing.billingProviderFor(null,{connected:false}),'mercadopago');
+  assert.deepEqual(await billing.shopifyCheckoutAccess('store-a',{}),{enabled:true,testMode:true},'tienda de prueba: cobro de prueba');
   const checkout=await billing.createShopifyCheckout('store-a',{plan:plans.getPlan('growth'),cycle:'annual',returnUrl:'https://fixture.example.invalid/panel?section=plan&sh=volver',termsVersion:'t1'},{});
   assert.match(checkout.confirmationUrl,/^https:\/\/casa-norte\.myshopify\.com\/admin\/charges\//);
   assert.deepEqual([charges[0].test,charges[0].lineItems[0].plan.appRecurringPricingDetails.price,charges[0].lineItems[0].plan.appRecurringPricingDetails.interval],[true,{amount:390,currencyCode:'USD'},'ANNUAL'],'anual = 10 meses, en dólares');

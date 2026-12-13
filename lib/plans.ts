@@ -26,6 +26,13 @@ export const RENTIA_PLANS:RentiaPlan[]=[
   {id:'enterprise',name:'Enterprise',orders:null,monthlyPrice:null,users:null,historyMonths:null,history:'Todo el historial',support:'Dedicado',description:'Para más de 10.000 órdenes y necesidades a medida.'},
 ];
 
+// Quien paga por Shopify ve los mismos planes que la ficha de la Shopify App Store (Shopify pide
+// que coincidan). Scale y Enterprise quedan para quien paga con Mercado Pago.
+export const SHOPIFY_PLAN_IDS:PlanId[]=['free','starter','growth','pro'];
+export function plansFor(provider:'shopify'|'mercadopago') {
+  return provider==='shopify'?RENTIA_PLANS.filter(plan=>SHOPIFY_PLAN_IDS.includes(plan.id)):RENTIA_PLANS;
+}
+
 export function getPlan(id:string|null|undefined) {
   return RENTIA_PLANS.find(plan=>plan.id===id)||RENTIA_PLANS[0];
 }

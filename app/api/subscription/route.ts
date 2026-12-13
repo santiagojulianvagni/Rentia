@@ -1,14 +1,14 @@
 import { z } from 'zod';
-import { applyPreapprovalStatus, cancelSubscription, savePendingPlanChange, listEmailLog, getOrderQuota, getOrderUsageLast30Days, getOrCreateSubscription, listSubscriptionPayments, recordError, savePendingCheckout, saveRequestedPlan } from '../../../db/database';
-import { billingTestMode, checkoutEnabledFor, isBillingTester, planAmountArs, syncPreapproval } from '../../../lib/billing-checkout';
-import { billingProviderFor, createShopifyCheckout, shopifyCheckoutAccess, shopifyStoreFor, syncShopifyCharge, type BillingProvider } from '../../../lib/shopify-billing';
+import { getIntegrations, applyPreapprovalStatus, cancelSubscription, savePendingPlanChange, listEmailLog, getOrderQuota, getOrderUsageLast30Days, getOrCreateSubscription, listSubscriptionPayments, recordError, savePendingCheckout, saveRequestedPlan } from '../../../db/database';
+import { billingTestMode, checkoutEnabledFor, planAmountArs, syncPreapproval } from '../../../lib/billing-checkout';
+import { billingProviderFor, createShopifyCheckout, shopifyCheckoutAccess, syncShopifyCharge, type BillingProvider } from '../../../lib/shopify-billing';
 import { createPreapproval, mercadoPagoToken } from '../../../lib/mercadopago';
 import { publicOrigin } from '../../../lib/public-origin';
 import { billingEnforced } from '../../../lib/billing';
 import { cancelProviderSubscription } from '../../../lib/payments';
 import { notify, storeName } from '../../../lib/notifications';
 import { subscriptionCanceledEmail } from '../../../lib/email/templates';
-import { getPlan, recommendedPlan, RENTIA_PLANS } from '../../../lib/plans';
+import { getPlan, plansFor, recommendedPlan, RENTIA_PLANS } from '../../../lib/plans';
 import { requireRecentVerification } from '../../../lib/reverification';
 import { canManageRentia } from '../../../lib/session';
 import { TERMS_VERSION } from '../../../lib/terms';
@@ -21,6 +21,9 @@ function serialize(userId:string,subscription:NonNullable<Awaited<ReturnType<typ
   const trialMs=new Date(subscription.trial_ends_at).getTime()-Date.now();
   const trialDaysRemaining=Math.max(0,Math.ceil(trialMs/(24*60*60*1000)));
   const limit=subscription.status==='trialing'?recommendation.orders:currentPlan.orders;
+  const plans=plansFor(checkout?.billingProvider??(subscription.provider==='shopify'?'shopify':'mercadopago'));
+  // Con Shopify el plan más grande de la ficha es Pro: se recomienda ese aunque el volumen sea mayor.
+  const suggested=plans.includes(recommendation)?recommendation:plans[plans.length-1];
   return {
     userId,
     subscription:{
@@ -42,8 +45,8 @@ function serialize(userId:string,subscription:NonNullable<Awaited<ReturnType<typ
     },
     usage:{orders,limit,percent:limit?Math.min(100,Math.round(orders/limit*100)):0},
     currentPlan,
-    recommendation,
-    plans:RENTIA_PLANS,
+    recommendation:suggested,
+    plans,
     billingEnabled:billingEnforced(),
     termsVersion:TERMS_VERSION,
     quota,
@@ -52,17 +55,23 @@ function serialize(userId:string,subscription:NonNullable<Awaited<ReturnType<typ
   };
 }
 
-// Cobro mixto: con Shopify conectada se paga por Shopify; si no, con Mercado Pago.
+// Cobro mixto: quien usa Rentia desde Shopify paga por Shopify; el resto, con Mercado Pago.
+const STORE_CHANNELS=['tiendanube','mercadolibre'];
 async function billingProvider(userId:string) {
-  const [subscription,shop]=await Promise.all([getOrCreateSubscription(userId),shopifyStoreFor(userId)]);
-  return billingProviderFor(subscription,Boolean(shop));
+  const [subscription,{results:integrations}]=await Promise.all([getOrCreateSubscription(userId),getIntegrations(userId)]);
+  const shopify=integrations.filter(item=>item.provider==='shopify');
+  return billingProviderFor(subscription,{
+    connected:shopify.some(item=>item.status==='connected'),
+    ever:shopify.length>0,
+    otherStore:integrations.some(item=>STORE_CHANNELS.includes(item.provider)&&item.status==='connected'),
+  });
 }
 
 async function checkoutInfo(user:{id:string;email:string}):Promise<Checkout> {
   const provider=await billingProvider(user.id);
   const payments=await listSubscriptionPayments(user.id);
   if(provider==='shopify') {
-    const access=await shopifyCheckoutAccess(user.id,isBillingTester(user.email)).catch(()=>({enabled:false,testMode:false}));
+    const access=await shopifyCheckoutAccess(user.id).catch(()=>({enabled:false,testMode:false}));
     return {checkoutEnabled:access.enabled,testMode:access.testMode,payerEmail:user.email,payments,billingProvider:'shopify'};
   }
   return {checkoutEnabled:checkoutEnabledFor(user.email),testMode:billingTestMode(),payerEmail:user.email,payments,billingProvider:'mercadopago'};
@@ -84,7 +93,7 @@ export const POST=route({access:'manager',body:PlanBody,invalidBody:'invalid_pla
     if (!info.checkoutEnabled) throw new HttpError(403,'checkout_disabled');
     const plan=RENTIA_PLANS.find(item=>item.id===body.planId);
     const cycle=body.billingCycle==='annual'?'annual':'monthly';
-    if (!plan||plan.id==='free'||plan.id==='enterprise') throw new HttpError(400,'invalid_plan');
+    if (!plan||plan.id==='free'||plan.id==='enterprise'||!plansFor(info.billingProvider).includes(plan)) throw new HttpError(400,'invalid_plan');
     if (body.acceptTerms!==true) throw new HttpError(400,'terms_required');
     if (info.billingProvider==='shopify') {
       const current=await getOrCreateSubscription(user.id);
@@ -172,7 +181,7 @@ export const POST=route({access:'manager',body:PlanBody,invalidBody:'invalid_pla
   }
   const plan=RENTIA_PLANS.find(item=>item.id===body.planId);
   const billingCycle=body.billingCycle==='annual'?'annual':'monthly';
-  if (!plan||plan.id==='free') throw new HttpError(400,'invalid_plan');
+  if (!plan||plan.id==='free'||!plansFor(await billingProvider(user.id)).includes(plan)) throw new HttpError(400,'invalid_plan');
   if (body.acceptTerms!==true) throw new HttpError(400,'terms_required');
   const subscription=await saveRequestedPlan(user.id,plan.id,billingCycle,TERMS_VERSION);
   if (!subscription) throw new HttpError(404,'account_not_found');
