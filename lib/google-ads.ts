@@ -216,9 +216,12 @@ export async function fetchGoogleAdsAccounts(accessToken:string):Promise<GoogleA
     const customer=customerInfo(rows[0]?.customer);
     if (!customer) continue;
     if (!customer.manager) { direct.set(customer.id,accountInput(customer,null)); continue; }
-    const clients=await googleAdsSearch(accessToken,customer.id,"SELECT customer_client.id, customer_client.descriptive_name, customer_client.currency_code, customer_client.time_zone, customer_client.manager, customer_client.status, customer_client.level FROM customer_client WHERE customer_client.manager = FALSE AND customer_client.status = 'ENABLED'",customer.id).catch(skip);
+    const clients=await googleAdsSearch(accessToken,customer.id,"SELECT customer_client.id, customer_client.descriptive_name, customer_client.currency_code, customer_client.time_zone, customer_client.manager, customer_client.status, customer_client.test_account, customer_client.level FROM customer_client WHERE customer_client.manager = FALSE",customer.id).catch(skip);
     for (const row of clients) {
-      const client=customerInfo(row.customerClient);
+      const client=customerInfo(row.customerClient),testAccount=record(row.customerClient).testAccount===true;
+      // Solo cuentas habilitadas. Las cuentas de prueba de Google Ads figuran canceladas pero se pueden
+      // leer (sirven para probar la conexión sin gastar).
+      if (client&&client.status!=='ENABLED'&&!testAccount) continue;
       if (client&&!client.manager&&!viaManager.has(client.id)) viaManager.set(client.id,accountInput(client,customer.id));
     }
   }

@@ -82,7 +82,7 @@ globalThis.fetch=async(input,options={})=>{
     assert.equal(headers['login-customer-id'],'2222222222','la jerarquía se lee como la cuenta de administrador');
     const client=(id,extra={})=>({customerClient:{resourceName:`customers/2222222222/customerClients/${id}`,clientCustomer:`customers/${id}`,...customers[id],...extra}});
     // Incluye una sub-cuenta de administrador para comprobar que nunca se ofrece.
-    return json({results:[client('3333333333',{level:'1'}),client('1111111111',{level:'1'}),{customerClient:{id:'5555555555',descriptiveName:'Sub MCC',currencyCode:'ARS',manager:true,status:'ENABLED',level:'1'}}]});
+    return json({results:[client('3333333333',{level:'1'}),client('1111111111',{level:'1'}),{customerClient:{id:'5555555555',descriptiveName:'Sub MCC',currencyCode:'ARS',manager:true,status:'ENABLED',level:'1'}},{customerClient:{id:'6666666666',descriptiveName:'Cancelada',currencyCode:'ARS',manager:false,status:'CANCELED',level:'1'}}]});
   }
   assert.match(query,/^SELECT campaign\.id, campaign\.name, campaign\.status, segments\.date, metrics\.cost_micros, metrics\.impressions, metrics\.clicks, metrics\.conversions, metrics\.conversions_value FROM campaign WHERE segments\.date BETWEEN '(\d{4}-\d{2}-\d{2})' AND '(\d{4}-\d{2}-\d{2})'$/);
   assert.ok(['1111111111','3333333333'].includes(customerId),'nunca se pide gasto a una cuenta de administrador');
