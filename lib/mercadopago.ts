@@ -80,7 +80,8 @@ async function request(path:string,init:RequestInit&{token:string}) {
 }
 
 // Crea la suscripción pendiente y devuelve el link de Mercado Pago donde se carga la tarjeta.
-export async function createPreapproval(input:{token:string;reason:string;userId:string;payerEmail:string;amount:number;cycle:BillingCycle;backUrl:string;notificationUrl?:string}) {
+// startDate: en un cambio de plan, el primer cobro del plan nuevo es en el próximo vencimiento del anterior.
+export async function createPreapproval(input:{token:string;reason:string;userId:string;payerEmail:string;amount:number;cycle:BillingCycle;backUrl:string;notificationUrl?:string;startDate?:string|null}) {
   const body=await request('/preapproval',{method:'POST',token:input.token,body:JSON.stringify({
     reason:input.reason,
     external_reference:input.userId,
@@ -88,7 +89,7 @@ export async function createPreapproval(input:{token:string;reason:string;userId
     back_url:input.backUrl,
     ...(input.notificationUrl?{notification_url:input.notificationUrl}:{}),
     status:'pending',
-    auto_recurring:{frequency:input.cycle==='annual'?12:1,frequency_type:'months',transaction_amount:input.amount,currency_id:'ARS'},
+    auto_recurring:{frequency:input.cycle==='annual'?12:1,frequency_type:'months',transaction_amount:input.amount,currency_id:'ARS',...(input.startDate?{start_date:input.startDate}:{})},
   })});
   return {id:String(body.id||''),initPoint:String(body.init_point||body.sandbox_init_point||'')};
 }

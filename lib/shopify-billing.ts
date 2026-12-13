@@ -1,4 +1,4 @@
-import { applyPreapprovalStatus, findSubscriptionByPreapproval, getIntegrationCredentials, getOrCreateSubscription, savePendingCheckout } from '../db/database';
+import { applyPlanChange, applyPreapprovalStatus, clearPendingPlanChange, findSubscriptionByPendingChange, findSubscriptionByPreapproval, getIntegrationCredentials, getOrCreateSubscription, savePendingCheckout, savePendingPlanChange } from '../db/database';
 import { subscriptionActiveEmail } from './email/templates';
 import { notify, storeName } from './notifications';
 import { getPlan, type RentiaPlan } from './plans';
@@ -73,10 +73,12 @@ export async function shopifyCheckoutAccess(userId:string,isTester:boolean,env:E
   return {enabled:open||isTester||test,testMode:test};
 }
 
-export async function createShopifyCheckout(userId:string,input:{plan:RentiaPlan;cycle:'monthly'|'annual';returnUrl:string;termsVersion:string},env:Env=process.env) {
+// change: quien ya paga un plan por Shopify y elige otro. Shopify reemplaza el cobro anterior al
+// aprobar el nuevo (y ajusta lo ya pagado); en Rentia el plan actual sigue hasta esa aprobación.
+export async function createShopifyCheckout(userId:string,input:{plan:RentiaPlan;cycle:'monthly'|'annual';returnUrl:string;termsVersion:string;change?:boolean},env:Env=process.env) {
   const {shop,token}=await shopifyCredentials(userId);
   const subscription=await getOrCreateSubscription(userId);
-  const trialLeft=subscription?.status==='trialing'?Math.ceil((Date.parse(subscription.trial_ends_at)-Date.now())/86400000):0;
+  const trialLeft=!input.change&&subscription?.status==='trialing'?Math.ceil((Date.parse(subscription.trial_ends_at)-Date.now())/86400000):0;
   const test=await isDevelopmentStore(shop,token,env);
   const charge=shopifyChargeInput(input.plan,input.cycle,{returnUrl:input.returnUrl,test,trialDays:trialLeft});
   const result=record(record(await shopifyGraphql(shop,token,CREATE_CHARGE,charge.variables)).appSubscriptionCreate);
@@ -84,19 +86,41 @@ export async function createShopifyCheckout(userId:string,input:{plan:RentiaPlan
   const id=text(record(result.appSubscription).id);
   const confirmationUrl=text(result.confirmationUrl);
   if(problems.length||!id||!confirmationUrl)throw new Error(`Shopify no creó el cobro: ${problems.join('; ')||'sin enlace de aprobación'}`);
-  await savePendingCheckout(userId,{planId:input.plan.id,cycle:input.cycle,preapprovalId:id,amount:charge.amount,termsVersion:input.termsVersion,provider:'shopify'});
+  if(input.change)await savePendingPlanChange(userId,{planId:input.plan.id,cycle:input.cycle,subscriptionId:id,amount:charge.amount,termsVersion:input.termsVersion});
+  else await savePendingCheckout(userId,{planId:input.plan.id,cycle:input.cycle,preapprovalId:id,amount:charge.amount,termsVersion:input.termsVersion,provider:'shopify'});
   return {confirmationUrl,amount:charge.amount,test};
 }
 
 // Aplica en Rentia el estado real del cobro en Shopify (al volver de aprobarlo y en cada aviso).
 export async function applyShopifyCharge(userId:string,chargeId:string,status:string,currentPeriodEnd:string|null) {
   const stored=await findSubscriptionByPreapproval(chargeId,'shopify');
-  if(!stored||stored.user_id!==userId)return null;
+  if(!stored){
+    const pending=await findSubscriptionByPendingChange(chargeId,'shopify');
+    if(!pending||pending.user_id!==userId)return null;
+    return applyShopifyPlanChange(userId,chargeId,status,currentPeriodEnd);
+  }
+  if(stored.user_id!==userId)return null;
+  // Al aprobar un cambio de plan, Shopify cancela el cobro anterior: si ese aviso llega antes que el
+  // del cobro nuevo, primero se lee el nuevo para no dar de baja el plan por error.
+  if(stored.pending_subscription_id&&status!=='ACTIVE'){
+    const {shop,token}=await shopifyCredentials(userId);
+    const node=record(record(await shopifyGraphql(shop,token,CHARGE_STATUS,{id:stored.pending_subscription_id})).node);
+    if(text(node.status)==='ACTIVE')return applyShopifyPlanChange(userId,stored.pending_subscription_id,'ACTIVE',text(node.currentPeriodEnd)||null);
+  }
   const updated=await applyPreapprovalStatus(userId,{status:shopifyChargeStatus(status),nextPaymentDate:currentPeriodEnd});
   if(updated?.status==='active'&&updated.provider_status==='authorized'&&stored.provider_status!=='authorized') {
     await notify(userId,'subscription_active',chargeId,account=>subscriptionActiveEmail({ownerName:account.owner_name,storeName:storeName(account),planName:getPlan(updated.plan_id).name,amount:updated.provider_amount??null,cycle:updated.billing_cycle,nextPaymentDate:currentPeriodEnd,provider:'shopify'}));
   }
   return updated;
+}
+
+async function applyShopifyPlanChange(userId:string,chargeId:string,status:string,currentPeriodEnd:string|null) {
+  if(['DECLINED','EXPIRED','CANCELLED'].includes(status)){await clearPendingPlanChange(userId,chargeId);return getOrCreateSubscription(userId);}
+  if(status!=='ACTIVE')return getOrCreateSubscription(userId);
+  const change=await applyPlanChange(userId,{subscriptionId:chargeId,nextPaymentDate:currentPeriodEnd});
+  const updated=change?.subscription;
+  if(updated)await notify(userId,'subscription_active',chargeId,account=>subscriptionActiveEmail({ownerName:account.owner_name,storeName:storeName(account),planName:getPlan(updated.plan_id).name,amount:updated.provider_amount??null,cycle:updated.billing_cycle,nextPaymentDate:currentPeriodEnd,provider:'shopify'}));
+  return updated??null;
 }
 
 export async function syncShopifyCharge(userId:string,chargeId?:string|null) {

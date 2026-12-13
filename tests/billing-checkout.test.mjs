@@ -53,3 +53,43 @@ test('authorized, rejected charge with grace, and cancellation at the end of the
   assert.deepEqual(await database.expireLapsedSubscriptions(7,new Date('2027-11-08T00:00:00Z')),['s']);
   await pg.close();
 });
+
+test('plan change with Mercado Pago: the new plan replaces the old one only once it is authorized',async()=>{
+  const {pg,driver}=await createTestDatabase();setDatabase(driver);
+  await pg.query("INSERT INTO accounts (user_id,email,owner_name,store_name,trial_started_at,created_at,updated_at) VALUES ('c','c@example.invalid','Owner','Store','2026-08-01','2026-08-01','2026-08-01')");
+  await database.getOrCreateSubscription('c');
+  await database.savePendingCheckout('c',{planId:'starter',cycle:'monthly',preapprovalId:'pre-a',amount:21000,termsVersion:'t'});
+  await database.applyPreapprovalStatus('c',{status:'authorized',nextPaymentDate:'2027-01-07T10:00:00.000Z',amount:21000});
+  await database.savePendingPlanChange('c',{planId:'growth',cycle:'monthly',subscriptionId:'pre-b',amount:55000,termsVersion:'t'});
+  let row=await database.getOrCreateSubscription('c');
+  assert.deepEqual([row.plan_id,row.provider_status,row.provider_subscription_id,row.pending_plan_id],['starter','authorized','pre-a','growth'],'Starter sigue mientras el cambio espera');
+
+  const remote={'pre-b':{status:'authorized',transaction_amount:55000},'pre-a':{status:'authorized',transaction_amount:21000},'pre-c':{status:'cancelled',transaction_amount:99000}};
+  const puts=[];const original=globalThis.fetch;const previousToken=process.env.MERCADOPAGO_ACCESS_TOKEN;
+  process.env.MERCADOPAGO_ACCESS_TOKEN='TEST-fixture';
+  globalThis.fetch=async(url,init={})=>{
+    const id=decodeURIComponent(String(url).split('/preapproval/')[1]||'');
+    if(init.method==='PUT'){puts.push([id,JSON.parse(init.body).status]);remote[id].status='cancelled';return Response.json({id,status:'cancelled'});}
+    const item=remote[id];
+    return Response.json({id,status:item.status,external_reference:'c',auto_recurring:{transaction_amount:item.transaction_amount},next_payment_date:'2027-01-07T10:00:00.000Z'});
+  };
+  try{
+    const {syncPreapproval}=await import('../lib/billing-checkout.ts');
+    await syncPreapproval('pre-b','c');
+    row=await database.getOrCreateSubscription('c');
+    assert.deepEqual([row.plan_id,row.status,row.provider_subscription_id,Number(row.provider_amount),row.pending_plan_id],['growth','active','pre-b',55000,null]);
+    assert.deepEqual(puts,[['pre-a','cancelled']],'se da de baja el débito anterior para no cobrar los dos');
+    // El aviso de la baja del débito anterior ya no toca el plan.
+    assert.equal(await syncPreapproval('pre-a'),null);
+    assert.equal((await database.getOrCreateSubscription('c')).plan_id,'growth');
+    // Un cambio que no se autoriza se descarta.
+    await database.savePendingPlanChange('c',{planId:'pro',cycle:'monthly',subscriptionId:'pre-c',amount:99000,termsVersion:'t'});
+    await syncPreapproval('pre-c','c');
+    row=await database.getOrCreateSubscription('c');
+    assert.deepEqual([row.plan_id,row.provider_subscription_id,row.pending_plan_id],['growth','pre-b',null]);
+  } finally {
+    globalThis.fetch=original;
+    if(previousToken===undefined)delete process.env.MERCADOPAGO_ACCESS_TOKEN;else process.env.MERCADOPAGO_ACCESS_TOKEN=previousToken;
+    await pg.close();
+  }
+});

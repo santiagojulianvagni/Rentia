@@ -22,7 +22,8 @@ let liveOrder=order(1002);
 // Una venta traída de otra plataforma: Shopify la crea hoy pero la fecha real es processedAt.
 assert.equal(core.normalizeShopifyOrder(order(1009,{createdAt:'2026-12-10T12:00:00Z',processedAt:'2026-03-02T15:00:00Z'}),new Map()).createdAt,'2026-03-02T15:00:00Z');
 assert.equal(core.normalizeShopifyOrder(order(1010),new Map()).createdAt,'2026-12-05T15:00:00Z');
-let chargeStatus='PENDING';const charges=[];
+let chargeStatus='PENDING';const charges=[];let chargeSeq=55;const chargeStatuses={};
+const chargeState=id=>id.endsWith('/55')?chargeStatus:chargeStatuses[id];
 globalThis.fetch=async(input,options={})=>{
   const url=new URL(String(input));
   assert.equal(url.hostname,SHOP,'solo habla con la tienda conectada');
@@ -38,9 +39,9 @@ globalThis.fetch=async(input,options={})=>{
   const {query,variables}=JSON.parse(options.body);
   // Cobro de Rentia por Shopify: crear, consultar y cancelar la suscripción de la app.
   if(/RentiaDevStore/.test(query))return Response.json({data:{shop:{plan:{partnerDevelopment:true}}}});
-  if(/mutation RentiaCharge\(/.test(query)){charges.push(variables);return Response.json({data:{appSubscriptionCreate:{appSubscription:{id:'gid://shopify/AppSubscription/55',status:'PENDING'},confirmationUrl:`https://${SHOP}/admin/charges/1/55/RecurringApplicationCharge/confirm`,userErrors:[]}}});}
-  if(/RentiaChargeStatus/.test(query)){assert.equal(variables.id,'gid://shopify/AppSubscription/55');return Response.json({data:{node:{id:variables.id,status:chargeStatus,currentPeriodEnd:'2027-01-11T00:00:00Z',test:true}}});}
-  if(/RentiaChargeCancel/.test(query)){chargeStatus='CANCELLED';return Response.json({data:{appSubscriptionCancel:{appSubscription:{id:variables.id,status:'CANCELLED'},userErrors:[]}}});}
+  if(/mutation RentiaCharge\(/.test(query)){charges.push(variables);const n=chargeSeq++;chargeStatuses[`gid://shopify/AppSubscription/${n}`]='PENDING';return Response.json({data:{appSubscriptionCreate:{appSubscription:{id:`gid://shopify/AppSubscription/${n}`,status:'PENDING'},confirmationUrl:`https://${SHOP}/admin/charges/1/${n}/RecurringApplicationCharge/confirm`,userErrors:[]}}});}
+  if(/RentiaChargeStatus/.test(query)){assert.ok(chargeState(variables.id),'cobro conocido');return Response.json({data:{node:{id:variables.id,status:chargeState(variables.id),currentPeriodEnd:'2027-01-11T00:00:00Z',test:true}}});}
+  if(/RentiaChargeCancel/.test(query)){if(variables.id.endsWith('/55'))chargeStatus='CANCELLED';else chargeStatuses[variables.id]='CANCELLED';return Response.json({data:{appSubscriptionCancel:{appSubscription:{id:variables.id,status:'CANCELLED'},userErrors:[]}}});}
   // Fuera del cobro, solo lectura: la única escritura permitida es registrar los avisos de Rentia.
   if(/^\s*mutation/.test(query)){assert.match(query,/webhookSubscriptionCreate/);assert.equal(variables.subscription.uri,'https://fixture.example.invalid/api/webhooks/shopify');return Response.json({data:{webhookSubscriptionCreate:{webhookSubscription:{id:`gid://shopify/WebhookSubscription/${variables.topic}`},userErrors:[]}}});}
   if(/RentiaShop/.test(query))return Response.json({data:{shop:{name:'Casa Norte',currencyCode:'ARS',myshopifyDomain:SHOP}}});
@@ -139,9 +140,26 @@ async function main(){
   await billing.syncShopifyCharge('store-a','55');
   row=await sub();
   assert.deepEqual([row.plan_id,row.status,row.provider_status,row.current_period_end],['growth','active','authorized','2027-01-11T00:00:00Z']);
+  // Cambio de plan con un plan pago vigente: queda pendiente y el plan actual sigue hasta que se aprueba.
+  const change=await billing.createShopifyCheckout('store-a',{plan:plans.getPlan('pro'),cycle:'monthly',change:true,returnUrl:'https://fixture.example.invalid/panel?section=plan&sh=volver',termsVersion:'t2'},{});
+  assert.match(change.confirmationUrl,/charges\/1\/56\//);
+  assert.ok(!charges[1].trialDays,'un cambio de plan no vuelve a dar días de prueba');
+  const plansNow=()=>sql.pg.query("SELECT plan_id,provider_status,provider_subscription_id,pending_plan_id,cancel_at_period_end FROM subscriptions WHERE user_id='store-a'").then(r=>r.rows[0]);
+  assert.deepEqual(Object.values(await plansNow()),['growth','authorized','gid://shopify/AppSubscription/55','pro',false],'sigue en Growth mientras el cambio espera');
+  // Shopify reemplaza el cobro: si el aviso de baja del anterior llega primero, no da de baja el plan.
+  chargeStatuses['gid://shopify/AppSubscription/56']='ACTIVE';chargeStatus='CANCELLED';
+  assert.equal((await hook('app_subscriptions/update',{app_subscription:{admin_graphql_api_id:'gid://shopify/AppSubscription/55',status:'CANCELLED'}})).status,200);
+  assert.deepEqual(Object.values(await plansNow()),['pro','authorized','gid://shopify/AppSubscription/56',null,false],'el plan nuevo reemplaza al anterior');
+  assert.equal((await hook('app_subscriptions/update',{app_subscription:{admin_graphql_api_id:'gid://shopify/AppSubscription/55',status:'CANCELLED'}})).status,200);
+  assert.deepEqual(Object.values(await plansNow()),['pro','authorized','gid://shopify/AppSubscription/56',null,false],'el aviso tardío del cobro anterior no cambia nada');
+  // Un cambio que la tienda rechaza se descarta sin tocar el plan vigente.
+  await billing.createShopifyCheckout('store-a',{plan:plans.getPlan('scale'),cycle:'monthly',change:true,returnUrl:'https://fixture.example.invalid/x',termsVersion:'t2'},{});
+  chargeStatuses['gid://shopify/AppSubscription/57']='DECLINED';
+  await billing.syncShopifyCharge('store-a','57');
+  assert.deepEqual(Object.values(await plansNow()),['pro','authorized','gid://shopify/AppSubscription/56',null,false],'cambio rechazado: todo sigue igual');
   // Aviso de Shopify: el cobro quedó congelado (la tienda no pagó su factura).
-  chargeStatus='FROZEN';
-  assert.equal((await hook('app_subscriptions/update',{app_subscription:{admin_graphql_api_id:'gid://shopify/AppSubscription/55',status:'FROZEN'}})).status,200);
+  chargeStatuses['gid://shopify/AppSubscription/56']='FROZEN';
+  assert.equal((await hook('app_subscriptions/update',{app_subscription:{admin_graphql_api_id:'gid://shopify/AppSubscription/56',status:'FROZEN'}})).status,200);
   assert.deepEqual(Object.values(await sub()).slice(1,4),['past_due','shopify','paused']);
   // Desinstalar la app cancela el cobro: el plan sigue hasta el final del período pagado.
   assert.equal((await hook('app/uninstalled',{id:1,domain:SHOP})).status,200);

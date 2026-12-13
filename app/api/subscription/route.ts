@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { applyPreapprovalStatus, cancelSubscription, listEmailLog, getOrderQuota, getOrderUsageLast30Days, getOrCreateSubscription, listSubscriptionPayments, recordError, savePendingCheckout, saveRequestedPlan } from '../../../db/database';
+import { applyPreapprovalStatus, cancelSubscription, savePendingPlanChange, listEmailLog, getOrderQuota, getOrderUsageLast30Days, getOrCreateSubscription, listSubscriptionPayments, recordError, savePendingCheckout, saveRequestedPlan } from '../../../db/database';
 import { billingTestMode, checkoutEnabledFor, isBillingTester, planAmountArs, syncPreapproval } from '../../../lib/billing-checkout';
 import { billingProviderFor, createShopifyCheckout, shopifyCheckoutAccess, shopifyStoreFor, syncShopifyCharge, type BillingProvider } from '../../../lib/shopify-billing';
 import { createPreapproval, mercadoPagoToken } from '../../../lib/mercadopago';
@@ -26,6 +26,7 @@ function serialize(userId:string,subscription:NonNullable<Awaited<ReturnType<typ
     subscription:{
       planId:subscription.plan_id,
       requestedPlanId:subscription.requested_plan_id,
+      pendingPlanId:subscription.pending_plan_id??null,
       status:subscription.status,
       billingCycle:subscription.billing_cycle,
       trialEndsAt:subscription.trial_ends_at,
@@ -89,9 +90,11 @@ export const POST=route({access:'manager',body:PlanBody,invalidBody:'invalid_pla
       const current=await getOrCreateSubscription(user.id);
       if (!current) throw new HttpError(404,'account_not_found');
       if (current.provider==='complimentary') throw new HttpError(409,'complimentary_plan');
-      if (current.status==='active'&&current.provider_status==='authorized') throw new HttpError(409,'already_subscribed');
+      // Con un plan pago vigente, elegir otro es un cambio de plan (el mismo plan y ciclo no).
+      const change=current.status==='active'&&current.provider_status==='authorized';
+      if (change&&current.plan_id===plan.id&&current.billing_cycle===cycle) throw new HttpError(409,'already_subscribed');
       try {
-        const charge=await createShopifyCheckout(user.id,{plan,cycle,returnUrl:`${publicOrigin()}/panel?section=plan&sh=volver`,termsVersion:TERMS_VERSION});
+        const charge=await createShopifyCheckout(user.id,{plan,cycle,change,returnUrl:`${publicOrigin()}/panel?section=plan&sh=volver`,termsVersion:TERMS_VERSION});
         return {ok:true,initPoint:charge.confirmationUrl,amount:charge.amount,currency:'USD'};
       } catch (error) {
         const detail=error instanceof Error?error.message:String(error);
@@ -103,14 +106,17 @@ export const POST=route({access:'manager',body:PlanBody,invalidBody:'invalid_pla
     const current=await getOrCreateSubscription(user.id);
     if (!current) throw new HttpError(404,'account_not_found');
     if (current.provider==='complimentary') throw new HttpError(409,'complimentary_plan');
-    if (current.status==='active'&&current.provider_status==='authorized') throw new HttpError(409,'already_subscribed');
+    const change=current.status==='active'&&current.provider_status==='authorized'&&current.provider==='mercadopago';
+    if (change&&current.plan_id===plan.id&&current.billing_cycle===cycle) throw new HttpError(409,'already_subscribed');
+    if (!change&&current.status==='active'&&current.provider_status==='authorized') throw new HttpError(409,'already_subscribed');
     const price=await planAmountArs(plan.id,cycle);
     if (!price) throw new HttpError(503,'exchange_rate_unavailable');
     const origin=publicOrigin();
     try {
-      const preapproval=await createPreapproval({token:mercadoPagoToken(),reason:`Rentia ${plan.name} · ${cycle==='annual'?'anual':'mensual'}`,userId:user.id,payerEmail,amount:price.amount,cycle,backUrl:`${origin}/panel?section=plan&mp=volver`,notificationUrl:`${origin}/api/webhooks/mercadopago`});
+      const preapproval=await createPreapproval({token:mercadoPagoToken(),reason:`Rentia ${plan.name} · ${cycle==='annual'?'anual':'mensual'}`,userId:user.id,payerEmail,amount:price.amount,cycle,backUrl:`${origin}/panel?section=plan&mp=volver`,notificationUrl:`${origin}/api/webhooks/mercadopago`,startDate:change&&current.current_period_end&&Date.parse(current.current_period_end)>Date.now()?new Date(current.current_period_end).toISOString():null});
       if (!preapproval.id||!preapproval.initPoint) throw new Error('missing_init_point');
-      await savePendingCheckout(user.id,{planId:plan.id,cycle,preapprovalId:preapproval.id,amount:price.amount,termsVersion:TERMS_VERSION});
+      if (change) await savePendingPlanChange(user.id,{planId:plan.id,cycle,subscriptionId:preapproval.id,amount:price.amount,termsVersion:TERMS_VERSION});
+      else await savePendingCheckout(user.id,{planId:plan.id,cycle,preapprovalId:preapproval.id,amount:price.amount,termsVersion:TERMS_VERSION});
       return {ok:true,initPoint:preapproval.initPoint,amount:price.amount,rate:price.rate};
     } catch (error) {
       if (error instanceof HttpError) throw error;

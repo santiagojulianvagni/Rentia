@@ -3987,5 +3987,13 @@
 "Importá tus ventas y productos de tu tienda.":"Import your sales and products from your store.",
 "Conexiones disponibles: Tiendanube, Shopify, Mercado Libre y Meta Ads":"Available connections: Tiendanube, Shopify, Mercado Libre and Meta Ads",
 "Facturación mensual en USD, en tu factura de Shopify.":"Monthly billing in USD, on your Shopify bill.",
-"Está en dólares y se suma a tu factura de Shopify. Shopify puede agregar los impuestos que correspondan en tu país.":"It is in US dollars and added to your Shopify bill. Shopify may add the taxes that apply in your country."
+"Está en dólares y se suma a tu factura de Shopify. Shopify puede agregar los impuestos que correspondan en tu país.":"It is in US dollars and added to your Shopify bill. Shopify may add the taxes that apply in your country.",
+"Cambiar a {0}":"Switch to {0}",
+"Suscribirme a {0}":"Subscribe to {0}",
+"Cambio de plan.":"Plan change.",
+"Tenés un cambio a {0} esperando la aprobación en {1}. Hasta que lo apruebes, seguís con {2}.":"Your change to {0} is waiting for approval in {1}. Until you approve it, you stay on {2}.",
+"Reemplaza tu plan {0}. Cuando lo apruebes en Shopify, el plan nuevo se activa enseguida y Shopify ajusta en tu factura lo que ya pagaste del anterior. Hasta entonces seguís con {1}.":"It replaces your {0} plan. Once you approve it in Shopify, the new plan starts right away and Shopify credits on your bill what you already paid for the previous one. Until then you stay on {1}.",
+"Reemplaza tu plan {0}. El plan nuevo se activa apenas lo autorices en Mercado Pago y el monto nuevo se cobra desde tu próximo vencimiento, el {1}. Damos de baja el débito anterior para que no se cobren los dos. Hasta entonces seguís con {2}.":"It replaces your {0} plan. The new plan starts as soon as you authorize it in Mercado Pago and the new amount is charged from your next due date, {1}. We cancel the previous debit so you are not charged twice. Until then you stay on {2}.",
+"Reemplaza tu plan {0}. El plan nuevo se activa apenas lo autorices en Mercado Pago. Damos de baja el débito anterior para que no se cobren los dos. Hasta entonces seguís con {1}.":"It replaces your {0} plan. The new plan starts as soon as you authorize it in Mercado Pago. We cancel the previous debit so you are not charged twice. Until then you stay on {1}.",
+"Ya tenés este plan activo.":"You already have this plan."
 }

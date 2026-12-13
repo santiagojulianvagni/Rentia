@@ -14,7 +14,14 @@ const longDate=(value:string|null|undefined)=>value?new Intl.DateTimeFormat('es-
 // Paso previo a elegir un plan: resumen de cómo se cobra y aceptación de los términos.
 // Con el cobro habilitado (checkout), confirmar lleva a Mercado Pago a cargar la tarjeta, o a
 // Shopify a aprobar el cobro si la tienda paga por Shopify.
-export function ConfirmPlanDialog({plan,annual,saving,officialRate=null,checkout=null,onConfirm,onClose}:{plan:Plan;annual:boolean;saving:boolean;officialRate?:OfficialRate|null;checkout?:{payerEmail:string;testMode:boolean;provider?:'mercadopago'|'shopify'}|null;onConfirm:(payerEmail?:string)=>void;onClose:()=>void}) {
+// Qué pasa con el plan actual al elegir otro. Una sola frase para que se traduzca entera.
+function changeText(from:string,shopify:boolean,nextPaymentDate:string|null) {
+  if(shopify)return `Reemplaza tu plan ${from}. Cuando lo apruebes en Shopify, el plan nuevo se activa enseguida y Shopify ajusta en tu factura lo que ya pagaste del anterior. Hasta entonces seguís con ${from}.`;
+  if(nextPaymentDate)return `Reemplaza tu plan ${from}. El plan nuevo se activa apenas lo autorices en Mercado Pago y el monto nuevo se cobra desde tu próximo vencimiento, el ${new Intl.DateTimeFormat('es-AR',{dateStyle:'long'}).format(new Date(nextPaymentDate))}. Damos de baja el débito anterior para que no se cobren los dos. Hasta entonces seguís con ${from}.`;
+  return `Reemplaza tu plan ${from}. El plan nuevo se activa apenas lo autorices en Mercado Pago. Damos de baja el débito anterior para que no se cobren los dos. Hasta entonces seguís con ${from}.`;
+}
+
+export function ConfirmPlanDialog({plan,annual,saving,officialRate=null,checkout=null,onConfirm,onClose}:{plan:Plan;annual:boolean;saving:boolean;officialRate?:OfficialRate|null;checkout?:{payerEmail:string;testMode:boolean;provider?:'mercadopago'|'shopify';changeFrom?:string|null;nextPaymentDate?:string|null}|null;onConfirm:(payerEmail?:string)=>void;onClose:()=>void}) {
   const [accepted,setAccepted]=useState(false);
   const [payerEmail,setPayerEmail]=useState(checkout?.payerEmail||'');
   const price=plan.monthlyPrice===null?null:annual?plan.monthlyPrice*10:plan.monthlyPrice;
@@ -27,6 +34,7 @@ export function ConfirmPlanDialog({plan,annual,saving,officialRate=null,checkout
         <b style={{display:'block',marginBottom:8}}>Antes de confirmar</b>
         <ul className="p-incl">{subscriptionSummary(checkout?.provider).map(item=><li key={item}><ShieldCheck aria-hidden="true"/>{item}</li>)}</ul>
         <label className="p-check"><input type="checkbox" checked={accepted} onChange={event=>setAccepted(event.target.checked)}/> <span>Leí y acepto los <a href="/terminos" target="_blank" rel="noopener noreferrer" style={{color:'var(--cyan)'}}>Términos y condiciones</a> y la <a href="/privacidad" target="_blank" rel="noopener noreferrer" style={{color:'var(--cyan)'}}>Política de privacidad</a>.</span></label>
+        {checkout?.changeFrom&&<p className="p-note" style={{margin:'14px 0 0'}}><b>Cambio de plan.</b> {changeText(checkout.changeFrom,shopify,checkout.nextPaymentDate??null)}</p>}
         {checkout&&shopify?<>
           <p className="p-note" style={{margin:'14px 0 0'}}>Te llevamos a Shopify para aprobar el cobro. Se suma a tu factura de Shopify, en dólares, y se renueva solo {annual?'cada año':'cada mes'}. Si todavía te quedan días de prueba, el primer cobro llega cuando terminan. Podés darte de baja cuando quieras desde acá.</p>
           {checkout.testMode&&<p className="p-note p-warn" style={{margin:'10px 0 0'}}><b>Modo prueba:</b> es una tienda de prueba de Shopify. No se cobra plata real.</p>}

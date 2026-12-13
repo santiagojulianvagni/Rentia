@@ -1,10 +1,11 @@
-import { applyPreapprovalStatus, expireLapsedSubscriptions, findSubscriptionByPreapproval, lastApprovedPayment, recordSubscriptionPayment, saveProviderAmount, subscriptionsToReprice } from '../db/database';
+import { applyPlanChange, applyPreapprovalStatus, clearPendingPlanChange, expireLapsedSubscriptions, findSubscriptionByPendingChange, findSubscriptionByPreapproval, recordError, lastApprovedPayment, recordSubscriptionPayment, saveProviderAmount, subscriptionsToReprice } from '../db/database';
 import { getLiveRates } from './exchange-rate-provider';
 import { GRACE_DAYS, arsAmount, getAuthorizedPayment, getPreapproval, mercadoPagoToken, planUsd, updatePreapprovalAmount, type BillingCycle } from './mercadopago';
 import { getPlan } from './plans';
 import { notify, storeName } from './notifications';
 import { paymentFailedEmail, planExpiredEmail, priceIncreaseEmail, subscriptionActiveEmail } from './email/templates';
 import { createHash } from 'node:crypto';
+import { cancelProviderSubscription } from './payments';
 
 type Env=Record<string,string|undefined>;
 
@@ -51,8 +52,10 @@ export async function syncPreapproval(preapprovalId:string,expectedUserId?:strin
   if(!token)throw new Error('payments_not_configured');
   const preapproval=await getPreapproval(token,preapprovalId);
   const stored=await findSubscriptionByPreapproval(preapproval.id);
-  const userId=stored?.user_id||preapproval.externalReference;
+  const pending=stored?null:await findSubscriptionByPendingChange(preapproval.id,'mercadopago');
+  const userId=stored?.user_id||pending?.user_id||preapproval.externalReference;
   if(!userId||(expectedUserId&&userId!==expectedUserId))throw new Error('preapproval_not_owned');
+  if(pending)return applyMercadoPagoPlanChange(userId,preapproval);
   if(!stored)return null;
   const updated=await applyPreapprovalStatus(userId,{status:preapproval.status,nextPaymentDate:preapproval.nextPaymentDate,amount:preapproval.amount});
   // Avisos por mail: plan activado (una vez por suscripción) y cobro rechazado (una vez por atraso).
@@ -66,6 +69,22 @@ export async function syncPreapproval(preapprovalId:string,expectedUserId?:strin
   return updated;
 }
 
+// Cambio de plan con Mercado Pago: cuando la suscripción nueva queda autorizada, reemplaza a la
+// anterior y la anterior se da de baja (así no se cobran las dos). Si no se autoriza, se descarta.
+async function applyMercadoPagoPlanChange(userId:string,preapproval:{id:string;status:string;amount:number;nextPaymentDate:string|null}) {
+  if(['cancelled','rejected','expired'].includes(preapproval.status)){await clearPendingPlanChange(userId,preapproval.id);return null;}
+  if(preapproval.status!=='authorized')return null;
+  const change=await applyPlanChange(userId,{subscriptionId:preapproval.id,nextPaymentDate:preapproval.nextPaymentDate,amount:preapproval.amount});
+  if(!change?.subscription)return null;
+  if(change.previousSubscriptionId&&change.previousSubscriptionId!==preapproval.id){
+    try{await cancelProviderSubscription({user_id:userId,provider:'mercadopago',provider_subscription_id:change.previousSubscriptionId});}
+    catch(error){await recordError({source:'server',path:'mercadopago plan change',message:`No se pudo dar de baja la suscripción anterior ${change.previousSubscriptionId}: ${error instanceof Error?error.message:String(error)}`}).catch(()=>undefined);}
+  }
+  const updated=change.subscription;
+  await notify(userId,'subscription_active',preapproval.id,account=>subscriptionActiveEmail({ownerName:account.owner_name,storeName:storeName(account),planName:getPlan(updated.plan_id).name,amount:updated.provider_amount??preapproval.amount,cycle:updated.billing_cycle,nextPaymentDate:preapproval.nextPaymentDate}));
+  return updated;
+}
+
 // Aviso de un cobro: se guarda en el historial y se vuelve a leer la suscripción, que trae
 // el próximo vencimiento (o queda pausada si el cobro no pasó).
 export async function syncAuthorizedPayment(paymentId:string) {
@@ -73,7 +92,9 @@ export async function syncAuthorizedPayment(paymentId:string) {
   if(!token)throw new Error('payments_not_configured');
   const payment=await getAuthorizedPayment(token,paymentId);
   if(!payment.preapprovalId)return null;
-  const stored=await findSubscriptionByPreapproval(payment.preapprovalId);
+  let stored=await findSubscriptionByPreapproval(payment.preapprovalId);
+  // El primer cobro de un cambio de plan puede avisarse antes que la suscripción nueva.
+  if(!stored&&await findSubscriptionByPendingChange(payment.preapprovalId,'mercadopago')){await syncPreapproval(payment.preapprovalId);stored=await findSubscriptionByPreapproval(payment.preapprovalId);}
   if(!stored)return null;
   await recordSubscriptionPayment(stored.user_id,{id:payment.id,preapprovalId:payment.preapprovalId,amount:payment.amount,currency:payment.currency,status:payment.status||'pendiente',date:payment.date});
   return syncPreapproval(payment.preapprovalId);

@@ -3987,5 +3987,13 @@
 "Importá tus ventas y productos de tu tienda.":"Importe as vendas e os produtos da sua loja.",
 "Conexiones disponibles: Tiendanube, Shopify, Mercado Libre y Meta Ads":"Conexões disponíveis: Tiendanube, Shopify, Mercado Livre e Meta Ads",
 "Facturación mensual en USD, en tu factura de Shopify.":"Cobrança mensal em USD, na sua fatura da Shopify.",
-"Está en dólares y se suma a tu factura de Shopify. Shopify puede agregar los impuestos que correspondan en tu país.":"Está em dólares e é somado à sua fatura da Shopify. A Shopify pode adicionar os impostos que se aplicam no seu país."
+"Está en dólares y se suma a tu factura de Shopify. Shopify puede agregar los impuestos que correspondan en tu país.":"Está em dólares e é somado à sua fatura da Shopify. A Shopify pode adicionar os impostos que se aplicam no seu país.",
+"Cambiar a {0}":"Mudar para {0}",
+"Suscribirme a {0}":"Assinar {0}",
+"Cambio de plan.":"Mudança de plano.",
+"Tenés un cambio a {0} esperando la aprobación en {1}. Hasta que lo apruebes, seguís con {2}.":"Sua mudança para {0} está aguardando aprovação em {1}. Até aprovar, você continua no {2}.",
+"Reemplaza tu plan {0}. Cuando lo apruebes en Shopify, el plan nuevo se activa enseguida y Shopify ajusta en tu factura lo que ya pagaste del anterior. Hasta entonces seguís con {1}.":"Substitui seu plano {0}. Quando você aprovar na Shopify, o novo plano começa na hora e a Shopify credita na sua fatura o que você já pagou do anterior. Até lá você continua no {1}.",
+"Reemplaza tu plan {0}. El plan nuevo se activa apenas lo autorices en Mercado Pago y el monto nuevo se cobra desde tu próximo vencimiento, el {1}. Damos de baja el débito anterior para que no se cobren los dos. Hasta entonces seguís con {2}.":"Substitui seu plano {0}. O novo plano começa assim que você autorizar no Mercado Pago e o novo valor é cobrado a partir do seu próximo vencimento, {1}. Cancelamos o débito anterior para você não pagar os dois. Até lá você continua no {2}.",
+"Reemplaza tu plan {0}. El plan nuevo se activa apenas lo autorices en Mercado Pago. Damos de baja el débito anterior para que no se cobren los dos. Hasta entonces seguís con {1}.":"Substitui seu plano {0}. O novo plano começa assim que você autorizar no Mercado Pago. Cancelamos o débito anterior para você não pagar os dois. Até lá você continua no {1}.",
+"Ya tenés este plan activo.":"Você já tem este plano."
 }
