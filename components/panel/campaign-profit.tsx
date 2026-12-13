@@ -41,17 +41,18 @@ function ProductBreakEvens({products}:{products:ProductBreakEven[]}) {
   </div>;
 }
 
-const channelLogo:Record<CampaignProfitRow['channel'],string>={meta:'/brands/meta.png',mercadolibre:'/brands/mercado-libre-icon.png',tiktok:'/brands/tiktok.png'};
-const channelLabel:Record<CampaignProfitRow['channel'],string>={meta:'Meta Ads',mercadolibre:'Mercado Libre Ads',tiktok:'TikTok Ads'};
+const channelLogo:Record<CampaignProfitRow['channel'],string>={meta:'/brands/meta.png',mercadolibre:'/brands/mercado-libre-icon.png',tiktok:'/brands/tiktok.png',google_ads:'/brands/google-ads.png'};
+const channelLabel:Record<CampaignProfitRow['channel'],string>={meta:'Meta Ads',mercadolibre:'Mercado Libre Ads',tiktok:'TikTok Ads',google_ads:'Google Ads'};
 
-// Ganancia estimada por campaña de Meta Ads, Mercado Libre Product Ads y TikTok Ads.
-// TikTok usa el mismo margen que Meta (los dos llevan a la tienda online).
-export default function CampaignProfit({rows,money,metaMargin,meliMargin,metaComparable,meliComparable,metaConnected,meliConnected,tiktokConnected=false,tiktokComparable=true,period,onNavigate,brand,products=[]}:{rows:CampaignProfitRow[];money:(value:number)=>string;metaMargin:number|null;meliMargin:number|null;metaComparable:boolean;meliComparable:boolean;metaConnected:boolean;meliConnected:boolean;tiktokConnected?:boolean;tiktokComparable?:boolean;period:string;onNavigate:(section:string)=>void;brand?:Brand;products?:ProductBreakEven[]}) {
+// Ganancia estimada por campaña de Meta Ads, Mercado Libre Product Ads, TikTok Ads y Google Ads.
+// TikTok y Google usan el mismo margen que Meta (los tres llevan a la tienda online).
+export default function CampaignProfit({rows,money,metaMargin,meliMargin,metaComparable,meliComparable,metaConnected,meliConnected,tiktokConnected=false,tiktokComparable=true,googleConnected=false,googleComparable=true,period,onNavigate,brand,products=[]}:{rows:CampaignProfitRow[];money:(value:number)=>string;metaMargin:number|null;meliMargin:number|null;metaComparable:boolean;meliComparable:boolean;metaConnected:boolean;meliConnected:boolean;tiktokConnected?:boolean;tiktokComparable?:boolean;googleConnected?:boolean;googleComparable?:boolean;period:string;onNavigate:(section:string)=>void;brand?:Brand;products?:ProductBreakEven[]}) {
   const totals=campaignTotals(rows);
-  const storeAds=metaConnected||tiktokConnected,anyAds=storeAds||meliConnected;
-  const storeLabel=metaConnected&&tiktokConnected?'Meta y TikTok':metaConnected?'Meta':'TikTok';
+  const storeAds=metaConnected||tiktokConnected||googleConnected,anyAds=storeAds||meliConnected;
+  const storeNames=[metaConnected&&'Meta',tiktokConnected&&'TikTok',googleConnected&&'Google'].filter(Boolean) as string[];
+  const storeLabel=storeNames.length>1?`${storeNames.slice(0,-1).join(', ')} y ${storeNames.at(-1)}`:storeNames[0]||'';
   // Solo se avisa que falta el margen de un canal si ese canal tiene campañas con inversión.
-  const marginMissing=(rows.some(row=>row.channel==='meta'||row.channel==='tiktok')&&metaMargin===null)||(rows.some(row=>row.channel==='mercadolibre')&&meliMargin===null);
+  const marginMissing=(rows.some(row=>row.channel==='meta'||row.channel==='tiktok'||row.channel==='google_ads')&&metaMargin===null)||(rows.some(row=>row.channel==='mercadolibre')&&meliMargin===null);
   return <>
     <div className="p-head"><div><div className="p-eyebrow">PUBLICIDAD · {period}</div><h1>Ganancia por campaña</h1><p>Cuánta plata deja o se lleva cada campaña después de pagar productos, envíos, comisiones, impuestos y la propia publicidad.</p></div></div>
     {brand&&anyAds&&<div className="p-beGrid"><BrandBreakEven brand={brand}/><ProductBreakEvens products={products}/></div>}
@@ -62,7 +63,7 @@ export default function CampaignProfit({rows,money,metaMargin,meliMargin,metaCom
       <div className="p-card p-kpi p-reveal" style={{'--i':3} as React.CSSProperties}><small>Margen aplicado</small><b className="p-mono" style={{fontSize:20}}>{storeAds?`${storeLabel} ${percent(metaMargin)}`:''}{storeAds&&meliConnected?' · ':''}{meliConnected?`ML ${percent(meliMargin)}`:''}{!anyAds?'—':''}</b><span className="p-sub">Margen real del canal antes de publicidad</span></div>
     </div>
     {marginMissing&&<div className="p-notice p-warning" role="status"><div><b>Falta el margen de un canal</b><p>Para estimar la ganancia necesitamos al menos algunas órdenes con todos sus costos cargados en ese canal.</p></div><button type="button" className="p-btn p-small" onClick={()=>onNavigate('costos')}>Completar costos</button></div>}
-    {(!metaComparable&&metaConnected)||(!meliComparable&&meliConnected)||(!tiktokComparable&&tiktokConnected)?<div className="p-note">Una cuenta publicitaria está en otra moneda que tu tienda: sus campañas se muestran pero sin comparar contra el margen.</div>:null}
+    {(!metaComparable&&metaConnected)||(!meliComparable&&meliConnected)||(!tiktokComparable&&tiktokConnected)||(!googleComparable&&googleConnected)?<div className="p-note">Una cuenta publicitaria está en otra moneda que tu tienda: sus campañas se muestran pero sin comparar contra el margen.</div>:null}
     {!anyAds?<div className="p-card p-soon"><div><h2>Conectá tu publicidad</h2><p className="p-sub">Con Meta Ads o Mercado Libre Product Ads vas a ver qué campañas dejan ganancia y cuáles la pierden.</p><button type="button" className="p-btn p-primary" onClick={()=>onNavigate('integraciones')}>Ir a integraciones</button></div></div>
     :!rows.length?<div className="p-empty">No hay campañas con inversión en este período.</div>
     :<div className="p-tableWrap p-reveal"><table>

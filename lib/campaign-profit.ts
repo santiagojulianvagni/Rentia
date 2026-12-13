@@ -7,7 +7,9 @@ export type MetaCampaignInput={external_campaign_id:string;name:string;status:st
 export type MeliCampaignInput={id:string;name:string;status:string;spend:number;attributedRevenue:number;units:number};
 // TikTok Ads no informa el estado ni el presupuesto con los permisos de solo lectura de reportes.
 export type TiktokCampaignInput={external_campaign_id:string;name:string;spend:number;purchases:number;purchase_value:number};
-export type CampaignChannel='meta'|'mercadolibre'|'tiktok';
+// Google Ads: la campaña trae su estado (ENABLED, PAUSED, REMOVED) y las conversiones con su valor.
+export type GoogleAdsCampaignInput={external_campaign_id:string;name:string;status:string|null;spend:number;conversions:number;conversions_value:number};
+export type CampaignChannel='meta'|'mercadolibre'|'tiktok'|'google_ads';
 // gana = rentable (ROAS 15 % o más arriba del equilibrio); limite = entre el equilibrio −5 % y +15 %.
 export type CampaignVerdict='gana'|'limite'|'pierde'|'sin-margen';
 export type CampaignProfitRow={key:string;channel:CampaignChannel;name:string;active:boolean;spend:number;revenue:number;roas:number;breakEvenRoas:number|null;margin:number|null;profit:number|null;verdict:CampaignVerdict;dailyBudget:number|null};
@@ -36,7 +38,7 @@ function row(key:string,channel:CampaignChannel,name:string,active:boolean,spend
   return {key,channel,name,active,spend,revenue,roas:spend>0?revenue/spend:0,breakEvenRoas:margin&&margin>0?1/margin:null,margin,profit,verdict:verdict(margin,spend,revenue),dailyBudget:dailyBudget&&dailyBudget>0?dailyBudget:null};
 }
 
-export function campaignProfits(input:{meta?:MetaCampaignInput[];mercadolibre?:MeliCampaignInput[];tiktok?:TiktokCampaignInput[];metaMargin:number|null;meliMargin:number|null;tiktokMargin?:number|null}):CampaignProfitRow[] {
+export function campaignProfits(input:{meta?:MetaCampaignInput[];mercadolibre?:MeliCampaignInput[];tiktok?:TiktokCampaignInput[];google?:GoogleAdsCampaignInput[];metaMargin:number|null;meliMargin:number|null;tiktokMargin?:number|null;googleMargin?:number|null}):CampaignProfitRow[] {
   const rows:CampaignProfitRow[]=[];
   for(const campaign of input.meta||[]) {
     if(campaign.spend<=0&&campaign.purchase_value<=0)continue;
@@ -50,6 +52,11 @@ export function campaignProfits(input:{meta?:MetaCampaignInput[];mercadolibre?:M
   for(const campaign of input.tiktok||[]) {
     if(campaign.spend<=0&&campaign.purchase_value<=0)continue;
     rows.push(row(`tiktok:${campaign.external_campaign_id}`,'tiktok',campaign.name,true,campaign.spend,campaign.purchase_value,input.tiktokMargin===undefined?input.metaMargin:input.tiktokMargin));
+  }
+  // Google Ads también lleva a la tienda online: mismo margen que Meta salvo que se pase otro.
+  for(const campaign of input.google||[]) {
+    if(campaign.spend<=0&&campaign.conversions_value<=0)continue;
+    rows.push(row(`google_ads:${campaign.external_campaign_id}`,'google_ads',campaign.name,campaign.status===null||campaign.status==='ENABLED',campaign.spend,campaign.conversions_value,input.googleMargin===undefined?input.metaMargin:input.googleMargin));
   }
   // Primero lo que más plata pierde, para que sea lo primero que se ve.
   return rows.sort((a,b)=>(a.profit??Number.POSITIVE_INFINITY)-(b.profit??Number.POSITIVE_INFINITY));

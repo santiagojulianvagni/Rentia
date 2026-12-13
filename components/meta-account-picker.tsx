@@ -5,7 +5,7 @@ import { Check, ChevronDown } from 'lucide-react';
 
 type AdAccount={external_account_id:string;name:string;currency:string};
 
-// También la usa TikTok Ads (con su logo): misma forma de elegir la cuenta publicitaria.
+// También la usan TikTok Ads y Google Ads (con su logo): misma forma de elegir la cuenta publicitaria.
 export default function MetaAccountPicker({accounts,value,disabled,onChange,logo='/brands/meta.png'}:{accounts:AdAccount[];value:string;disabled:boolean;onChange:(id:string)=>void;logo?:string}) {
   const [open,setOpen]=useState(false);
   const [active,setActive]=useState(0);

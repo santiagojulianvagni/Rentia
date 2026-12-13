@@ -67,6 +67,17 @@ export type TiktokInsightInput = {
 
 export type TiktokAdAccount = {external_account_id:string;name:string;currency:string;timezone_name:string|null;account_status:string|null;selected:number;history_synced_at:string|null;synced_at:string};
 
+// Google Ads (solo lectura): cuentas que se pueden medir y gasto diario por campaña.
+export type GoogleAdsAccountInput = {
+  externalId:string; name:string; currency:string; timezoneName:string|null; accountStatus:string|null; loginCustomerId:string|null;
+};
+
+export type GoogleAdsInsightInput = {
+  campaignId:string; campaignName:string; campaignStatus:string|null; date:string; spend:number; impressions:number; clicks:number; conversions:number; conversionsValue:number;
+};
+
+export type GoogleAdsAccount = {external_account_id:string;name:string;currency:string;timezone_name:string|null;account_status:string|null;login_customer_id:string|null;selected:number;history_synced_at:string|null;synced_at:string};
+
 export type WebhookEventRecord = {
   id:number; provider:string; event_key:string; user_id:string|null; external_store_id:string;
   event_type:string; resource_id:string|null; payload_json:string; status:string; attempts:number;
@@ -880,6 +891,80 @@ export async function getTiktokAdsData(userId:string,days:number,offsetDays=0,ra
   };
 }
 
+// Google Ads: mismo modelo que Meta y TikTok. Se guardan las cuentas que se pueden medir (con la
+// cuenta de administrador por la que se llega, si hace falta), se mide una y el gasto diario queda
+// por campaña. Desconectar no borra lo importado.
+const GOOGLE_ADS_ACCOUNT_FIELDS='external_account_id,name,currency,timezone_name,account_status,login_customer_id,selected,history_synced_at,synced_at';
+
+export async function upsertGoogleAdsAccounts(userId:string,accounts:GoogleAdsAccountInput[]) {
+  await ensureSchema();
+  const now=new Date().toISOString();
+  const selected=await database().prepare("SELECT external_account_id FROM google_ads_accounts WHERE user_id=? AND selected=1 LIMIT 1").bind(userId).first<{external_account_id:string}>();
+  const defaultId=selected?.external_account_id||accounts[0]?.externalId||null;
+  const statements=accounts.map(account=>database().prepare("INSERT INTO google_ads_accounts (user_id,external_account_id,name,currency,timezone_name,account_status,login_customer_id,selected,synced_at) VALUES (?,?,?,?,?,?,?,?,?) ON CONFLICT(user_id,external_account_id) DO UPDATE SET name=excluded.name,currency=CASE WHEN excluded.currency<>'' THEN excluded.currency ELSE google_ads_accounts.currency END,timezone_name=COALESCE(excluded.timezone_name,google_ads_accounts.timezone_name),account_status=COALESCE(excluded.account_status,google_ads_accounts.account_status),login_customer_id=excluded.login_customer_id,synced_at=excluded.synced_at")
+    .bind(userId,account.externalId,account.name,account.currency,account.timezoneName,account.accountStatus,account.loginCustomerId,account.externalId===defaultId?1:0,now));
+  await runInChunks(statements);
+  if (defaultId) await selectGoogleAdsAccount(userId,defaultId);
+}
+
+export async function getGoogleAdsAccounts(userId:string) {
+  await ensureSchema();
+  return database().prepare(`SELECT ${GOOGLE_ADS_ACCOUNT_FIELDS} FROM google_ads_accounts WHERE user_id=? ORDER BY selected DESC,name`)
+    .bind(userId).all<GoogleAdsAccount>();
+}
+
+export async function getSelectedGoogleAdsAccount(userId:string) {
+  await ensureSchema();
+  return database().prepare(`SELECT ${GOOGLE_ADS_ACCOUNT_FIELDS} FROM google_ads_accounts WHERE user_id=? AND selected=1 LIMIT 1`)
+    .bind(userId).first<GoogleAdsAccount>();
+}
+
+export async function selectGoogleAdsAccount(userId:string,externalAccountId:string) {
+  await ensureSchema();
+  const exists=await database().prepare("SELECT external_account_id FROM google_ads_accounts WHERE user_id=? AND external_account_id=?").bind(userId,externalAccountId).first();
+  if (!exists) return false;
+  await database().batch([
+    database().prepare("UPDATE google_ads_accounts SET selected=0 WHERE user_id=?").bind(userId),
+    database().prepare("UPDATE google_ads_accounts SET selected=1 WHERE user_id=? AND external_account_id=?").bind(userId,externalAccountId),
+  ]);
+  return true;
+}
+
+// Igual que TikTok: se actualiza en el lugar y recién al final se borran los días del tramo consultado
+// que Google ya no informa, así el panel nunca ve la inversión a medio cargar.
+export async function replaceGoogleAdsInsights(userId:string,accountId:string,insights:GoogleAdsInsightInput[],fromDate:string,fullHistory:boolean) {
+  await ensureSchema();
+  const now=new Date().toISOString();
+  const statements:Statement[]=insights.map(insight=>database().prepare("INSERT INTO google_ads_insights_daily (user_id,external_account_id,external_campaign_id,campaign_name,campaign_status,insight_date,spend,impressions,clicks,conversions,conversions_value,synced_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(user_id,external_account_id,external_campaign_id,insight_date) DO UPDATE SET campaign_name=excluded.campaign_name,campaign_status=excluded.campaign_status,spend=excluded.spend,impressions=excluded.impressions,clicks=excluded.clicks,conversions=excluded.conversions,conversions_value=excluded.conversions_value,synced_at=excluded.synced_at")
+    .bind(userId,accountId,insight.campaignId,insight.campaignName,insight.campaignStatus,insight.date,insight.spend,insight.impressions,insight.clicks,insight.conversions,insight.conversionsValue,now));
+  await runInChunks(statements);
+  await database().prepare("DELETE FROM google_ads_insights_daily WHERE user_id=? AND external_account_id=? AND insight_date>=? AND synced_at<>?").bind(userId,accountId,fromDate,now).run();
+  if (fullHistory) await database().prepare("UPDATE google_ads_accounts SET history_synced_at=? WHERE user_id=? AND external_account_id=?").bind(now,userId,accountId).run();
+}
+
+export async function getGoogleAdsData(userId:string,days:number,offsetDays=0,range?:AnalyticsDateRange) {
+  await ensureSchema();
+  const window=analyticsWindow(days,offsetDays,range);
+  const since=window.sinceDate,until=window.untilDate;
+  const join="JOIN google_ads_accounts a ON a.user_id=i.user_id AND a.external_account_id=i.external_account_id AND a.selected=1";
+  const [accounts,selected,summary,campaigns,daily,sync]=await Promise.all([
+    getGoogleAdsAccounts(userId),
+    getSelectedGoogleAdsAccount(userId),
+    database().prepare(`SELECT COALESCE(SUM(i.spend),0) AS spend,COALESCE(SUM(i.impressions),0) AS impressions,COALESCE(SUM(i.clicks),0) AS clicks,COALESCE(SUM(i.conversions),0) AS conversions,COALESCE(SUM(i.conversions_value),0) AS conversions_value FROM google_ads_insights_daily i ${join} WHERE i.user_id=? AND i.insight_date>=? AND i.insight_date<?`).bind(userId,since,until).first<Record<string,unknown>>(),
+    // El estado de la campaña es el del día más reciente que informó Google.
+    database().prepare(`SELECT i.external_campaign_id,MAX(i.campaign_name) AS name,(array_agg(i.campaign_status ORDER BY i.insight_date DESC))[1] AS status,COALESCE(SUM(i.spend),0) AS spend,COALESCE(SUM(i.impressions),0) AS impressions,COALESCE(SUM(i.clicks),0) AS clicks,COALESCE(SUM(i.conversions),0) AS conversions,COALESCE(SUM(i.conversions_value),0) AS conversions_value FROM google_ads_insights_daily i ${join} WHERE i.user_id=? AND i.insight_date>=? AND i.insight_date<? GROUP BY i.external_campaign_id ORDER BY spend DESC,name LIMIT 500`).bind(userId,since,until).all<Record<string,unknown>>(),
+    database().prepare(`SELECT i.insight_date AS date,COALESCE(SUM(i.spend),0) AS spend,COALESCE(SUM(i.conversions_value),0) AS conversions_value FROM google_ads_insights_daily i ${join} WHERE i.user_id=? AND i.insight_date>=? AND i.insight_date<? GROUP BY i.insight_date ORDER BY i.insight_date`).bind(userId,since,until).all<Record<string,unknown>>(),
+    getSyncStatus(userId,'google_ads'),
+  ]);
+  const totals=summary||{};
+  return {
+    accounts:accounts.results,selected:selected||null,sync,
+    summary:{spend:Number(totals.spend||0),impressions:Number(totals.impressions||0),clicks:Number(totals.clicks||0),conversions:Number(totals.conversions||0),conversionsValue:Number(totals.conversions_value||0)},
+    campaigns:campaigns.results.map(row=>({external_campaign_id:String(row.external_campaign_id),name:String(row.name||'Campaña sin nombre'),status:row.status===null||row.status===undefined?null:String(row.status),spend:Number(row.spend||0),impressions:Number(row.impressions||0),clicks:Number(row.clicks||0),conversions:Number(row.conversions||0),conversions_value:Number(row.conversions_value||0)})),
+    daily:daily.results.map(row=>({date:String(row.date),spend:Number(row.spend||0),conversionsValue:Number(row.conversions_value||0)})),
+  };
+}
+
 export type ProductCostUpdate = {variantId:number;manualCost:number|null};
 
 export async function getProductCostRows(userId:string) {
@@ -1061,13 +1146,15 @@ const DASHBOARD_VERSION_SQL=`SELECT concat_ws('|',
   (SELECT COALESCE(string_agg(advertiser_id||':'||selected::text||':'||COALESCE(last_completed_at,''),',' ORDER BY advertiser_id),'') FROM meli_ads_accounts WHERE user_id=?),
   (SELECT COUNT(*)::text||':'||COALESCE(MAX(synced_at),'') FROM tiktok_insights_daily WHERE user_id=?),
   (SELECT COALESCE(string_agg(external_account_id||':'||selected::text||':'||currency||':'||COALESCE(synced_at,''),',' ORDER BY external_account_id),'') FROM tiktok_ad_accounts WHERE user_id=?),
+  (SELECT COUNT(*)::text||':'||COALESCE(MAX(synced_at),'') FROM google_ads_insights_daily WHERE user_id=?),
+  (SELECT COALESCE(string_agg(external_account_id||':'||selected::text||':'||currency||':'||COALESCE(synced_at,''),',' ORDER BY external_account_id),'') FROM google_ads_accounts WHERE user_id=?),
   (SELECT COUNT(*)::text FROM meli_ads_daily WHERE user_id=?),
   (SELECT COALESCE(string_agg(provider||':'||COALESCE(status,'')||':'||COALESCE(last_completed_at,'')||':'||COALESCE(last_error,'')||':'||COALESCE(webhook_status,''),',' ORDER BY provider),'') FROM sync_status WHERE user_id=?),
   (SELECT COUNT(*)::text||':'||COALESCE(MAX(updated_at),'') FROM integrations WHERE user_id=?)
 ) AS version`;
 
 export async function getDashboardVersion(userId:string,now=new Date()) {
-  const row=await database().prepare(DASHBOARD_VERSION_SQL).bind(...Array.from({length:18},()=>userId)).first<{version:string}>();
+  const row=await database().prepare(DASHBOARD_VERSION_SQL).bind(...Array.from({length:20},()=>userId)).first<{version:string}>();
   return `${now.toISOString().slice(0,13)}|${row?.version||''}`;
 }
 
