@@ -8,6 +8,7 @@ const env={SHOPIFY_CLIENT_ID:'fixture-client',SHOPIFY_CLIENT_SECRET:SECRET,TOKEN
 let user={id:'store-a',role:'owner',clerkUserId:'fixture-owner'};
 const redirect=(url,status=307)=>new Response(null,{status,headers:{location:String(url)}});
 const load=createLoader({env,session:{getRentiaUser:async()=>user,canManageRentia:v=>['owner','admin'].includes(v.role)},nextServer:{NextResponse:{json:Response.json,redirect}}});
+const core=load('lib/shopify-core.ts');
 const client=load('db/client.ts'),database=load('db/database.ts'),shopify=load('lib/shopify.ts'),billing=load('lib/shopify-billing.ts'),plans=load('lib/plans.ts');
 const start=load('app/api/integrations/shopify/start/route.ts'),callback=load('app/api/integrations/shopify/callback/route.ts');
 const webhook=load('app/api/webhooks/shopify/route.ts'),claim=load('app/api/integrations/tiendanube/claim/route.ts'),status=load('app/api/integrations/shopify/status/route.ts');
@@ -18,6 +19,9 @@ const product={id:'gid://shopify/Product/11',legacyResourceId:'11',title:'Remera
 const order=(id,extra={})=>({id:`gid://shopify/Order/${id}`,legacyResourceId:String(id),name:`#${id}`,createdAt:'2026-12-05T15:00:00Z',updatedAt:'2026-12-05T15:00:00Z',cancelledAt:null,closed:false,displayFinancialStatus:'PAID',displayFulfillmentStatus:'UNFULFILLED',currencyCode:'ARS',paymentGatewayNames:['mercado_pago'],sourceName:'web',currentTotalPriceSet:money(43000),currentSubtotalPriceSet:money(40000),currentTotalDiscountsSet:money(0),customer:{id:'gid://shopify/Customer/9',legacyResourceId:'9'},shippingAddress:{province:'BUENOS AIRES',city:'la plata'},shippingLine:{title:'Andreani'},customerJourneySummary:{lastVisit:{landingPage:'https://casa-norte.example/products/remera?utm_source=facebook&utm_campaign=verano&fbclid=abc',utmParameters:{source:'facebook',campaign:'verano'}},firstVisit:null},lineItems:{nodes:[{id:`gid://shopify/LineItem/${id}1`,name:'Remera lisa - M',sku:'REM-M',quantity:2,currentQuantity:2,variant:{id:'gid://shopify/ProductVariant/111',legacyResourceId:'111'},product:{id:'gid://shopify/Product/11',legacyResourceId:'11'},originalUnitPriceSet:money(20000)}]},...extra});
 const requests=[],refreshes=[];let ordersSeen=0;
 let liveOrder=order(1002);
+// Una venta traída de otra plataforma: Shopify la crea hoy pero la fecha real es processedAt.
+assert.equal(core.normalizeShopifyOrder(order(1009,{createdAt:'2026-12-10T12:00:00Z',processedAt:'2026-03-02T15:00:00Z'}),new Map()).createdAt,'2026-03-02T15:00:00Z');
+assert.equal(core.normalizeShopifyOrder(order(1010),new Map()).createdAt,'2026-12-05T15:00:00Z');
 let chargeStatus='PENDING';const charges=[];
 globalThis.fetch=async(input,options={})=>{
   const url=new URL(String(input));

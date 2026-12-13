@@ -103,7 +103,8 @@ export function normalizeShopifyOrder(order:UnknownRecord,costs:Map<string,numbe
     // Shopify no informa lo que le cuesta el envío a la tienda: se usa el costo de envío configurado.
     shippingCost:null,
     total:money(order.currentTotalPriceSet??order.totalPriceSet),subtotal:money(order.currentSubtotalPriceSet??order.subtotalPriceSet),discount:money(order.currentTotalDiscountsSet??order.totalDiscountsSet),
-    createdAt:text(order.createdAt)||new Date().toISOString(),updatedAt:text(order.updatedAt)||null,
+    // La fecha de la venta es processedAt: en ventas traídas de otra plataforma, createdAt es el día de la importación.
+    createdAt:text(order.processedAt)||text(order.createdAt)||new Date().toISOString(),updatedAt:text(order.updatedAt)||null,
     customerKey:customerId?customerKey('shopify',customerId):null,
     // La dirección es un dato protegido de nivel 2 en Shopify: por ahora no se pide, así que no hay provincia ni ciudad.
     province:null,city:null,
@@ -161,7 +162,7 @@ export function normalizeShopifyProduct(product:UnknownRecord):SyncedProduct|nul
 // Consultas a la API de Shopify (GraphQL). Se piden 20 por página y hasta 40 líneas o variantes
 // para quedar debajo del costo máximo por consulta.
 export const SHOPIFY_PAGE_SIZE=20;
-const ORDER_FIELDS=`id legacyResourceId name createdAt updatedAt cancelledAt closed displayFinancialStatus displayFulfillmentStatus currencyCode paymentGatewayNames sourceName
+const ORDER_FIELDS=`id legacyResourceId name createdAt processedAt updatedAt cancelledAt closed displayFinancialStatus displayFulfillmentStatus currencyCode paymentGatewayNames sourceName
   currentTotalPriceSet{shopMoney{amount}} currentSubtotalPriceSet{shopMoney{amount}} currentTotalDiscountsSet{shopMoney{amount}}
   customer{id legacyResourceId} shippingLine{title}
   customerJourneySummary{lastVisit{landingPage utmParameters{source medium campaign content term}} firstVisit{landingPage utmParameters{source medium campaign content term}}}
