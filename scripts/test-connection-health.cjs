@@ -13,6 +13,8 @@ const check=(value,tone,label,notice)=>{const state=connectionHealth(value,now);
 check(input,'healthy','Datos al día',null);
 check({...input,loaded:false},'neutral','Comprobando conexiones…',null);
 check({...input,integrations:[]},'neutral','Sin conexiones',null);
+const shopifyOnly=check({...input,integrations:[{provider:'shopify',status:'connected'}],tiendanube:null,meta:null,mercadolibre:null},'healthy','Datos al día',null);
+assert.match(shopifyOnly.detail,/Shopify/,'una tienda solo con Shopify figura conectada');
 for(const provider of ['tiendanube','meta','mercadolibre']) {
   const value=provider==='mercadolibre'?{...meli,status:{...sync,last_completed_at:new Date(now-31*60000).toISOString()}}:{...sync,last_completed_at:new Date(now-31*60000).toISOString()};
   check({...input,[provider]:value},'neutral','Comprobando actualidad',null);

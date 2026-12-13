@@ -3995,5 +3995,13 @@
 "Reemplaza tu plan {0}. Cuando lo apruebes en Shopify, el plan nuevo se activa enseguida y Shopify ajusta en tu factura lo que ya pagaste del anterior. Hasta entonces seguís con {1}.":"Substitui seu plano {0}. Quando você aprovar na Shopify, o novo plano começa na hora e a Shopify credita na sua fatura o que você já pagou do anterior. Até lá você continua no {1}.",
 "Reemplaza tu plan {0}. El plan nuevo se activa apenas lo autorices en Mercado Pago y el monto nuevo se cobra desde tu próximo vencimiento, el {1}. Damos de baja el débito anterior para que no se cobren los dos. Hasta entonces seguís con {2}.":"Substitui seu plano {0}. O novo plano começa assim que você autorizar no Mercado Pago e o novo valor é cobrado a partir do seu próximo vencimento, {1}. Cancelamos o débito anterior para você não pagar os dois. Até lá você continua no {2}.",
 "Reemplaza tu plan {0}. El plan nuevo se activa apenas lo autorices en Mercado Pago. Damos de baja el débito anterior para que no se cobren los dos. Hasta entonces seguís con {1}.":"Substitui seu plano {0}. O novo plano começa assim que você autorizar no Mercado Pago. Cancelamos o débito anterior para você não pagar os dois. Até lá você continua no {1}.",
-"Ya tenés este plan activo.":"Você já tem este plano."
+"Ya tenés este plan activo.":"Você já tem este plano.",
+"Ver costos →":"Ver custos →",
+"Ver publicidad →":"Ver publicidade →",
+"META DE {0}":"META DE {0}",
+"META DE {0} · CUBRIR COSTOS":"META DE {0} · COBRIR CUSTOS",
+"Poné una meta o cargá tus gastos fijos y te decimos cuánto vender por día.":"Defina uma meta ou cadastre seus gastos fixos e diremos quanto vender por dia.",
+"Poner una meta":"Definir uma meta",
+"Línea: ganancia real (después de publicidad y gastos fijos) · Canales: ganancia antes de publicidad":"Linha: lucro real (depois de publicidade e gastos fixos) · Canais: lucro antes da publicidade",
+"Usamos el costo del comercio que informa tu canal de venta en cada pedido. Si no lo informa (como Shopify), se usa el respaldo.":"Usamos o custo do lojista informado pelo seu canal de venda em cada pedido. Se não for informado (como na Shopify), usamos o valor de reserva."
 }

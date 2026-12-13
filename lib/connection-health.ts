@@ -3,7 +3,7 @@ import type {MeliView} from './mercadolibre-status';
 export type ConnectionSync={status:string;last_completed_at:string|null;last_error:string|null;webhook_status?:string;webhook_error?:string|null;last_webhook_at?:string|null;reliability?:{events:{failed:number;pending:number}}};
 export type ConnectionHealthInput={loaded:boolean;integrations:Array<{provider:string;status:string}>;tiendanube:ConnectionSync|null;meta:ConnectionSync|null;metaSelected:boolean;mercadolibre:MeliView|null;tiendanubeRunning:boolean;metaRunning:boolean;meliRunning:boolean;meliError?:string};
 export type ConnectionHealth={tone:'neutral'|'healthy'|'working'|'warning';label:string;detail:string;notice:null|{kind:'import'|'warning';title:string;message:string}};
-const names:Record<string,string>={tiendanube:'Tiendanube',mercadolibre:'Mercado Libre',meta:'Meta Ads'};
+const names:Record<string,string>={tiendanube:'Tiendanube',shopify:'Shopify',mercadolibre:'Mercado Libre',meta:'Meta Ads'};
 const reviewErrors=['mercadolibre_invalid_progress','mercadolibre_dense_window','mercadolibre_resource_owner','mercadolibre_order_owner','mercadolibre_shipment_owner','mercadolibre_permission_missing'];
 const fresh=(value:string|null|undefined,now:number)=>!!value&&Number.isFinite(Date.parse(value))&&Date.parse(value)<=now&&now-Date.parse(value)<30*60_000;
 
@@ -54,7 +54,8 @@ export function connectionHealth(input:ConnectionHealthInput,now=Date.now()):Con
   const working=input.tiendanubeRunning||input.metaRunning||input.meliRunning||tn?.status==='running'||meta?.status==='running'||meli?.pending||(meli?.leaseExpiresAt||0)>now||!!tn?.reliability?.events.pending;
   if(working)return {tone:'working',label:'Sincronizando…',detail:`Actualizando ${connected.map(provider=>names[provider]).join(', ')}.`,notice:null};
   if(connected.includes('tiendanube')&&!tn||connected.includes('meta')&&!meta||connected.includes('mercadolibre')&&!meli)return neutral('Comprobando conexiones…','Estamos consultando el estado de tus conexiones.');
-  const stale=connected.filter(provider=>provider==='tiendanube'?!fresh(tn?.last_completed_at,now)&&!fresh(tn?.last_webhook_at,now):provider==='meta'?!fresh(meta?.last_completed_at,now):!fresh(meli?.status?.last_completed_at,now));
+  // Shopify avisa cada venta al instante por webhook y se repasa sola: no frena el punto verde.
+  const stale=connected.filter(provider=>provider==='shopify'?false:provider==='tiendanube'?!fresh(tn?.last_completed_at,now)&&!fresh(tn?.last_webhook_at,now):provider==='meta'?!fresh(meta?.last_completed_at,now):!fresh(meli?.status?.last_completed_at,now));
   if(stale.length){
     const detail=`No hay una actualización reciente confirmada de ${stale.map(provider=>names[provider]).join(', ')}.`;
     // Aging alone is a normal automatic refresh, not a user-actionable fault.

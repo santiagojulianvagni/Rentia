@@ -3995,5 +3995,13 @@
 "Reemplaza tu plan {0}. Cuando lo apruebes en Shopify, el plan nuevo se activa enseguida y Shopify ajusta en tu factura lo que ya pagaste del anterior. Hasta entonces seguís con {1}.":"It replaces your {0} plan. Once you approve it in Shopify, the new plan starts right away and Shopify credits on your bill what you already paid for the previous one. Until then you stay on {1}.",
 "Reemplaza tu plan {0}. El plan nuevo se activa apenas lo autorices en Mercado Pago y el monto nuevo se cobra desde tu próximo vencimiento, el {1}. Damos de baja el débito anterior para que no se cobren los dos. Hasta entonces seguís con {2}.":"It replaces your {0} plan. The new plan starts as soon as you authorize it in Mercado Pago and the new amount is charged from your next due date, {1}. We cancel the previous debit so you are not charged twice. Until then you stay on {2}.",
 "Reemplaza tu plan {0}. El plan nuevo se activa apenas lo autorices en Mercado Pago. Damos de baja el débito anterior para que no se cobren los dos. Hasta entonces seguís con {1}.":"It replaces your {0} plan. The new plan starts as soon as you authorize it in Mercado Pago. We cancel the previous debit so you are not charged twice. Until then you stay on {1}.",
-"Ya tenés este plan activo.":"You already have this plan."
+"Ya tenés este plan activo.":"You already have this plan.",
+"Ver costos →":"See costs →",
+"Ver publicidad →":"See advertising →",
+"META DE {0}":"{0} GOAL",
+"META DE {0} · CUBRIR COSTOS":"{0} GOAL · COVER COSTS",
+"Poné una meta o cargá tus gastos fijos y te decimos cuánto vender por día.":"Set a goal or add your fixed expenses and we will tell you how much to sell per day.",
+"Poner una meta":"Set a goal",
+"Línea: ganancia real (después de publicidad y gastos fijos) · Canales: ganancia antes de publicidad":"Line: real profit (after advertising and fixed expenses) · Channels: profit before advertising",
+"Usamos el costo del comercio que informa tu canal de venta en cada pedido. Si no lo informa (como Shopify), se usa el respaldo.":"We use the merchant cost reported by your sales channel on each order. If it is not reported (as with Shopify), the fallback is used."
 }
