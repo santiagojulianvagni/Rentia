@@ -206,13 +206,15 @@ export async function fetchGoogleAdsAccounts(accessToken:string):Promise<GoogleA
   const accessible=await googleAdsCall('customers:listAccessibleCustomers',accessToken);
   const ids=list(accessible.resourceNames).map(text).map(name=>name.replace(/^customers\//,'')).filter(id=>/^\d+$/.test(id)).slice(0,MAX_ACCESSIBLE_CUSTOMERS);
   const direct=new Map<string,GoogleAdsAccountInput>(),viaManager=new Map<string,GoogleAdsAccountInput>();
+  let firstError:unknown=null;
+  const skip=(error:unknown)=>{firstError=firstError||error;console.error(JSON.stringify({level:'error',scope:'google-ads-accounts',message:error instanceof Error?error.message:String(error)}));return [] as UnknownRecord[];};
   for (const id of ids) {
     // Una cuenta cancelada o sin acceso responde con error: se saltea y se sigue con las demás.
-    const rows=await googleAdsSearch(accessToken,id,'SELECT customer.id, customer.descriptive_name, customer.currency_code, customer.time_zone, customer.manager, customer.status FROM customer LIMIT 1').catch(()=>[]);
+    const rows=await googleAdsSearch(accessToken,id,'SELECT customer.id, customer.descriptive_name, customer.currency_code, customer.time_zone, customer.manager, customer.status FROM customer LIMIT 1').catch(skip);
     const customer=customerInfo(rows[0]?.customer);
     if (!customer) continue;
     if (!customer.manager) { direct.set(customer.id,accountInput(customer,null)); continue; }
-    const clients=await googleAdsSearch(accessToken,customer.id,"SELECT customer_client.id, customer_client.descriptive_name, customer_client.currency_code, customer_client.time_zone, customer_client.manager, customer_client.status, customer_client.level FROM customer_client WHERE customer_client.manager = FALSE AND customer_client.status = 'ENABLED'",customer.id).catch(()=>[]);
+    const clients=await googleAdsSearch(accessToken,customer.id,"SELECT customer_client.id, customer_client.descriptive_name, customer_client.currency_code, customer_client.time_zone, customer_client.manager, customer_client.status, customer_client.level FROM customer_client WHERE customer_client.manager = FALSE AND customer_client.status = 'ENABLED'",customer.id).catch(skip);
     for (const row of clients) {
       const client=customerInfo(row.customerClient);
       if (client&&!client.manager&&!viaManager.has(client.id)) viaManager.set(client.id,accountInput(client,customer.id));
@@ -220,6 +222,8 @@ export async function fetchGoogleAdsAccounts(accessToken:string):Promise<GoogleA
   }
   // Si la persona tiene acceso directo a la cuenta, se consulta sin pasar por la de administrador.
   for (const [id,account] of viaManager) if (!direct.has(id)) direct.set(id,account);
+  // Google mostró cuentas pero ninguna se pudo leer: se informa el error en vez de decir que no hay cuentas.
+  if (!direct.size&&firstError) throw firstError;
   return [...direct.values()];
 }
 
