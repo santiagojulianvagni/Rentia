@@ -4337,5 +4337,6 @@
 "No pudimos actualizar Shopify. Probá de nuevo en unos minutos.":"We couldn't update Shopify. Try again in a few minutes.",
 "Trayendo tus datos de Shopify: {0} productos y {1} ventas hasta ahora…":"Bringing in your Shopify data: {0} products and {1} sales so far…",
 "Shopify se desconectó. Rentia ya no lee tu tienda.":"Shopify was disconnected. Rentia no longer reads your store.",
-"No pudimos desconectar Shopify. Probá de nuevo.":"We couldn't disconnect Shopify. Try again."
+"No pudimos desconectar Shopify. Probá de nuevo.":"We couldn't disconnect Shopify. Try again.",
+"{0}% del total":"{0}% of total"
 }
