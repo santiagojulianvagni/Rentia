@@ -1,4 +1,4 @@
-import {analyticsWindow,getAccount,getDashboardData,getIntegrations,getMetaAnalyticsData,listPhysicalStores} from '../db/database';
+import {analyticsWindow,getAccount,getDashboardData,getIntegrations,getMetaAnalyticsData,getTiktokAdsData,listPhysicalStores} from '../db/database';
 import {splitStoreSales,localProvider} from '../lib/physical-stores';
 import type {CostRule} from '../lib/cost-engine';
 import {planAnalyticsRange} from './analytics-window';
@@ -13,7 +13,7 @@ export async function dashboardPayload(userId:string,url:URL) {
   const {days,range,historyFrom}=await planAnalyticsRange(userId,url);
   const requestedOffset=Number(url.searchParams.get('offset')||0);
   const offset=!range&&Number.isSafeInteger(requestedOffset)&&requestedOffset>=0?requestedOffset:0;
-  const [data,meta,account,integrations,stores]=await Promise.all([getDashboardData(userId,days,offset,range),getMetaAnalyticsData(userId,days,offset,range),getAccount(userId),getIntegrations(userId),listPhysicalStores(userId)]);
+  const [data,meta,account,integrations,stores,tiktok]=await Promise.all([getDashboardData(userId,days,offset,range),getMetaAnalyticsData(userId,days,offset,range),getAccount(userId),getIntegrations(userId),listPhysicalStores(userId),getTiktokAdsData(userId,days,offset,range)]);
   const summary=await summarizeOrders(data.orders,costSettings(data.settings as Record<string,unknown>|null),data.costRules as unknown as CostRule[],days,data.paidTotals,Boolean(Number(data.settings?.onboarding_complete||0)),new Date(analyticsWindow(days,offset,range).periodEnd));
   const {shipping,additional,refundLoss,fixed}=summary.totals;
   // Los locales físicos con costo conocido suman como un canal más; el resto queda como facturación sin costos.
@@ -27,7 +27,12 @@ export async function dashboardPayload(userId:string,url:URL) {
   const adSpend=Number(meta.summary.spend||0),metaReportedRevenue=Number(meta.summary.purchase_value||0),metaPurchases=Number(meta.summary.purchases||0);
   const metaCurrency=String(meta.selected?.currency||account?.currency||'ARS');
   const adSpendComparable=Boolean(meta.selected)&&metaCurrency===(account?.currency||'ARS');
-  const totalAdSpend=(adSpendComparable?adSpend:0)+(meliAdsComparable?meliAdSpend:0);
+  // TikTok Ads, igual que Meta: la inversión solo se descuenta si la cuenta está en la moneda de la tienda.
+  const tiktokConnected=integrations.results.some(row=>row.provider==='tiktok'&&row.status==='connected');
+  const tiktokAdSpend=tiktok.summary.spend,tiktokReportedRevenue=tiktok.summary.purchaseValue,tiktokPurchases=tiktok.summary.purchases;
+  const tiktokCurrency=String(tiktok.selected?.currency||'');
+  const tiktokAdsComparable=Boolean(tiktok.selected)&&tiktokCurrency===(account?.currency||'ARS');
+  const totalAdSpend=(adSpendComparable?adSpend:0)+(meliAdsComparable?meliAdSpend:0)+(tiktokAdsComparable?tiktokAdSpend:0);
   // Ganancia del negocio: contribución de las ventas menos publicidad y gastos fijos del período.
   const profit=profitBeforeAds-totalAdSpend-fixed;
   let externalRevenue=0,externalOrders=0;
@@ -55,8 +60,12 @@ export async function dashboardPayload(userId:string,url:URL) {
     if(channelPoint){channelPoint.adSpend+=row.spend;channelPoint.profit-=row.spend;}else series.push({date,orders:0,storeRevenue:0,externalRevenue:0,profit:-row.spend,adSpend:row.spend,operatingCosts:0});
   }
   summary.channelTimelines.mercadolibre?.sort((a,b)=>a.date.localeCompare(b.date));
+  for(const row of tiktok.daily) {
+    if(!tiktokAdsComparable)continue;
+    const point=timelineMap.get(row.date)||{date:row.date,orders:0,storeRevenue:0,externalRevenue:0,profit:0,adSpend:0,operatingCosts:0};point.adSpend+=row.spend;point.profit-=row.spend;timelineMap.set(row.date,point);
+  }
   const localLabels=new Map(locals.channels.map(channel=>[channel.provider,channel.label]));
   const channels=[...salesChannels([...summary.channels,...locals.channels],integrations.results).map(row=>localLabels.has(row.provider)?{...row,label:localLabels.get(row.provider)!}:row).map(row=>row.provider==='mercadolibre'?{...row,profitBeforeAds:row.profit,profit:row.profit===null?null:row.profit-(meliAdsComparable?meliAdSpend:0),adSpend:meliAdsComparable?meliAdSpend:undefined,adsCoverage:meliAdsComparable&&meliAds.coverage.complete}:row),{provider:'external',label:'Facturación externa',orders:externalOrders,revenue:externalRevenue,netRevenue:externalRevenue,profit:null,aov:externalOrders?externalRevenue/externalOrders:0,costCoverage:false}];
   const exchangeRate=data.exchangeRate?{...data.exchangeRate,effective_rate:Number(data.exchangeRate.base_rate||0)*(1+Number(data.exchangeRate.adjustment_percent||0)/100)}:null;
-  return {historyFrom:historyFrom||null,metrics:{refundLoss,meliAdSpend,totalAdSpend,meliAdsComparable,revenue,externalRevenue,totalRevenue,profitBeforeAds,profit,margin:revenue?profit/revenue*100:0,orders:paidOrders,externalOrders,totalOrders,aov:paidOrders?revenue/paidOrders:0,totalAov:totalOrders?totalRevenue/totalOrders:0,netRevenue,productCost,shipping,commissions,taxes,additional,fixedCosts:fixed,marginBeforeFixed:revenue?(profit+fixed)/revenue*100:0,adSpend,metaReportedRevenue,metaPurchases,reportedRoas:adSpend?metaReportedRevenue/adSpend:0,blendedRoas:totalAdSpend?revenue/totalAdSpend:0,cpa:metaPurchases?adSpend/metaPurchases:0,adSpendComparable,metaCurrency},meliAds,ads:{connected:Boolean(meta.selected),selected:meta.selected,sync:meta.sync},orders:summary.latest,paymentMethods:data.paymentMethods,products:data.products,sync:data.sync,metaTimeline:meta.daily.map(row=>({date:String(row.date),orders:0,storeRevenue:0,externalRevenue:0,profit:0,adSpend:Number(row.spend||0),operatingCosts:0})),timeline:[...timelineMap.values()].sort((a,b)=>a.date.localeCompare(b.date)),channelTimelines:summary.channelTimelines,channels,exchangeRate,quality:summary.quality};
+  return {historyFrom:historyFrom||null,tiktokAds:{connected:tiktokConnected&&Boolean(tiktok.selected),selected:tiktok.selected,sync:tiktok.sync,summary:tiktok.summary,campaigns:tiktok.campaigns},metrics:{refundLoss,meliAdSpend,tiktokAdSpend,tiktokAdsComparable,tiktokReportedRevenue,tiktokPurchases,tiktokCurrency,totalAdSpend,meliAdsComparable,revenue,externalRevenue,totalRevenue,profitBeforeAds,profit,margin:revenue?profit/revenue*100:0,orders:paidOrders,externalOrders,totalOrders,aov:paidOrders?revenue/paidOrders:0,totalAov:totalOrders?totalRevenue/totalOrders:0,netRevenue,productCost,shipping,commissions,taxes,additional,fixedCosts:fixed,marginBeforeFixed:revenue?(profit+fixed)/revenue*100:0,adSpend,metaReportedRevenue,metaPurchases,reportedRoas:adSpend?metaReportedRevenue/adSpend:0,blendedRoas:totalAdSpend?revenue/totalAdSpend:0,cpa:metaPurchases?adSpend/metaPurchases:0,adSpendComparable,metaCurrency},meliAds,ads:{connected:Boolean(meta.selected),selected:meta.selected,sync:meta.sync},orders:summary.latest,paymentMethods:data.paymentMethods,products:data.products,sync:data.sync,metaTimeline:meta.daily.map(row=>({date:String(row.date),orders:0,storeRevenue:0,externalRevenue:0,profit:0,adSpend:Number(row.spend||0),operatingCosts:0})),timeline:[...timelineMap.values()].sort((a,b)=>a.date.localeCompare(b.date)),channelTimelines:summary.channelTimelines,channels,exchangeRate,quality:summary.quality};
 }

@@ -56,6 +56,17 @@ export type MetaInsightInput = {
   campaignId:string; date:string; spend:number; impressions:number; clicks:number; purchases:number; purchaseValue:number;
 };
 
+// TikTok Ads (solo lectura): cuentas publicitarias autorizadas y gasto diario por campaña.
+export type TiktokAdAccountInput = {
+  externalId:string; name:string; currency:string; timezoneName:string|null; accountStatus:string|null;
+};
+
+export type TiktokInsightInput = {
+  campaignId:string; campaignName:string; date:string; spend:number; impressions:number; clicks:number; purchases:number; purchaseValue:number;
+};
+
+export type TiktokAdAccount = {external_account_id:string;name:string;currency:string;timezone_name:string|null;account_status:string|null;selected:number;history_synced_at:string|null;synced_at:string};
+
 export type WebhookEventRecord = {
   id:number; provider:string; event_key:string; user_id:string|null; external_store_id:string;
   event_type:string; resource_id:string|null; payload_json:string; status:string; attempts:number;
@@ -790,6 +801,85 @@ export async function getMetaAnalyticsData(userId:string,days:number,offsetDays=
   return {accounts:accounts.results,selected,summary:summary||{spend:0,impressions:0,clicks:0,purchases:0,purchase_value:0},campaigns:campaigns.results,daily:daily.results,sync,recent:recent.results.map(row=>({campaign:String(row.campaign),date:String(row.date),spend:Number(row.spend||0)}))};
 }
 
+// TikTok Ads: mismo modelo que Meta. Se guardan las cuentas que autorizó la tienda, se mide una
+// (la elegida) y el gasto diario queda por campaña. Desconectar no borra lo importado.
+const TIKTOK_ACCOUNT_FIELDS='external_account_id,name,currency,timezone_name,account_status,selected,history_synced_at,synced_at';
+
+export async function upsertTiktokAdAccounts(userId:string,accounts:TiktokAdAccountInput[]) {
+  await ensureSchema();
+  const now=new Date().toISOString();
+  const selected=await database().prepare("SELECT external_account_id FROM tiktok_ad_accounts WHERE user_id=? AND selected=1 LIMIT 1").bind(userId).first<{external_account_id:string}>();
+  const defaultId=selected?.external_account_id||accounts[0]?.externalId||null;
+  // Si TikTok no informó la moneda esta vez, se conserva la que ya sabíamos.
+  const statements=accounts.map(account=>database().prepare("INSERT INTO tiktok_ad_accounts (user_id,external_account_id,name,currency,timezone_name,account_status,selected,synced_at) VALUES (?,?,?,?,?,?,?,?) ON CONFLICT(user_id,external_account_id) DO UPDATE SET name=excluded.name,currency=CASE WHEN excluded.currency<>'' THEN excluded.currency ELSE tiktok_ad_accounts.currency END,timezone_name=COALESCE(excluded.timezone_name,tiktok_ad_accounts.timezone_name),account_status=COALESCE(excluded.account_status,tiktok_ad_accounts.account_status),synced_at=excluded.synced_at")
+    .bind(userId,account.externalId,account.name,account.currency,account.timezoneName,account.accountStatus,account.externalId===defaultId?1:0,now));
+  await runInChunks(statements);
+  if (defaultId) await selectTiktokAdAccount(userId,defaultId);
+}
+
+export async function getTiktokAdAccounts(userId:string) {
+  await ensureSchema();
+  return database().prepare(`SELECT ${TIKTOK_ACCOUNT_FIELDS} FROM tiktok_ad_accounts WHERE user_id=? ORDER BY selected DESC,name`)
+    .bind(userId).all<TiktokAdAccount>();
+}
+
+export async function getSelectedTiktokAdAccount(userId:string) {
+  await ensureSchema();
+  return database().prepare(`SELECT ${TIKTOK_ACCOUNT_FIELDS} FROM tiktok_ad_accounts WHERE user_id=? AND selected=1 LIMIT 1`)
+    .bind(userId).first<TiktokAdAccount>();
+}
+
+export async function selectTiktokAdAccount(userId:string,externalAccountId:string) {
+  await ensureSchema();
+  const exists=await database().prepare("SELECT external_account_id FROM tiktok_ad_accounts WHERE user_id=? AND external_account_id=?").bind(userId,externalAccountId).first();
+  if (!exists) return false;
+  await database().batch([
+    database().prepare("UPDATE tiktok_ad_accounts SET selected=0 WHERE user_id=?").bind(userId),
+    database().prepare("UPDATE tiktok_ad_accounts SET selected=1 WHERE user_id=? AND external_account_id=?").bind(userId,externalAccountId),
+  ]);
+  return true;
+}
+
+// La moneda que informa el reporte, para cuentas en las que TikTok no la dio al listarlas.
+export async function setTiktokAccountCurrency(userId:string,externalAccountId:string,currency:string) {
+  await ensureSchema();
+  await database().prepare("UPDATE tiktok_ad_accounts SET currency=? WHERE user_id=? AND external_account_id=? AND currency=''").bind(currency,userId,externalAccountId).run();
+}
+
+// Igual que Meta: se actualiza en el lugar y recién al final se borran los días del tramo consultado
+// que TikTok ya no informa, así el panel nunca ve la inversión a medio cargar.
+export async function replaceTiktokInsights(userId:string,accountId:string,insights:TiktokInsightInput[],fromDate:string,fullHistory:boolean) {
+  await ensureSchema();
+  const now=new Date().toISOString();
+  const statements:Statement[]=insights.map(insight=>database().prepare("INSERT INTO tiktok_insights_daily (user_id,external_account_id,external_campaign_id,campaign_name,insight_date,spend,impressions,clicks,purchases,purchase_value,synced_at) VALUES (?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(user_id,external_account_id,external_campaign_id,insight_date) DO UPDATE SET campaign_name=excluded.campaign_name,spend=excluded.spend,impressions=excluded.impressions,clicks=excluded.clicks,purchases=excluded.purchases,purchase_value=excluded.purchase_value,synced_at=excluded.synced_at")
+    .bind(userId,accountId,insight.campaignId,insight.campaignName,insight.date,insight.spend,insight.impressions,insight.clicks,insight.purchases,insight.purchaseValue,now));
+  await runInChunks(statements);
+  await database().prepare("DELETE FROM tiktok_insights_daily WHERE user_id=? AND external_account_id=? AND insight_date>=? AND synced_at<>?").bind(userId,accountId,fromDate,now).run();
+  if (fullHistory) await database().prepare("UPDATE tiktok_ad_accounts SET history_synced_at=? WHERE user_id=? AND external_account_id=?").bind(now,userId,accountId).run();
+}
+
+export async function getTiktokAdsData(userId:string,days:number,offsetDays=0,range?:AnalyticsDateRange) {
+  await ensureSchema();
+  const window=analyticsWindow(days,offsetDays,range);
+  const since=window.sinceDate,until=window.untilDate;
+  const join="JOIN tiktok_ad_accounts a ON a.user_id=i.user_id AND a.external_account_id=i.external_account_id AND a.selected=1";
+  const [accounts,selected,summary,campaigns,daily,sync]=await Promise.all([
+    getTiktokAdAccounts(userId),
+    getSelectedTiktokAdAccount(userId),
+    database().prepare(`SELECT COALESCE(SUM(i.spend),0) AS spend,COALESCE(SUM(i.impressions),0) AS impressions,COALESCE(SUM(i.clicks),0) AS clicks,COALESCE(SUM(i.purchases),0) AS purchases,COALESCE(SUM(i.purchase_value),0) AS purchase_value FROM tiktok_insights_daily i ${join} WHERE i.user_id=? AND i.insight_date>=? AND i.insight_date<?`).bind(userId,since,until).first<Record<string,unknown>>(),
+    database().prepare(`SELECT i.external_campaign_id,MAX(i.campaign_name) AS name,COALESCE(SUM(i.spend),0) AS spend,COALESCE(SUM(i.impressions),0) AS impressions,COALESCE(SUM(i.clicks),0) AS clicks,COALESCE(SUM(i.purchases),0) AS purchases,COALESCE(SUM(i.purchase_value),0) AS purchase_value FROM tiktok_insights_daily i ${join} WHERE i.user_id=? AND i.insight_date>=? AND i.insight_date<? GROUP BY i.external_campaign_id ORDER BY spend DESC,name LIMIT 500`).bind(userId,since,until).all<Record<string,unknown>>(),
+    database().prepare(`SELECT i.insight_date AS date,COALESCE(SUM(i.spend),0) AS spend,COALESCE(SUM(i.purchase_value),0) AS purchase_value FROM tiktok_insights_daily i ${join} WHERE i.user_id=? AND i.insight_date>=? AND i.insight_date<? GROUP BY i.insight_date ORDER BY i.insight_date`).bind(userId,since,until).all<Record<string,unknown>>(),
+    getSyncStatus(userId,'tiktok'),
+  ]);
+  const totals=summary||{};
+  return {
+    accounts:accounts.results,selected:selected||null,sync,
+    summary:{spend:Number(totals.spend||0),impressions:Number(totals.impressions||0),clicks:Number(totals.clicks||0),purchases:Number(totals.purchases||0),purchaseValue:Number(totals.purchase_value||0)},
+    campaigns:campaigns.results.map(row=>({external_campaign_id:String(row.external_campaign_id),name:String(row.name||'Campaña sin nombre'),spend:Number(row.spend||0),impressions:Number(row.impressions||0),clicks:Number(row.clicks||0),purchases:Number(row.purchases||0),purchase_value:Number(row.purchase_value||0)})),
+    daily:daily.results.map(row=>({date:String(row.date),spend:Number(row.spend||0),purchaseValue:Number(row.purchase_value||0)})),
+  };
+}
+
 export type ProductCostUpdate = {variantId:number;manualCost:number|null};
 
 export async function getProductCostRows(userId:string) {
@@ -969,13 +1059,15 @@ const DASHBOARD_VERSION_SQL=`SELECT concat_ws('|',
   (SELECT COALESCE(string_agg(external_account_id||':'||selected::text||':'||COALESCE(synced_at,''),',' ORDER BY external_account_id),'') FROM meta_ad_accounts WHERE user_id=?),
   (SELECT COUNT(*)::text||':'||COALESCE(MAX(imported_at),'') FROM meli_billing_entries WHERE user_id=?),
   (SELECT COALESCE(string_agg(advertiser_id||':'||selected::text||':'||COALESCE(last_completed_at,''),',' ORDER BY advertiser_id),'') FROM meli_ads_accounts WHERE user_id=?),
+  (SELECT COUNT(*)::text||':'||COALESCE(MAX(synced_at),'') FROM tiktok_insights_daily WHERE user_id=?),
+  (SELECT COALESCE(string_agg(external_account_id||':'||selected::text||':'||currency||':'||COALESCE(synced_at,''),',' ORDER BY external_account_id),'') FROM tiktok_ad_accounts WHERE user_id=?),
   (SELECT COUNT(*)::text FROM meli_ads_daily WHERE user_id=?),
   (SELECT COALESCE(string_agg(provider||':'||COALESCE(status,'')||':'||COALESCE(last_completed_at,'')||':'||COALESCE(last_error,'')||':'||COALESCE(webhook_status,''),',' ORDER BY provider),'') FROM sync_status WHERE user_id=?),
   (SELECT COUNT(*)::text||':'||COALESCE(MAX(updated_at),'') FROM integrations WHERE user_id=?)
 ) AS version`;
 
 export async function getDashboardVersion(userId:string,now=new Date()) {
-  const row=await database().prepare(DASHBOARD_VERSION_SQL).bind(...Array.from({length:16},()=>userId)).first<{version:string}>();
+  const row=await database().prepare(DASHBOARD_VERSION_SQL).bind(...Array.from({length:18},()=>userId)).first<{version:string}>();
   return `${now.toISOString().slice(0,13)}|${row?.version||''}`;
 }
 

@@ -8,5 +8,5 @@ export const LEGAL={
 };
 
 export const LEGAL_UPDATED='8 de noviembre de 2026';
-// La política de privacidad se actualizó aparte: datos para Clientes y carritos abandonados.
-export const PRIVACY_UPDATED='8 de noviembre de 2026';
+// La política de privacidad se actualizó aparte: Clientes, carritos abandonados, Shopify y TikTok.
+export const PRIVACY_UPDATED='13 de diciembre de 2026';

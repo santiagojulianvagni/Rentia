@@ -5,7 +5,8 @@ import { Check, ChevronDown } from 'lucide-react';
 
 type AdAccount={external_account_id:string;name:string;currency:string};
 
-export default function MetaAccountPicker({accounts,value,disabled,onChange}:{accounts:AdAccount[];value:string;disabled:boolean;onChange:(id:string)=>void}) {
+// También la usa TikTok Ads (con su logo): misma forma de elegir la cuenta publicitaria.
+export default function MetaAccountPicker({accounts,value,disabled,onChange,logo='/brands/meta.png'}:{accounts:AdAccount[];value:string;disabled:boolean;onChange:(id:string)=>void;logo?:string}) {
   const [open,setOpen]=useState(false);
   const [active,setActive]=useState(0);
   const root=useRef<HTMLDivElement>(null);
@@ -37,7 +38,7 @@ export default function MetaAccountPicker({accounts,value,disabled,onChange}:{ac
     <button ref={button} className="metaAccountTrigger" type="button" aria-labelledby={`${id}-label ${id}-value`} aria-haspopup="listbox" aria-expanded={open} aria-controls={open?id:undefined} disabled={disabled||!accounts.length}
       onClick={()=>open?setOpen(false):show()}
       onKeyDown={event=>{if(event.key==='ArrowDown'||event.key==='ArrowUp'){event.preventDefault();show();}else if(event.key==='Escape')setOpen(false);}}>
-      <img src="/brands/meta.png" alt=""/><span id={`${id}-value`}>{selected?.name||'Seleccionar cuenta'}</span>{selected&&<small>{selected.currency}</small>}<ChevronDown aria-hidden="true"/>
+      <img src={logo} alt=""/><span id={`${id}-value`}>{selected?.name||'Seleccionar cuenta'}</span>{selected&&<small>{selected.currency}</small>}<ChevronDown aria-hidden="true"/>
     </button>
     {open&&<div id={id} className="metaAccountOptions" role="listbox" aria-labelledby={`${id}-label`} onKeyDown={event=>{
       if(event.key==='ArrowDown'||event.key==='ArrowUp'){event.preventDefault();setActive(current=>(current+(event.key==='ArrowDown'?1:-1)+accounts.length)%accounts.length);}

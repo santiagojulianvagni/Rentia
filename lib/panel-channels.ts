@@ -2,11 +2,11 @@
 // usa no aparecen en el menú ni en el inicio. Lo ya importado no se borra: si conecta el canal,
 // sus secciones vuelven solas.
 
-export type PanelChannel='tiendanube'|'shopify'|'mercadolibre'|'meta';
+export type PanelChannel='tiendanube'|'shopify'|'mercadolibre'|'meta'|'tiktok';
 type IntegrationRow={provider:string;status:string};
 
 // Mercado Libre también cuenta si pide volver a autorizar: así se ve el aviso para arreglarlo.
-const ACTIVE:Record<PanelChannel,string[]>={tiendanube:['connected'],shopify:['connected'],meta:['connected'],mercadolibre:['connected','authorized','reauthorization_required']};
+const ACTIVE:Record<PanelChannel,string[]>={tiendanube:['connected'],shopify:['connected'],meta:['connected'],tiktok:['connected'],mercadolibre:['connected','authorized','reauthorization_required']};
 
 export function connectedChannels(integrations:IntegrationRow[]) {
   const connected=new Set<PanelChannel>();
