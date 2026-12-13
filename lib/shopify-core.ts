@@ -14,9 +14,11 @@ const number=(value:unknown)=>{const parsed=Number(value);return Number.isFinite
 const nullableNumber=(value:unknown)=>{if(value===null||value===undefined||value==='')return null;const parsed=Number(value);return Number.isFinite(parsed)?parsed:null;};
 const money=(value:unknown)=>number(record(record(value).shopMoney).amount);
 
-// Permisos de solo lectura que pide Rentia. read_all_orders (más de 60 días de historial) se suma
-// con SHOPIFY_SCOPES cuando Shopify lo aprueba para la app.
-export const SHOPIFY_DEFAULT_SCOPES='read_orders,read_products,read_inventory';
+// Permisos de solo lectura que pide Rentia. read_all_orders (historial de más de 60 días) lo aprobó
+// Shopify para la app el 2026-12-13.
+export const SHOPIFY_DEFAULT_SCOPES='read_orders,read_all_orders,read_products,read_inventory';
+// ¿El permiso guardado de una tienda incluye todo lo que hoy pide Rentia?
+export const hasShopifyScopes=(granted:string|null|undefined,required:string)=>{const have=new Set(String(granted||'').split(',').map(x=>x.trim()).filter(Boolean));return required.split(',').map(x=>x.trim()).filter(Boolean).every(x=>have.has(x));};
 export const SHOPIFY_DEFAULT_API_VERSION='2026-10';
 
 // La tienda se identifica por su dirección de Shopify (mitienda.myshopify.com). Se acepta lo que

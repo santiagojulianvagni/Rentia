@@ -40,7 +40,7 @@ globalThis.fetch=async(input,options={})=>{
     const body=JSON.parse(options.body);
     if(body.grant_type==='refresh_token'){refreshes.push(body.refresh_token);assert.equal(body.client_secret,SECRET);return Response.json({access_token:'shpat_synthetic',expires_in:3600,refresh_token:'refresh-2',refresh_token_expires_in:7776000});}
     assert.deepEqual([body.client_id,body.client_secret,body.code,body.expiring],['fixture-client',SECRET,'good-code',1],'pide un token que vence');
-    return Response.json({access_token:'shpat_synthetic',scope:'read_orders,read_products,read_inventory',expires_in:3600,refresh_token:'refresh-1',refresh_token_expires_in:7776000});
+    return Response.json({access_token:'shpat_synthetic',scope:'read_orders,read_all_orders,read_products,read_inventory',expires_in:3600,refresh_token:'refresh-1',refresh_token_expires_in:7776000});
   }
   assert.match(url.pathname,/^\/admin\/api\/[\d-]+\/graphql\.json$/);
   assert.equal(options.headers['x-shopify-access-token'],'shpat_synthetic');
@@ -81,7 +81,7 @@ async function main(){
   assert.equal(started.status,307);
   const authorize=new URL(started.headers.get('location'));
   assert.equal(authorize.origin,`https://${SHOP}`);
-  assert.equal(authorize.searchParams.get('scope'),'read_orders,read_products,read_inventory','solo permisos de lectura');
+  assert.equal(authorize.searchParams.get('scope'),'read_orders,read_all_orders,read_products,read_inventory','solo permisos de lectura, con todo el historial de pedidos');
   assert.equal(authorize.searchParams.get('redirect_uri'),'https://fixture.example.invalid/api/integrations/shopify/callback');
   const state=authorize.searchParams.get('state');
   assert.match(started.headers.get('set-cookie'),new RegExp(`__Host-rentia_sh_state=${state};.*HttpOnly`));
@@ -217,6 +217,19 @@ async function main(){
   // Con la sesión de esa cuenta ya abierta, va directo al panel.
   user={id:'store-b',role:'owner',clerkUserId:'clerk-b'};
   assert.equal((await start.GET(new Request(env.RENTIA_PUBLIC_ORIGIN+'/api/integrations/shopify/start?'+sign(new URLSearchParams({shop:SHOP,timestamp:'6'}))))).headers.get('location'),'https://fixture.example.invalid/panel');
+  // Si la tienda tiene un permiso viejo (sin todo el historial), abrirla desde Shopify pasa por el permiso
+  // para sumarlo y la vuelta queda en la misma cuenta.
+  await sql.run("UPDATE integrations SET scopes='read_orders,read_products,read_inventory' WHERE provider='shopify' AND user_id='store-b'");
+  const upgrade=await start.GET(new Request(env.RENTIA_PUBLIC_ORIGIN+'/api/integrations/shopify/start?'+sign(new URLSearchParams({shop:SHOP,timestamp:'61'}))));
+  const upgradeState=new URL(upgrade.headers.get('location')).searchParams.get('state');
+  assert.ok(upgradeState,'pide el permiso nuevo');
+  assert.equal((await back(sign(new URLSearchParams({code:'good-code',shop:SHOP,state:upgradeState,timestamp:'62'})),upgradeState)).headers.get('location'),'https://fixture.example.invalid/panel?section=integraciones&connected=shopify');
+  assert.equal((await sql.pg.query("SELECT scopes FROM integrations WHERE provider='shopify' AND user_id='store-b'")).rows[0].scopes,'read_orders,read_all_orders,read_products,read_inventory');
+  // Un integrante sin permiso de administrar va directo a su panel aunque falte el permiso.
+  await sql.run("UPDATE integrations SET scopes='read_orders' WHERE provider='shopify' AND user_id='store-b'");
+  user={id:'store-b',role:'member',clerkUserId:'clerk-member'};
+  assert.equal((await start.GET(new Request(env.RENTIA_PUBLIC_ORIGIN+'/api/integrations/shopify/start?'+sign(new URLSearchParams({shop:SHOP,timestamp:'63'}))))).headers.get('location'),'https://fixture.example.invalid/panel');
+  await sql.run("UPDATE integrations SET scopes='read_orders,read_all_orders,read_products,read_inventory' WHERE provider='shopify' AND user_id='store-b'");
   // Con otra cuenta abierta no se conecta la tienda a esa cuenta: se abre la de la tienda.
   user={id:'store-a',role:'owner',clerkUserId:'fixture-owner'};
   const other=await start.GET(new Request(env.RENTIA_PUBLIC_ORIGIN+'/api/integrations/shopify/start?'+sign(new URLSearchParams({shop:SHOP,timestamp:'7'}))));

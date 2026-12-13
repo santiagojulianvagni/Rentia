@@ -1,8 +1,8 @@
 import { NextResponse } from 'next/server';
-import { createOAuthState, getIntegrationUser } from '../../../../../db/database';
+import { createOAuthState, getIntegrationCredentials, getIntegrationUser } from '../../../../../db/database';
 import { canManageRentia, getRentiaUser } from '../../../../../lib/session';
-import { shopifyAuthorizeUrl, shopifyConfigured, shopifyRuntime } from '../../../../../lib/shopify';
-import { normalizeShopDomain, verifyShopifyQuery } from '../../../../../lib/shopify-core';
+import { shopifyAuthorizeUrl, shopifyConfigured, shopifyRuntime, shopifyScopes } from '../../../../../lib/shopify';
+import { hasShopifyScopes, normalizeShopDomain, verifyShopifyQuery } from '../../../../../lib/shopify-core';
 import { shopifyStateCookie } from '../../../../../lib/shopify-oauth';
 
 // Empieza la conexión con Shopify. Llega de dos lugares:
@@ -25,9 +25,14 @@ export async function GET(request:Request) {
   // al panel; si no, se pasa por el permiso de Shopify (sin pantalla, ya está aprobado) y la vuelta
   // abre la cuenta de la tienda.
   const connected=fromShopify?await getIntegrationUser('shopify',shop):null;
-  if (connected&&user?.id===connected.user_id) return NextResponse.redirect(new URL('/panel',request.url));
+  // Si a la tienda le falta un permiso que Rentia pide ahora (por ejemplo, todo el historial de
+  // pedidos), se vuelve a pasar por Shopify para sumarlo; si no, directo al panel.
+  const sameOwner=Boolean(connected&&user?.id===connected.user_id);
+  // Quien no administra la cuenta (por ejemplo, un integrante con permiso de consulta) va directo a
+  // su panel: no puede renovar el permiso y la vuelta no debe abrir otra sesión.
+  if (sameOwner&&(!canManageRentia(user!)||hasShopifyScopes((await getIntegrationCredentials(user!.id,'shopify'))?.scopes,shopifyScopes()))) return NextResponse.redirect(new URL('/panel',request.url));
   const state=crypto.randomUUID().replaceAll('-','');
-  if (user&&canManageRentia(user)&&!connected) await createOAuthState(user.id,'shopify',state);
+  if (user&&canManageRentia(user)&&(!connected||sameOwner)) await createOAuthState(user.id,'shopify',state);
   const response=NextResponse.redirect(shopifyAuthorizeUrl(shop,state,request.url));
   response.headers.append('set-cookie',shopifyStateCookie(state));
   return response;
