@@ -13,6 +13,9 @@ import RememberLanguage from './remember-language';
 import { LANG_HREFLANG, LANG_PATH, LANGS, landingCopy, type Lang } from '../../lib/landing-i18n';
 import { siteOrigin } from '../../lib/site-origin';
 
+// Altura (en el dibujo de 600 × 480) del centro de cada canal; Rentia queda en el centro (240).
+const FLOW_Y = [40, 118, 196, 274, 352, 430];
+
 const delay = (ms: number) => ({ '--d': `${ms}ms` }) as CSSProperties;
 // Íconos de la sección "Nuevo en Rentia" (la clave viene de los textos de cada idioma).
 const NEWS_ICONS: Record<string, LucideIcon> = { price: Tag, creatives: Clapperboard, pace: Gauge, cashflow: Wallet, dispatch: PackageCheck };
@@ -34,6 +37,14 @@ export function landingMetadata(lang: Lang): Metadata {
 export default function LandingPage({ lang }: { lang: Lang }) {
   const t = landingCopy[lang];
   const ml = lang === 'pt' ? 'Mercado Livre' : 'Mercado Libre';
+  const flowNodes = [
+    { icon: '/brands/tiendanube-icon.png', name: 'Tiendanube', desc: t.flow.nodes[0], pending: false },
+    { icon: '/brands/mercado-libre-icon.png', name: ml, desc: t.flow.nodes[1], pending: false },
+    { icon: '/brands/shopify.svg', name: 'Shopify', desc: t.flow.nodes[3], pending: true },
+    { icon: '/brands/meta.png', name: 'Meta Ads', desc: t.flow.nodes[2], pending: false },
+    { icon: '/brands/google-ads.png', name: 'Google Ads', desc: t.flow.nodes[4], pending: true },
+    { icon: '/brands/tiktok.png', name: 'TikTok Ads', desc: t.flow.nodes[5], pending: true },
+  ];
   const tn = lang === 'pt' ? 'Tiendanube (Nuvemshop)' : 'Tiendanube';
   const marqueeNames = ['Tiendanube', ml, 'Meta Ads', 'Product Ads', 'Pago Nube'];
   const marquee = marqueeLogos.map((logo, index) => [logo, marqueeNames[index], t.marquee.details[index]]);
@@ -90,24 +101,21 @@ export default function LandingPage({ lang }: { lang: Lang }) {
           <h2>{t.flow.h2a}<br/><em>{t.flow.h2b}</em></h2>
           <p className="lede">{t.flow.lede}</p>
           <ul className="flowList">{t.flow.list.map(item => <li key={item}><Check className="tick" aria-hidden="true"/>{item}</li>)}</ul>
-          {/* Integraciones en desarrollo: se muestran como próximas, sin botón para conectar. */}
-          <div className="soonRow"><span className="soonLabel">{t.flow.soon}</span><span className="soonChip"><img src="/brands/shopify.svg" alt=""/>Shopify</span><span className="soonChip"><img src="/brands/tiktok.png" alt=""/>TikTok Ads</span><span className="soonChip"><img src="/brands/google-ads.png" alt=""/>Google Ads</span></div>
         </div>
         <div className="diagram" data-reveal style={delay(150)}>
-          <svg className="lines" viewBox="0 0 600 440" preserveAspectRatio="none" aria-hidden="true">
-            <path id="flow1" className="base" d="M252 58 C320 58 330 220 384 220"/>
-            <path id="flow2" className="base" d="M252 210 C300 210 330 220 384 220"/>
-            <path id="flow3" className="base" d="M252 362 C320 362 330 220 384 220"/>
-            <path className="glow" d="M252 58 C320 58 330 220 384 220"/>
-            <path className="glow" d="M252 210 C300 210 330 220 384 220" style={{ animationDelay: '-.5s' }}/>
-            <path className="glow" d="M252 362 C320 362 330 220 384 220" style={{ animationDelay: '-1s' }}/>
-            <circle r="4" fill="#21d4c2"><animateMotion dur="2.6s" repeatCount="indefinite"><mpath href="#flow1"/></animateMotion></circle>
-            <circle r="4" fill="#21d4c2"><animateMotion dur="2.6s" begin="-0.9s" repeatCount="indefinite"><mpath href="#flow2"/></animateMotion></circle>
-            <circle r="4" fill="#21d4c2"><animateMotion dur="2.6s" begin="-1.7s" repeatCount="indefinite"><mpath href="#flow3"/></animateMotion></circle>
+          {/* Canales: tiendas primero y publicidad después. Las que esperan la aprobación de cada
+              plataforma llevan la etiqueta "En aprobación" (pending) hasta que se publiquen. */}
+          <svg className="lines" viewBox="0 0 600 480" preserveAspectRatio="none" aria-hidden="true">
+            {FLOW_Y.map((y, i) => <path key={`b${i}`} id={`flow${i + 1}`} className="base" d={`M252 ${y} C320 ${y} 330 240 384 240`}/>)}
+            {FLOW_Y.map((y, i) => <path key={`g${i}`} className="glow" d={`M252 ${y} C320 ${y} 330 240 384 240`} style={{ animationDelay: `${-i * 0.4}s` }}/>)}
+            {FLOW_Y.map((_, i) => <circle key={`c${i}`} r="4" fill="#21d4c2"><animateMotion dur="2.6s" begin={`${-i * 0.45}s`} repeatCount="indefinite"><mpath href={`#flow${i + 1}`}/></animateMotion></circle>)}
           </svg>
-          <div className="node n1"><img src="/brands/tiendanube-icon.png" alt=""/><span><b>Tiendanube</b><small>{t.flow.nodes[0]}</small></span></div>
-          <div className="node n2"><img src="/brands/mercado-libre-icon.png" alt=""/><span><b>{ml}</b><small>{t.flow.nodes[1]}</small></span></div>
-          <div className="node n3"><img src="/brands/meta.png" alt=""/><span><b>Meta Ads</b><small>{t.flow.nodes[2]}</small></span></div>
+          {flowNodes.map((node, i) => (
+            <div key={node.name} className={`node n${i + 1}${node.pending ? ' awaiting' : ''}`}>
+              <img src={node.icon} alt=""/><span><b>{node.name}</b><small>{node.desc}</small></span>
+              {node.pending && <em className="pend">{t.flow.pending}</em>}
+            </div>
+          ))}
           <div className="hub"><img src="/favicon.svg" alt=""/><b>Rentia</b><span>{t.flow.hub[0]}<br/>{t.flow.hub[1]}</span><small>{t.flow.hubNote[0]}<br/>{t.flow.hubNote[1]}</small></div>
         </div>
       </div>
@@ -130,7 +138,7 @@ export default function LandingPage({ lang }: { lang: Lang }) {
     <section className="section" style={{ paddingTop: 60 }}>
       <div className="shell glossary">
         <div className="terms" data-reveal>{t.glossary.terms.map(([term, value, label, meaning, example]) => <button className="term" type="button" key={term} aria-pressed="false" aria-label={`${term}: ${meaning}`}>
-          <div className="termIn"><div className="face"><small>{term}</small><strong className="mono">{value}</strong><span>{label}</span><span className="hint">{t.glossary.hint}</span></div><div className="face back"><small>{term}</small><p>{meaning}</p><span className="ex">{example}</span></div></div>
+          <div className="termIn"><div className="face"><small>{term}</small><strong className="mono">{value}</strong><span>{label}</span><span className="hint hintTouch">{t.glossary.hint}</span><span className="hint hintMouse">{t.glossary.hintMouse}</span></div><div className="face back"><small>{term}</small><p>{meaning}</p><span className="ex">{example}</span></div></div>
         </button>)}</div>
         <div className="glossaryCopy" data-reveal style={delay(150)}>
           <span className="tag">{t.glossary.tag}</span>
@@ -183,7 +191,8 @@ export default function LandingPage({ lang }: { lang: Lang }) {
     </section>
 
     <section className="shell cta" data-reveal>
-      <div className="floaters" aria-hidden="true">{t.cta.floaters.map((text, index) => <span key={text} style={{ left: `${6 + index * 11.5}%`, animationDuration: `${9 + (index % 3) * 2.5}s`, animationDelay: `${-index * 1.4}s` }}>{text}</span>)}</div>
+      {/* Las etiquetas suben solo por los costados (mitad a cada lado, escalonadas) para no pasar sobre el título ni el botón. */}
+      <div className="floaters" aria-hidden="true">{t.cta.floaters.map((text, index) => <span key={text} style={{ [index % 2 ? 'right' : 'left']: index % 4 < 2 ? 18 : 46, animationDuration: '12s', animationDelay: `${-(Math.floor(index / 2) * 3 + (index % 2) * 1.5)}s` }}>{text}</span>)}</div>
       <span className="tag" style={{ position: 'relative' }}>{t.cta.tag}</span>
       <h2>{t.cta.h2a}<br/><em>{t.cta.h2b}</em></h2>
       <p>{t.cta.text}</p>

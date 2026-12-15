@@ -94,9 +94,9 @@ export default function AbandonedCarts({query,period,money,tiendanubeConnected,o
           })}</ul>
           :<div className="p-empty">{tab==='pending'?'No queda nadie por contactar en este período.':'Todavía no contactaste a nadie en este período.'}</div>}
         </div>
-        <div className="p-card p-reveal"><div className="p-cardHead"><div><span className="p-eyebrowS">QUÉ SE ABANDONA</span><h3>Productos en más carritos</h3><span className="p-sub">Si un producto aparece mucho, revisá su precio, su envío o sus fotos.</span></div></div>
-          {data.topProducts.length?<div className="p-tableWrap"><table><thead><tr><th>Producto</th><th className="p-r">Carritos</th><th className="p-r">Unidades</th><th className="p-r">Importe</th></tr></thead>
-            <tbody>{data.topProducts.map(product=><tr key={product.name}><td>{product.name}</td><td className="p-r p-mono">{product.carts}</td><td className="p-r p-mono">{product.units}</td><td className="p-r p-mono">{money(product.value)}</td></tr>)}</tbody></table></div>
+        <div className="p-card p-reveal p-cartTop"><div className="p-cardHead"><div><span className="p-eyebrowS">QUÉ SE ABANDONA</span><h3>Productos en más carritos</h3><span className="p-sub">Si un producto aparece mucho, revisá su precio, su envío o sus fotos.</span></div></div>
+          {data.topProducts.length?<div className="p-tableWrap p-fit p-cartTopTable"><table><thead><tr><th>Producto</th><th className="p-r">Carritos</th><th className="p-r">Importe</th></tr></thead>
+            <tbody>{data.topProducts.map(product=><tr key={product.name}><td>{product.name}</td><td className="p-r p-mono">{product.carts}<br/><small className="p-sub">{product.units} {product.units===1?'unidad':'unidades'}</small></td><td className="p-r p-mono">{money(product.value)}</td></tr>)}</tbody></table></div>
           :<div className="p-empty">No hay carritos abandonados en este período.</div>}
         </div>
       </div>

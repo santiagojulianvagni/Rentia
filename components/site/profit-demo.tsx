@@ -84,7 +84,7 @@ export default function ProfitDemo({ lang = 'es' }: { lang?: Lang }) {
       </div>
       <div className="result">
         <div><small>{done ? t.leftDone : t.left}</small><strong className="mono">{money(shown)}</strong><p>{done ? t.leftTextDone : t.leftText}</p></div>
-        <div className="ring"><svg viewBox="0 0 76 76" aria-hidden="true"><circle className="bgc" cx="38" cy="38" r="32"/><circle className="fg" cx="38" cy="38" r="32" style={{ strokeDashoffset: ring }}/></svg><b className="mono">{done ? '30%' : `${Math.min(stage, costs.length)}/${costs.length}`}</b></div>
+        <div className="demo-ring"><svg viewBox="0 0 76 76" aria-hidden="true"><circle className="bgc" cx="38" cy="38" r="32"/><circle className="fg" cx="38" cy="38" r="32" style={{ strokeDashoffset: ring }}/></svg><b className="mono">{done ? '30%' : `${Math.min(stage, costs.length)}/${costs.length}`}</b></div>
       </div>
       <div className="bar"><i className="c" style={{ width: `${costShare}%` }}/><i className="g" style={{ width: `${100 - costShare}%` }}/></div>
       <div className="barLabels"><span>{Math.round(costShare)}% {t.costsShare}</span><span>{Math.round(100 - costShare)}% {done ? t.profitShare : t.pendingShare}</span></div>

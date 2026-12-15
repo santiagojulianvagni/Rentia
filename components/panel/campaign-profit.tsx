@@ -66,10 +66,10 @@ export default function CampaignProfit({rows,money,metaMargin,meliMargin,metaCom
     {(!metaComparable&&metaConnected)||(!meliComparable&&meliConnected)||(!tiktokComparable&&tiktokConnected)||(!googleComparable&&googleConnected)?<div className="p-note">Una cuenta publicitaria está en otra moneda que tu tienda: sus campañas se muestran pero sin comparar contra el margen.</div>:null}
     {!anyAds?<div className="p-card p-soon"><div><h2>Conectá tu publicidad</h2><p className="p-sub">Con Meta Ads o Mercado Libre Product Ads vas a ver qué campañas dejan ganancia y cuáles la pierden.</p><button type="button" className="p-btn p-primary" onClick={()=>onNavigate('integraciones')}>Ir a integraciones</button></div></div>
     :!rows.length?<div className="p-empty">No hay campañas con inversión en este período.</div>
-    :<div className="p-tableWrap p-reveal"><table>
+    :<div className="p-tableWrap p-fit p-reveal"><table>
       <thead><tr><th>Campaña</th><th className="p-r">Presupuesto</th><th className="p-r">Inversión</th><th className="p-r">Ventas atribuidas</th><th className="p-r">ROAS</th><th className="p-r">Equilibrio</th><th className="p-r">Ganancia estimada</th><th>Estado</th></tr></thead>
       <tbody>{rows.map(row=>{const [label,tone]=verdictChip[row.verdict];return <tr key={row.key}>
-        <td><span className="p-chan"><img src={channelLogo[row.channel]} alt=""/><span className="p-campaignName" title={row.name}>{row.name}<br/><small className="p-sub">{channelLabel[row.channel]}{row.active?'':' · pausada'}</small></span></span></td>
+        <td><span className="p-chan"><img src={channelLogo[row.channel]} alt=""/><span className="p-campaignName" title={row.name}>{row.name}<br/><small className="p-sub">{channelLabel[row.channel]}{row.active?'':' · pausada'}</small>{row.profit!==null&&<span className="p-keySm">Ganancia <b className={`p-mono ${row.profit<0?'p-neg':'p-pos'}`}>{money(row.profit)}</b></span>}</span></span></td>
         <td className="p-r p-mono">{row.dailyBudget?<>{money(row.dailyBudget)}<small className="p-sub">/día</small></>:'—'}</td>
         <td className="p-r p-mono">{money(row.spend)}</td>
         <td className="p-r p-mono">{money(row.revenue)}</td>

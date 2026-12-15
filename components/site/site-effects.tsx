@@ -125,6 +125,22 @@ export default function SiteEffects() {
       button.setAttribute('aria-expanded', String(open));
     }));
 
+    // Menús del encabezado (el del celular y el de idioma): se cierran con Escape, al tocar
+    // afuera y al elegir un link.
+    const menus = all<HTMLDetailsElement>('details.mobileMenu, details.langPick');
+    listen(document, 'keydown', event => {
+      if ((event as KeyboardEvent).key !== 'Escape') return;
+      menus.filter(menu => menu.open).forEach(menu => {
+        const hadFocus = menu.contains(document.activeElement);
+        menu.open = false;
+        if (hadFocus) menu.querySelector('summary')?.focus();
+      });
+    });
+    listen(document, 'pointerdown', event => menus.forEach(menu => {
+      if (menu.open && !menu.contains(event.target as Node)) menu.open = false;
+    }));
+    menus.forEach(menu => all('a', menu).forEach(link => listen(link, 'click', () => { menu.open = false; })));
+
     return () => cleanups.forEach(cleanup => cleanup());
   }, []);
   return null;

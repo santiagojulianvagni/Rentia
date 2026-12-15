@@ -283,7 +283,7 @@
 .p-root.p-glass .p-metric .p-more{position:absolute;right:18px;bottom:12px;margin:0}
 .p-root.p-glass .p-metric{padding-bottom:18px}
 .p-root.p-glass .p-qualityMini .p-ring>:not(svg){display:none}
-@media (min-width:1181px){.p-root.p-glass .p-mGrid.p-n5 .p-spark{width:60px}.p-root.p-glass .p-mGrid.p-n5 .p-metric small{padding-right:68px}}
+@media (min-width:1181px){.p-root.p-glass .p-mGrid.p-n5 .p-spark{width:60px}}
 /* Celular: métricas de a dos, compactas. */
 @media (max-width:560px){
   .p-root.p-glass .p-mGrid{grid-template-columns:1fr 1fr!important;gap:10px}
@@ -345,3 +345,49 @@
 .p-root.p-glass .p-collapsed .p-sideQuality .p-ring{width:26px;height:26px}
 .p-root.p-glass .p-collapsed .p-sideQuality .p-ring circle{stroke-width:6}
 .p-root.p-glass .p-askScrim{background:rgba(3,8,15,.55);backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px)}
+
+/* Tarjetas de métricas: el título usa todo el ancho (sin cortarse) y el minigráfico va abajo a la derecha. */
+.p-root .p-metric>b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+@media (min-width:561px){
+  .p-root.p-glass .p-metric .p-spark{top:auto;bottom:14px;right:16px}
+  .p-root.p-glass .p-metric:has(.p-spark){padding-bottom:54px}
+  .p-root.p-glass .p-metric:has(.p-spark) .p-more{left:18px;right:auto;bottom:18px}
+  .p-root.p-glass .p-metric>b.p-long{font-size:21px}
+}
+@media (max-width:560px){.p-root.p-glass .p-mSection .p-metric>b.p-long{font-size:15px}}
+
+/* Tablas que tienen que entrar en 1280 px: celdas más justas, títulos en dos líneas si hace falta
+   y textos secundarios más chicos. */
+.p-root .p-fit .p-sub{font-size:11.5px}
+@media (min-width:901px){
+  .p-root .p-fit table{font-size:12.5px}
+  .p-root .p-fit th{padding:10px 9px;white-space:normal;line-height:1.25;vertical-align:bottom}
+  .p-root .p-fit td{padding:10px 9px}
+  .p-root .p-fit th:first-child,.p-root .p-fit td:first-child{padding-left:14px}
+  .p-root .p-fit th:last-child,.p-root .p-fit td:last-child{padding-right:14px}
+  .p-root .p-fit .p-clampWrap{width:min(200px,15vw)}
+  .p-root .p-fit td>small.p-sub,.p-root .p-fit td>br+small.p-sub{max-width:min(200px,15vw)}
+  .p-root .p-fit .p-campaignName{max-width:min(200px,15vw)}
+}
+@media (min-width:901px) and (max-width:1400px){.p-root .p-fit .p-mbar span{display:none}}
+/* Pantallas angostas: la ganancia (o el dato clave) se ve debajo del nombre, sin tener que deslizar la tabla. */
+.p-root .p-keySm{display:none}
+@media (max-width:1180px){
+  .p-root .p-keySm{display:block;margin-top:3px;color:var(--muted);font-size:12px}
+  .p-root .p-keySm b{font-weight:700}
+}
+
+/* Carritos abandonados: la tabla de productos acompaña al bajar y los nombres largos pasan de línea. */
+.p-root .p-cartTopTable td:first-child{white-space:normal;min-width:130px;overflow-wrap:anywhere}
+@media (min-width:901px){.p-root .p-cartGrid>.p-cartTop{position:sticky;top:92px}}
+
+/* Estado vacío dentro de una tabla: ícono centrado arriba del texto. */
+.p-root td.p-empty{white-space:normal}
+.p-root td.p-empty>svg.p-i{margin:0 auto 6px}
+
+/* Despachos: "Para despachar" no se estira hasta el alto de "Tu reputación". */
+.p-root .p-meliOps{align-items:start}
+
+/* El botón "Preguntale a Renti" flota abajo a la derecha: dejamos espacio para que las últimas filas no queden tapadas. */
+.p-root.p-glass .p-content{padding-bottom:96px}
+@media (max-width:640px){.p-root.p-glass .p-content{padding-bottom:84px}}

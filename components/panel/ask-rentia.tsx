@@ -11,7 +11,8 @@ const SOON='Esta te la voy a poder responder muy pronto, con tus números reales
 
 type Message={from:'you'|'rentia';text:string};
 
-export default function AskRentia() {
+// hidden: con el menú lateral del celular abierto, el botón no tapa el menú.
+export default function AskRentia({hidden=false}:{hidden?:boolean}) {
   // Vista previa: por ahora solo lo ven los dueños de Rentia.
   const [enabled,setEnabled]=useState(false);
   const [open,setOpen]=useState(false);
@@ -36,7 +37,7 @@ export default function AskRentia() {
   }
 
   return <>
-    {!open&&<button type="button" className="p-askFab" onClick={()=>setOpen(true)} aria-label="Preguntale a Renti">
+    {!open&&!hidden&&<button type="button" className="p-askFab" onClick={()=>setOpen(true)} aria-label="Preguntale a Renti">
       <Mascot pose="saluda" size={40}/><span className="p-askLabel">Preguntale a Renti</span>
     </button>}
     {open&&<>

@@ -191,7 +191,7 @@ export function DashboardOverview({connected,dashboard,previousDashboard,days,st
       onClick={()=>{if(!arranging)onNavigate(target);}}>
       {arranging&&<span className="p-grip"><GripVertical className="p-i" aria-hidden="true"/></span>}
       <small>{channel!=='custom'&&logoFor(channel)&&<img className="p-mini" src={logoFor(channel)} alt=""/>}<span className="p-kpiLabel" title={label}>{channel==='tiendanube'||channel==='shopify'||channel==='mercadolibre'?label.replace(/ (Tiendanube|Shopify|Mercado Libre)$/,''):label}</span>{dashboardMetricHelp[key]&&<TermHelp term={dashboardMetricHelp[key]}/>}</small>
-      <b className={`p-mono ${valueClass}`}>{value}</b>
+      <b className={`p-mono ${valueClass} ${typeof value==='string'&&value.length>11?'p-long':''}`}>{value}</b>
       {partial&&knownChannel?<span className="p-sub p-partial">{knownChannel.completeOrders} de {knownChannel.orders} órdenes · {knownChannel.pendingOrders} por revisar · {key==='mlProfit'?'Product Ads según cobertura':'antes de Meta Ads'}</span>:otherCurrency?<span className="p-sub p-partial">{otherCurrency}</span>:metrics&&!pending?<RpDelta current={current} previous={previousValue} mode={mode} neutral={neutral}/>:<span className="p-sub p-partial">{pending||t('Cargando')}</span>}
       {!pending&&key!=='roas'&&<Sparkline values={sparkSeries(key)} color={sparkColor}/>}
       <i className="p-more">{arranging?'Arrastrar':pending?'Configurar →':'Ver detalle →'}</i>

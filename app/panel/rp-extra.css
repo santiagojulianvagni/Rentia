@@ -307,7 +307,7 @@ dialog.p-confirm::backdrop{background:rgba(3,8,15,.6);backdrop-filter:blur(3px)}
    (con o sin "?"), así el número queda a la misma altura en toda la fila. */
 .p-root .p-kpi small{min-height:20px;line-height:20px}
 .p-root .p-kpi small .termHelpTrigger{flex:0 0 18px!important;width:18px!important;height:18px!important;min-height:18px!important;margin-left:2px!important;font-size:10px!important}
-.p-root .p-metric small{flex-wrap:nowrap;padding-right:82px}
+.p-root .p-metric small{flex-wrap:nowrap;padding-right:0}
 .p-root .p-metric small .p-mini{flex:0 0 auto}
 .p-root .p-kpiLabel{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 @media (max-width:560px){

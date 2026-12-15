@@ -113,6 +113,8 @@ function PanelApp() {
   useEffect(()=>{const section=sectionFromSlug(new URLSearchParams(window.location.search).get('section'));if(section&&sections.some(item=>item.id===section))void Promise.resolve().then(()=>setActive(section));},[]);
   const [sidebarCollapsed,setSidebarCollapsed]=useState(false);
   const [mobileNavOpen,setMobileNavOpen]=useState(false);
+  // El menú lateral del celular también se cierra con Escape, esté donde esté el foco.
+  useEffect(()=>{if(!mobileNavOpen)return;const onKey=(event:KeyboardEvent)=>{if(event.key==='Escape')setMobileNavOpen(false);};window.addEventListener('keydown',onKey);return ()=>window.removeEventListener('keydown',onKey);},[mobileNavOpen]);
   const [settingsOpen,setSettingsOpen]=useState(true);
   const [period,setPeriod]=useState('30 días');
   const [periodOpen,setPeriodOpen]=useState(false);
@@ -711,7 +713,7 @@ function PanelApp() {
       </fieldset>
       </main>
     </div></div>
-    <AskRentia/>
+    <AskRentia hidden={mobileNavOpen}/>
     {canManage&&dashboardEditorOpen&&<DashboardEditor layout={dashboardLayout} saving={savingDashboard} message={dashboardPreferenceMessage} onClose={()=>setDashboardEditorOpen(false)} onSave={layout=>void saveDashboardPreferences(layout)} onPreview={setDashboardLayout}/>}
     {paletteOpen&&<><button type="button" className="p-scrim p-open" onClick={()=>setPaletteOpen(false)} aria-label="Cerrar búsqueda"/><div className="p-palette p-open" role="dialog" aria-label="Buscar en Rentia"><label className="p-search"><Search className="p-i" aria-hidden="true"/><input autoFocus value={paletteQuery} onChange={event=>{setPaletteQuery(event.target.value);setPaletteIndex(0);}} onKeyDown={event=>{if(event.key==='ArrowDown'){event.preventDefault();setPaletteIndex(index=>Math.min(paletteItems.length-1,index+1));}if(event.key==='ArrowUp'){event.preventDefault();setPaletteIndex(index=>Math.max(0,index-1));}if(event.key==='Enter'&&paletteItems[paletteIndex]){setPaletteOpen(false);paletteItems[paletteIndex].run();}}} placeholder="Ir a una sección o acción…"/></label><div className="p-palList">{paletteItems.map((item,index)=><button type="button" key={item.label} className={index===paletteIndex?'p-sel':''} onMouseEnter={()=>setPaletteIndex(index)} onClick={()=>{setPaletteOpen(false);item.run();}}>{item.hint==='acción'?<Sparkles className="p-i" aria-hidden="true"/>:<ArrowRight className="p-i" aria-hidden="true"/>}{item.label}<small>{item.hint}</small></button>)}{!paletteItems.length&&<div className="p-empty">Sin resultados</div>}</div></div></>}
   </div></AccessContext.Provider>;
