@@ -12,6 +12,9 @@ import { SHOPIFY_SIGNIN_SECONDS, shopifySignInCookie } from './shopify-oauth';
 // registrarse. El permiso de Shopify (OAuth) prueba que la persona administra esa tienda; con eso
 // Rentia crea la cuenta con el mail del dueño de la tienda o, si la tienda ya estaba conectada,
 // abre la cuenta que la tiene. La sesión se abre con un pase de un solo uso que vence en minutos.
+// PENDIENTE (después de la aprobación de Shopify): crear el mail como "reserved" (sin verificar),
+// hallazgo F26 de la auditoría del 15/12. Se dejó verificado durante la revisión para no cambiar el
+// ingreso de los revisores sin poder probarlo.
 // El mail de la tienda lo escribe quien administra la tienda en Shopify, y Shopify no prueba que sea
 // suyo: la cuenta se crea con ese mail sin verificar ("reserved" en Clerk). Nadie más puede usarlo
 // para registrarse, pero no cuenta como verificado (por ejemplo, para /admin o invitaciones) hasta que
@@ -46,7 +49,7 @@ export async function createDirectAccount(shop:string,token:string):Promise<Dire
   const existing=await client.users.getUserList({emailAddress:[owner.email],limit:1});
   if (existing.totalCount>0||existing.data.length) return {created:false,reason:'email_in_use'};
   const [firstName,...rest]=owner.ownerName.split(/\s+/);
-  const user=await client.users.createUser({emailAddress:[owner.email],emailAddressIdentificationStatus:['reserved'],firstName:firstName||undefined,lastName:rest.join(' ')||undefined,skipPasswordRequirement:true,legalAcceptedAt:new Date()});
+  const user=await client.users.createUser({emailAddress:[owner.email],firstName:firstName||undefined,lastName:rest.join(' ')||undefined,skipPasswordRequirement:true,legalAcceptedAt:new Date()});
   try {
     const {storeUserId}=await createStoreAccount({clerkUserId:user.id,email:owner.email,storeName:owner.storeName,ownerName:owner.ownerName});
     await saveChannels(storeUserId,['shopify']);
