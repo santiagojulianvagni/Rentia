@@ -27,6 +27,25 @@ export type RentiaUser = {
   authProvider:'clerk'|'legacy';
 };
 
+// Role of a member who is not the store's owner. The session token carries it for the active
+// organization (Clerk renews the token about every minute, so removals and downgrades still apply
+// within a minute). Only without that claim is Clerk's API asked, and the answer is kept for a
+// short while, so no request pattern turns into one API call per request.
+const MEMBER_ROLE_TTL_MS=30_000;
+const memberRoles=new Map<string,{role:string|null;expires:number}>();
+export async function memberRole(organizationId:string,userId:string,sessionRole?:string|null) {
+  if(sessionRole) return sessionRole;
+  const key=`${organizationId}:${userId}`,now=Date.now();
+  const cached=memberRoles.get(key);
+  if(cached&&cached.expires>now) return cached.role;
+  const client=await clerkClient();
+  const memberships=await client.organizations.getOrganizationMembershipList({organizationId,userId:[userId],limit:1});
+  const role=memberships.data[0]?.role??null;
+  if(memberRoles.size>=5000) memberRoles.clear();
+  memberRoles.set(key,{role,expires:now+MEMBER_ROLE_TTL_MS});
+  return role;
+}
+
 export async function getRentiaUser():Promise<RentiaUser|null> {
   try {
     const clerkAuth=await auth();
@@ -35,15 +54,11 @@ export async function getRentiaUser():Promise<RentiaUser|null> {
         ? await getStoreIdentityByOrganization(clerkAuth.orgId)
         : await getStoreIdentityByOwner(clerkAuth.userId);
       if (link) {
-        // Read the current membership, not an old JWT role, so removals and
-        // downgrades take effect on the next request (including direct API calls).
         let role:RentiaUser['role']='owner';
         if(link.owner_clerk_user_id!==clerkAuth.userId) {
-          const client=await clerkClient();
-          const memberships=await client.organizations.getOrganizationMembershipList({organizationId:link.clerk_organization_id,userId:[clerkAuth.userId],limit:1});
-          const membership=memberships.data[0];
-          if(!membership) return null;
-          role=membership.role==='org:admin'?'admin':'member';
+          const membershipRole=await memberRole(link.clerk_organization_id,clerkAuth.userId,clerkAuth.orgId===link.clerk_organization_id?clerkAuth.orgRole:undefined);
+          if(!membershipRole) return null;
+          role=membershipRole==='org:admin'?'admin':'member';
         }
         const account=await getAccount(link.store_user_id);
         if (account) return {

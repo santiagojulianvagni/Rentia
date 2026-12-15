@@ -4,7 +4,11 @@
 // React actualiza la página. Volver a español restaura los textos originales.
 
 export type UiLanguage='es'|'en'|'pt';
-type Template={needle:string;re:RegExp;out:string;weight:number};
+// Modelo con partes variables ("Vendiste {0} en {1}"): `parts` son los textos fijos entre las
+// partes variables; `short` marca los modelos con poco texto fijo (ver buildDictionary).
+type Template={needle:string;parts:string[];short:boolean;out:string;weight:number};
+// Textos más largos que esto no se traducen (ningún texto de la interfaz ni de los mails llega a tanto).
+export const MAX_TRANSLATE_LENGTH=4000;
 type Dictionary={exact:Map<string,string>;templates:Template[];lang:UiLanguage};
 
 const ATTRIBUTES=['title','aria-label','placeholder','alt'];
@@ -24,7 +28,6 @@ const WEEKDAYS:Record<'en'|'pt',{long:string[];short:string[]}>={
   pt:{long:['domingo','segunda-feira','terça-feira','quarta-feira','quinta-feira','sexta-feira','sábado'],short:['dom','seg','ter','qua','qui','sex','sáb']},
 };
 
-const escapeRegExp=(value:string)=>value.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
 const normalize=(value:string)=>value.replace(/\s+/g,' ').trim();
 
 function monthIndex(word:string) {
@@ -114,22 +117,58 @@ export function buildDictionary(lang:UiLanguage,entries:Record<string,string>):D
     // español: así "Últimos 7 días" no se toma como "{0} días" con {0}="Últimos 7".
     const fixed=parts.filter((_,index)=>index%2===0).join('').replace(/[\s.,:;·()%#+\-–—/]/g,'');
     // Con poco texto fijo, lo variable tiene que empezar con un número o símbolo, o ser una sola palabra.
-    const capture=fixed.length<7?'((?=[^A-Za-zÁÉÍÓÚáéíóúÑñ\\s])[\\s\\S]+?|\\S+?)':'([\\s\\S]+?)';
-    let pattern='^';const literals:string[]=[];const order:number[]=[];
+    const short=fixed.length<7;
+    const fixedParts:string[]=[];const literals:string[]=[];const order:number[]=[];
     parts.forEach((part,index)=>{
-      if (index%2===0) { pattern+=escapeRegExp(part); if (part.trim()) literals.push(part.trim()); }
-      else { pattern+=capture; order.push(Number(part)); }
+      if (index%2===0) { fixedParts.push(part); if (part.trim()) literals.push(part.trim()); }
+      else order.push(Number(part));
     });
-    pattern+='$';
     const needle=literals.sort((a,b)=>b.length-a.length)[0]||'';
     if (needle.length<3) continue;
     // Las capturas se nombran por posición; el texto destino usa {n} con el número original.
     const out=target.replace(/\{(\d+)\}/g,(_,n)=>`{@${order.indexOf(Number(n))}}`);
-    templates.push({needle,re:new RegExp(pattern),out,weight:literals.join('').length*10-order.length});
+    templates.push({needle,parts:fixedParts,short,out,weight:literals.join('').length*10-order.length});
   }
   // Los modelos más específicos (más texto fijo) primero.
   templates.sort((a,b)=>b.weight-a.weight);
   return {exact,templates,lang};
+}
+
+// Busca un modelo en el texto sin expresiones regulares: el texto fijo tiene que estar al principio y
+// al final, y cada parte variable toma el tramo más corto posible hasta el siguiente texto fijo (lo
+// mismo que una captura perezosa). Los intentos que ya fallaron se recuerdan, así que el trabajo crece
+// con el largo del texto y nunca de forma explosiva, aunque el texto lo escriba un usuario.
+const NOT_WORD_START=/[^A-Za-zÁÉÍÓÚáéíóúÑñ\s]/;
+export function matchTemplate(template:Pick<Template,'parts'|'short'>,key:string):string[]|null {
+  const {parts,short}=template;
+  const first=parts[0],last=parts[parts.length-1],end=key.length-last.length,count=parts.length-1;
+  if (count<1||end<first.length+count||!key.startsWith(first)||!key.endsWith(last)) return null;
+  // Primer espacio desde cada posición: con poco texto fijo, una parte variable que empieza con una
+  // letra tiene que ser una sola palabra.
+  let nextSpace:Int32Array|null=null;
+  if (short) {
+    nextSpace=new Int32Array(key.length+1);nextSpace[key.length]=key.length;
+    for (let index=key.length-1;index>=0;index--) nextSpace[index]=/\s/.test(key[index])?index:nextSpace[index+1];
+  }
+  const fits=(from:number,to:number)=>to>from&&(!nextSpace||NOT_WORD_START.test(key[from])||nextSpace[from]>=to);
+  const captures:string[]=new Array(count);
+  const failed=new Set<number>();
+  const solve=(index:number,from:number):boolean=>{
+    const id=index*(key.length+1)+from;
+    if (failed.has(id)) return false;
+    if (nextSpace&&/\s/.test(key[from]??'')) { failed.add(id);return false; }
+    if (index===count-1) {
+      if (fits(from,end)) { captures[index]=key.slice(from,end);return true; }
+      failed.add(id);return false;
+    }
+    const literal=parts[index+1];
+    const limit=nextSpace&&!NOT_WORD_START.test(key[from])?nextSpace[from]:end;
+    for (let at=literal?key.indexOf(literal,from+1):from+1;at!==-1&&at+literal.length<end&&at<=limit;at=literal?key.indexOf(literal,at+1):at+1) {
+      if (fits(from,at)&&solve(index+1,at+literal.length)) { captures[index]=key.slice(from,at);return true; }
+    }
+    failed.add(id);return false;
+  };
+  return solve(0,first.length)?captures:null;
 }
 
 function translateFragment(dictionary:Dictionary,value:string,depth:number):string {
@@ -145,7 +184,7 @@ export function translateText(dictionary:Dictionary,text:string,depth=0,split=tr
   const lang=dictionary.lang;
   const number=translateNumber(text,lang);
   if (number!==null) return number;
-  if (!LETTER.test(text)) return null;
+  if (text.length>MAX_TRANSLATE_LENGTH||!LETTER.test(text)) return null;
   const key=normalize(text);
   if (!key) return null;
   const lead=text.match(/^\s*/)?.[0]||'';const trail=text.match(/\s*$/)?.[0]||'';
@@ -156,9 +195,9 @@ export function translateText(dictionary:Dictionary,text:string,depth=0,split=tr
   if (dotted!==undefined) return lead+(key.endsWith(' ·')?`${dotted} ·`:dotted.replace(/\s·$/,''))+trail;
   if (key.length<=600) for (const template of dictionary.templates) {
     if (!key.includes(template.needle)) continue;
-    const match=template.re.exec(key);
+    const match=matchTemplate(template,key);
     if (!match) continue;
-    const out=template.out.replace(/\{@(\d+)\}/g,(_,n)=>translateFragment(dictionary,match[Number(n)+1]||'',depth));
+    const out=template.out.replace(/\{@(\d+)\}/g,(_,n)=>translateFragment(dictionary,match[Number(n)]||'',depth));
     return lead+out+trail;
   }
   const dated=translateDates(key,lang);

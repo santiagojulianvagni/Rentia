@@ -4,7 +4,7 @@ import { useState, type FormEvent } from 'react';
 
 // Formulario del botón de arrepentimiento: sin cuenta, con código de trámite en el momento.
 export default function WithdrawalForm() {
-  const [state,setState]=useState<{status:'idle'|'sending'|'done'|'error';code?:string;message?:string}>({status:'idle'});
+  const [state,setState]=useState<{status:'idle'|'sending'|'done'|'error';code?:string;emailed?:boolean;message?:string}>({status:'idle'});
   async function submit(event:FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (state.status==='sending') return;
@@ -12,14 +12,14 @@ export default function WithdrawalForm() {
     setState({status:'sending'});
     try {
       const response=await fetch('/api/arrepentimiento',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(Object.fromEntries(form.entries()))});
-      const data=await response.json().catch(()=>({})) as {code?:string;error?:string};
-      if (response.ok&&data.code) { setState({status:'done',code:data.code}); return; }
-      setState({status:'error',message:data.error==='too_many_requests'?'Recibimos varios pedidos desde tu conexión. Probá de nuevo en una hora o escribinos a hola@rentiaapp.com.':'Revisá tu nombre y tu email e intentá de nuevo.'});
+      const data=await response.json().catch(()=>({})) as {code?:string;error?:string;emailed?:boolean};
+      if (response.ok&&data.code) { setState({status:'done',code:data.code,emailed:data.emailed!==false}); return; }
+      setState({status:'error',message:data.error==='too_many_requests'?'Recibimos varios pedidos desde tu conexión. Probá de nuevo en una hora o escribinos a hola@rentiaapp.com.':data.error==='busy'?'Estamos recibiendo muchos pedidos. Probá de nuevo en un rato o escribinos a hola@rentiaapp.com.':'Revisá tu nombre y tu email e intentá de nuevo.'});
     } catch { setState({status:'error',message:'No pudimos enviar el pedido. Revisá tu conexión e intentá de nuevo.'}); }
   }
   if (state.status==='done') return <div className="legalCallout" role="status" aria-live="polite">
     <b>Recibimos tu pedido</b>
-    <p>Tu código de trámite es <strong className="mono" style={{fontSize:20,color:'#fff'}}>{state.code}</strong>. Guardalo: también te lo mandamos por mail.</p>
+    <p>Tu código de trámite es <strong className="mono" style={{fontSize:20,color:'#fff'}}>{state.code}</strong>{state.emailed?'. Guardalo: también te lo mandamos por mail.':'. Guardalo: ahora no pudimos mandártelo por mail.'}</p>
     <p>Si contrataste hace 10 días corridos o menos, cancelamos la suscripción y te devolvemos el total cobrado por el mismo medio de pago.</p>
   </div>;
   return <form className="legalCallout withdrawalForm" onSubmit={submit} noValidate={false}>

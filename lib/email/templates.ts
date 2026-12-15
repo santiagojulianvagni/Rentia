@@ -160,10 +160,11 @@ export function customerDataRequestEmail(input:{ownerName:string|null;storeName:
   })};
 }
 
-export function withdrawalReceivedEmail(input:{name:string;code:string}):Email {
+// La dirección todavía no está verificada: el saludo es fijo y no repite nada de lo que se escribió en el formulario.
+export function withdrawalReceivedEmail(input:{code:string}):Email {
   return {subject:`Recibimos tu pedido de arrepentimiento (${input.code})`,...render({
     preheader:`Tu código de trámite es ${input.code}.`,
-    eyebrow:'Botón de arrepentimiento',title:'Recibimos tu pedido',greeting:hello(input.name),
+    eyebrow:'Botón de arrepentimiento',title:'Recibimos tu pedido',greeting:'¡Hola!',
     blocks:[
       {kind:'box',tone:'ok',title:`Código de trámite: ${input.code}`,text:'Guardalo: con este código podés consultar el estado de tu pedido.'},
       {kind:'p',text:'Si contrataste un plan de Rentia hace 10 días corridos o menos, cancelamos la suscripción y te devolvemos el total cobrado, por el mismo medio de pago. Te avisamos por este medio cuando esté hecho.'},

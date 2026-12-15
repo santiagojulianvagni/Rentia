@@ -1,6 +1,15 @@
 import { clerkClient } from '@clerk/nextjs/server';
-import { saveAccount, saveAccountContact, saveBusinessProfile, saveStoreIdentityLink } from '../db/database';
+import { database } from '../db/client';
+import { getOrCreateSubscription, saveAccount, saveAccountContact, saveBusinessProfile, saveStoreIdentityLink } from '../db/database';
 import { parseBusinessProfile } from './business-profile';
+import { clerkMemberLimit } from './clerk-limits';
+import { TRIAL_TEAM_SIZE, teamEntitlement } from './plans';
+
+// Personas que Clerk deja tener en la organización de una tienda: las de su plan de Rentia (sin pasar
+// el tope del plan de Clerk). Así nadie puede sumar gente por fuera de Rentia más allá de lo que paga.
+export async function storeSeatLimit(storeUserId:string) {
+  return clerkMemberLimit(teamEntitlement(await getOrCreateSubscription(storeUserId)).limit);
+}
 
 // Crea el espacio de una tienda en Rentia para una persona de Clerk: la organización (el equipo),
 // la cuenta y el vínculo entre las dos. Si algo falla después de crear la organización, se borra
@@ -8,7 +17,9 @@ import { parseBusinessProfile } from './business-profile';
 export async function createStoreAccount(input:{clerkUserId:string;email:string;storeName:string;ownerName:string;storeUserId?:string;profile?:Record<string,unknown>;phoneDigits?:string}) {
   const client=await clerkClient();
   const storeUserId=input.storeUserId||`rentia:${crypto.randomUUID()}`;
-  const organization=await client.organizations.createOrganization({name:input.storeName,createdBy:input.clerkUserId,privateMetadata:{storeUserId}});
+  // Una tienda nueva arranca con la prueba gratis; una que ya existía, con su plan.
+  const maxAllowedMemberships=input.storeUserId?await storeSeatLimit(input.storeUserId):clerkMemberLimit(TRIAL_TEAM_SIZE);
+  const organization=await client.organizations.createOrganization({name:input.storeName,createdBy:input.clerkUserId,privateMetadata:{storeUserId},maxAllowedMemberships});
   try {
     await saveAccount({userId:storeUserId,email:input.email.toLowerCase(),name:input.ownerName,store:input.storeName});
     await saveBusinessProfile(storeUserId,parseBusinessProfile(input.profile||{}));
@@ -19,4 +30,21 @@ export async function createStoreAccount(input:{clerkUserId:string;email:string;
     throw error;
   }
   return {storeUserId,organizationId:organization.id};
+}
+
+// Cambios de plan (prueba terminada, plan vencido, alta o baja): una vez por día se le pasa a Clerk
+// el cupo nuevo de las tiendas cuyo plan cambió en los últimos días. Al invitar desde Rentia el cupo
+// también se actualiza en el momento.
+export async function syncRecentSeatLimits(now=Date.now(),days=3) {
+  const since=new Date(now-days*86400000).toISOString(),until=new Date(now).toISOString();
+  const rows=await database().prepare('SELECT l.store_user_id,l.clerk_organization_id FROM store_identity_links l JOIN subscriptions s ON s.user_id=l.store_user_id WHERE s.updated_at>=? OR (s.trial_ends_at>=? AND s.trial_ends_at<=?) LIMIT 500')
+    .bind(since,since,until).all<{store_user_id:string;clerk_organization_id:string}>();
+  if (!rows.results.length) return {checked:0,updated:0};
+  const client=await clerkClient();
+  let updated=0;
+  for (const row of rows.results) {
+    try { await client.organizations.updateOrganization(row.clerk_organization_id,{maxAllowedMemberships:await storeSeatLimit(row.store_user_id)});updated++; }
+    catch { /* la organización ya no existe o Clerk no respondió: se reintenta mañana si sigue en la ventana */ }
+  }
+  return {checked:rows.results.length,updated};
 }

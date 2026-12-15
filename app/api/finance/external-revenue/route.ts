@@ -12,10 +12,12 @@ function monthRange(month:string) {
 }
 
 const RevenueEntry=z.object({
-  revenueDate:field(value=>String(value||'')),
+  // Día real del calendario (AAAA-MM-DD).
+  revenueDate:field(value=>String(value||'')).refine(value=>/^\d{4}-\d{2}-\d{2}$/.test(value)&&!Number.isNaN(Date.parse(`${value}T00:00:00.000Z`))&&new Date(`${value}T00:00:00.000Z`).toISOString().slice(0,10)===value),
   orderCount:field(value=>Math.trunc(Number(value||0))).pipe(z.number().min(0)),
   revenue:field(value=>Number(value||0)).pipe(z.number().min(0)),
-  currency:field(value=>String(value||'ARS')),
+  // Solo monedas conocidas: nada de textos libres que ocupen lugar en la base.
+  currency:field(value=>String(value||'ARS').trim().toUpperCase()).pipe(z.enum(['ARS','USD','EUR'])),
   productCost:field(value=>value===null||value===undefined||value===''?null:Number(value)).pipe(z.number().min(0).nullable()),
 });
 

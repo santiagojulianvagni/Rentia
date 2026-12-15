@@ -19,6 +19,7 @@ const teamErrors:Record<string,string>={
   team_provider_limit:'Por ahora cada tienda puede tener hasta 5 personas. Pronto ampliamos el cupo; mientras tanto, cancelá una invitación pendiente para sumar a alguien.',
   team_limit_unconfigured:'El cupo de Enterprise debe acordarse antes de invitar.',
   team_busy:'Hay otra invitación en proceso. Esperá y actualizá el equipo antes de reintentar.',
+  team_invite_rate_limited:'Mandaste muchas invitaciones seguidas. Probá de nuevo más tarde.',
   already_invited:'Ese correo ya pertenece al equipo o tiene una invitación pendiente.',
   invalid_data:'Revisá el correo y el rol de la invitación.',
   invalid_email:'Ingresá un correo electrónico válido.',

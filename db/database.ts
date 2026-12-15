@@ -1182,13 +1182,15 @@ export async function getDashboardVersion(userId:string,now=new Date()) {
 }
 
 // Errores inesperados agrupados por origen, ruta y mensaje. Nunca debe romper el pedido
-// que lo reporta. Con 5000 tipos distintos guardados solo suma a los ya conocidos.
+// que lo reporta. Cada origen tiene su cupo de tipos distintos (servidor 5000, navegador 1000): lleno
+// el cupo, solo suma a los ya conocidos. Así los reportes del navegador nunca tapan los del servidor.
+export const ERROR_REPORT_CAPS={server:5000,client:1000};
 export type ErrorReportInput={source:'client'|'server';message:string;detail?:string|null;path?:string|null;userId?:string|null};
 export async function recordError(input:ErrorReportInput) {
   const message=(input.message||'Error').slice(0,500),path=(input.path||'').slice(0,200),detail=input.detail?input.detail.slice(0,4000):null;
   const fingerprint=`${input.source}:${path}:${message}`,now=new Date().toISOString();
-  const stored=await database().prepare('SELECT COUNT(*) AS total FROM error_reports').first<{total:number}>();
-  if(Number(stored?.total||0)>=5000) {
+  const stored=await database().prepare('SELECT COUNT(*) AS total FROM error_reports WHERE source=?').bind(input.source).first<{total:number}>();
+  if(Number(stored?.total||0)>=(ERROR_REPORT_CAPS[input.source]??ERROR_REPORT_CAPS.client)) {
     await database().prepare('UPDATE error_reports SET count=count+1,last_seen_at=? WHERE fingerprint=?').bind(now,fingerprint).run();
     return;
   }
@@ -1220,11 +1222,14 @@ export async function getAlertReads(userId:string,viewerId:string) {
   return Object.fromEntries(rows.results.map(row=>[row.alert_key,row.state])) as Record<string,'seen'|'dismissed'>;
 }
 
+// Cada persona guarda como mucho ALERT_READS_PER_VIEWER marcas: las más viejas se borran.
+export const ALERT_READS_PER_VIEWER=300;
 export async function saveAlertReads(userId:string,viewerId:string,keys:string[],state:'seen'|'dismissed') {
   const now=new Date().toISOString(),cutoff=new Date(Date.now()-60*24*60*60*1000).toISOString();
   // Una alerta ocultada no vuelve a "vista" si después se marcan todas como vistas.
   const statements=[database().prepare('DELETE FROM alert_reads WHERE user_id=? AND viewer_id=? AND updated_at<?').bind(userId,viewerId,cutoff),
-    ...keys.map(key=>database().prepare(`INSERT INTO alert_reads (user_id,viewer_id,alert_key,state,updated_at) VALUES (?,?,?,?,?) ON CONFLICT(user_id,viewer_id,alert_key) DO UPDATE SET state=CASE WHEN alert_reads.state='dismissed' THEN 'dismissed' ELSE excluded.state END,updated_at=excluded.updated_at`).bind(userId,viewerId,key,state,now))];
+    ...keys.map(key=>database().prepare(`INSERT INTO alert_reads (user_id,viewer_id,alert_key,state,updated_at) VALUES (?,?,?,?,?) ON CONFLICT(user_id,viewer_id,alert_key) DO UPDATE SET state=CASE WHEN alert_reads.state='dismissed' THEN 'dismissed' ELSE excluded.state END,updated_at=excluded.updated_at`).bind(userId,viewerId,key,state,now)),
+    database().prepare('DELETE FROM alert_reads WHERE user_id=? AND viewer_id=? AND alert_key IN (SELECT alert_key FROM alert_reads WHERE user_id=? AND viewer_id=? ORDER BY updated_at DESC,alert_key OFFSET ?)').bind(userId,viewerId,userId,viewerId,ALERT_READS_PER_VIEWER)];
   await database().batch(statements);
   return getAlertReads(userId,viewerId);
 }

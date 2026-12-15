@@ -27,9 +27,20 @@ export async function enqueueMercadoLibreNotice(notice:MercadoLibreNotice) {
   // minimal metadata for already authorized sellers. The consumer must GET
   // the allowlisted resource with that seller's token and verify ownership.
   // No network fetch or business-data mutation runs on this public endpoint.
-  const inserted=await database().prepare("INSERT INTO webhook_events (provider,event_key,user_id,external_store_id,event_type,resource_id,payload_json,status,received_at,updated_at) SELECT 'mercadolibre',?,i.user_id,i.external_store_id,?,?,?,'pending',?,? FROM integrations i WHERE i.provider='mercadolibre' AND i.external_store_id=? AND i.status IN ('authorized','connected') AND NOT EXISTS (SELECT 1 FROM webhook_events e WHERE e.provider=i.provider AND e.user_id=i.user_id AND e.resource_id=? AND e.status='pending') LIMIT 1 ON CONFLICT DO NOTHING RETURNING user_id")
-    .bind(eventKey,notice.topic,notice.resource,JSON.stringify(notice),now,now,notice.sellerId,notice.resource).first<{user_id:string}>();
+  // A seller holds at most MELI_PENDING_EVENTS_CAP unresolved notices: anything above that is
+  // dropped (the periodic update windows still pick those sales up), so forged notices cannot
+  // grow the shared table or queue unbounded upstream work.
+  const inserted=await database().prepare("INSERT INTO webhook_events (provider,event_key,user_id,external_store_id,event_type,resource_id,payload_json,status,received_at,updated_at) SELECT 'mercadolibre',?,i.user_id,i.external_store_id,?,?,?,'pending',?,? FROM integrations i WHERE i.provider='mercadolibre' AND i.external_store_id=? AND i.status IN ('authorized','connected') AND NOT EXISTS (SELECT 1 FROM webhook_events e WHERE e.provider=i.provider AND e.user_id=i.user_id AND e.resource_id=? AND e.status='pending') AND (SELECT COUNT(*) FROM webhook_events p WHERE p.user_id=i.user_id AND p.provider=i.provider AND p.status IN ('pending','failed','processing'))<? LIMIT 1 ON CONFLICT DO NOTHING RETURNING user_id")
+    .bind(eventKey,notice.topic,notice.resource,JSON.stringify(notice),now,now,notice.sellerId,notice.resource,MELI_PENDING_EVENTS_CAP).first<{user_id:string}>();
   return inserted?.user_id||null;
+}
+export const MELI_PENDING_EVENTS_CAP=300;
+
+// Resolved notices (processed, ignored, or failed for good) are only kept for a while.
+export async function pruneMeliWebhookEvents(now=Date.now(),days=30) {
+  const cutoff=new Date(now-days*86400000).toISOString();
+  const result=await database().prepare("DELETE FROM webhook_events WHERE provider='mercadolibre' AND status IN ('processed','ignored','failed') AND updated_at<?").bind(cutoff).run();
+  return Number(result.meta.changes||0);
 }
 
 export type MeliCredentials={id:number;user_id:string;external_store_id:string;encrypted_access_token:string;token_iv:string;status:string};

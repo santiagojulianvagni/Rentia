@@ -3,7 +3,9 @@ import { NextResponse } from 'next/server';
 import { getStoreUsersForReconciliation, getTiendanubeUsersForReconciliation } from '../../../../db/database';
 import { reconcileShopify, shopifyConfigured } from '../../../../lib/shopify';
 import { reconcileTiendanube } from '../../../../lib/tiendanube';
-import {meliUsersForReconciliation} from '../../../../db/mercadolibre';
+import {meliUsersForReconciliation,pruneMeliWebhookEvents} from '../../../../db/mercadolibre';
+import {pruneRateLimits} from '../../../../lib/rate-limit';
+import {syncRecentSeatLimits} from '../../../../lib/store-account';
 import {mercadoLibreConfigured} from '../../../../lib/mercadolibre';
 import {reconcileMercadoLibre} from '../../../../lib/mercadolibre-sync';
 import {meliAdsUsersForReconciliation,syncMeliAds} from '../../../../lib/meli-ads';
@@ -61,7 +63,11 @@ export async function POST(request:Request) {
   const dispatch=mercadoLibreConfigured()?await dailyMeliDispatchNotices().catch(()=>({error:'dispatch_notices_failed'})):null;
   // Regla de envío gratis obligatorio de Mercado Libre: se revisa una vez por día con sus tarifas oficiales.
   const shippingRule=mercadoLibreConfigured()?await refreshMeliShippingRule().catch(()=>({error:'shipping_rule_failed'})):null;
-  return NextResponse.json({ok:true,processed:results.length+shopify.length+mercadolibre.length+productAds.length,results,shopify,mercadolibre,productAds,billing,trials,weekly,dispatch,shippingRule});
+  // Limpieza: avisos de Mercado Libre ya resueltos y contadores de límites de uso vencidos.
+  const cleanup=await Promise.all([pruneMeliWebhookEvents(),pruneRateLimits()]).then(([meliEvents])=>({meliEvents})).catch(()=>({error:'cleanup_failed'}));
+  // Cupo de personas en Clerk de las tiendas que cambiaron de plan.
+  const seats=await syncRecentSeatLimits().catch(()=>({error:'seat_sync_failed'}));
+  return NextResponse.json({ok:true,processed:results.length+shopify.length+mercadolibre.length+productAds.length,results,shopify,mercadolibre,productAds,billing,trials,weekly,dispatch,shippingRule,cleanup,seats});
 }
 
 // Vercel Cron Jobs call the path with GET.

@@ -16,6 +16,14 @@ const tiendanubeLogo=<span className="integrationLogo brandLogo"><img src="/bran
 const shopifyLogo=<span className="integrationLogo brandLogo"><img src="/brands/shopify.svg" alt=""/></span>;
 const mercadoLibreLogo=<span className="integrationLogo brandLogo"><img src="/brands/mercado-libre-icon.png" alt=""/></span>;
 
+// Pedidos que el servidor rechaza a propósito: se explican en vez de mostrar un error genérico.
+function bootstrapProblem(reason:unknown) {
+  if (!(reason instanceof OnboardingRequestError)) return null;
+  if (reason.code==='store_already_linked') return 'Tu email ya es de una tienda en Rentia. Pedile a quien la administra que te invite, o escribinos a hola@rentiaapp.com.';
+  if (reason.code==='too_many_requests') return 'Hiciste muchos intentos seguidos. Esperá unos minutos y volvé a intentarlo.';
+  return null;
+}
+
 export default function Onboarding() {
   // A new account's session can be pending until it has an organization;
   // onboarding is where that organization is created, so it counts as signed in.
@@ -124,7 +132,7 @@ export default function Onboarding() {
       if (cancelled) return;
       if (reason instanceof OnboardingRequestError&&reason.status===409&&reason.code==='store_required') {setName(current=>current||user?.fullName||'');setStep('store');return;}
       if (reason instanceof OnboardingRequestError&&reason.status===401) {setError('Tu sesión todavía no está lista. Tocá Reintentar o volvé a ingresar.');return;}
-      setError('Hubo un problema al crear tu espacio de trabajo.');
+      setError(bootstrapProblem(reason)||'Hubo un problema al crear tu espacio de trabajo.');
     });
     return ()=>{cancelled=true;};
   },[isLoaded,isSignedIn,setActive,user?.fullName,attempt]);
@@ -141,7 +149,7 @@ export default function Onboarding() {
       if (await finishInstall(data.needsChannels)) return;
       if (data.needsChannels) setStep('channels');
       else window.location.assign(landing());
-    } catch {setError('No pudimos crear o abrir la tienda. Revisá tu conexión y volvé a intentarlo.');}
+    } catch (reason) {setError(bootstrapProblem(reason)||'No pudimos crear o abrir la tienda. Revisá tu conexión y volvé a intentarlo.');}
     finally {setSaving(false);}
   }
 

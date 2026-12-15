@@ -9,7 +9,7 @@ import {createTestDatabase} from './helpers/postgres.mjs';
 // que hizo el pedido de permiso.
 globalThis.__clerk={userId:null,orgId:null,role:'org:admin'};
 const clerkStub=`
-export async function auth(){return {userId:globalThis.__clerk.userId,orgId:globalThis.__clerk.orgId};}
+export async function auth(){return {userId:globalThis.__clerk.userId,orgId:globalThis.__clerk.orgId,orgRole:globalThis.__clerk.orgId?globalThis.__clerk.role:undefined};}
 export async function clerkClient(){return {organizations:{getOrganizationMembershipList:async()=>({data:[{role:globalThis.__clerk.role}]})}};}`;
 const headersStub='export async function cookies(){return {get:()=>undefined};}';
 // lib/tiendanube.ts no se puede cargar sin compilar (importa tipos como valores): se reemplaza por lo mínimo.

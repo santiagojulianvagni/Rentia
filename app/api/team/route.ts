@@ -8,6 +8,9 @@ import { acquireTeamAdmission, releaseTeamAdmission, renewTeamAdmission, teamSna
 import { getOrCreateSubscription } from '../../../db/database';
 import { teamEntitlement } from '../../../lib/plans';
 import { clerkMemberLimit } from '../../../lib/clerk-limits';
+import { hitRateLimits } from '../../../lib/rate-limit';
+
+const TEAM_INVITES_PER_HOUR=5,TEAM_INVITES_PER_DAY=20;
 
 function roleLabel(role:string,owner:boolean) {
   return owner?'Propietario':role==='org:admin'?'Administrador':'Miembro · consulta';
@@ -59,6 +62,13 @@ export const POST=route({access:'manager',body:InviteBody,invalidBody:'invalid_d
     await client.organizations.updateOrganization(user.organizationId,{maxAllowedMemberships:providerLimit});
     const config=env as unknown as {RENTIA_PUBLIC_ORIGIN?:string};
     const redirectUrl=rentiaInvitationUrl(config.RENTIA_PUBLIC_ORIGIN||new URL(request.url).origin,user.organizationId);
+    // Cada invitación es un mail que manda Clerk: tope por tienda por hora y por día. Se cuentan al
+    // enviarlas, así las que después se cancelan también suman.
+    const limited=await hitRateLimits([
+      {bucket:`team-invite:hour:${user.id}`,limit:TEAM_INVITES_PER_HOUR,windowSeconds:3600},
+      {bucket:`team-invite:day:${user.id}`,limit:TEAM_INVITES_PER_DAY,windowSeconds:86400},
+    ]);
+    if(limited) throw new HttpError(429,'team_invite_rate_limited',{retryAfterSeconds:limited.retryAfterSeconds});
     invitationInFlight=true;
     const invitation=await client.organizations.createOrganizationInvitation({organizationId:user.organizationId,emailAddress:email,role:body.role,inviterUserId:user.clerkUserId,expiresInDays:14,redirectUrl});
     invitationInFlight=false;

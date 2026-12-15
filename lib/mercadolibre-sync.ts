@@ -20,6 +20,16 @@ async function readTokens(row:MeliCredentials):Promise<StoredTokens> {
     return value;
   }catch{await requireMeliReauthorization(row);throw new MeliError('mercadolibre_reauthorize');}
 }
+// What to do with a notice whose processing failed. 'ignored' is final; 'failed' retries later
+// without stopping the batch; 'pause' also retries, but the error concerns the whole connection.
+export const MELI_EVENT_MAX_ATTEMPTS=6;
+const MELI_EVENT_FINAL=new Set(['mercadolibre_resource_owner','mercadolibre_order_owner','mercadolibre_shipment_owner','mercadolibre_invalid_resource','mercadolibre_resource_unavailable','mercadolibre_permission_missing','mercadolibre_invalid_api_request']);
+const MELI_CONNECTION_WIDE=new Set(['mercadolibre_rate_limit','mercadolibre_batch_yield','mercadolibre_reauthorize','mercadolibre_connection_changed','mercadolibre_refresh_busy','mercadolibre_not_configured']);
+export function meliEventOutcome(code:string,attempts:number):'ignored'|'failed'|'pause' {
+  if(MELI_CONNECTION_WIDE.has(code))return code==='mercadolibre_batch_yield'||attempts<MELI_EVENT_MAX_ATTEMPTS*2?'pause':'ignored';
+  if(MELI_EVENT_FINAL.has(code)||attempts>=MELI_EVENT_MAX_ATTEMPTS)return 'ignored';
+  return 'failed';
+}
 function safeError(error:unknown) {
   const code=error instanceof MeliError?error.code:error instanceof Error&&/^mercadolibre_[a-z_]+$/.test(error.message)?error.message:'mercadolibre_sync_failed';
   return {code,retrySeconds:error instanceof MeliError?error.retrySeconds:30};
@@ -236,9 +246,12 @@ async function reconcileMercadoLibreBatch(userId:string,force:boolean) {
       const event=await claimMeliEvent(userId,client.sellerId);if(!event)break;
       try {await consumeEvent(client,claimed.token,event,cache);await finishMeliEvent(userId,event,'processed');}
       catch(error) {
-        const safe=safeError(error),ignored=['mercadolibre_resource_owner','mercadolibre_order_owner','mercadolibre_shipment_owner','mercadolibre_invalid_resource'].includes(safe.code);
-        await finishMeliEvent(userId,event,ignored?'ignored':'failed',safe.code,Math.max(safe.retrySeconds,Math.min(3600,30*2**Math.min(event.attempts,7))));
-        if(!ignored)throw error;
+        // One notice never pauses the whole store: a resource that does not exist or is not the
+        // seller's is dropped, other failures retry with backoff a few times and then are dropped.
+        // Only problems with the whole connection (rate limit, token, time budget) pause the batch.
+        const safe=safeError(error),outcome=meliEventOutcome(safe.code,event.attempts);
+        await finishMeliEvent(userId,event,outcome==='ignored'?'ignored':'failed',safe.code,Math.max(safe.retrySeconds,Math.min(3600,30*2**Math.min(event.attempts,7))));
+        if(outcome==='pause')throw error;
       }
     }
     for(const id of await recoverableSkippedOrders(userId,'mercadolibre',5)) {
