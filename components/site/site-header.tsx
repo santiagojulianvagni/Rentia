@@ -11,7 +11,7 @@ export default function SiteHeader({ home = false, lang = 'es' }: { home?: boole
   const anchor = lang !== 'es' || home ? '' : '/';
   return <header className="nav" id="nav">
     <div className="shell navIn">
-      <Link className="brand" href={lang === 'es' ? `${anchor}#inicio` : `${LANG_PATH[lang]}#inicio`} aria-label={t.home}><img src="/favicon.svg" alt=""/>Rentia</Link>
+      <Link className="brand" href={lang === 'es' ? '/' : LANG_PATH[lang]} aria-label={t.home}><img src="/favicon.svg" alt=""/>Rentia</Link>
       <nav className="navLinks" aria-label="Principal">
         {lang === 'es' ? <div className="menuWrap">
           <button className="menuBtn" type="button" aria-haspopup="true">{t.product} <ChevronDown aria-hidden="true"/></button>

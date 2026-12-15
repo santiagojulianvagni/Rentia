@@ -9,7 +9,7 @@ export const landingProducts = [
     insight: 'Un número útil también te dice cuánto podés confiar en él. Si falta un costo, la ganancia sigue siendo provisoria.',
     stepsTitle: 'De una venta a un resultado que entendés.',
     steps: [
-      ['Conectá tus datos', 'Sincronizá las órdenes de Tiendanube y Mercado Libre, y la inversión de tu cuenta de Meta Ads.'],
+      ['Conectá tus datos', 'Sincronizá las órdenes de Tiendanube, Shopify y Mercado Libre, y la inversión de Meta Ads, Google Ads y TikTok Ads.'],
       ['Completá los costos', 'Cargá productos, envíos e impuestos. Rentia usa las comisiones informadas o el respaldo que configuraste.'],
       ['Revisá lo que queda', 'Consultá la ganancia conocida y los costos pendientes antes de comparar el resultado de tu tienda.'],
     ],
@@ -61,22 +61,22 @@ export const landingProducts = [
   },
   {
     slug: 'publicidad', kind: 'ads', label: 'Publicidad y ROAS', short: 'Publicidad',
-    menuDescription: 'Meta Ads y facturación de la tienda, sin mezclar lecturas.',
-    tag: 'PUBLICIDAD', title: 'Meta Ads y resultados de tu tienda',
+    menuDescription: 'Meta, Google y TikTok Ads junto a la facturación de la tienda.',
+    tag: 'PUBLICIDAD', title: 'Meta Ads, Google Ads y TikTok Ads junto a tu tienda',
     heading: ['Dale contexto', 'a tu publicidad.'],
-    description: 'Mirá la inversión y las ventas que Meta se atribuye junto a la facturación completa de tu tienda. Dos lecturas distintas, explicadas en el mismo lugar.',
+    description: 'Mirá la inversión y las ventas que se atribuyen Meta Ads, Google Ads y TikTok Ads junto a la facturación completa de tu tienda. Rentia solo lee esos datos: nunca crea, cambia ni borra anuncios.',
     benefits: ['Inversión, compras, ROAS y costo por compra de Meta.', 'Campañas y selección de cuenta publicitaria.', 'Facturación de tienda como referencia separada.'],
     insight: 'El ROAS mide ventas en relación con inversión, no ganancia. Para interpretar la rentabilidad, también necesitás conocer los costos.',
     stepsTitle: 'Primero entendé la lectura. Después decidí.',
     steps: [
-      ['Conectá Meta Ads', 'Elegí la cuenta publicitaria que corresponde a tu tienda.'],
+      ['Conectá tus cuentas de anuncios', 'Meta Ads, Google Ads o TikTok Ads: elegí la cuenta publicitaria que corresponde a tu tienda.'],
       ['Revisá sus métricas', 'Consultá la inversión, las compras y las ventas atribuidas que informa Meta.'],
       ['Sumá el contexto', 'Compará esa lectura con la facturación completa y los costos conocidos de tu tienda. No sumes ambas ventas.'],
     ],
     questions: [
       ['¿Por qué el ROAS de Meta y el total son distintos?', 'Meta atribuye ventas según sus reglas. La referencia total compara la facturación de tu tienda con la inversión. No miden exactamente lo mismo y ninguna relación equivale por sí sola a ganancia.'],
       ['¿Rentia cambia mis campañas?', 'No. Esta sección muestra y compara la información para ayudarte a analizarla; no modifica automáticamente los anuncios ni sus presupuestos.'],
-      ['¿Puedo conectar Google Ads o TikTok hoy?', 'Hoy podés conectar Meta Ads y Product Ads de Mercado Libre. No mostramos otras plataformas como activas antes de que estén listas.'],
+      ['¿Puedo conectar Google Ads o TikTok hoy?', 'Meta Ads y Product Ads de Mercado Libre ya están disponibles. Google Ads y TikTok Ads se están habilitando: Rentia lee el gasto y los resultados de tus campañas con permiso de lectura y nunca crea, cambia ni borra anuncios.'],
     ],
   },
 ] as const;
