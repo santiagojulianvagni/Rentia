@@ -27,12 +27,23 @@ export function sectionVisible(required:readonly PanelChannel[]|undefined,connec
 export const STORE_CHANNEL_LABELS={tiendanube:'Tiendanube',shopify:'Shopify',mercadolibre:'Mercado Libre'} as const;
 
 type LayoutSection={id:string;channel?:string;metrics:string[];title:string};
-const CHANNEL_SECTIONS:Record<'tiendanube'|'shopify'|'mercadolibre'|'meta',LayoutSection>={
+const CHANNEL_SECTIONS:Record<PanelChannel,LayoutSection>={
   tiendanube:{id:'tiendanube',title:'Tiendanube',channel:'tiendanube',metrics:['tnOrders','tnRevenue','tnNetRevenue','tnProfit','tnAov']},
   shopify:{id:'shopify',title:'Shopify',channel:'shopify',metrics:['shOrders','shRevenue','shNetRevenue','shProfit','shAov']},
   meta:{id:'meta',title:'Meta Ads',channel:'meta',metrics:['metaSpend','metaRevenue','metaRoas','metaCpa']},
+  google_ads:{id:'google_ads',title:'Google Ads',channel:'google_ads',metrics:['googleAdsSpend','googleAdsRevenue','googleAdsRoas','googleAdsCpa']},
+  tiktok:{id:'tiktok',title:'TikTok Ads',channel:'tiktok',metrics:['tiktokSpend','tiktokRevenue','tiktokRoas','tiktokCpa']},
   mercadolibre:{id:'mercadolibre',title:'Mercado Libre',channel:'mercadolibre',metrics:['mlOrders','mlRevenue','mlNetRevenue','mlProfit','mlAov']},
 };
+// Orden en que se suman al final los bloques de los canales recién conectados.
+const APPENDED_CHANNELS:PanelChannel[]=['tiendanube','shopify','mercadolibre','meta','google_ads','tiktok'];
+
+// ROAS y CPA que informa una plataforma de anuncios. Sin inversión o sin compras quedan en 0
+// (nunca NaN ni Infinity), igual que los de Meta.
+export function reportedAdMetrics(spend:number,revenue:number,conversions:number) {
+  const cost=Number(spend)||0,value=Number(revenue)||0,count=Number(conversions)||0;
+  return {roas:cost>0?value/cost:0,cpa:count>0?cost/count:0};
+}
 
 // Bloques del inicio: se ocultan los de canales sin conectar (salvo que tengan ventas en el
 // período, por ejemplo de una tienda que se desconectó) y se suman los de canales conectados
@@ -46,7 +57,7 @@ export function dashboardSections<T extends LayoutSection>(sections:T[],connecte
   });
   const used=new Set(sections.flatMap(section=>section.metrics));
   const present=new Set(sections.map(section=>section.channel));
-  for (const channel of ['tiendanube','shopify','mercadolibre','meta'] as const) {
+  for (const channel of APPENDED_CHANNELS) {
     const block=CHANNEL_SECTIONS[channel];
     if (!connected.has(channel)||present.has(channel)||block.metrics.some(metric=>used.has(metric))) continue;
     visible.push({...block,metrics:[...block.metrics]} as unknown as T);

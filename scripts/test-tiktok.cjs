@@ -188,6 +188,12 @@ async function main(){
   const inUsd=await dashboard();
   assert.deepEqual([inUsd.metrics.tiktokAdsComparable,inUsd.metrics.tiktokCurrency,inUsd.metrics.totalAdSpend],[false,'USD',0],'una cuenta en dólares no se mezcla con pesos');
   assert.equal(inUsd.tiktokAds.connected,true);
+  // Bloque "TikTok Ads" del inicio: en otra moneda los montos siguen en dólares (el panel avisa "Moneda diferente") y el ROAS no depende de la moneda.
+  assert.ok(inUsd.metrics.tiktokAdSpend>0&&inUsd.metrics.tiktokPurchases>0);
+  assert.equal(inUsd.metrics.tiktokRoas,inUsd.metrics.tiktokReportedRevenue/inUsd.metrics.tiktokAdSpend);
+  assert.equal(inUsd.metrics.tiktokCpa,inUsd.metrics.tiktokAdSpend/inUsd.metrics.tiktokPurchases);
+  assert.equal(Math.round(inUsd.tiktokTimeline.reduce((sum,point)=>sum+point.adSpend,0)*100)/100,Math.round(inUsd.metrics.tiktokAdSpend*100)/100,'la serie diaria de TikTok se arma aunque la moneda sea otra');
+  assert.equal(inUsd.timeline.reduce((sum,point)=>sum+point.adSpend,0),0,'pero no entra en el gráfico en pesos');
   assert.equal((await accountsRoute.PUT(send('/api/integrations/tiktok/accounts','PUT',{accountId:'111'}))).status,200);
   const inArs=await dashboard();
   assert.equal(inArs.metrics.tiktokAdsComparable,true);
@@ -196,6 +202,20 @@ async function main(){
   assert.equal(inArs.metrics.profit,inArs.metrics.profitBeforeAds-inArs.metrics.totalAdSpend-inArs.metrics.fixedCosts);
   assert.equal(Math.round(inArs.timeline.reduce((sum,point)=>sum+point.adSpend,0)*100)/100,Math.round(inArs.metrics.tiktokAdSpend*100)/100,'la inversión diaria entra en el gráfico');
   assert.deepEqual(inArs.tiktokAds.campaigns.map(row=>row.name).sort(),['Retargeting','Verano']);
+  // ROAS reportado por TikTok (valor de compras / inversión) y CPA (inversión / compras): 12,50 y 1 compra de 30 por día.
+  assert.equal(inArs.metrics.tiktokPurchases,30);
+  assert.equal(inArs.metrics.tiktokReportedRevenue,30*30);
+  assert.equal(Math.round(inArs.metrics.tiktokRoas*1000)/1000,2.4,'900 / 375');
+  assert.equal(Math.round(inArs.metrics.tiktokCpa*1000)/1000,12.5,'375 / 30');
+  assert.equal(inArs.tiktokTimeline.length,30);
+  assert.equal(inArs.tiktokTimeline.reduce((sum,point)=>sum+point.storeRevenue,0),inArs.metrics.tiktokReportedRevenue,'ventas atribuidas por día para la miniatura');
+  // Una cuenta de prueba sin gasto en el período: todo en 0, sin NaN ni Infinity.
+  const empty=await payload.dashboardPayload('store-a',new URL(env.RENTIA_PUBLIC_ORIGIN+'/api/dashboard?days=30&offset=3000'));
+  assert.equal(empty.tiktokAds.connected,true);
+  assert.deepEqual([empty.metrics.tiktokAdSpend,empty.metrics.tiktokReportedRevenue,empty.metrics.tiktokPurchases,empty.metrics.tiktokRoas,empty.metrics.tiktokCpa,empty.tiktokTimeline.length],[0,0,0,0,0,0]);
+  // Otra tienda sin TikTok Ads: no conectada y métricas en 0.
+  const other=await payload.dashboardPayload('store-b',new URL(env.RENTIA_PUBLIC_ORIGIN+'/api/dashboard?days=30'));
+  assert.deepEqual([other.tiktokAds.connected,other.metrics.tiktokRoas,other.metrics.tiktokCpa,other.tiktokTimeline.length],[false,0,0,0]);
 
   // 10. Desconectar: borra el token, deja de sincronizar y conserva lo importado.
   user={...user,role:'member'};

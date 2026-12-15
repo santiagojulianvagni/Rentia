@@ -45,7 +45,7 @@ export function DashboardEditor({layout,saving,message,onClose,onSave,onPreview}
       <div className="p-tabs" style={{display:'inline-flex',marginBottom:14}}><button type="button" onClick={()=>applyPreset('profitability')}>Rentabilidad</button><button type="button" onClick={()=>applyPreset('advertising')}>Publicidad</button><button type="button" onClick={()=>applyPreset('operation')}>Operación</button></div>
       {draft.sections.map((section,sectionIndex)=><div className={`p-edSec ${draggedSection===section.id?'p-dragging':''}`} key={section.id} onDragOver={event=>event.preventDefault()} onDrop={event=>{event.preventDefault();if(draggedSection)moveSectionTo(section.id);else if(draggedMetric)moveMetric(draggedMetric,section.id);setDraggedMetric(null);setDraggedSection(null);}}>
         <div className="p-edHead"><span draggable onDragStart={event=>{event.stopPropagation();setDraggedSection(section.id);setDraggedMetric(null);}} onDragEnd={()=>setDraggedSection(null)} title="Arrastrar sección" style={{cursor:'grab',display:'grid'}}><GripVertical className="p-i" aria-hidden="true"/></span><input value={section.title} maxLength={45} aria-label="Nombre de la sección" onChange={event=>updateSection(section.id,current=>({...current,title:event.target.value}))}/><div><button type="button" onClick={()=>moveSection(sectionIndex,-1)} disabled={sectionIndex===0} aria-label="Subir sección">↑</button><button type="button" onClick={()=>moveSection(sectionIndex,1)} disabled={sectionIndex===draft.sections.length-1} aria-label="Bajar sección">↓</button><button type="button" onClick={()=>removeSection(section.id)} disabled={draft.sections.length===1} aria-label="Eliminar sección"><X aria-hidden="true"/></button></div></div>
-        {section.metrics.map((metric,index)=><div className="p-edRow" key={metric} draggable onDragStart={()=>{setDraggedMetric(metric);setDraggedSection(null);}} onDragEnd={()=>setDraggedMetric(null)} onDragOver={event=>event.preventDefault()} onDrop={event=>{event.stopPropagation();if(draggedMetric)moveMetric(draggedMetric,section.id,index);setDraggedMetric(null);}}><GripVertical className="p-i" aria-hidden="true"/><span><b>{dashboardMetricLabels[metric]}</b><small>{metric.includes('meta')||metric==='roas'?'Dato publicitario de Meta':metric.startsWith('ml')?'Se completa al conectar Mercado Libre':metric.startsWith('tn')?'Dato exclusivo de Tiendanube':metric==='profit'?'Resultado luego de todos los costos conocidos':'Dato calculado para el período seleccionado'}</small></span><div><button type="button" onClick={()=>moveWithin(section.id,index,-1)} disabled={index===0} aria-label="Mover arriba">↑</button><button type="button" onClick={()=>moveWithin(section.id,index,1)} disabled={index===section.metrics.length-1} aria-label="Mover abajo">↓</button><button type="button" onClick={()=>moveMetric(metric,draft.sections[Math.max(0,sectionIndex-1)].id)} disabled={sectionIndex===0} aria-label="Mover a la sección anterior">←</button><button type="button" onClick={()=>moveMetric(metric,draft.sections[Math.min(draft.sections.length-1,sectionIndex+1)].id)} disabled={sectionIndex===draft.sections.length-1} aria-label="Mover a la sección siguiente">→</button><button type="button" onClick={()=>updateSection(section.id,current=>({...current,metrics:current.metrics.filter(value=>value!==metric)}))} aria-label="Ocultar métrica"><X aria-hidden="true"/></button></div></div>)}
+        {section.metrics.map((metric,index)=><div className="p-edRow" key={metric} draggable onDragStart={()=>{setDraggedMetric(metric);setDraggedSection(null);}} onDragEnd={()=>setDraggedMetric(null)} onDragOver={event=>event.preventDefault()} onDrop={event=>{event.stopPropagation();if(draggedMetric)moveMetric(draggedMetric,section.id,index);setDraggedMetric(null);}}><GripVertical className="p-i" aria-hidden="true"/><span><b>{dashboardMetricLabels[metric]}</b><small>{metric.startsWith('googleAds')?'Dato publicitario de Google Ads':metric.startsWith('tiktok')?'Dato publicitario de TikTok Ads':metric.includes('meta')||metric==='roas'?'Dato publicitario de Meta':metric.startsWith('ml')?'Se completa al conectar Mercado Libre':metric.startsWith('tn')?'Dato exclusivo de Tiendanube':metric==='profit'?'Resultado luego de todos los costos conocidos':'Dato calculado para el período seleccionado'}</small></span><div><button type="button" onClick={()=>moveWithin(section.id,index,-1)} disabled={index===0} aria-label="Mover arriba">↑</button><button type="button" onClick={()=>moveWithin(section.id,index,1)} disabled={index===section.metrics.length-1} aria-label="Mover abajo">↓</button><button type="button" onClick={()=>moveMetric(metric,draft.sections[Math.max(0,sectionIndex-1)].id)} disabled={sectionIndex===0} aria-label="Mover a la sección anterior">←</button><button type="button" onClick={()=>moveMetric(metric,draft.sections[Math.min(draft.sections.length-1,sectionIndex+1)].id)} disabled={sectionIndex===draft.sections.length-1} aria-label="Mover a la sección siguiente">→</button><button type="button" onClick={()=>updateSection(section.id,current=>({...current,metrics:current.metrics.filter(value=>value!==metric)}))} aria-label="Ocultar métrica"><X aria-hidden="true"/></button></div></div>)}
         {!section.metrics.length&&<div className="p-empty" style={{padding:14}}>Arrastrá o agregá métricas a esta sección.</div>}
         <button type="button" className="p-btn p-small p-ghost" onClick={()=>setPickerSection(pickerSection===section.id?null:section.id)}><Plus className="p-i" aria-hidden="true"/>Agregar métrica</button>
         {pickerSection===section.id&&<div className="p-picker">{available.length?available.map(metric=><button type="button" key={metric} onClick={()=>{updateSection(section.id,current=>({...current,metrics:[...current.metrics,metric]}));setPickerSection(null);}}><Plus className="p-i" aria-hidden="true"/>{dashboardMetricLabels[metric]}</button>):<span className="p-sub">Ya estás mostrando todas las métricas.</span>}</div>}
@@ -61,6 +61,20 @@ const STORE_PREFIX={tn:'tiendanube',sh:'shopify',ml:'mercadolibre'} as const;
 function storeMetric(key:string) {
   const match=key.match(/^(tn|sh|ml)(Orders|Revenue|NetRevenue|Profit|Aov)$/);
   return match?{provider:STORE_PREFIX[match[1] as keyof typeof STORE_PREFIX],field:match[2] as 'Orders'|'Revenue'|'NetRevenue'|'Profit'|'Aov'}:null;
+}
+// Métricas de los bloques de Google Ads (googleAds…) y TikTok Ads (tiktok…).
+function adMetric(key:string) {
+  const match=key.match(/^(googleAds|tiktok)(Spend|Revenue|Roas|Cpa)$/);
+  return match?{platform:match[1]==='googleAds'?'google' as const:'tiktok' as const,field:match[2] as 'Spend'|'Revenue'|'Roas'|'Cpa'}:null;
+}
+type DashboardMetrics=Dashboard['metrics'];
+// Lo que informa cada plataforma, en la moneda de su cuenta.
+function adPlatformValues(platform:'google'|'tiktok',source:DashboardMetrics|undefined) {
+  if(!source)return null;
+  const finite=(value:number|undefined)=>Number.isFinite(value)?Number(value):0;
+  return platform==='google'
+    ?{Spend:finite(source.googleAdSpend),Revenue:finite(source.googleReportedRevenue),Roas:finite(source.googleRoas),Cpa:finite(source.googleCpa),currency:source.googleCurrency||'ARS',comparable:Boolean(source.googleAdsComparable)}
+    :{Spend:finite(source.tiktokAdSpend),Revenue:finite(source.tiktokReportedRevenue),Roas:finite(source.tiktokRoas),Cpa:finite(source.tiktokCpa),currency:source.tiktokCurrency||'ARS',comparable:Boolean(source.tiktokAdsComparable)};
 }
 
 export function DashboardOverview({connected,dashboard,previousDashboard,days,storeName,periodLabel,layout,savingLayout,onNavigate,onEdit,onLayoutReorder,onPeriodChange,monthGoal,meliOps}:{connected?:Set<PanelChannel>|null;meliOps?:ReturnType<typeof useMeliOps>;dashboard:Dashboard|null;previousDashboard:Dashboard|null;syncing:boolean;days:number;storeName:string;periodLabel:string;layout:DashboardLayoutConfig;savingLayout:boolean;onNavigate:(section:string)=>void;onEdit:()=>void;onLayoutReorder:(layout:DashboardLayoutConfig)=>void;onChartChange:(chart:DashboardLayoutConfig['chart'])=>void;onPeriodChange?:(days:number)=>void;monthGoal?:{result:{breakEven:number|null;elapsed:number;totalDays:number;projectedRevenue:number;month:string}|null;revenue:number}}) {
@@ -110,14 +124,17 @@ export function DashboardOverview({connected,dashboard,previousDashboard,days,st
     target.metrics.splice(Math.max(0,Math.min(targetIndex,target.metrics.length)),0,draggedCard.metric);
     onLayoutReorder({...layout,sections});
   };
-  const logoFor=(channel:DashboardChannel)=>String(channel).startsWith('local:')?'/brands/local.svg':channel==='combined'?'/favicon.svg':channel==='tiendanube'?'/brands/tiendanube-icon.png':channel==='shopify'?'/brands/shopify.svg':channel==='mercadolibre'?'/brands/mercado-libre-icon.png':channel==='meta'?'/brands/meta.png':'';
+  const logoFor=(channel:DashboardChannel)=>String(channel).startsWith('local:')?'/brands/local.svg':channel==='combined'?'/favicon.svg':channel==='tiendanube'?'/brands/tiendanube-icon.png':channel==='shopify'?'/brands/shopify.svg':channel==='mercadolibre'?'/brands/mercado-libre-icon.png':channel==='meta'?'/brands/meta.png':channel==='google_ads'?'/brands/google-ads.png':channel==='tiktok'?'/brands/tiktok.png':'';
   function sparkSeries(key:DashboardMetricKey) {
+    // Google Ads y TikTok Ads: serie diaria de cada plataforma (inversión, ventas que atribuye y su ROAS).
+    const ad=adMetric(key);
+    if(ad)return ((ad.platform==='google'?dashboard?.googleTimeline:dashboard?.tiktokTimeline)||[]).map(point=>ad.field==='Revenue'?point.storeRevenue:ad.field==='Roas'?(point.adSpend>0?point.storeRevenue/point.adSpend:0):point.adSpend);
     const source=storeMetric(key)?dashboard?.channelTimelines?.[storeMetric(key)!.provider]||[]:/meta|roas|cpa/i.test(key)?(dashboard?.metaTimeline?.length?dashboard.metaTimeline:allPoints):allPoints;
     const pick=(point:TimelinePoint)=>/orders/i.test(key)?point.orders:/profit|margin/i.test(key)?point.profit:/meta|adSpend|roas|cpa/i.test(key)?point.adSpend:point.storeRevenue+(key==='totalRevenue'?point.externalRevenue:0);
     return source.map(pick);
   }
   function metricCard(key:DashboardMetricKey,sectionId:string,index:number,channel:DashboardChannel,order:number) {
-    let value:React.ReactNode='—';let current=0;let previousValue:number|undefined;let mode:'relative'|'points'='relative';let neutral=false;let pending='';let section='informes';let valueClass='';
+    let value:React.ReactNode='—';let current=0;let previousValue:number|undefined;let mode:'relative'|'points'='relative';let neutral=false;let pending='';let section='informes';let valueClass='';let otherCurrency='';
     if(metrics) {
       if(key==='orders'){current=metrics.totalOrders;previousValue=previous?.totalOrders;value=metrics.totalOrders.toLocaleString('es-AR');section='ordenes';}
       if(key==='totalRevenue'){current=metrics.totalRevenue;previousValue=previous?.totalRevenue;value=money(metrics.totalRevenue);}
@@ -145,12 +162,26 @@ export function DashboardOverview({connected,dashboard,previousDashboard,days,st
       if(key==='metaRevenue'){section='publicidad';if(dashboard?.ads.connected){current=metrics.metaReportedRevenue;previousValue=previous?.metaReportedRevenue;value=money(metrics.metaReportedRevenue,metrics.metaCurrency);}else pending='Disponible al conectar Meta';}
       if(key==='metaRoas'){section='publicidad';if(dashboard?.ads.connected){current=metrics.reportedRoas;previousValue=previous?.reportedRoas;value=`${metrics.reportedRoas.toFixed(2).replace('.',',')}x`;}else pending='Disponible al conectar Meta';}
       if(key==='metaCpa'){section='publicidad';neutral=true;if(dashboard?.ads.connected){current=metrics.cpa;previousValue=previous?.cpa;value=money(metrics.cpa,metrics.metaCurrency);}else pending='Disponible al conectar Meta';}
+      // Bloques de Google Ads y TikTok Ads: mismas cuatro métricas que Meta, con lo que informa cada plataforma.
+      // Si la cuenta está en otra moneda que la tienda, los montos se muestran igual pero no se descuentan de la ganancia.
+      const ad=adMetric(key);
+      if(ad){
+        section='publicidad';neutral=ad.field==='Spend'||ad.field==='Cpa';
+        const connectedAds=ad.platform==='google'?dashboard?.googleAds?.connected:dashboard?.tiktokAds?.connected;
+        const data=adPlatformValues(ad.platform,metrics),before=adPlatformValues(ad.platform,previous);
+        if(!connectedAds||!data)pending=ad.platform==='google'?'Disponible al conectar Google Ads':'Disponible al conectar TikTok Ads';
+        else {
+          current=data[ad.field];previousValue=before?before[ad.field]:undefined;
+          value=ad.field==='Roas'?`${current.toFixed(2).replace('.',',')}x`:money(current,data.currency);
+          if(!data.comparable&&ad.field!=='Roas')otherCurrency=`Moneda diferente · ${data.currency}`;
+        }
+      }
     }
     const knownChannel=storeMetric(key)?.field==='Profit'?channelFor(dashboard,storeMetric(key)!.provider):null;
     const partial=!!knownChannel&&!knownChannel.costCoverage;
     const target=partial||pending==='Rentabilidad pendiente'?'calidad':pending&&storeMetric(key)?'integraciones':section;
     const label=t(partial?`Ganancia conocida ${knownChannel?.label}`:key==='profit'&&dashboard?.quality&&dashboard.quality.completeOrders<dashboard.quality.totalOrders?'Ganancia provisoria':dashboardMetricLabels[key]);
-    const sparkColor=channel==='meta'?'#ff6fae':channel==='mercadolibre'?'#ffd23f':channel==='tiendanube'?'#4f8cff':channel==='shopify'?'#95bf47':/profit|margin/i.test(key)?'#21d4c2':'#4f8cff';
+    const sparkColor=channel==='meta'?'#ff6fae':channel==='google_ads'?'#4285f4':channel==='tiktok'?'#25f4ee':channel==='mercadolibre'?'#ffd23f':channel==='tiendanube'?'#4f8cff':channel==='shopify'?'#95bf47':/profit|margin/i.test(key)?'#21d4c2':'#4f8cff';
     const isTarget=dropTarget?.sectionId===sectionId&&dropTarget.index===index;
     return <button type="button" key={key} className={`p-card p-kpi p-metric p-reveal ${key==='profit'?'p-hero':''} ${pending?'p-pendingMetric':''} ${draggedCard?.metric===key?'p-dragging':''} ${isTarget?'p-dropT':''}`} style={{'--i':order} as React.CSSProperties} draggable={arranging}
       onDragStart={event=>{if(!arranging)return;event.dataTransfer.effectAllowed='move';event.dataTransfer.setData('text/plain',key);setDraggedCard({metric:key,sectionId,index});setDropTarget({sectionId,index});}}
@@ -161,12 +192,12 @@ export function DashboardOverview({connected,dashboard,previousDashboard,days,st
       {arranging&&<span className="p-grip"><GripVertical className="p-i" aria-hidden="true"/></span>}
       <small>{channel!=='custom'&&logoFor(channel)&&<img className="p-mini" src={logoFor(channel)} alt=""/>}<span className="p-kpiLabel" title={label}>{channel==='tiendanube'||channel==='shopify'||channel==='mercadolibre'?label.replace(/ (Tiendanube|Shopify|Mercado Libre)$/,''):label}</span>{dashboardMetricHelp[key]&&<TermHelp term={dashboardMetricHelp[key]}/>}</small>
       <b className={`p-mono ${valueClass}`}>{value}</b>
-      {partial&&knownChannel?<span className="p-sub p-partial">{knownChannel.completeOrders} de {knownChannel.orders} órdenes · {knownChannel.pendingOrders} por revisar · {key==='mlProfit'?'Product Ads según cobertura':'antes de Meta Ads'}</span>:metrics&&!pending?<RpDelta current={current} previous={previousValue} mode={mode} neutral={neutral}/>:<span className="p-sub p-partial">{pending||t('Cargando')}</span>}
+      {partial&&knownChannel?<span className="p-sub p-partial">{knownChannel.completeOrders} de {knownChannel.orders} órdenes · {knownChannel.pendingOrders} por revisar · {key==='mlProfit'?'Product Ads según cobertura':'antes de Meta Ads'}</span>:otherCurrency?<span className="p-sub p-partial">{otherCurrency}</span>:metrics&&!pending?<RpDelta current={current} previous={previousValue} mode={mode} neutral={neutral}/>:<span className="p-sub p-partial">{pending||t('Cargando')}</span>}
       {!pending&&key!=='roas'&&<Sparkline values={sparkSeries(key)} color={sparkColor}/>}
       <i className="p-more">{arranging?'Arrastrar':pending?'Configurar →':'Ver detalle →'}</i>
     </button>;
   }
-  const sectionDetail=(section:DashboardLayoutSection)=>{const channel=section.channel||'custom';if(channel==='combined')return 'Ventas de canales conectados + publicidad';if(channel==='tiendanube'||channel==='shopify')return channelFor(dashboard,channel)?'Datos exclusivos del canal · ganancia antes de Ads':'Canal pendiente de conexión';if(channel==='meta')return dashboard?.ads.connected?'Datos publicitarios reales':'Cuenta pendiente de conexión';if(channel==='mercadolibre')return mercadoLibre?(mercadoLibre.adSpend===undefined?'Datos del canal · Product Ads sin consultar':`Ganancia después de Product Ads conocidos · ${mercadoLibre.adsCoverage?'período cubierto':'cobertura parcial'}`):'Canal pendiente de conexión';return 'Vista personalizada';};
+  const sectionDetail=(section:DashboardLayoutSection)=>{const channel=section.channel||'custom';if(channel==='combined')return 'Ventas de canales conectados + publicidad';if(channel==='tiendanube'||channel==='shopify')return channelFor(dashboard,channel)?'Datos exclusivos del canal · ganancia antes de Ads':'Canal pendiente de conexión';if(channel==='meta')return dashboard?.ads.connected?'Datos publicitarios reales':'Cuenta pendiente de conexión';if(channel==='google_ads')return dashboard?.googleAds?.connected?'Datos publicitarios reales':'Cuenta pendiente de conexión';if(channel==='tiktok')return dashboard?.tiktokAds?.connected?'Datos publicitarios reales':'Cuenta pendiente de conexión';if(channel==='mercadolibre')return mercadoLibre?(mercadoLibre.adSpend===undefined?'Datos del canal · Product Ads sin consultar':`Ganancia después de Product Ads conocidos · ${mercadoLibre.adsCoverage?'período cubierto':'cobertura parcial'}`):'Canal pendiente de conexión';return 'Vista personalizada';};
   // Vista del gráfico: automática según el período, o la que elija la persona (día, semana o mes).
   const [granularityChoice]=useState<Granularity|null>(null);
   const granularity=granularityChoice||timelineGranularity(days);

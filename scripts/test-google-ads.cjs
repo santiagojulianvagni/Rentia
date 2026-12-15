@@ -15,7 +15,7 @@ const client=load('db/client.ts'),database=load('db/database.ts'),google=load('l
 const start=load('app/api/integrations/google/start/route.ts'),callback=load('app/api/integrations/google/callback/route.ts');
 const accountsRoute=load('app/api/integrations/google/accounts/route.ts'),disconnectRoute=load('app/api/integrations/google/disconnect/route.ts');
 const statusRoute=load('app/api/integrations/google/status/route.ts'),syncRoute=load('app/api/sync/google/route.ts');
-const payload=load('server/dashboard-payload.ts');
+const payload=load('server/dashboard-payload.ts'),preferencesRoute=load('app/api/dashboard/preferences/route.ts');
 
 // --- Google simulado -------------------------------------------------------------------------
 // Cuentas: 1111111111 (directa, ARS), 2222222222 (administrador), 3333333333 (solo a través del
@@ -252,6 +252,12 @@ async function main(){
   const inUsd=await dashboard();
   assert.deepEqual([inUsd.metrics.googleAdsComparable,inUsd.metrics.googleCurrency,inUsd.metrics.totalAdSpend],[false,'USD',0],'una cuenta en dólares no se mezcla con pesos');
   assert.equal(inUsd.googleAds.connected,true);
+  // Bloque "Google Ads" del inicio: en otra moneda los montos siguen en dólares (el panel avisa "Moneda diferente") y el ROAS no depende de la moneda.
+  assert.ok(inUsd.metrics.googleAdSpend>0&&inUsd.metrics.googleConversions>0);
+  assert.equal(inUsd.metrics.googleRoas,inUsd.metrics.googleReportedRevenue/inUsd.metrics.googleAdSpend);
+  assert.equal(inUsd.metrics.googleCpa,inUsd.metrics.googleAdSpend/inUsd.metrics.googleConversions);
+  assert.equal(Math.round(inUsd.googleTimeline.reduce((sum,point)=>sum+point.adSpend,0)*100)/100,Math.round(inUsd.metrics.googleAdSpend*100)/100,'la serie diaria de Google se arma aunque la moneda sea otra');
+  assert.equal(inUsd.timeline.reduce((sum,point)=>sum+point.adSpend,0),0,'pero no entra en el gráfico en pesos');
   assert.equal((await accountsRoute.PUT(send('/api/integrations/google/accounts','PUT',{accountId:'1111111111'}))).status,200);
   const inArs=await dashboard();
   assert.equal(inArs.metrics.googleAdsComparable,true);
@@ -262,6 +268,33 @@ async function main(){
   assert.equal(inArs.metrics.profit,inArs.metrics.profitBeforeAds-inArs.metrics.totalAdSpend-inArs.metrics.fixedCosts);
   assert.equal(Math.round(inArs.timeline.reduce((sum,point)=>sum+point.adSpend,0)*100)/100,Math.round(inArs.metrics.googleAdSpend*100)/100,'la inversión diaria entra en el gráfico');
   assert.deepEqual(inArs.googleAds.campaigns.map(row=>[row.name,row.status]).sort(),[['Búsqueda','ENABLED'],['Performance Max','PAUSED']]);
+  // ROAS reportado por Google (valor de conversiones / inversión) y CPA (inversión / conversiones).
+  assert.equal(inArs.metrics.googleConversions,30);
+  assert.equal(Math.round(inArs.metrics.googleRoas*1000)/1000,2.4,'900 / 375');
+  assert.equal(Math.round(inArs.metrics.googleCpa*1000)/1000,12.5,'375 / 30');
+  assert.equal(inArs.googleTimeline.length,30);
+  assert.equal(inArs.googleTimeline.reduce((sum,point)=>sum+point.storeRevenue,0),inArs.metrics.googleReportedRevenue,'ventas atribuidas por día para la miniatura');
+  // Una cuenta de prueba sin gasto en el período: todo en 0, sin NaN ni Infinity.
+  const empty=await payload.dashboardPayload('store-a',new URL(env.RENTIA_PUBLIC_ORIGIN+'/api/dashboard?days=30&offset=3000'));
+  assert.equal(empty.googleAds.connected,true);
+  assert.deepEqual([empty.metrics.googleAdSpend,empty.metrics.googleReportedRevenue,empty.metrics.googleConversions,empty.metrics.googleRoas,empty.metrics.googleCpa,empty.googleTimeline.length],[0,0,0,0,0,0]);
+  // Otra tienda sin Google Ads: no conectada y métricas en 0.
+  const other=await payload.dashboardPayload('store-b',new URL(env.RENTIA_PUBLIC_ORIGIN+'/api/dashboard?days=30'));
+  assert.deepEqual([other.googleAds.connected,other.metrics.googleRoas,other.metrics.googleCpa,other.googleTimeline.length],[false,0,0,0]);
+
+  // 9c. La vista guardada del inicio acepta los bloques de Google Ads y TikTok Ads y los conserva.
+  const layout={version:2,chart:{type:'area',metric:'revenue'},sections:[
+    {id:'main',title:'Rentia 360',channel:'combined',metrics:['orders','profit']},
+    {id:'google_ads',title:'Google Ads',channel:'google_ads',metrics:['googleAdsSpend','googleAdsRevenue','googleAdsRoas','googleAdsCpa']},
+    {id:'tiktok',title:'TikTok Ads',channel:'tiktok',metrics:['tiktokSpend','tiktokRevenue','tiktokRoas','tiktokCpa']},
+  ]};
+  const savedLayout=await preferencesRoute.PUT(send('/api/dashboard/preferences','PUT',{layout}));
+  assert.equal(savedLayout.status,200);
+  assert.deepEqual((await savedLayout.json()).layout.sections,layout.sections);
+  assert.deepEqual((await (await preferencesRoute.GET(get('/api/dashboard/preferences'))).json()).layout.sections,layout.sections);
+  // Una vista vieja (versión 1) recibe los bloques de canales que le faltan, Google Ads y TikTok Ads incluidos.
+  const legacy=await (await preferencesRoute.PUT(send('/api/dashboard/preferences','PUT',{layout:{sections:[{id:'main',title:'Mi vista',metrics:['orders']}]}}))).json();
+  assert.deepEqual(legacy.layout.sections.map(section=>section.channel),['combined','tiendanube','shopify','meta','google_ads','tiktok','mercadolibre']);
 
   // 10. Desconectar: borra el token, le pide a Google que lo revoque, deja de sincronizar y conserva lo importado.
   user={...user,role:'member'};

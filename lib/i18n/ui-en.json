@@ -4665,5 +4665,19 @@
 "Meta y Google {0}":"Meta and Google {0}",
 "TikTok y Google {0}":"TikTok and Google {0}",
 "Meta, TikTok y Google {0}":"Meta, TikTok and Google {0}",
-"Tus cuentas de Google Ads están canceladas o sin terminar de configurar. Terminá de configurar una en Google Ads y tocá \"Actualizar ahora\".":"Your Google Ads accounts are cancelled or not fully set up. Finish setting one up in Google Ads and click \"Update now\"."
+"Tus cuentas de Google Ads están canceladas o sin terminar de configurar. Terminá de configurar una en Google Ads y tocá \"Actualizar ahora\".":"Your Google Ads accounts are cancelled or not fully set up. Finish setting one up in Google Ads and click \"Update now\".",
+"Inversión Google Ads":"Google Ads spend",
+"Ventas atribuidas por Google":"Sales attributed by Google",
+"ROAS reportado por Google":"ROAS reported by Google",
+"CPA Google":"CPA Google",
+"Inversión TikTok Ads":"TikTok Ads spend",
+"Ventas atribuidas por TikTok":"Sales attributed by TikTok",
+"ROAS reportado por TikTok":"ROAS reported by TikTok",
+"CPA TikTok":"CPA TikTok",
+"Disponible al conectar Google Ads":"Available when you connect Google Ads",
+"Disponible al conectar TikTok Ads":"Available when you connect TikTok Ads",
+"Dato publicitario de Google Ads":"Google Ads advertising data",
+"Dato publicitario de TikTok Ads":"TikTok Ads advertising data",
+"Google Ads":"Google Ads",
+"TikTok Ads":"TikTok Ads"
 }
