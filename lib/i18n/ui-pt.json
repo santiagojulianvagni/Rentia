@@ -4679,5 +4679,13 @@
 "Dato publicitario de Google Ads":"Dado publicitário do Google Ads",
 "Dato publicitario de TikTok Ads":"Dado publicitário do TikTok Ads",
 "Google Ads":"Google Ads",
-"TikTok Ads":"TikTok Ads"
+"TikTok Ads":"TikTok Ads",
+"Faltan {0} · {1} por día · quedan {2} días":"Faltam {0} · {1} por dia · restam {2} dias",
+"Faltan {0} · {1} por día · queda 1 día":"Faltam {0} · {1} por dia · resta 1 dia",
+"Faltan {0} · quedan {1} días":"Faltam {0} · restam {1} dias",
+"Faltan {0} · queda 1 día":"Faltam {0} · resta 1 dia",
+"Sin margen":"Sem margem",
+"Margen muy bajo":"Margem muito baixa",
+"Este mes los costos y la publicidad superan lo que facturás: cada venta te hace perder plata. Revisá el gasto en anuncios.":"Neste mês os custos e a publicidade superam o seu faturamento: cada venda dá prejuízo. Revise o gasto com anúncios.",
+"Este mes casi no te queda margen: después de costos y publicidad, cada venta deja {0} %. Revisá el gasto en anuncios.":"Neste mês quase não sobra margem: depois dos custos e da publicidade, cada venda deixa {0}%. Revise o gasto com anúncios."
 }

@@ -6,7 +6,11 @@ import { goalSuggestions, nextGoal } from '../../lib/goal-suggestions';
 import { todayInArgentina } from '../../lib/mascot';
 import { useSalesHistory } from './mascot';
 
-type CashflowResult={breakEven:number|null;elapsed:number;totalDays:number;projectedRevenue:number;month:string};
+type CashflowResult={breakEven:number|null;elapsed:number;totalDays:number;projectedRevenue:number;month:string;margin?:number|null;fixed?:number};
+
+// Con el margen del mes casi en cero, la meta de "cubrir costos" da un número enorme que no ayuda:
+// en ese caso se avisa que la publicidad (u otros costos) se está comiendo el margen.
+const LOW_MARGIN=0.05;
 
 const STATUS={cumplida:['¡Meta cumplida!','p-g'],adelantado:['Vas adelantado','p-g'],llegas:['Vas un poco atrás, pero llegás','p-a'],atrasado:['Vas atrasado','p-r']} as const;
 const monthName=(month:string)=>new Intl.DateTimeFormat('es-AR',{month:'long',timeZone:'UTC'}).format(new Date(`${month}-01T12:00:00Z`));
@@ -45,6 +49,13 @@ export default function MonthGoal({result,revenue,money,canManage,onNavigate}:{r
   </div>;
 
   // Franja de una línea: un detalle arriba del dashboard, sin sacarle protagonismo al resto.
+  const margin=result.margin??null;
+  if(custom===null&&margin!==null&&margin<LOW_MARGIN&&(result.fixed||0)>0)return <div className="p-goalStrip p-reveal">
+    <span className="p-goalTag">META DE {name.toUpperCase()} · CUBRIR COSTOS</span>
+    <span className={`p-chip p-r`}>{margin<=0?'Sin margen':'Margen muy bajo'}</span>
+    <span className="p-sub p-goalDetail">{margin<=0?'Este mes los costos y la publicidad superan lo que facturás: cada venta te hace perder plata. Revisá el gasto en anuncios.':`Este mes casi no te queda margen: después de costos y publicidad, cada venta deja ${(margin*100).toLocaleString('es-AR',{maximumFractionDigits:1})} %. Revisá el gasto en anuncios.`}</span>
+    {editor||<span className="p-goalLinks"><button type="button" className="p-linkBtn" onClick={()=>onNavigate('publicidad')}>Ver publicidad</button>{canManage&&<button type="button" className="p-linkBtn" onClick={()=>{setDraft('');setEditing(true);}}>Poner mi meta</button>}</span>}
+  </div>;
   if(!goal)return <div className="p-goalStrip p-reveal">
     <span className="p-goalTag">META DE {name.toUpperCase()}</span>
     <span className="p-sub">Poné una meta o cargá tus gastos fijos y te decimos cuánto vender por día.</span>

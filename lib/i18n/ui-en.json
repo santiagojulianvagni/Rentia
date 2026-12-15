@@ -4679,5 +4679,13 @@
 "Dato publicitario de Google Ads":"Google Ads advertising data",
 "Dato publicitario de TikTok Ads":"TikTok Ads advertising data",
 "Google Ads":"Google Ads",
-"TikTok Ads":"TikTok Ads"
+"TikTok Ads":"TikTok Ads",
+"Faltan {0} · {1} por día · quedan {2} días":"{0} left · {1} per day · {2} days left",
+"Faltan {0} · {1} por día · queda 1 día":"{0} left · {1} per day · 1 day left",
+"Faltan {0} · quedan {1} días":"{0} left · {1} days left",
+"Faltan {0} · queda 1 día":"{0} left · 1 day left",
+"Sin margen":"No margin",
+"Margen muy bajo":"Very low margin",
+"Este mes los costos y la publicidad superan lo que facturás: cada venta te hace perder plata. Revisá el gasto en anuncios.":"This month costs and advertising exceed your revenue: every sale loses money. Review your ad spend.",
+"Este mes casi no te queda margen: después de costos y publicidad, cada venta deja {0} %. Revisá el gasto en anuncios.":"You have almost no margin this month: after costs and advertising, each sale leaves {0}%. Review your ad spend."
 }
