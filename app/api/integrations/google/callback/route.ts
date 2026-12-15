@@ -1,18 +1,30 @@
 import { NextResponse } from 'next/server';
-import { consumeOAuthState, saveIntegration } from '../../../../../db/database';
+import { saveIntegration } from '../../../../../db/database';
 import { exchangeGoogleAdsCode, GOOGLE_ADS_SCOPE, GoogleAdsError, googleAdsConfigured, googleAdsRuntime, syncGoogleAds } from '../../../../../lib/google-ads';
 import { encryptToken } from '../../../../../lib/token-crypto';
+import { clearOAuthBindingCookie, logOAuthBindingFailure, oauthBindingError, verifyOAuthBinding } from '../../../../../lib/oauth-binding';
 
 // Google vuelve con `code` y el state que generó Rentia, o con `error=access_denied` si la persona no aceptó.
+
+// La cookie que ata el pedido a este navegador se usa una sola vez: se borra salga como salga.
 export async function GET(request:Request) {
+  const response=await handle(request);
+  response.headers.set('cache-control','no-store');
+  response.headers.append('set-cookie',clearOAuthBindingCookie('google_ads'));
+  return response;
+}
+
+async function handle(request:Request) {
   const url=new URL(request.url);
   const panel=(query:string)=>NextResponse.redirect(new URL(`/panel?section=integraciones&${query}`,request.url));
   const code=url.searchParams.get('code');
   const state=url.searchParams.get('state');
   if (url.searchParams.get('error')||!code) return panel(state?'error=google_ads_denied':'error=google_ads_oauth');
   if (!state) return panel('error=google_ads_oauth');
-  const userId=await consumeOAuthState(state,'google_ads');
-  if (!userId) return panel('error=google_ads_state');
+  // Solo en el navegador que empezó la conexión, con la misma sesión y permiso para administrar.
+  const binding=await verifyOAuthBinding(request,'google_ads',state);
+  if (!binding.ok) { logOAuthBindingFailure('google_ads',binding.reason); return panel(`error=${oauthBindingError('google_ads',binding.reason)}`); }
+  const userId=binding.user.id;
   const runtime=googleAdsRuntime();
   if (!googleAdsConfigured()||!runtime.TOKEN_ENCRYPTION_KEY) return panel('error=google_ads_credentials');
   let saved=false;

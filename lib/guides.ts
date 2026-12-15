@@ -51,7 +51,7 @@ export const guides:Guide[]=[
       ]},
       {id:'automatizarlo',title:'Cómo automatizarlo',blocks:[
         'Hacerlo a mano en una planilla funciona con pocas órdenes. Cuando vendés todos los días por más de un canal, mantener los cargos al día lleva horas y los errores de fórmula aparecen solos.',
-        'Rentia conecta Tiendanube, Mercado Libre y Meta Ads, importa los cargos reales que informa cada canal y calcula la ganancia de cada orden con los costos que cargaste. Si falta un dato, te lo señala en lugar de esconderlo en el resultado.',
+        'Rentia conecta Tiendanube, Shopify, Mercado Libre, Meta Ads, Google Ads y TikTok Ads, importa los cargos reales que informa cada canal y calcula la ganancia de cada orden con los costos que cargaste. Si falta un dato, te lo señala en lugar de esconderlo en el resultado.',
       ]},
     ],
   },
@@ -125,7 +125,7 @@ export const guides:Guide[]=[
         'En el Hot Sale o el Cyber Monday casi todas las tiendas venden más que una semana normal. La pregunta importante es otra: ¿ganaste más que en una semana normal? Con descuentos más grandes, más cuotas sin interés y más inversión en publicidad, el margen de cada venta baja. Si baja demasiado, podés vender el doble y ganar lo mismo, o menos.',
       ]},
       {id:'comparar',title:'Compará contra una semana normal',blocks:[
-        'Tomá los días del evento y compáralos con la misma cantidad de días de una semana típica, antes del evento. En los dos períodos mirá:',
+        'Tomá los días del evento y comparalos con la misma cantidad de días de una semana típica, antes del evento. En los dos períodos mirá:',
         {list:[
           'Ventas y cantidad de órdenes.',
           'Ticket promedio: con descuentos suele bajar.',
@@ -158,7 +158,7 @@ export const comparisons:Comparison[]=[
     description:'Calcular la ganancia de tu tienda en una planilla funciona al principio. Qué cambia cuando las ventas, los cargos y la publicidad se cargan solos.',
     intro:'La planilla es el primer paso de casi todas las tiendas, y está bien: obliga a mirar los costos. El problema aparece cuando vendés todos los días, por más de un canal, y mantenerla al día te lleva horas.',
     rows:[
-      ['Cargar las ventas','A mano o exportando cada semana','Se sincronizan solas desde Tiendanube y Mercado Libre'],
+      ['Cargar las ventas','A mano o exportando cada semana','Se sincronizan solas desde Tiendanube, Shopify y Mercado Libre'],
       ['Comisiones y cargos','Un porcentaje estimado','Los cargos reales que informa cada canal, orden por orden'],
       ['Publicidad','Copiás los números del administrador de anuncios','Meta Ads y Product Ads de Mercado Libre, por día y por campaña'],
       ['Corregir un costo','Revisar fórmulas y rehacer meses','Lo cargás una vez y se recalculan todas las órdenes'],
@@ -229,7 +229,7 @@ export const comparisons:Comparison[]=[
     ],
     faqs:[
       ['¿Rentia muestra las visitas de mi tienda?','Hoy no. Rentia se enfoca en ventas, costos, publicidad y ganancia.'],
-      ['¿Necesito Mercado Libre para usar Rentia?','No. Podés conectar solo Tiendanube, solo Mercado Libre o los dos, y sumar Meta Ads.'],
+      ['¿Necesito Mercado Libre para usar Rentia?','No. Podés conectar Tiendanube, Shopify, Mercado Libre o varios a la vez, y sumar Meta Ads, Google Ads y TikTok Ads.'],
     ],
   },
   {

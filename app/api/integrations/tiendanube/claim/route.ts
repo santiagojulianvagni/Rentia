@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { getPendingInstall } from '../../../../../db/database';
+import { getPendingInstall, takePendingInstall } from '../../../../../db/database';
 import { env } from '../../../../../lib/env';
 import { ensureTiendanubeWebhooks, tiendanubeWebhookUrl } from '../../../../../lib/tiendanube';
 import { ensureShopifyWebhooks, shopifyWebhookUrl } from '../../../../../lib/shopify';
@@ -15,7 +15,17 @@ export async function GET(request:Request) {
   return NextResponse.json(pending?{pending:true,storeName:pending.store_name,provider:pending.provider}:{pending:false},{headers:{'cache-control':'no-store'}});
 }
 
-// POST: conecta la tienda en espera a la cuenta de Rentia con la que se ingresó.
+// DELETE: la persona dijo que esa tienda no va a su cuenta ("Ahora no"): se descarta la espera.
+export const DELETE=route({access:'member',origin:'same'},async({request})=>{
+  const token=readInstallCookie(request);
+  if (token) await takePendingInstall(hashInstallToken(token));
+  const response=NextResponse.json({discarded:Boolean(token)},{headers:{'cache-control':'no-store'}});
+  response.headers.append('set-cookie',installCookie('',0));
+  return response;
+});
+
+// POST: conecta la tienda en espera a la cuenta de Rentia con la que se ingresó. Solo se llama
+// cuando la persona vio el nombre de la tienda y tocó "Conectar esta tienda" (onboarding o panel).
 export const POST=route({access:'manager',origin:'same'},async({user,request})=>{
   const runtime=env as unknown as {TOKEN_ENCRYPTION_KEY?:string};
   const result=await claimTiendanubeInstall(user.id,readInstallCookie(request),{encryptionKey:runtime.TOKEN_ENCRYPTION_KEY,registerWebhooks:(userId,storeId,accessToken,provider)=>provider==='shopify'?ensureShopifyWebhooks(userId,storeId,parseToken(accessToken).access,shopifyWebhookUrl(request.url)):ensureTiendanubeWebhooks(userId,storeId,accessToken,tiendanubeWebhookUrl(request.url))});

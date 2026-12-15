@@ -6,14 +6,18 @@ import { welcomeEmail } from './email/templates';
 import { TRIAL_DAYS } from './plans';
 import { shopifyGraphql } from './shopify';
 import { createStoreAccount } from './store-account';
+import { SHOPIFY_SIGNIN_SECONDS, shopifySignInCookie } from './shopify-oauth';
 
 // Ingreso directo desde Shopify: quien instala Rentia desde la tienda de apps entra al panel sin
 // registrarse. El permiso de Shopify (OAuth) prueba que la persona administra esa tienda; con eso
 // Rentia crea la cuenta con el mail del dueño de la tienda o, si la tienda ya estaba conectada,
 // abre la cuenta que la tiene. La sesión se abre con un pase de un solo uso que vence en minutos.
+// El mail de la tienda lo escribe quien administra la tienda en Shopify, y Shopify no prueba que sea
+// suyo: la cuenta se crea con ese mail sin verificar ("reserved" en Clerk). Nadie más puede usarlo
+// para registrarse, pero no cuenta como verificado (por ejemplo, para /admin o invitaciones) hasta que
+// la persona lo confirma con el código que le manda Clerk.
 
 export const SHOP_OWNER_QUERY=`query RentiaShopOwner{shop{name email shopOwnerName}}`;
-const TICKET_SECONDS=300;
 const EMAIL=/^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 const text=(value:unknown)=>typeof value==='string'?value.trim():'';
@@ -42,7 +46,7 @@ export async function createDirectAccount(shop:string,token:string):Promise<Dire
   const existing=await client.users.getUserList({emailAddress:[owner.email],limit:1});
   if (existing.totalCount>0||existing.data.length) return {created:false,reason:'email_in_use'};
   const [firstName,...rest]=owner.ownerName.split(/\s+/);
-  const user=await client.users.createUser({emailAddress:[owner.email],firstName:firstName||undefined,lastName:rest.join(' ')||undefined,skipPasswordRequirement:true,legalAcceptedAt:new Date()});
+  const user=await client.users.createUser({emailAddress:[owner.email],emailAddressIdentificationStatus:['reserved'],firstName:firstName||undefined,lastName:rest.join(' ')||undefined,skipPasswordRequirement:true,legalAcceptedAt:new Date()});
   try {
     const {storeUserId}=await createStoreAccount({clerkUserId:user.id,email:owner.email,storeName:owner.storeName,ownerName:owner.ownerName});
     await saveChannels(storeUserId,['shopify']);
@@ -61,12 +65,15 @@ export async function ownerClerkUser(storeUserId:string) {
 
 export async function signInTicket(clerkUserId:string) {
   const client=await clerkClient();
-  return (await client.signInTokens.createSignInToken({userId:clerkUserId,expiresInSeconds:TICKET_SECONDS})).token;
+  return (await client.signInTokens.createSignInToken({userId:clerkUserId,expiresInSeconds:SHOPIFY_SIGNIN_SECONDS})).token;
 }
 
-// El pase va después de "#": el navegador no lo manda al servidor ni queda en los registros.
-export function ticketRedirect(requestUrl:string,ticket:string,next:string) {
-  const target=new URL('/ingresar/shopify',requestUrl);
-  target.hash=new URLSearchParams({ticket,next}).toString();
-  return NextResponse.redirect(target);
+// El pase no va en la dirección: viaja cifrado en una cookie HttpOnly que queda solo en este navegador
+// (el que hizo el pedido de permiso). Sin la clave del servidor no hay ingreso directo (devuelve null).
+export async function ticketRedirect(requestUrl:string,pass:{ticket:string;next:string;clerkUserId:string;account:string;shop:string},key:string|undefined) {
+  if (!key) return null;
+  const response=NextResponse.redirect(new URL('/ingresar/shopify',requestUrl));
+  response.headers.set('cache-control','no-store');
+  response.headers.append('set-cookie',await shopifySignInCookie(pass,key));
+  return response;
 }

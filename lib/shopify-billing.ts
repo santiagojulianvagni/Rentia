@@ -1,4 +1,5 @@
-import { applyPlanChange, applyPreapprovalStatus, clearPendingPlanChange, findSubscriptionByPendingChange, findSubscriptionByPreapproval, getIntegrationCredentials, getOrCreateSubscription, savePendingCheckout, savePendingPlanChange } from '../db/database';
+import { applyPlanChange, applyPreapprovalStatus, clearPendingPlanChange, findSubscriptionByPendingChange, findSubscriptionByPreapproval, getAccount, getIntegrationCredentials, getIntegrations, getOrCreateSubscription, recordError, SANDBOX_BLOCKING_CHANNELS, savePendingCheckout, savePendingPlanChange, type SubscriptionRecord } from '../db/database';
+import { isBillingTester, paidPlanMatches } from './billing-checkout';
 import { subscriptionActiveEmail } from './email/templates';
 import { notify, storeName } from './notifications';
 import { getPlan, type RentiaPlan } from './plans';
@@ -62,13 +63,64 @@ const CREATE_CHARGE=`mutation RentiaCharge($name:String!,$returnUrl:URL!,$test:B
 const CHARGE_STATUS=`query RentiaChargeStatus($id:ID!){node(id:$id){... on AppSubscription{id status currentPeriodEnd test}}}`;
 const CANCEL_CHARGE=`mutation RentiaChargeCancel($id:ID!){appSubscriptionCancel(id:$id){appSubscription{id status} userErrors{message}}}`;
 const DEV_STORE=`query RentiaDevStore{shop{plan{partnerDevelopment}}}`;
+const CHARGE_PRICE=`query RentiaChargePrice($id:ID!){node(id:$id){... on AppSubscription{lineItems{plan{pricingDetails{... on AppRecurringPricing{price{amount}}}}}}}}`;
 
 // Las tiendas de desarrollo (de prueba) solo aceptan cobros de prueba, que no cobran plata real.
 async function isDevelopmentStore(shop:string,token:string,env:Env) {
   if(env.SHOPIFY_BILLING_TEST==='1')return true;
+  return partnerDevelopmentStore(shop,token);
+}
+async function partnerDevelopmentStore(shop:string,token:string) {
   const data=await shopifyGraphql(shop,token,DEV_STORE).catch(()=>null);
   return record(record(record(data).shop).plan).partnerDevelopment===true;
 }
+
+// Tiendas cuyos cobros de prueba activan el plan completo: las de Rentia para probar o revisar
+// (SHOPIFY_TEST_CHARGE_SHOPS, separadas por coma; "tienda" o "tienda.myshopify.com").
+export function testChargeShops(env:Env=process.env) {
+  return (env.SHOPIFY_TEST_CHARGE_SHOPS||'').split(',').map(item=>item.trim().toLowerCase()).filter(Boolean).map(item=>item.includes('.')?item:`${item}.myshopify.com`);
+}
+
+// Un cobro de prueba no mueve plata. Activa un plan pago:
+// - completo ('full') en las tiendas de SHOPIFY_TEST_CHARGE_SHOPS o si el dueño prueba el cobro de
+//   Rentia (isBillingTester);
+// - acotado ('sandbox') en una tienda de desarrollo real de Shopify (así la prueban quienes revisan
+//   la app para la Shopify App Store) siempre que la cuenta no venda por otra tienda; si después
+//   conecta una, el plan deja de valer (getOrCreateSubscription);
+// - nunca ('refused') en el resto.
+export async function testChargeGrant(userId:string,env:Env=process.env):Promise<'full'|'sandbox'|'refused'> {
+  const integration=await getIntegrationCredentials(userId,'shopify');
+  const shop=(integration?.external_store_id||'').trim().toLowerCase();
+  if(shop&&testChargeShops(env).includes(shop))return 'full';
+  const account=await getAccount(userId);
+  if(isBillingTester(account?.email,env))return 'full';
+  const {results}=await getIntegrations(userId);
+  if(results.some(item=>item.status==='connected'&&SANDBOX_BLOCKING_CHANNELS.includes(item.provider)))return 'refused';
+  const credentials=await shopifyCredentials(userId).catch(()=>null);
+  return credentials&&await partnerDevelopmentStore(credentials.shop,credentials.token)?'sandbox':'refused';
+}
+
+// Precio que Shopify tiene para el cobro (null si no se pudo leer).
+async function shopifyChargePrice(userId:string,chargeId:string) {
+  try {
+    const {shop,token}=await shopifyCredentials(userId);
+    const node=record(record(await shopifyGraphql(shop,token,CHARGE_PRICE,{id:chargeId})).node);
+    const amounts=(Array.isArray(node.lineItems)?node.lineItems:[]).map(item=>Number(record(record(record(record(item).plan).pricingDetails).price).amount)).filter(amount=>Number.isFinite(amount)&&amount>0);
+    return amounts.length?amounts.reduce((sum,amount)=>sum+amount,0):null;
+  } catch { return null; }
+}
+
+// El cobro aprobado tiene que cubrir el precio del plan atado a él (en dólares, el anual = 10 meses).
+async function chargeCoversPlan(userId:string,chargeId:string,planId:string|null|undefined,cycle:string|null|undefined) {
+  const plan=getPlan(planId);
+  const price=plan.monthlyPrice===null?null:cycle==='annual'?plan.monthlyPrice*10:plan.monthlyPrice;
+  const ok=paidPlanMatches(planId,cycle,await shopifyChargePrice(userId,chargeId),price);
+  if(!ok)await recordError({source:'server',path:'shopify checkout',message:`El cobro ${chargeId} no cubre el plan ${planId} (${cycle}): no se activa`}).catch(()=>undefined);
+  return ok;
+}
+
+type ChargeInfo={test?:boolean};
+export type AppliedCharge=SubscriptionRecord&{testChargeRefused?:boolean};
 
 // Toda tienda con Shopify conectada puede pagar por Shopify (lo pide la Shopify App Store). Las
 // tiendas de desarrollo pagan con cobros de prueba, que no mueven plata real.
@@ -98,12 +150,13 @@ export async function createShopifyCheckout(userId:string,input:{plan:RentiaPlan
 }
 
 // Aplica en Rentia el estado real del cobro en Shopify (al volver de aprobarlo y en cada aviso).
-export async function applyShopifyCharge(userId:string,chargeId:string,status:string,currentPeriodEnd:string|null) {
+// charge.test: el cobro es de prueba (no mueve plata); ver testChargeGrant.
+export async function applyShopifyCharge(userId:string,chargeId:string,status:string,currentPeriodEnd:string|null,charge:ChargeInfo={},env:Env=process.env):Promise<AppliedCharge|null> {
   const stored=await findSubscriptionByPreapproval(chargeId,'shopify');
   if(!stored){
     const pending=await findSubscriptionByPendingChange(chargeId,'shopify');
     if(!pending||pending.user_id!==userId)return null;
-    return applyShopifyPlanChange(userId,chargeId,status,currentPeriodEnd);
+    return applyShopifyPlanChange(userId,chargeId,status,currentPeriodEnd,charge,pending,env);
   }
   if(stored.user_id!==userId)return null;
   // Al aprobar un cambio de plan, Shopify cancela el cobro anterior: si ese aviso llega antes que el
@@ -111,19 +164,35 @@ export async function applyShopifyCharge(userId:string,chargeId:string,status:st
   if(stored.pending_subscription_id&&status!=='ACTIVE'){
     const {shop,token}=await shopifyCredentials(userId);
     const node=record(record(await shopifyGraphql(shop,token,CHARGE_STATUS,{id:stored.pending_subscription_id})).node);
-    if(text(node.status)==='ACTIVE')return applyShopifyPlanChange(userId,stored.pending_subscription_id,'ACTIVE',text(node.currentPeriodEnd)||null);
+    if(text(node.status)==='ACTIVE')return applyShopifyPlanChange(userId,stored.pending_subscription_id,'ACTIVE',text(node.currentPeriodEnd)||null,{test:node.test===true},stored,env);
   }
-  const updated=await applyPreapprovalStatus(userId,{status:shopifyChargeStatus(status),nextPaymentDate:currentPeriodEnd});
+  let sandbox=false;
+  if(status==='ACTIVE') {
+    // Primera aprobación (o vuelta de un cobro congelado): se revisa antes de dar el plan.
+    const fresh=stored.provider_status!=='authorized';
+    const grant=charge.test?await testChargeGrant(userId,env):'full';
+    if(grant==='refused'&&fresh)return {...stored,testChargeRefused:true};
+    sandbox=grant!=='full';
+    if(fresh&&stored.checkout_subscription_id===chargeId&&!await chargeCoversPlan(userId,chargeId,stored.checkout_plan_id,stored.checkout_billing_cycle))return stored;
+  }
+  const updated=await applyPreapprovalStatus(userId,{status:shopifyChargeStatus(status),nextPaymentDate:currentPeriodEnd,sandbox});
   if(updated?.status==='active'&&updated.provider_status==='authorized'&&stored.provider_status!=='authorized') {
     await notify(userId,'subscription_active',chargeId,account=>subscriptionActiveEmail({ownerName:account.owner_name,storeName:storeName(account),planName:getPlan(updated.plan_id).name,amount:updated.provider_amount??null,cycle:updated.billing_cycle,nextPaymentDate:currentPeriodEnd,provider:'shopify'}));
   }
   return updated;
 }
 
-async function applyShopifyPlanChange(userId:string,chargeId:string,status:string,currentPeriodEnd:string|null) {
+async function applyShopifyPlanChange(userId:string,chargeId:string,status:string,currentPeriodEnd:string|null,charge:ChargeInfo,row:SubscriptionRecord,env:Env):Promise<AppliedCharge|null> {
   if(['DECLINED','EXPIRED','CANCELLED'].includes(status)){await clearPendingPlanChange(userId,chargeId);return getOrCreateSubscription(userId);}
   if(status!=='ACTIVE')return getOrCreateSubscription(userId);
-  const change=await applyPlanChange(userId,{subscriptionId:chargeId,nextPaymentDate:currentPeriodEnd});
+  const grant=charge.test?await testChargeGrant(userId,env):'full';
+  if(grant==='refused'){
+    await clearPendingPlanChange(userId,chargeId);
+    const current=await getOrCreateSubscription(userId);
+    return current?{...current,testChargeRefused:true}:null;
+  }
+  if(row.pending_subscription_id===chargeId&&!await chargeCoversPlan(userId,chargeId,row.pending_plan_id,row.pending_billing_cycle))return getOrCreateSubscription(userId);
+  const change=await applyPlanChange(userId,{subscriptionId:chargeId,nextPaymentDate:currentPeriodEnd,sandbox:grant!=='full'});
   const updated=change?.subscription;
   if(updated)await notify(userId,'subscription_active',chargeId,account=>subscriptionActiveEmail({ownerName:account.owner_name,storeName:storeName(account),planName:getPlan(updated.plan_id).name,amount:updated.provider_amount??null,cycle:updated.billing_cycle,nextPaymentDate:currentPeriodEnd,provider:'shopify'}));
   return updated??null;
@@ -136,7 +205,7 @@ export async function syncShopifyCharge(userId:string,chargeId?:string|null) {
   const {shop,token}=await shopifyCredentials(userId);
   const node=record(record(await shopifyGraphql(shop,token,CHARGE_STATUS,{id})).node);
   if(!text(node.id))return null;
-  return applyShopifyCharge(userId,text(node.id),text(node.status),text(node.currentPeriodEnd)||null);
+  return applyShopifyCharge(userId,text(node.id),text(node.status),text(node.currentPeriodEnd)||null,{test:node.test===true});
 }
 
 export async function cancelShopifyCharge(userId:string,chargeId:string) {

@@ -3,6 +3,7 @@ import { esAR } from '../lib/clerk-es-ar';
 import type { Metadata } from 'next';
 import { Geist, Geist_Mono } from 'next/font/google';
 import ErrorReporter from '../components/error-reporter';
+import Script from 'next/script';
 import './globals.css';
 
 const geistSans = Geist({
@@ -38,10 +39,13 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="es">
+    // /en y /pt comparten este layout: el idioma de la página se corrige antes de mostrarla (el contenido
+    // de esas portadas ya va marcado con su idioma en <main lang>). suppressHydrationWarning: solo para lang.
+    <html lang="es" suppressHydrationWarning>
       <body
         className={`${geistSans.variable} ${geistMono.variable} antialiased`}
       >
+        <Script id="rentia-lang" strategy="beforeInteractive">{"(function(){var m=/^\\/(en|pt)(\\/|$)/.exec(location.pathname);if(m)document.documentElement.lang=m[1]=='pt'?'pt-BR':'en';})();"}</Script>
         {/* Rentia's own pages, so every Clerk flow (Google, email links) returns here. */}
         <ClerkProvider localization={esAR} signInUrl="/ingresar" signUpUrl="/registro" signInFallbackRedirectUrl="/onboarding" signUpFallbackRedirectUrl="/onboarding" taskUrls={{'choose-organization':'/onboarding'}}>
           {children}

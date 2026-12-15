@@ -25,7 +25,7 @@ export async function summarizeOrders(source:AsyncIterable<AnalyticsOrder>,setti
     const refund=orderReturnNeedsReview({payment_status:String(order.payment_status)});
     if(order.provider==='mercadolibre'&&!order.post_sale?.claimsChecked)claimsUnchecked++;
     if(claimOpen)openClaims++;if(refund)refundOrders++;
-    if(claimOpen||refund){postSaleOrders.push({provider:order.provider,externalOrderId:order.external_order_id,date:order.source_created_at,total:Number(order.total||0),currency:String(order.currency||'ARS'),refundAmount:order.post_sale?.refundAmount??null,state:refund?(order.refund_loss!==null?'Reembolso total · producto no recuperado':'Reembolso · por conciliar'):'Reclamo abierto'});if(postSaleOrders.length>12)postSaleOrders.shift();}
+    if(claimOpen||refund){postSaleOrders.push({provider:order.provider,externalOrderId:order.external_order_id,date:order.source_created_at,total:Number(order.total||0),currency:String(order.currency||'ARS'),refundAmount:order.post_sale?.refundAmount??null,state:refund?(order.refund_loss!==null?'Reembolso total · producto no recuperado':order.refund_adjustment?'Reembolso · falta el costo del producto':'Reembolso · por conciliar'):'Reclamo abierto'});if(postSaleOrders.length>12)postSaleOrders.shift();}
     if(refund) {
       const channel=channels.get(order.provider)||emptySalesChannel(order.provider);channel.refundOrders++;
       if(order.refund_loss===null){refundPending++;channel.refundPending++;}
@@ -71,8 +71,10 @@ export async function summarizeOrders(source:AsyncIterable<AnalyticsOrder>,setti
   const dimension=(key:keyof typeof dimensions)=>({complete:dimensions[key].complete,total:totals.orders,missing:totals.orders-dimensions[key].complete,percent:totals.orders?Math.round(dimensions[key].complete/totals.orders*100):0});
   const qualityDimensions={products:dimension('products'),shipping:dimension('shipping'),commissions:dimension('commissions'),taxes:dimension('taxes')};
   const weighted=totals.orders?Math.round(qualityDimensions.products.percent*.5+qualityDimensions.shipping.percent*.2+qualityDimensions.commissions.percent*.2+qualityDimensions.taxes.percent*.1):0;
-  // Con reembolsos por conciliar o reclamos abiertos, la ganancia todavía puede cambiar: no llega a 100 ni a "Excelente".
-  const postSalePending=refundPending+openClaims;
+  // Con reembolsos por conciliar, reclamos abiertos o impuestos en $ 0 en todas las ventas (Calidad de datos
+  // pide confirmarlo), la ganancia todavía puede cambiar: no llega a 100 ni a "Excelente".
+  const taxesUnconfirmed=totals.orders>0&&totals.taxes===0;
+  const postSalePending=refundPending+openClaims+(taxesUnconfirmed?1:0);
   const score=completeOrders===totals.orders&&!postSalePending?weighted:Math.min(postSalePending?89:99,weighted);
   return {totals,channels:[...channels.values()],timeline,channelTimelines:Object.fromEntries([...channelTimelines].map(([provider,points])=>[provider,[...points.values()].sort((a,b)=>a.date.localeCompare(b.date))])),latest:latest.reverse().map(order=>({...order,items:[]})),quality:{score,status:totals.orders===0?'empty':score>=90?'excellent':score>=70?'good':score>=40?'warning':'critical',totalOrders:totals.orders,completeOrders,coveredRevenue,coveredProfit,configurationSaved,dimensions:qualityDimensions,incompleteOrders:incompleteOrders.reverse(),postSale:{openClaims,refundOrders,refundPending,claimsUnchecked,refundLoss:totals.refundLoss,orders:postSaleOrders.reverse()}}};
 }

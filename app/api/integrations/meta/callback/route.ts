@@ -1,7 +1,8 @@
 import { NextResponse } from 'next/server';
-import { consumeOAuthState, saveIntegration, upsertMetaAdAccounts } from '../../../../../db/database';
+import { saveIntegration, upsertMetaAdAccounts } from '../../../../../db/database';
 import { fetchMetaAdAccounts, metaRedirectUri, metaRuntime, syncMetaAds } from '../../../../../lib/meta';
 import { encryptToken } from '../../../../../lib/token-crypto';
+import { clearOAuthBindingCookie, logOAuthBindingFailure, oauthBindingError, verifyOAuthBinding } from '../../../../../lib/oauth-binding';
 
 type TokenResponse={access_token?:string;token_type?:string;expires_in?:number;error?:{message?:string}};
 type ProfileResponse={id?:string;name?:string;error?:{message?:string}};
@@ -13,15 +14,26 @@ async function exchange(url:URL) {
   return body.access_token;
 }
 
+
+// La cookie que ata el pedido a este navegador se usa una sola vez: se borra salga como salga.
 export async function GET(request:Request) {
+  const response=await handle(request);
+  response.headers.set('cache-control','no-store');
+  response.headers.append('set-cookie',clearOAuthBindingCookie('meta'));
+  return response;
+}
+
+async function handle(request:Request) {
   const url=new URL(request.url);
   const code=url.searchParams.get('code');
   const state=url.searchParams.get('state');
   const denied=url.searchParams.get('error');
   if (denied) return NextResponse.redirect(new URL('/panel?section=integraciones&error=meta_denied',request.url));
   if (!code||!state) return NextResponse.redirect(new URL('/panel?section=integraciones&error=meta_oauth',request.url));
-  const userId=await consumeOAuthState(state,'meta');
-  if (!userId) return NextResponse.redirect(new URL('/panel?section=integraciones&error=meta_state',request.url));
+  // Solo en el navegador que empezó la conexión, con la misma sesión y permiso para administrar.
+  const binding=await verifyOAuthBinding(request,'meta',state);
+  if (!binding.ok) { logOAuthBindingFailure('meta',binding.reason); return NextResponse.redirect(new URL(`/panel?section=integraciones&error=${oauthBindingError('meta',binding.reason)}`,request.url)); }
+  const userId=binding.user.id;
   const runtime=metaRuntime();
   if (!runtime.META_APP_ID||!runtime.META_APP_SECRET||!runtime.TOKEN_ENCRYPTION_KEY) return NextResponse.redirect(new URL('/panel?section=integraciones&error=meta_credentials',request.url));
   try {

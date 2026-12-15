@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { Download, Printer } from 'lucide-react';
-import { incomeStatement, monthRange, previousMonth, recentMonths, share, type StatementLine, type StatementMetrics } from '../../lib/income-statement';
+import { incomeStatement, monthRange, previousMonth, recentMonths, lineShare, type StatementLine, type StatementMetrics } from '../../lib/income-statement';
 import { argentinaDay } from '../../lib/local-date';
 import RpSelect from './rp-select';
 
@@ -10,7 +10,7 @@ type ChannelRow={provider:string;label:string;orders:number;revenue:number;produ
 type MonthData={metrics:StatementMetrics&{orders:number;externalRevenue:number};channels:ChannelRow[]};
 
 const monthLabel=(month:string)=>{const text=new Intl.DateTimeFormat('es-AR',{month:'long',year:'numeric',timeZone:'UTC'}).format(new Date(`${month}-01T12:00:00Z`));return text.charAt(0).toUpperCase()+text.slice(1);};
-const pct=(value:number|null)=>value===null?'—':`${(value*100).toFixed(1).replace('.',',')} %`;
+const pct=(value:number|null)=>value===null?'—':`${value<-0.0005?'−':''}${Math.abs(value*100).toFixed(1).replace('.',',')} %`;
 const escapeHtml=(text:string)=>text.replace(/[&<>"]/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'})[char]!);
 // Celda para Excel: números sin formato y textos entre comillas, separados por punto y coma.
 const cell=(value:string|number)=>typeof value==='number'?String(Math.round(value)):`"${value.replace(/"/g,'""')}"`;
@@ -45,7 +45,7 @@ export default function IncomeStatement({money,storeName}:{money:(value:number)=
   function downloadExcel() {
     if(!state?.current)return;
     const rows:Array<Array<string|number>>=[['Concepto','% de facturación',monthLabel(month),monthLabel(previousMonth(month))]];
-    for(const line of lines)rows.push([line.label,pct(share(line.amount,revenue)),line.amount,previousLines.get(line.key)??'']);
+    for(const line of lines)rows.push([line.label,pct(lineShare(line,revenue)),line.amount,previousLines.get(line.key)??'']);
     rows.push([],['Detalle por canal'],['Canal','Órdenes','Facturación','Costo de productos','Envíos','Comisiones','Impuestos','Margen antes de publicidad']);
     for(const channel of state.current.channels.filter(row=>row.orders>0))rows.push([channel.label,channel.orders,channel.revenue,channel.productCost??'',channel.shipping??'',channel.commissions??'',channel.taxes??'',channel.profitBeforeAds??'']);
     if(state.current.metrics.externalRevenue)rows.push([],['Ventas de otros canales sin costos cargados (no incluidas)','',state.current.metrics.externalRevenue]);
@@ -59,7 +59,7 @@ export default function IncomeStatement({money,storeName}:{money:(value:number)=
     if(!state?.current)return;
     const view=window.open('','_blank','width=900,height=1000');
     if(!view)return;
-    const row=(line:StatementLine)=>`<tr class="${line.kind}"><td>${escapeHtml(line.label)}</td><td>${pct(share(line.amount,revenue))}</td><td>${escapeHtml(money(line.amount))}</td><td>${previousLines.has(line.key)?escapeHtml(money(previousLines.get(line.key)!)):'—'}</td></tr>`;
+    const row=(line:StatementLine)=>`<tr class="${line.kind}"><td>${escapeHtml(line.label)}</td><td>${pct(lineShare(line,revenue))}</td><td>${escapeHtml(money(line.amount))}</td><td>${previousLines.has(line.key)?escapeHtml(money(previousLines.get(line.key)!)):'—'}</td></tr>`;
     view.document.write(`<!doctype html><html lang="es"><head><meta charset="utf-8"><title>${escapeHtml(title)}</title><style>
       body{font-family:system-ui,Segoe UI,sans-serif;color:#0b1826;margin:40px}h1{font-size:22px;margin:0 0 4px}p{color:#4a5d6e;margin:0 0 24px;font-size:13px}
       table{width:100%;border-collapse:collapse;font-size:14px}th{text-align:right;font-size:11px;letter-spacing:.08em;color:#4a5d6e;border-bottom:2px solid #0b1826;padding:8px}th:first-child,td:first-child{text-align:left}
@@ -89,7 +89,7 @@ export default function IncomeStatement({money,storeName}:{money:(value:number)=
         <thead><tr><th>Concepto</th><th className="p-r">% de facturación</th><th className="p-r">{monthLabel(month)}</th><th className="p-r">{monthLabel(previousMonth(month))}</th></tr></thead>
         <tbody>{lines.map(line=><tr key={line.key} className={`p-st-${line.kind}`}>
           <td>{line.label}</td>
-          <td className="p-r p-mono">{pct(share(line.amount,revenue))}</td>
+          <td className="p-r p-mono">{pct(lineShare(line,revenue))}</td>
           <td className={`p-r p-mono ${line.kind==='cost'&&line.amount<0?'p-neg':line.kind==='total'?(line.amount<0?'p-neg':'p-pos'):''}`}>{money(line.amount)}</td>
           <td className="p-r p-mono p-sub">{previousLines.has(line.key)?money(previousLines.get(line.key)!):'—'}</td>
         </tr>)}</tbody>

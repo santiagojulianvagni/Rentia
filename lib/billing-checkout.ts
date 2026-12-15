@@ -45,6 +45,17 @@ export async function planAmountArs(planId:string,cycle:BillingCycle) {
   return usd===null||rate===null?null:{amount:arsAmount(usd,rate)!,usd,rate};
 }
 
+// Antes de activar un plan pago: tiene que ser un plan con precio (no Gratis ni Enterprise) y el
+// monto que aprobó el proveedor no puede ser menor al que se fijó al ir a pagar (1 % de redondeo).
+// Si el proveedor no informa el monto no se puede comparar y se acepta.
+export function paidPlanMatches(planId:string|null|undefined,cycle:string|null|undefined,paid:number|null|undefined,expected:number|null|undefined) {
+  const plan=getPlan(planId);
+  if(!planId||plan.id!==planId||planUsd(plan,cycle==='annual'?'annual':'monthly')===null||!(Number(plan.monthlyPrice)>0))return false;
+  const due=Number(expected),amount=Number(paid);
+  if(!(due>0)||!(amount>0))return true;
+  return amount>=due*0.99;
+}
+
 // Trae el estado real de la suscripción en Mercado Pago y lo aplica en Rentia. Se usa al
 // volver de Mercado Pago y en cada aviso (webhook): nunca se confía en lo que dice la URL.
 export async function syncPreapproval(preapprovalId:string,expectedUserId?:string) {
@@ -55,8 +66,13 @@ export async function syncPreapproval(preapprovalId:string,expectedUserId?:strin
   const pending=stored?null:await findSubscriptionByPendingChange(preapproval.id,'mercadopago');
   const userId=stored?.user_id||pending?.user_id||preapproval.externalReference;
   if(!userId||(expectedUserId&&userId!==expectedUserId))throw new Error('preapproval_not_owned');
-  if(pending)return applyMercadoPagoPlanChange(userId,preapproval);
+  if(pending)return applyMercadoPagoPlanChange(userId,preapproval,pending);
   if(!stored)return null;
+  // Primer cobro aprobado de un pago nuevo: el monto tiene que cubrir el plan atado a ese pago.
+  if(preapproval.status==='authorized'&&stored.provider_status==='pending'&&stored.checkout_subscription_id===preapproval.id&&!paidPlanMatches(stored.checkout_plan_id,stored.checkout_billing_cycle,preapproval.amount,stored.checkout_amount)) {
+    await recordError({source:'server',path:'mercadopago checkout',message:`Monto aprobado ${preapproval.amount} no cubre el plan ${stored.checkout_plan_id} (${stored.checkout_amount}) en ${preapproval.id}: no se activa`}).catch(()=>undefined);
+    return stored;
+  }
   const updated=await applyPreapprovalStatus(userId,{status:preapproval.status,nextPaymentDate:preapproval.nextPaymentDate,amount:preapproval.amount});
   // Avisos por mail: plan activado (una vez por suscripción) y cobro rechazado (una vez por atraso).
   if(updated?.status==='active'&&updated.provider_status==='authorized'&&stored.provider_status!=='authorized') {
@@ -71,12 +87,17 @@ export async function syncPreapproval(preapprovalId:string,expectedUserId?:strin
 
 // Cambio de plan con Mercado Pago: cuando la suscripción nueva queda autorizada, reemplaza a la
 // anterior y la anterior se da de baja (así no se cobran las dos). Si no se autoriza, se descarta.
-async function applyMercadoPagoPlanChange(userId:string,preapproval:{id:string;status:string;amount:number;nextPaymentDate:string|null}) {
+async function applyMercadoPagoPlanChange(userId:string,preapproval:{id:string;status:string;amount:number;nextPaymentDate:string|null},pending:{pending_plan_id?:string|null;pending_billing_cycle?:string|null;pending_amount?:number|null}) {
   if(['cancelled','rejected','expired'].includes(preapproval.status)){await clearPendingPlanChange(userId,preapproval.id);return null;}
   if(preapproval.status!=='authorized')return null;
+  if(!paidPlanMatches(pending.pending_plan_id,pending.pending_billing_cycle,preapproval.amount,pending.pending_amount)) {
+    await recordError({source:'server',path:'mercadopago plan change',message:`Monto aprobado ${preapproval.amount} no cubre el plan ${pending.pending_plan_id} (${pending.pending_amount}) en ${preapproval.id}: no se aplica el cambio`}).catch(()=>undefined);
+    return null;
+  }
   const change=await applyPlanChange(userId,{subscriptionId:preapproval.id,nextPaymentDate:preapproval.nextPaymentDate,amount:preapproval.amount});
   if(!change?.subscription)return null;
-  if(change.previousSubscriptionId&&change.previousSubscriptionId!==preapproval.id){
+  // Un plan que estaba dado de baja ya no tiene débito que cancelar.
+  if(change.previousSubscriptionId&&change.previousSubscriptionId!==preapproval.id&&change.previousProviderStatus!=='cancelled'){
     try{await cancelProviderSubscription({user_id:userId,provider:'mercadopago',provider_subscription_id:change.previousSubscriptionId});}
     catch(error){await recordError({source:'server',path:'mercadopago plan change',message:`No se pudo dar de baja la suscripción anterior ${change.previousSubscriptionId}: ${error instanceof Error?error.message:String(error)}`}).catch(()=>undefined);}
   }

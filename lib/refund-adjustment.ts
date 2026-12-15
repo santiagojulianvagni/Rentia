@@ -8,9 +8,14 @@ export function readRefundAdjustment(value:unknown):RefundAdjustment|null {
     return row;
   }catch{return null;}
 }
-export function refundLoss(order:{payment_status:unknown;product_cost:unknown;item_count?:unknown;missing_product_costs?:unknown},adjustment:RefundAdjustment|null):number|null {
+export function refundLoss(order:{payment_status:unknown;product_cost:unknown;positive_product_cost?:unknown;item_count?:unknown;missing_product_costs?:unknown},adjustment:RefundAdjustment|null):number|null {
   // Partial refunds need a separate remaining-revenue calculation. Never treat
   // one as a full refund or subtract the sale price after excluding its revenue.
   if(!adjustment||!['refunded','charged_back'].includes(String(order.payment_status))||!(Number(order.item_count)>0)||Number(order.missing_product_costs)!==0)return null;
-  return Number(order.product_cost||0)+adjustment.shipping+adjustment.fees+adjustment.taxes+adjustment.extra;
+  // El producto no volvió: la pérdida es al menos su costo. Un costo cargado en cero en una variante
+  // no puede dejarla en $ 0 si el mismo producto tiene costo en otro lado (positive_product_cost).
+  // Sin ningún costo positivo, la pérdida queda por conciliar en vez de mostrarse como $ 0.
+  const product=Math.max(Number(order.product_cost||0),Number(order.positive_product_cost||0));
+  if(!(product>0))return null;
+  return product+adjustment.shipping+adjustment.fees+adjustment.taxes+adjustment.extra;
 }

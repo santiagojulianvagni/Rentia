@@ -27,6 +27,9 @@ export function incomeStatement(m:StatementMetrics):StatementLine[] {
 }
 
 export const share=(amount:number,revenue:number)=>revenue>0?Math.abs(amount)/revenue:null;
+// % de facturación de cada renglón: los costos van en positivo (cuánto se llevan) y los resultados
+// (márgenes y neto) con su signo, para que un margen negativo no se lea como positivo.
+export const lineShare=(line:Pick<StatementLine,'amount'|'kind'>,revenue:number)=>revenue>0?(line.kind==='cost'?Math.abs(line.amount):line.amount)/revenue:null;
 
 // Meses para elegir: el actual y los 11 anteriores (AAAA-MM), del más nuevo al más viejo.
 export function recentMonths(current:string,count=12) {

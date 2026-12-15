@@ -3,6 +3,7 @@ import {planAnalyticsRange} from '../../../../server/analytics-window';
 import {analyticsWindow,getSettings,getCostRules,getPaidOrderTotals,iterateAnalyticsOrders} from '../../../../db/database';
 import {allocateOrderCosts,costSettings,orderCosts} from '../../../../lib/order-calculations';
 import {calculateVariableAdditionalCosts,type CostRule} from '../../../../lib/cost-engine';
+import {orderCounting} from '../../../../lib/sales-channels';
 
 function csvCell(value:unknown) {
   let text=String(value??'');
@@ -25,7 +26,9 @@ export const GET=route({},async({user,request})=>{
           const next=await iterator.next();
           if(next.done){if(output)controller.enqueue(encoder.encode(output));controller.close();return;}
           const order=allocateOrderCosts(orderCosts(next.value,config,rules),totals.revenue,totals.orders,additional);
-          output+=[order.order_number||order.external_order_id,order.provider,order.source_created_at,order.payment_status,order.total,order.product_cost+order.shipping_cost+order.commission_cost+order.tax_cost+order.additional_cost,order.profit,order.margin.toFixed(2)].map(csvCell).join(',')+'\r\n';
+          // Pendientes de pago y anuladas no suman costos ni ganancia (igual que en el panel); los reembolsos, su pérdida si ya se registró.
+          const counting=orderCounting({payment_status:String(order.payment_status||''),status:order.status===undefined||order.status===null?null:String(order.status)}),counted=counting==='counted',refundKnown=counting==='refund'&&order.refund_loss!==null;
+          output+=[order.order_number||order.external_order_id,order.provider,order.source_created_at,order.payment_status,order.total,counted?order.product_cost+order.shipping_cost+order.commission_cost+order.tax_cost+order.additional_cost:refundKnown?order.refund_loss:'',counted||refundKnown?order.profit:'',counted?order.margin.toFixed(2):''].map(csvCell).join(',')+'\r\n';
         }
         controller.enqueue(encoder.encode(output));
       }catch(error){controller.error(error);}

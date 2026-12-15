@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useId, useRef, useState } from 'react';
+import { niceScale } from '../../lib/chart-scale';
 
 export type RpChartPoint={label:string;detail?:string;[key:string]:number|string|undefined};
 
@@ -33,7 +34,9 @@ export default function RpChart({data,valueKey,secondKey=null,type='area',color=
   const W=Math.max(260,width),H=height,P={l:62,r:8,t:12,b:26};
   const vals=data.map(point=>Number(point[valueKey]||0));
   const sec=secondKey?data.map(point=>Number(point[secondKey]||0)):null;
-  const max=Math.max(1,...vals,...(sec||[]))*1.12;
+  // Eje con números redondos y sin valores repetidos (con datos enteros, tramos enteros).
+  const scale=niceScale(Math.max(1,...vals,...(sec||[])),{integer:[...vals,...(sec||[])].every(value=>Number.isInteger(value))});
+  const max=scale.max;
   const slot=(W-P.l-P.r)/Math.max(1,data.length);
   // Las barras van en el centro de su espacio (no sobre el borde) para no salirse con pocos datos.
   const x=(index:number)=>type==='bar'?P.l+slot*(index+.5):P.l+(W-P.l-P.r)*(data.length<=1?.5:index/(data.length-1));
@@ -56,7 +59,7 @@ export default function RpChart({data,valueKey,secondKey=null,type='area',color=
         <linearGradient id={`${id}b`} x1="0" x2="0" y1="0" y2="1"><stop offset="0" stopColor={secondColor} stopOpacity=".3"/><stop offset="1" stopColor={secondColor} stopOpacity="0"/></linearGradient>
       </defs>
       <g className="p-axis">
-        {[0,.25,.5,.75,1].map(fraction=><g key={fraction}><line className="p-gridl" x1={P.l} x2={W-P.r} y1={y(max*fraction)} y2={y(max*fraction)}/><text x={P.l-10} y={y(max*fraction)+4} textAnchor="end">{axis(max*fraction)}</text></g>)}
+        {scale.values.map(tick=><g key={tick}><line className="p-gridl" x1={P.l} x2={W-P.r} y1={y(tick)} y2={y(tick)}/><text x={P.l-10} y={y(tick)+4} textAnchor="end">{axis(tick)}</text></g>)}
         {data.map((point,index)=>index%step===0?<text key={index} x={x(index)} y={H-6} textAnchor="middle">{point.label}</text>:null)}
       </g>
       {type==='bar'?data.map((point,index)=><g key={index}>

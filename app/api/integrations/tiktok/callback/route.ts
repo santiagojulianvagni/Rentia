@@ -1,18 +1,30 @@
 import { NextResponse } from 'next/server';
-import { consumeOAuthState, saveIntegration } from '../../../../../db/database';
+import { saveIntegration } from '../../../../../db/database';
 import { exchangeTiktokCode, syncTiktokAds, tiktokConfigured, TiktokError, tiktokRuntime } from '../../../../../lib/tiktok';
 import { encryptToken } from '../../../../../lib/token-crypto';
+import { clearOAuthBindingCookie, logOAuthBindingFailure, oauthBindingError, verifyOAuthBinding } from '../../../../../lib/oauth-binding';
 
 // TikTok vuelve con auth_code (también manda `code`, igual) y el state que generó Rentia.
+
+// La cookie que ata el pedido a este navegador se usa una sola vez: se borra salga como salga.
 export async function GET(request:Request) {
+  const response=await handle(request);
+  response.headers.set('cache-control','no-store');
+  response.headers.append('set-cookie',clearOAuthBindingCookie('tiktok'));
+  return response;
+}
+
+async function handle(request:Request) {
   const url=new URL(request.url);
   const panel=(query:string)=>NextResponse.redirect(new URL(`/panel?section=integraciones&${query}`,request.url));
   const code=url.searchParams.get('auth_code')||url.searchParams.get('code');
   const state=url.searchParams.get('state');
   if (!code) return panel(state?'error=tiktok_denied':'error=tiktok_oauth');
   if (!state) return panel('error=tiktok_oauth');
-  const userId=await consumeOAuthState(state,'tiktok');
-  if (!userId) return panel('error=tiktok_state');
+  // Solo en el navegador que empezó la conexión, con la misma sesión y permiso para administrar.
+  const binding=await verifyOAuthBinding(request,'tiktok',state);
+  if (!binding.ok) { logOAuthBindingFailure('tiktok',binding.reason); return panel(`error=${oauthBindingError('tiktok',binding.reason)}`); }
+  const userId=binding.user.id;
   const runtime=tiktokRuntime();
   if (!tiktokConfigured()||!runtime.TOKEN_ENCRYPTION_KEY) return panel('error=tiktok_credentials');
   let saved=false;

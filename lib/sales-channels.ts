@@ -28,3 +28,17 @@ export function salesChannels(totals:Iterable<SalesChannelTotals>,integrations:A
 export function orderReturnNeedsReview(order:{payment_status:string}) {
   return ['refunded','partially_refunded','charged_back'].includes(order.payment_status);
 }
+
+// Cómo cuenta cada orden, con el mismo criterio que el resumen (solo suman las cobradas):
+// - counted: cobrada; suma venta, costos y ganancia.
+// - refund: reembolso o contracargo; va aparte, como pérdida (o por conciliar).
+// - not-concreted: anulada, cancelada, rechazada, vencida o abandonada.
+// - unpaid: todavía no se cobró (pendiente, en proceso, autorizada…); no suma costos ni ganancia.
+export type OrderCounting='counted'|'refund'|'not-concreted'|'unpaid';
+const NOT_CONCRETED=['voided','cancelled','canceled','rejected','expired','abandoned'];
+export function orderCounting(order:{payment_status:string;status?:string|null}):OrderCounting {
+  const payment=String(order.payment_status||'').toLowerCase(),status=String(order.status||'').toLowerCase();
+  if(orderReturnNeedsReview({payment_status:payment}))return 'refund';
+  if(NOT_CONCRETED.includes(payment)||status==='cancelled'||status==='canceled')return 'not-concreted';
+  return payment==='paid'?'counted':'unpaid';
+}

@@ -6,7 +6,7 @@ import { goalSuggestions, nextGoal } from '../../lib/goal-suggestions';
 import { todayInArgentina } from '../../lib/mascot';
 import { useSalesHistory } from './mascot';
 
-type CashflowResult={breakEven:number|null;elapsed:number;totalDays:number;projectedRevenue:number;month:string;margin?:number|null;fixed?:number};
+type CashflowResult={breakEven:number|null;elapsed:number;totalDays:number;projectedRevenue:number;month:string;margin?:number|null;marginBeforeAds?:number|null;fixed?:number};
 
 // Con el margen del mes casi en cero, la meta de "cubrir costos" da un número enorme que no ayuda:
 // en ese caso se avisa que la publicidad (u otros costos) se está comiendo el margen.
@@ -53,7 +53,7 @@ export default function MonthGoal({result,revenue,money,canManage,onNavigate}:{r
   if(custom===null&&margin!==null&&margin<LOW_MARGIN&&(result.fixed||0)>0)return <div className="p-goalStrip p-reveal">
     <span className="p-goalTag">META DE {name.toUpperCase()} · CUBRIR COSTOS</span>
     <span className={`p-chip p-r`}>{margin<=0?'Sin margen':'Margen muy bajo'}</span>
-    <span className="p-sub p-goalDetail">{margin<=0?'Este mes los costos y la publicidad superan lo que facturás: cada venta te hace perder plata. Revisá el gasto en anuncios.':`Este mes casi no te queda margen: después de costos y publicidad, cada venta deja ${(margin*100).toLocaleString('es-AR',{maximumFractionDigits:1})} %. Revisá el gasto en anuncios.`}</span>
+    <span className="p-sub p-goalDetail">{margin<=0?(result.marginBeforeAds!=null&&result.marginBeforeAds>0?'Este mes la publicidad se lleva más de lo que dejan las ventas. Revisá el gasto en anuncios.':'Este mes los costos de lo que vendés superan lo que facturás. Revisá precios y costos.'):`Este mes casi no te queda margen: después de costos y publicidad, cada venta deja ${(margin*100).toLocaleString('es-AR',{maximumFractionDigits:1})} %. Revisá el gasto en anuncios.`}</span>
     {editor||<span className="p-goalLinks"><button type="button" className="p-linkBtn" onClick={()=>onNavigate('publicidad')}>Ver publicidad</button>{canManage&&<button type="button" className="p-linkBtn" onClick={()=>{setDraft('');setEditing(true);}}>Poner mi meta</button>}</span>}
   </div>;
   if(!goal)return <div className="p-goalStrip p-reveal">

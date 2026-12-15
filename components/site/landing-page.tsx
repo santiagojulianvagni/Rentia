@@ -19,7 +19,9 @@ const FLOW_Y = [40, 118, 196, 274, 352, 430];
 const delay = (ms: number) => ({ '--d': `${ms}ms` }) as CSSProperties;
 // Íconos de la sección "Nuevo en Rentia" (la clave viene de los textos de cada idioma).
 const NEWS_ICONS: Record<string, LucideIcon> = { price: Tag, creatives: Clapperboard, pace: Gauge, cashflow: Wallet, dispatch: PackageCheck };
-const marqueeLogos = ['/brands/tiendanube-icon.png', '/brands/mercado-libre-icon.png', '/brands/meta.png', '/brands/mercado-libre-icon.png', '/brands/tiendanube-icon.png'];
+// Cinta de logos: [logo, posición del detalle en t.marquee.details]. Los nombres salen de marqueeNames.
+const marqueeLogos = ['/brands/tiendanube-icon.png', '/brands/shopify.svg', '/brands/mercado-libre-icon.png', '/brands/meta.png', '/brands/google-ads.png', '/brands/tiktok.png', '/brands/mercado-libre-icon.png', '/brands/tiendanube-icon.png'];
+const MARQUEE_DETAIL = [0, 5, 1, 2, 6, 7, 3, 4];
 
 // Metadata with hreflang so Google relates the three versions of the home page.
 export function landingMetadata(lang: Lang): Metadata {
@@ -46,8 +48,10 @@ export default function LandingPage({ lang }: { lang: Lang }) {
     { icon: '/brands/tiktok.png', name: 'TikTok Ads', desc: t.flow.nodes[5], pending: true },
   ];
   const tn = lang === 'pt' ? 'Tiendanube (Nuvemshop)' : 'Tiendanube';
-  const marqueeNames = ['Tiendanube', ml, 'Meta Ads', 'Product Ads', 'Pago Nube'];
-  const marquee = marqueeLogos.map((logo, index) => [logo, marqueeNames[index], t.marquee.details[index]]);
+  const marqueeNames = ['Tiendanube', 'Shopify', ml, 'Meta Ads', 'Google Ads', 'TikTok Ads', 'Product Ads', 'Pago Nube'];
+  const marquee = marqueeLogos.map((logo, index) => [logo, marqueeNames[index], t.marquee.details[MARQUEE_DETAIL[index]]]);
+  // Todas las conexiones, en el mismo orden que el dibujo de #integraciones (logos chicos del inicio y del paso 1).
+  const channelLogos = flowNodes.map(node => <img key={node.name} src={node.icon} alt={node.name === 'Tiendanube' ? tn : node.name} title={node.name === 'Tiendanube' ? tn : node.name}/>);
   return <main className="rl" lang={lang}>
     <div id="progress"/>
     <SiteEffects/>
@@ -67,7 +71,7 @@ export default function LandingPage({ lang }: { lang: Lang }) {
           <p className="fadeUp" style={delay(700)}>{t.hero.text}</p>
           <div className="heroActions fadeUp" style={delay(850)}><Link className="button" href="/registro" data-magnetic>{t.hero.cta} <ArrowRight aria-hidden="true"/></Link><a className="ghost" href="#producto">{t.hero.how} <span>↓</span></a></div>
           <div className="trust fadeUp" style={delay(1000)}>{t.hero.trust.map(item => <span key={item}><Check className="tick" aria-hidden="true"/>{item}</span>)}</div>
-          <div className="connectsWith fadeUp" style={delay(1150)}><span>{t.hero.connects}</span><div><img src="/brands/tiendanube-icon.png" alt={tn} title={tn}/><img src="/brands/mercado-libre-icon.png" alt={ml} title={ml}/><img src="/brands/meta.png" alt="Meta Ads" title="Meta Ads"/></div></div>
+          <div className="connectsWith fadeUp" style={delay(1150)}><span>{t.hero.connects}</span><div>{channelLogos}</div></div>
           {t.hero.availability && <p className="availability fadeUp" style={delay(1250)}><Info aria-hidden="true" style={{ flex: '0 0 16px', width: 16, height: 16, marginTop: 2 }}/>{t.hero.availability}</p>}
         </div>
         <div className="demoWrap fadeUp" style={delay(400)}>
@@ -112,8 +116,7 @@ export default function LandingPage({ lang }: { lang: Lang }) {
           </svg>
           {flowNodes.map((node, i) => (
             <div key={node.name} className={`node n${i + 1}${node.pending ? ' awaiting' : ''}`}>
-              <img src={node.icon} alt=""/><span><b>{node.name}</b><small>{node.desc}</small></span>
-              {node.pending && <em className="pend">{t.flow.pending}</em>}
+              <img src={node.icon} alt=""/><span><b>{node.name}</b><small>{node.desc}</small>{node.pending && <em className="pend">{t.flow.pending}</em>}</span>
             </div>
           ))}
           <div className="hub"><img src="/favicon.svg" alt=""/><b>Rentia</b><span>{t.flow.hub[0]}<br/>{t.flow.hub[1]}</span><small>{t.flow.hubNote[0]}<br/>{t.flow.hubNote[1]}</small></div>
@@ -155,7 +158,7 @@ export default function LandingPage({ lang }: { lang: Lang }) {
         <div className="sectionHead center" data-reveal><span className="tag">{t.steps.tag}</span><h2>{t.steps.h2a}<br/><em>{t.steps.h2b}</em></h2></div>
         <div className="steps" data-steps>
           <div className="stepsLine"><i/></div>
-          <article className="step" data-reveal><div className="stepNum">⌁<b>01</b></div><h3>{t.steps.items[0][0]}</h3><p>{t.steps.items[0][1]}</p><div className="stepLogos"><img src="/brands/tiendanube-icon.png" alt={tn}/><img src="/brands/mercado-libre-icon.png" alt={ml}/><img src="/brands/meta.png" alt="Meta Ads"/></div></article>
+          <article className="step" data-reveal><div className="stepNum">⌁<b>01</b></div><h3>{t.steps.items[0][0]}</h3><p>{t.steps.items[0][1]}</p><div className="stepLogos">{channelLogos}</div></article>
           <article className="step" data-reveal style={delay(150)}><div className="stepNum">≋<b>02</b></div><h3>{t.steps.items[1][0]}</h3><p>{t.steps.items[1][1]}</p></article>
           <article className="step" data-reveal style={delay(300)}><div className="stepNum">✓<b>03</b></div><h3>{t.steps.items[2][0]}</h3><p>{t.steps.items[2][1]}</p></article>
         </div>

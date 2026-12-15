@@ -615,7 +615,10 @@ dialog.p-confirm::backdrop{background:rgba(3,8,15,.6);backdrop-filter:blur(3px)}
 .p-root .p-goalBar{position:relative;flex:1 1 140px;min-width:120px;max-width:320px;height:6px;border-radius:99px;background:var(--raise)}
 .p-root .p-goalBar>i{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,var(--cyan),var(--green))}
 .p-root .p-goalBar>em{position:absolute;top:-4px;width:2px;height:14px;margin-left:-1px;background:var(--amber)}
-.p-root .p-goalDetail{font-size:12.5px;white-space:nowrap}
+.p-root .p-goalDetail{font-size:12.5px;white-space:normal;flex:1 1 260px;min-width:0;line-height:1.4}
+/* Ganancia negativa en la tarjeta principal del dashboard: en rojo, no en verde agua. */
+.p-root .p-kpi.p-hero.p-heroNeg{border-color:rgba(255,102,120,.4);background:linear-gradient(160deg,#36151c,#0b1d2b)}
+.p-root .p-kpi.p-hero b.p-neg,.p-root .p-kpi b.p-neg{color:#ff8c99}
 .p-root .p-goalLinks{display:flex;align-items:center;gap:14px;margin-left:auto;font-size:12.5px}
 .p-root .p-goalStrip .p-linkBtn{margin:0}
 .p-root .p-goalEdit{display:grid;gap:12px;flex:1 1 100%;padding-top:10px;border-top:1px solid var(--line)}

@@ -29,7 +29,7 @@ export const landingProducts = [
     insight: 'Un producto puede vender mucho y dejar poco margen. Mirá ambas cosas antes de cambiar su precio o promocionarlo.',
     stepsTitle: 'Tu catálogo, con una lectura más completa.',
     steps: [
-      ['Traé tu catálogo', 'Las conexiones de Tiendanube y Mercado Libre reúnen los productos, variantes y ventas disponibles.'],
+      ['Traé tu catálogo', 'Las conexiones de Tiendanube, Shopify y Mercado Libre reúnen los productos, variantes y ventas disponibles.'],
       ['Vinculá sus costos', 'Completá el costo de cada producto o variante. El SKU permite identificarlo sin confundirlo con otro.'],
       ['Compará el período', 'Revisá ventas, costos y margen para entender qué aporta cada producto al resultado.'],
     ],

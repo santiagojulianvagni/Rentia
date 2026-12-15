@@ -10,6 +10,7 @@ import type { ProductCostRow } from '../../components/product-costs';
 import ThemedSelect from '../../components/themed-select';
 import HelpPopover from '../../components/term-help';
 import type { RentiaPlan } from '../../lib/plans';
+import { MAX_RELATIVE_CHANGE, type ComparisonBase } from '../../lib/period-compare';
 import dynamic from 'next/dynamic';
 
 export const sectionLoading=()=><div className="p-empty" role="status">Cargando…</div>;
@@ -315,7 +316,7 @@ export function InteractiveTimelineChart({points,days,metric='revenue',mode='sin
   </div>;
 }
 
-export const dashboardMetricLabels:Record<DashboardMetricKey,string>={orders:'Órdenes totales',totalRevenue:'Facturación total',netRevenue:'Facturación neta',profit:'Ganancia conocida',margin:'Margen real',aov:'Ticket promedio',adSpend:'Inversión publicitaria',roas:'ROAS global / Meta',cpa:'CPA Meta',productCost:'Costo de productos',shipping:'Costos de envío',commissions:'Comisiones',externalRevenue:'Facturación externa',tnOrders:'Órdenes Tiendanube',tnRevenue:'Facturación Tiendanube',tnNetRevenue:'Facturación neta Tiendanube',tnProfit:'Ganancia Tiendanube',tnAov:'Ticket promedio Tiendanube',shOrders:'Órdenes Shopify',shRevenue:'Facturación Shopify',shNetRevenue:'Facturación neta Shopify',shProfit:'Ganancia Shopify',shAov:'Ticket promedio Shopify',metaSpend:'Inversión Meta',metaRevenue:'Ventas atribuidas por Meta',metaRoas:'ROAS reportado por Meta',metaCpa:'CPA Meta',googleAdsSpend:'Inversión Google Ads',googleAdsRevenue:'Ventas atribuidas por Google',googleAdsRoas:'ROAS reportado por Google',googleAdsCpa:'CPA Google',tiktokSpend:'Inversión TikTok Ads',tiktokRevenue:'Ventas atribuidas por TikTok',tiktokRoas:'ROAS reportado por TikTok',tiktokCpa:'CPA TikTok',mlOrders:'Órdenes Mercado Libre',mlRevenue:'Facturación Mercado Libre',mlNetRevenue:'Facturación neta Mercado Libre',mlProfit:'Ganancia Mercado Libre',mlAov:'Ticket promedio Mercado Libre'};
+export const dashboardMetricLabels:Record<DashboardMetricKey,string>={orders:'Órdenes totales',totalRevenue:'Facturación total',netRevenue:'Facturación neta',profit:'Ganancia conocida',margin:'Margen real',aov:'Ticket promedio',adSpend:'Inversión publicitaria',roas:'ROAS global / Meta',cpa:'CPA Meta',productCost:'Costo de productos',shipping:'Costos de envío',commissions:'Comisiones',externalRevenue:'Facturación externa',tnOrders:'Órdenes Tiendanube',tnRevenue:'Facturación Tiendanube',tnNetRevenue:'Facturación neta Tiendanube',tnProfit:'Ganancia Tiendanube',tnAov:'Ticket promedio Tiendanube',shOrders:'Órdenes Shopify',shRevenue:'Facturación Shopify',shNetRevenue:'Facturación neta Shopify',shProfit:'Ganancia Shopify',shAov:'Ticket promedio Shopify',metaSpend:'Inversión Meta',metaRevenue:'Ventas atribuidas por Meta',metaRoas:'ROAS Meta',metaCpa:'CPA Meta',googleAdsSpend:'Inversión Google Ads',googleAdsRevenue:'Ventas atribuidas por Google',googleAdsRoas:'ROAS Google',googleAdsCpa:'CPA Google',tiktokSpend:'Inversión TikTok Ads',tiktokRevenue:'Ventas atribuidas por TikTok',tiktokRoas:'ROAS TikTok',tiktokCpa:'CPA TikTok',mlOrders:'Órdenes Mercado Libre',mlRevenue:'Facturación Mercado Libre',mlNetRevenue:'Facturación neta Mercado Libre',mlProfit:'Ganancia Mercado Libre',mlAov:'Ticket promedio Mercado Libre'};
 export const dashboardMetricHelp:Partial<Record<DashboardMetricKey,GlossaryTerm>>={netRevenue:'Facturación neta',profit:'Ganancia conocida',margin:'Margen real',aov:'Ticket promedio',roas:'ROAS',cpa:'CPA',commissions:'Comisiones',tnNetRevenue:'Facturación neta',tnProfit:'Ganancia conocida',tnAov:'Ticket promedio',shNetRevenue:'Facturación neta',shProfit:'Ganancia conocida',shAov:'Ticket promedio',metaRoas:'ROAS',metaCpa:'CPA',googleAdsRoas:'ROAS',googleAdsCpa:'CPA',tiktokRoas:'ROAS',tiktokCpa:'CPA',mlNetRevenue:'Facturación neta',mlProfit:'Ganancia conocida',mlAov:'Ticket promedio'};
 
 export function ChannelChartFilter({value,onChange}:{value:string;onChange:(value:string)=>void}) {
@@ -346,18 +347,24 @@ function useCountUp(target:number,duration=900) {
   return value;
 }
 
-export function RpDelta({current,previous,mode='relative',neutral=false}:{current:number;previous:number|undefined;mode?:'relative'|'points';neutral?:boolean}) {
+// base: si el período anterior alcanza para comparar (se decide una vez por período, ver lib/period-compare).
+// Así todas las tarjetas siguen la misma regla: o todas comparan, o ninguna.
+export function RpDelta({current,previous,mode='relative',neutral=false,base='si',format}:{current:number;previous:number|undefined;mode?:'relative'|'points';neutral?:boolean;base?:ComparisonBase;format?:(value:number)=>string}) {
   const t=useT();
   const target=previous===undefined||previous===0?0:mode==='points'?Math.abs(current-previous):Math.abs((current-previous)/Math.abs(previous)*100);
   const shown=useCountUp(Number.isFinite(target)?target:0);
-  if(previous===undefined)return <span className="p-delta p-flat">{t('Comparando períodos…')}</span>;
+  if(previous===undefined||base==='cargando')return <span className="p-delta p-flat">{t('Comparando períodos…')}</span>;
+  if(base==='no')return <span className="p-delta p-flat" title={t('El período anterior tuvo muy pocas ventas para comparar.')}>{t('Sin base de comparación')}</span>;
   const difference=current-previous;
   const threshold=mode==='points'?0.05:Math.max(0.01,Math.abs(previous)*0.001);
   if(Math.abs(difference)<threshold)return <span className="p-delta p-flat">{t('Sin cambios')}</span>;
-  if(previous===0)return <span className="p-delta p-flat">{t('Sin historial anterior')}</span>;
-  // Con una base muy chica (por ejemplo, 1 orden el período anterior) el porcentaje no dice nada: "▲12538%".
-  if(mode==='relative'&&target>500)return <span className="p-delta p-flat" title={t('El período anterior tuvo valores muy bajos para comparar en porcentaje.')}>{t('Sin base de comparación')}</span>;
   const up=difference>0;
+  // Un porcentaje enorme ("▲12538%") no se lee bien: si hay forma de mostrarlo en pesos, va la diferencia.
+  if(mode==='relative'&&(previous===0||target>MAX_RELATIVE_CHANGE)) {
+    if(format)return <><span className={`p-delta ${neutral?'p-flat':up?'p-up':'p-down'}`}>{up?'▲':'▼'} {format(Math.abs(difference))}</span> <span className="p-sub p-deltaNote">{t('vs. período anterior')}</span></>;
+    return <span className="p-delta p-flat" title={t('El período anterior tuvo valores muy bajos para comparar en porcentaje.')}>{previous===0?t('Sin historial anterior'):t('Sin base de comparación')}</span>;
+  }
+  if(previous===0)return <span className="p-delta p-flat">{t('Sin historial anterior')}</span>;
   const value=mode==='points'?`${shown.toFixed(1).replace('.',',')} pp`:`${shown.toFixed(1).replace('.',',')}%`;
   return <><span className={`p-delta ${neutral?'p-flat':up?'p-up':'p-down'}`}>{up?'▲':'▼'} {value}</span> <span className="p-sub p-deltaNote">{t('vs. período anterior')}</span></>;
 }

@@ -5,7 +5,7 @@
 // Mismo producto en otra tienda: si una variante no tiene costo propio, se usa el del mismo SKU en
 // otra tienda de la cuenta (primero el manual). Así el costo se carga una sola vez.
 export function SKU_COST_LOOKUP(provider:string,sku:string,user:string) {
-  return `SELECT s.manual_cost,s.cost FROM product_variants s WHERE s.user_id=${user} AND ${sku} IS NOT NULL AND s.sku=${sku} AND s.provider<>${provider} AND (s.manual_cost IS NOT NULL OR s.cost>0) ORDER BY (s.manual_cost IS NULL),s.id DESC LIMIT 1`;
+  return `SELECT s.manual_cost,s.cost FROM product_variants s WHERE s.user_id=${user} AND ${sku} IS NOT NULL AND s.sku=${sku} AND s.provider<>${provider} AND (s.manual_cost IS NOT NULL OR s.cost>0) ORDER BY (COALESCE(s.manual_cost,s.cost,0)<=0),(s.manual_cost IS NULL),s.id DESC LIMIT 1`;
 }
 export const ITEM_COST_JOINS=`LEFT JOIN product_variants pv ON pv.user_id=oi.user_id AND pv.provider=COALESCE(oi.source_provider,oi.provider) AND pv.external_variant_id=oi.external_variant_id AND (oi.external_product_id IS NULL OR pv.external_product_id=oi.external_product_id)
   LEFT JOIN product_variants base ON oi.provider='mercadolibre' AND pv.id IS NULL AND base.user_id=oi.user_id AND base.provider=oi.provider AND base.external_product_id=oi.external_product_id AND base.external_variant_id=oi.external_product_id
@@ -13,9 +13,13 @@ export const ITEM_COST_JOINS=`LEFT JOIN product_variants pv ON pv.user_id=oi.use
   LEFT JOIN LATERAL (${SKU_COST_LOOKUP('COALESCE(oi.source_provider,oi.provider)',"COALESCE(NULLIF(pv.sku,''),NULLIF(oi.sku,''))",'oi.user_id')}) sk ON TRUE`;
 export const ITEM_UNIT_COST_SQL='COALESCE(oc.unit_cost,pv.manual_cost,NULLIF(pv.cost,0),base.manual_cost,NULLIF(base.cost,0),sk.manual_cost,NULLIF(sk.cost,0),oi.unit_cost,0)';
 export const ITEM_COST_SOURCE_SQL="CASE WHEN oc.unit_cost IS NOT NULL THEN 'orden_manual' WHEN pv.manual_cost IS NOT NULL THEN 'manual' WHEN pv.cost>0 THEN 'tiendanube' WHEN base.manual_cost IS NOT NULL OR base.cost>0 THEN 'publicacion' WHEN sk.manual_cost IS NOT NULL OR sk.cost>0 THEN 'mismo_sku' WHEN oi.unit_cost>0 THEN 'orden' ELSE 'sin_costo' END";
+// Costo del producto ignorando los ceros cargados (para la pérdida de un reembolso con producto no recuperado:
+// un cero manual en una variante no puede dejar la pérdida en $ 0 si el mismo producto tiene costo).
+export const ITEM_POSITIVE_COST_SQL='COALESCE(NULLIF(oc.unit_cost,0),NULLIF(pv.manual_cost,0),NULLIF(pv.cost,0),NULLIF(base.manual_cost,0),NULLIF(base.cost,0),NULLIF(sk.manual_cost,0),NULLIF(sk.cost,0),NULLIF(oi.unit_cost,0),0)';
 export const ITEM_COST_MISSING_SQL='oc.unit_cost IS NULL AND pv.manual_cost IS NULL AND base.manual_cost IS NULL AND COALESCE(pv.cost,0)<=0 AND COALESCE(base.cost,0)<=0 AND sk.manual_cost IS NULL AND COALESCE(sk.cost,0)<=0 AND COALESCE(oi.unit_cost,0)<=0';
 export const ORDER_ANALYTICS_SELECT=`SELECT o.id AS cursor_id,o.provider,o.external_order_id,o.order_number,o.currency,o.status,o.payment_status,o.payment_method,o.payment_type,o.payment_installments,o.shipping_status,o.source_shipping_cost,o.source_commission_cost,o.manual_commission_cost,o.total,o.subtotal,o.discount,o.source_created_at,o.meli_post_sale_json,o.meli_post_sale_checked_at,o.meli_refund_adjustment_json,
   COALESCE(SUM(oi.quantity*${ITEM_UNIT_COST_SQL}),0) AS product_cost,
+  COALESCE(SUM(oi.quantity*${ITEM_POSITIVE_COST_SQL}),0) AS positive_product_cost,
   COUNT(oi.id) AS item_count,
   SUM(CASE WHEN oi.id IS NOT NULL AND ${ITEM_COST_MISSING_SQL} THEN 1 ELSE 0 END) AS missing_product_costs
   FROM orders o LEFT JOIN order_items oi ON oi.user_id=o.user_id AND oi.provider=o.provider AND oi.external_order_id=o.external_order_id

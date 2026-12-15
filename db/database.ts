@@ -18,6 +18,7 @@ export type SubscriptionRecord = {
   current_period_start:string|null; current_period_end:string|null; created_at:string; updated_at:string;
   terms_version?:string|null; terms_accepted_at?:string|null; cancel_at_period_end?:boolean; canceled_at?:string|null; canceled_by?:string|null; past_due_since?:string|null; provider_amount?:number|null; provider_status?:string|null;
   pending_plan_id?:string|null; pending_billing_cycle?:string|null; pending_subscription_id?:string|null; pending_amount?:number|null;
+  checkout_plan_id?:string|null; checkout_billing_cycle?:string|null; checkout_subscription_id?:string|null; checkout_amount?:number|null; test_charge_sandbox?:boolean;
 };
 
 export type SyncedProduct = {
@@ -189,16 +190,33 @@ export async function getOrCreateSubscription(userId:string) {
     await database().prepare("INSERT INTO subscriptions (user_id,plan_id,status,billing_cycle,trial_ends_at,created_at,updated_at) VALUES (?,'free',?,'monthly',?,?,?)")
       .bind(userId,status,trialEndsAt,timestamp,timestamp).run();
     subscription=await database().prepare('SELECT * FROM subscriptions WHERE user_id=?').bind(userId).first<SubscriptionRecord>();
-  } else if (subscription.status==='active'&&subscription.cancel_at_period_end&&subscription.current_period_end&&new Date(subscription.current_period_end).getTime()<=now.getTime()) {
-    await database().prepare("UPDATE subscriptions SET plan_id='free',status='free',requested_plan_id=NULL,provider_subscription_id=NULL,updated_at=? WHERE user_id=?")
-      .bind(now.toISOString(),userId).run();
-    subscription={...subscription,plan_id:'free',status:'free',requested_plan_id:null,provider_subscription_id:null,updated_at:now.toISOString()};
+  } else if (subscription.status==='active'&&subscription.current_period_end&&new Date(subscription.current_period_end).getTime()<=now.getTime()&&(subscription.cancel_at_period_end||providerLapsed(subscription))) {
+    // Terminó el período pagado y no hay cobro vigente en el proveedor (baja, o un pago que nunca se
+    // aprobó): pasa a Gratis. Un pago todavía pendiente se conserva para activarlo si se aprueba.
+    const keep=subscription.provider_status==='pending'?subscription.provider_subscription_id:null;
+    await database().prepare("UPDATE subscriptions SET plan_id='free',status='free',requested_plan_id=NULL,provider_subscription_id=?,updated_at=? WHERE user_id=?")
+      .bind(keep,now.toISOString(),userId).run();
+    subscription={...subscription,plan_id:'free',status:'free',requested_plan_id:null,provider_subscription_id:keep,updated_at:now.toISOString()};
   } else if (subscription.status==='trialing'&&new Date(subscription.trial_ends_at).getTime()<=now.getTime()) {
     await database().prepare("UPDATE subscriptions SET plan_id='free',status='free',updated_at=? WHERE user_id=?")
       .bind(now.toISOString(),userId).run();
     subscription={...subscription,plan_id:'free',status:'free',updated_at:now.toISOString()};
   }
+  // Plan activado con un cobro de prueba de Shopify (tienda de desarrollo): no vale para una cuenta
+  // que también vende por otra tienda, así no se usa gratis con ventas reales.
+  if (subscription?.test_charge_sandbox&&['active','past_due'].includes(subscription.status)&&subscription.plan_id!=='free') {
+    const other=await database().prepare(`SELECT 1 AS found FROM integrations WHERE user_id=? AND status='connected' AND provider IN (${SANDBOX_BLOCKING_CHANNELS.map(()=>'?').join(',')}) LIMIT 1`).bind(userId,...SANDBOX_BLOCKING_CHANNELS).first<{found:number}>();
+    if (other) subscription={...subscription,plan_id:'free'};
+  }
   return subscription;
+}
+
+// Tiendas con ventas reales: con alguna conectada, un plan de cobro de prueba de Shopify no vale.
+export const SANDBOX_BLOCKING_CHANNELS=['tiendanube','mercadolibre'];
+
+// Suscripción paga sin cobro vigente en el proveedor: dada de baja, rechazada o nunca aprobada.
+function providerLapsed(subscription:Pick<SubscriptionRecord,'provider'|'provider_status'>) {
+  return ['mercadopago','shopify'].includes(subscription.provider||'')&&!['authorized','paused'].includes(subscription.provider_status||'');
 }
 
 export async function getOrderUsageLast30Days(userId:string) {
@@ -213,7 +231,9 @@ export async function saveRequestedPlan(userId:string,planId:string,billingCycle
   const subscription=await getOrCreateSubscription(userId);
   if (!subscription) return null;
   const now=new Date().toISOString();
-  await database().prepare('UPDATE subscriptions SET requested_plan_id=?,billing_cycle=?,terms_version=?,terms_accepted_at=?,cancel_at_period_end=FALSE,canceled_at=NULL,canceled_by=NULL,updated_at=? WHERE user_id=?')
+  // Es solo una preferencia: nunca activa un plan. Con un plan pago en curso no toca el ciclo ni la
+  // baja pedida (si no, un plan dado de baja no vencería nunca).
+  await database().prepare("UPDATE subscriptions SET requested_plan_id=?,billing_cycle=CASE WHEN status IN ('active','past_due') THEN billing_cycle ELSE ? END,terms_version=?,terms_accepted_at=?,cancel_at_period_end=CASE WHEN status IN ('active','past_due') THEN cancel_at_period_end ELSE FALSE END,canceled_at=CASE WHEN status IN ('active','past_due') THEN canceled_at ELSE NULL END,canceled_by=CASE WHEN status IN ('active','past_due') THEN canceled_by ELSE NULL END,updated_at=? WHERE user_id=?")
     .bind(planId,billingCycle,termsVersion,now,now,userId).run();
   return database().prepare('SELECT * FROM subscriptions WHERE user_id=?').bind(userId).first<SubscriptionRecord>();
 }
@@ -264,12 +284,15 @@ export async function createOAuthState(userId:string, provider:string, state:str
   await database().prepare("INSERT INTO oauth_states (state,user_id,provider,expires_at,created_at) VALUES (?,?,?,?,?)").bind(state,userId,provider,expires.toISOString(),created.toISOString()).run();
 }
 
-export async function consumeOAuthState(state:string, provider:string) {
+// Se usa una sola vez y en un solo paso: dos vueltas al mismo tiempo no pueden usar el mismo estado.
+// Con userId, solo lo consume la cuenta que lo creó.
+export async function consumeOAuthState(state:string, provider:string, userId?:string) {
   await ensureSchema();
-  const record = await database().prepare("SELECT user_id, expires_at FROM oauth_states WHERE state = ? AND provider = ?").bind(state,provider).first<{user_id:string;expires_at:string}>();
-  await database().prepare("DELETE FROM oauth_states WHERE state = ?").bind(state).run();
-  if (!record || new Date(record.expires_at).getTime() < Date.now()) return null;
-  return record.user_id;
+  const now = new Date().toISOString();
+  const record = userId
+    ? await database().prepare("DELETE FROM oauth_states WHERE state = ? AND provider = ? AND user_id = ? AND expires_at > ? RETURNING user_id").bind(state,provider,userId,now).first<{user_id:string}>()
+    : await database().prepare("DELETE FROM oauth_states WHERE state = ? AND provider = ? AND expires_at > ? RETURNING user_id").bind(state,provider,now).first<{user_id:string}>();
+  return record?.user_id||null;
 }
 
 export async function saveIntegration(input:{userId:string;provider:string;storeId:string;encryptedToken:string;iv:string;scopes:string}) {
@@ -1370,10 +1393,13 @@ export async function getLifetimeOrders(userId:string) {
 // --- Cobro de la suscripción con Mercado Pago ---
 // La persona eligió un plan y fue a Mercado Pago a cargar la tarjeta: queda pendiente.
 // Con Shopify es igual: queda pendiente hasta que la tienda aprueba el cobro en Shopify.
+// El plan, el ciclo y el monto quedan atados a esa suscripción del proveedor (checkout_*): al
+// aprobarse se activa ese plan y no otro. Con un plan pago en curso (por ejemplo dado de baja)
+// no se toca la baja: si el pago nuevo no se aprueba, el plan vence igual.
 export async function savePendingCheckout(userId:string,input:{planId:string;cycle:string;preapprovalId:string;amount:number;termsVersion:string;provider?:'mercadopago'|'shopify'}) {
   const now=new Date().toISOString();
-  await database().prepare("UPDATE subscriptions SET requested_plan_id=?,billing_cycle=?,provider=?,provider_subscription_id=?,provider_amount=?,provider_status='pending',terms_version=?,terms_accepted_at=?,cancel_at_period_end=FALSE,canceled_at=NULL,canceled_by=NULL,updated_at=? WHERE user_id=?")
-    .bind(input.planId,input.cycle,input.provider||'mercadopago',input.preapprovalId,input.amount,input.termsVersion,now,now,userId).run();
+  await database().prepare("UPDATE subscriptions SET requested_plan_id=?,billing_cycle=CASE WHEN status IN ('active','past_due') THEN billing_cycle ELSE ? END,provider=?,provider_subscription_id=?,provider_amount=?,provider_status='pending',checkout_plan_id=?,checkout_billing_cycle=?,checkout_subscription_id=?,checkout_amount=?,terms_version=?,terms_accepted_at=?,cancel_at_period_end=CASE WHEN status IN ('active','past_due') THEN cancel_at_period_end ELSE FALSE END,canceled_at=CASE WHEN status IN ('active','past_due') THEN canceled_at ELSE NULL END,canceled_by=CASE WHEN status IN ('active','past_due') THEN canceled_by ELSE NULL END,updated_at=? WHERE user_id=?")
+    .bind(input.planId,input.cycle,input.provider||'mercadopago',input.preapprovalId,input.amount,input.planId,input.cycle,input.preapprovalId,input.amount,input.termsVersion,now,now,userId).run();
 }
 
 // Cambio de plan de quien ya tiene uno pago: queda pendiente hasta que el proveedor lo aprueba.
@@ -1389,14 +1415,14 @@ export async function findSubscriptionByPendingChange(subscriptionId:string,prov
 
 // El proveedor aprobó el cambio: el plan nuevo reemplaza al anterior. Devuelve el id de la
 // suscripción anterior en el proveedor (para darla de baja en Mercado Pago).
-export async function applyPlanChange(userId:string,input:{subscriptionId:string;nextPaymentDate:string|null;amount?:number|null}) {
+export async function applyPlanChange(userId:string,input:{subscriptionId:string;nextPaymentDate:string|null;amount?:number|null;sandbox?:boolean}) {
   const before=await database().prepare('SELECT * FROM subscriptions WHERE user_id=? AND pending_subscription_id=?').bind(userId,input.subscriptionId).first<SubscriptionRecord>();
   if(!before)return null;
   const now=new Date().toISOString();
-  await database().prepare("UPDATE subscriptions SET status='active',plan_id=pending_plan_id,billing_cycle=COALESCE(pending_billing_cycle,billing_cycle),provider_subscription_id=pending_subscription_id,provider_amount=COALESCE(?,pending_amount,provider_amount),provider_status='authorized',current_period_end=COALESCE(?,current_period_end),past_due_since=NULL,cancel_at_period_end=FALSE,canceled_at=NULL,canceled_by=NULL,requested_plan_id=NULL,pending_plan_id=NULL,pending_billing_cycle=NULL,pending_subscription_id=NULL,pending_amount=NULL,updated_at=? WHERE user_id=? AND pending_subscription_id=?")
+  await database().prepare(`UPDATE subscriptions SET status='active',plan_id=pending_plan_id,billing_cycle=COALESCE(pending_billing_cycle,billing_cycle),provider_subscription_id=pending_subscription_id,provider_amount=COALESCE(?,pending_amount,provider_amount),provider_status='authorized',current_period_end=COALESCE(?,current_period_end),past_due_since=NULL,cancel_at_period_end=FALSE,canceled_at=NULL,canceled_by=NULL,requested_plan_id=NULL,checkout_plan_id=pending_plan_id,checkout_billing_cycle=COALESCE(pending_billing_cycle,billing_cycle),checkout_subscription_id=pending_subscription_id,checkout_amount=pending_amount,test_charge_sandbox=${input.sandbox===true?'TRUE':'FALSE'},pending_plan_id=NULL,pending_billing_cycle=NULL,pending_subscription_id=NULL,pending_amount=NULL,updated_at=? WHERE user_id=? AND pending_subscription_id=?`)
     .bind(input.amount??null,input.nextPaymentDate,now,userId,input.subscriptionId).run();
   const after=await database().prepare('SELECT * FROM subscriptions WHERE user_id=?').bind(userId).first<SubscriptionRecord>();
-  return {previousSubscriptionId:before.provider_subscription_id,previousPlanId:before.plan_id,subscription:after};
+  return {previousSubscriptionId:before.provider_subscription_id,previousPlanId:before.plan_id,previousProviderStatus:before.provider_status??null,subscription:after};
 }
 
 export async function clearPendingPlanChange(userId:string,subscriptionId?:string|null) {
@@ -1409,13 +1435,16 @@ export async function findSubscriptionByPreapproval(preapprovalId:string,provide
   return database().prepare('SELECT * FROM subscriptions WHERE provider=? AND provider_subscription_id=?').bind(provider,preapprovalId).first<SubscriptionRecord>();
 }
 
-// Aplica el estado que informa Mercado Pago. "authorized" activa el plan elegido; "paused"
-// (un cobro falló) deja el plan unos días con pago pendiente; "cancelled" termina el plan al
-// final del período pagado.
-export async function applyPreapprovalStatus(userId:string,input:{status:string;nextPaymentDate:string|null;amount?:number|null}) {
+// Aplica el estado que informa Mercado Pago. "authorized" activa el plan que se pagó (el atado a
+// esa suscripción al ir a pagar, nunca la preferencia guardada); "paused" (un cobro falló) deja el
+// plan unos días con pago pendiente; "cancelled" termina el plan al final del período pagado.
+// sandbox: el plan sale de un cobro de prueba de Shopify (ver getOrCreateSubscription).
+export async function applyPreapprovalStatus(userId:string,input:{status:string;nextPaymentDate:string|null;amount?:number|null;sandbox?:boolean}) {
   const now=new Date().toISOString();
   if(input.status==='authorized') {
-    await database().prepare("UPDATE subscriptions SET status='active',plan_id=COALESCE(requested_plan_id,plan_id),requested_plan_id=NULL,provider_status='authorized',current_period_start=COALESCE(current_period_start,?),current_period_end=COALESCE(?,current_period_end),past_due_since=NULL,provider_amount=COALESCE(?,provider_amount),updated_at=? WHERE user_id=?")
+    // Un pago nuevo aprobado (estaba pendiente) reemplaza una baja anterior; una renovación no la toca.
+    const fresh="provider_status='pending' AND checkout_subscription_id=provider_subscription_id";
+    await database().prepare(`UPDATE subscriptions SET status='active',plan_id=CASE WHEN checkout_subscription_id=provider_subscription_id AND checkout_plan_id IS NOT NULL THEN checkout_plan_id ELSE plan_id END,billing_cycle=CASE WHEN checkout_subscription_id=provider_subscription_id AND checkout_billing_cycle IS NOT NULL THEN checkout_billing_cycle ELSE billing_cycle END,cancel_at_period_end=CASE WHEN ${fresh} THEN FALSE ELSE cancel_at_period_end END,canceled_at=CASE WHEN ${fresh} THEN NULL ELSE canceled_at END,canceled_by=CASE WHEN ${fresh} THEN NULL ELSE canceled_by END,test_charge_sandbox=${input.sandbox===true?'TRUE':'FALSE'},requested_plan_id=NULL,provider_status='authorized',current_period_start=COALESCE(current_period_start,?),current_period_end=COALESCE(?,current_period_end),past_due_since=NULL,provider_amount=COALESCE(?,provider_amount),updated_at=? WHERE user_id=?`)
       .bind(now,input.nextPaymentDate,input.amount??null,now,userId).run();
   } else if(input.status==='paused') {
     await database().prepare("UPDATE subscriptions SET status=CASE WHEN status='active' THEN 'past_due' ELSE status END,provider_status='paused',past_due_since=COALESCE(past_due_since,?),updated_at=? WHERE user_id=?").bind(now,now,userId).run();
@@ -1447,11 +1476,13 @@ export async function saveProviderAmount(userId:string,amount:number) {
   await database().prepare('UPDATE subscriptions SET provider_amount=?,updated_at=? WHERE user_id=?').bind(amount,new Date().toISOString(),userId).run();
 }
 
-// Fin de la gracia o del período pagado: pasa a Gratis sin borrar datos.
+// Fin de la gracia o del período pagado: pasa a Gratis sin borrar datos. También vence un plan
+// cuyo cobro ya no está vigente en el proveedor (dado de baja, rechazado o nunca aprobado) aunque
+// no tenga marcada la baja.
 export async function expireLapsedSubscriptions(graceDays:number,now=new Date()) {
   const iso=now.toISOString(),graceStart=new Date(now.getTime()-graceDays*24*60*60*1000).toISOString();
-  const result=await database().prepare("UPDATE subscriptions SET status='free',plan_id='free',cancel_at_period_end=FALSE,past_due_since=NULL,updated_at=? WHERE (status='past_due' AND past_due_since<?) OR (status IN ('active','past_due') AND cancel_at_period_end=TRUE AND current_period_end IS NOT NULL AND current_period_end<?) RETURNING user_id")
-    .bind(iso,graceStart,iso).all<{user_id:string}>();
+  const result=await database().prepare("UPDATE subscriptions SET status='free',plan_id='free',cancel_at_period_end=FALSE,past_due_since=NULL,updated_at=? WHERE (status='past_due' AND past_due_since<?) OR (status IN ('active','past_due') AND cancel_at_period_end=TRUE AND current_period_end IS NOT NULL AND current_period_end<?) OR (status='active' AND provider IN ('mercadopago','shopify') AND COALESCE(provider_status,'') NOT IN ('authorized','paused') AND current_period_end IS NOT NULL AND current_period_end<?) RETURNING user_id")
+    .bind(iso,graceStart,iso,iso).all<{user_id:string}>();
   return result.results.map(row=>row.user_id);
 }
 

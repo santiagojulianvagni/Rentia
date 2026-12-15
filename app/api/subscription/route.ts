@@ -77,6 +77,11 @@ async function checkoutInfo(user:{id:string;email:string}):Promise<Checkout> {
   return {checkoutEnabled:checkoutEnabledFor(user.email),testMode:billingTestMode(),payerEmail:user.email,payments,billingProvider:'mercadopago'};
 }
 
+// Plan pago en curso con ese proveedor (vigente, con un cobro atrasado o dado de baja hasta el fin del período).
+function paidPeriod(subscription:{status:string;provider:string|null},provider:BillingProvider) {
+  return ['active','past_due'].includes(subscription.status)&&subscription.provider===provider;
+}
+
 const PlanBody=z.object({chargeId:z.unknown().optional(),action:z.unknown().optional(),planId:z.unknown().optional(),billingCycle:z.unknown().optional(),acceptTerms:z.unknown().optional(),confirmation:z.unknown().optional(),payerEmail:z.unknown().optional(),preapprovalId:z.unknown().optional()}).default({});
 
 export const GET=route({},async({user})=>{
@@ -99,9 +104,10 @@ export const POST=route({access:'manager',body:PlanBody,invalidBody:'invalid_pla
       const current=await getOrCreateSubscription(user.id);
       if (!current) throw new HttpError(404,'account_not_found');
       if (current.provider==='complimentary') throw new HttpError(409,'complimentary_plan');
-      // Con un plan pago vigente, elegir otro es un cambio de plan (el mismo plan y ciclo no).
-      const change=current.status==='active'&&current.provider_status==='authorized';
-      if (change&&current.plan_id===plan.id&&current.billing_cycle===cycle) throw new HttpError(409,'already_subscribed');
+      // Con un plan pago en curso (aunque esté dado de baja), elegir otro es un cambio de plan: queda
+      // pendiente y no toca el plan ni la baja hasta que se aprueba. El mismo plan y ciclo vigente, no.
+      const change=paidPeriod(current,'shopify');
+      if (change&&current.provider_status==='authorized'&&current.plan_id===plan.id&&current.billing_cycle===cycle) throw new HttpError(409,'already_subscribed');
       try {
         const charge=await createShopifyCheckout(user.id,{plan,cycle,change,returnUrl:`${publicOrigin()}/panel?section=plan&sh=volver`,termsVersion:TERMS_VERSION});
         return {ok:true,initPoint:charge.confirmationUrl,amount:charge.amount,currency:'USD'};
@@ -115,8 +121,8 @@ export const POST=route({access:'manager',body:PlanBody,invalidBody:'invalid_pla
     const current=await getOrCreateSubscription(user.id);
     if (!current) throw new HttpError(404,'account_not_found');
     if (current.provider==='complimentary') throw new HttpError(409,'complimentary_plan');
-    const change=current.status==='active'&&current.provider_status==='authorized'&&current.provider==='mercadopago';
-    if (change&&current.plan_id===plan.id&&current.billing_cycle===cycle) throw new HttpError(409,'already_subscribed');
+    const change=paidPeriod(current,'mercadopago');
+    if (change&&current.provider_status==='authorized'&&current.plan_id===plan.id&&current.billing_cycle===cycle) throw new HttpError(409,'already_subscribed');
     if (!change&&current.status==='active'&&current.provider_status==='authorized') throw new HttpError(409,'already_subscribed');
     const price=await planAmountArs(plan.id,cycle);
     if (!price) throw new HttpError(503,'exchange_rate_unavailable');
@@ -139,10 +145,13 @@ export const POST=route({access:'manager',body:PlanBody,invalidBody:'invalid_pla
     // Al volver de Mercado Pago o Shopify: se lee el estado real allá, no se confía en la dirección.
     const current=await getOrCreateSubscription(user.id);
     if (current?.provider==='shopify') {
-      try { await syncShopifyCharge(user.id,typeof body.chargeId==='string'&&body.chargeId?body.chargeId:null); } catch { throw new HttpError(502,'sync_failed'); }
+      let synced:Awaited<ReturnType<typeof syncShopifyCharge>>=null;
+      try { synced=await syncShopifyCharge(user.id,typeof body.chargeId==='string'&&body.chargeId?body.chargeId:null); } catch { throw new HttpError(502,'sync_failed'); }
       const subscription=await getOrCreateSubscription(user.id);
       const orders=await getOrderUsageLast30Days(user.id);
-      const message=subscription?.status==='active'&&subscription.provider_status==='authorized'?`¡Listo! Tu plan ${getPlan(subscription.plan_id).name} ya está activo. El cobro se suma a tu factura de Shopify.`:subscription?.provider_status==='pending'?'Shopify todavía no confirmó el cobro. Si ya lo aprobaste, se activa solo en unos minutos.':'No se aprobó el cobro en Shopify.';
+      // Cobro de prueba (tienda de desarrollo) que no activa un plan pago: ver testChargeGrant.
+      const testRefused=Boolean(synced?.testChargeRefused)||Boolean(subscription?.test_charge_sandbox&&subscription.status==='active'&&subscription.plan_id==='free');
+      const message=testRefused?'El cobro que aprobaste en Shopify es de prueba (tienda de desarrollo) y no activa un plan pago en una cuenta que también vende por Tiendanube o Mercado Libre.':subscription?.status==='active'&&subscription.provider_status==='authorized'?`¡Listo! Tu plan ${getPlan(subscription.plan_id).name} ya está activo. El cobro se suma a tu factura de Shopify.`:subscription?.provider_status==='pending'?'Shopify todavía no confirmó el cobro. Si ya lo aprobaste, se activa solo en unos minutos.':'No se aprobó el cobro en Shopify.';
       return {...serialize(user.id,subscription!,orders,true,await getOrderQuota(user.id),await checkoutInfo(user)),message};
     }
     const preapprovalId=typeof body.preapprovalId==='string'&&body.preapprovalId?body.preapprovalId:current?.provider_subscription_id;
@@ -183,6 +192,11 @@ export const POST=route({access:'manager',body:PlanBody,invalidBody:'invalid_pla
   const billingCycle=body.billingCycle==='annual'?'annual':'monthly';
   if (!plan||plan.id==='free'||!plansFor(await billingProvider(user.id)).includes(plan)) throw new HttpError(400,'invalid_plan');
   if (body.acceptTerms!==true) throw new HttpError(400,'terms_required');
+  // Guardar una preferencia es solo para quien todavía no paga. Con un plan pago en curso o un pago
+  // esperando aprobación, cambiar de plan pasa siempre por el checkout (y se activa lo que se paga).
+  const current=await getOrCreateSubscription(user.id);
+  if (!current) throw new HttpError(404,'account_not_found');
+  if (['active','past_due'].includes(current.status)||current.pending_subscription_id||(current.provider_status==='pending'&&current.provider_subscription_id)) throw new HttpError(409,'checkout_required');
   const subscription=await saveRequestedPlan(user.id,plan.id,billingCycle,TERMS_VERSION);
   if (!subscription) throw new HttpError(404,'account_not_found');
   const orders=await getOrderUsageLast30Days(user.id);

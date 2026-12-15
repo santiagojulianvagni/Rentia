@@ -83,7 +83,7 @@ export default function ProductDetail({ slug }: { slug: string }) {
     <section className="shell cta" data-reveal>
       <span className="tag" style={{ position: 'relative' }}>Tu tienda, con más claridad</span>
       <h2>Conocé tus números.<br/><em>Decidí con contexto.</em></h2>
-      <p>Conectá Tiendanube o Mercado Libre y sumá Meta Ads. Paso a paso.</p>
+      <p>Conectá Tiendanube, Shopify o Mercado Libre y sumá Meta Ads, Google Ads y TikTok Ads. Paso a paso.</p>
       <Link className="button" href="/registro" data-magnetic>Crear mi cuenta <ArrowRight aria-hidden="true"/></Link>
     </section>
     <SiteFooter/>

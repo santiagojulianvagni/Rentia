@@ -1,7 +1,7 @@
 'use client';
 
 import { useMemo, useState } from 'react';
-import { goalPlan, simulate, weeklySchedule, type ScheduleRule, type SimulationBase } from '../../lib/cashflow';
+import { goalPlan, NO_BREAK_EVEN_TEXT, noBreakEvenReason, simulate, weeklySchedule, type ScheduleRule, type SimulationBase } from '../../lib/cashflow';
 import { cashflowView, type CashflowData } from './use-cashflow';
 
 const monthLabel=new Intl.DateTimeFormat('es-AR',{month:'long',year:'numeric',timeZone:'UTC'});
@@ -106,9 +106,10 @@ export default function Cashflow({data,error,rules,money,onNavigate}:{data:Cashf
     <div className="p-head"><div><div className="p-eyebrow">CASHFLOW · {name.toUpperCase()}</div><h1>¿Cómo vas a <em>terminar el mes?</em></h1><p>Cuánto tenés que vender para cubrir tus gastos fijos, qué plata está por entrar y cómo cerrarías {monthName} si seguís al ritmo de los últimos 14 días.</p></div></div>
     {error?<div className="p-empty" role="alert">No pudimos cargar el mes. Probá de nuevo en unos minutos.</div>
     :!view||!data?<div className="p-empty" role="status">Calculando tu mes…</div>
-    :(()=>{const r=view.result;const progress=r.breakEven?Math.min(100,view.revenue/r.breakEven*100):0;return <>
+    :(()=>{const r=view.result;const progress=r.breakEven?Math.min(100,view.revenue/r.breakEven*100):0;const noBreakEven=noBreakEvenReason(r);return <>
       {r.fixed<=0&&<div className="p-notice p-warning" role="status"><div><b>Cargá tus gastos fijos</b><p>Alquiler, sueldos, herramientas, contador: con ellos calculamos cuánto necesitás vender para no perder plata. Si les ponés el día de pago, aparecen en el calendario.</p></div><button type="button" className="p-btn p-small p-primary" onClick={()=>onNavigate('configuracion')}>Cargar gastos fijos</button></div>}
       {view.incomplete&&<div className="p-note">Cálculo provisorio: hay órdenes de este mes con costos sin cargar. <button type="button" className="p-linkBtn" onClick={()=>onNavigate('calidad')}>Ver qué falta</button></div>}
+      {(noBreakEven==='publicidad'||noBreakEven==='costos')&&<div className="p-notice p-warning" role="status"><div><b>Con el margen de hoy no hay punto de equilibrio</b><p>{NO_BREAK_EVEN_TEXT[noBreakEven]}</p></div><button type="button" className="p-btn p-small" onClick={()=>onNavigate(noBreakEven==='publicidad'?'publicidad':'costos')}>{noBreakEven==='publicidad'?'Ver publicidad':'Ver costos'}</button></div>}
       {r.breakEven!==null&&<div className={`p-card p-reveal p-cashHero p-${r.status}`}>
         <span className="p-eyebrowS">PUNTO DE EQUILIBRIO</span>
         <h2>{r.status==='cubierto'?`¡Ya cubriste los gastos fijos de ${monthName}!`:r.status==='en-camino'?`Vas bien: los cubrís alrededor del ${r.breakEvenDay?dayLabel.format(asDate(r.breakEvenDay)):'fin de mes'}`:`A este ritmo te faltarían ${money(r.shortfall)}`}</h2>
@@ -117,8 +118,8 @@ export default function Cashflow({data,error,rules,money,onNavigate}:{data:Cashf
         <div className="p-cashBarLabels"><span>{Math.round(progress)}% cubierto</span><span>Día {r.elapsed} de {r.totalDays}</span></div>
       </div>}
       <div className="p-grid p-g4" style={{marginBottom:16}}>
-        <div className="p-card p-kpi p-reveal"><small><span className="p-kpiLabel">Punto de equilibrio</span></small><b className="p-mono">{r.breakEven!==null?money(r.breakEven):'—'}</b><span className="p-sub">Facturación necesaria en el mes</span></div>
-        <div className={`p-card p-kpi p-reveal ${r.remaining?'p-tone-a':''}`} style={{'--i':1} as React.CSSProperties}><small><span className="p-kpiLabel">Te falta vender</span></small><b className="p-mono">{r.remaining!==null?money(r.remaining):'—'}</b><span className="p-sub">{r.perDay!==null&&r.remaining?`${money(r.perDay)} por día`:r.status==='cubierto'?'Ya lo superaste':'Sin datos suficientes'}</span></div>
+        <div className="p-card p-kpi p-reveal"><small><span className="p-kpiLabel">Punto de equilibrio</span></small><b className="p-mono">{r.breakEven!==null?money(r.breakEven):'—'}</b><span className="p-sub">{noBreakEven==='publicidad'||noBreakEven==='costos'?'No existe con el margen de hoy':noBreakEven==='sin-gastos-fijos'?'Cargá tus gastos fijos':'Facturación necesaria en el mes'}</span></div>
+        <div className={`p-card p-kpi p-reveal ${r.remaining?'p-tone-a':''}`} style={{'--i':1} as React.CSSProperties}><small><span className="p-kpiLabel">Te falta vender</span></small><b className="p-mono">{r.remaining!==null?money(r.remaining):'—'}</b><span className="p-sub">{r.perDay!==null&&r.remaining?`${money(r.perDay)} por día`:r.status==='cubierto'?'Ya lo superaste':noBreakEven==='publicidad'?'La publicidad se lleva más de lo que dejan las ventas':noBreakEven==='costos'?'Las ventas no cubren sus costos':noBreakEven?NO_BREAK_EVEN_TEXT[noBreakEven]:'Sin datos suficientes'}</span></div>
         <div className="p-card p-kpi p-reveal" style={{'--i':2} as React.CSSProperties}><small><span className="p-kpiLabel">Facturación proyectada</span></small><b className="p-mono">{money(r.projectedRevenue)}</b><span className="p-sub">Al ritmo de {money(r.pace)} por día</span></div>
         <div className={`p-card p-kpi p-reveal ${r.projectedProfit!==null&&r.projectedProfit<0?'p-tone-r':'p-hero'}`} style={{'--i':3} as React.CSSProperties}><small><span className="p-kpiLabel">Ganancia proyectada</span></small><b className="p-mono">{r.projectedProfit!==null?money(r.projectedProfit):'—'}</b><span className="p-sub">Después de gastos fijos</span></div>
       </div>
@@ -132,8 +133,9 @@ export default function Cashflow({data,error,rules,money,onNavigate}:{data:Cashf
             {receivables&&receivables.mercadolibre.orders>0&&<li><span>Mercado Libre · al entregar</span><small className="p-sub">{receivables.mercadolibre.orders} en camino</small><b className="p-mono">{money(receivables.mercadolibre.amount)}</b></li>}
             {receivables&&(pendingPagoNube>0||receivables.mercadolibre.amount>0)?<li><span><b>Total por cobrar</b></span><b className="p-mono">{money(pendingPagoNube+receivables.mercadolibre.amount)}</b></li>:<li><span className="p-sub" style={{whiteSpace:'normal'}}>No hay cobros pendientes de Pago Nube ni ventas de Mercado Libre en camino.</span></li>}
           </ul>
-          {receivables&&!receivables.payoutDays&&<p className="p-sub" style={{margin:'10px 0 0'}}>Para estimar los cobros de Pago Nube, configurá el plazo de acreditación en <button type="button" className="p-linkBtn" onClick={()=>onNavigate('configuracion')}>Envíos y comisiones</button>.</p>}
+          {receivables&&!receivables.payoutDays&&<p className="p-sub" style={{margin:'10px 0 0'}}>{(receivables.pagoNubeUnscheduled||0)>0?`${receivables.pagoNubeUnscheduled===1?'1 venta reciente con Pago Nube todavía no tiene':`${receivables.pagoNubeUnscheduled} ventas recientes con Pago Nube todavía no tienen`} fecha de cobro. `:''}Para estimar los cobros de Pago Nube, configurá el plazo de acreditación en <button type="button" className="p-linkBtn" onClick={()=>onNavigate('configuracion')}>Envíos y comisiones</button>.</p>}
           {receivables&&receivables.otherOrders>0&&<p className="p-sub" style={{margin:'10px 0 0'}}>{receivables.otherOrders} {receivables.otherOrders===1?'venta reciente se cobró':'ventas recientes se cobraron'} con otros medios (transferencia, efectivo u otros procesadores): no conocemos su fecha.</p>}
+          {receivables&&(receivables.mercadoPagoOrders||0)>0&&<p className="p-sub" style={{margin:'10px 0 0'}}>{receivables.mercadoPagoOrders===1?'1 venta reciente se cobró con Mercado Pago: la acredita Mercado Pago según tu plazo ahí, así que no la sumamos acá.':`${receivables.mercadoPagoOrders} ventas recientes se cobraron con Mercado Pago: las acredita Mercado Pago según tu plazo ahí, así que no las sumamos acá.`}</p>}
         </div>
       </div>
       <div className="p-card p-reveal" style={{marginBottom:16}}>

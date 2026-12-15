@@ -62,8 +62,31 @@ export function cashflow(input:CashflowInput) {
     if(extra<=daysLeft)breakEvenDay=new Date(time(input.today)+extra*DAY).toISOString().slice(0,10);
   }
   const status:CashflowStatus=breakEven===null?'sin-datos':metrics.revenue>=breakEven?'cubierto':projectedRevenue>=breakEven?'en-camino':'en-riesgo';
-  return {month,totalDays,elapsed,daysLeft,fixed,fixedItems,margin,breakEven,pace,projectedRevenue,profitSoFar,projectedProfit,remaining,perDay,averageOrder,ordersNeeded,breakEvenDay,status,shortfall:breakEven!==null&&projectedRevenue<breakEven?breakEven-projectedRevenue:0};
+  // Margen antes de publicidad: dice si la pérdida viene de los anuncios o de los costos de lo que se vende.
+  const marginBeforeAds=margin!==null&&metrics.revenue>0?margin+ads/metrics.revenue:null;
+  return {month,totalDays,elapsed,daysLeft,fixed,fixedItems,margin,marginBeforeAds,breakEven,pace,projectedRevenue,profitSoFar,projectedProfit,remaining,perDay,averageOrder,ordersNeeded,breakEvenDay,status,shortfall:breakEven!==null&&projectedRevenue<breakEven?breakEven-projectedRevenue:0};
 }
+
+// Por qué no hay punto de equilibrio, para no decir "sin datos" cuando los datos alcanzan:
+// - sin-ventas: todavía no hay facturación en el mes.
+// - sin-gastos-fijos: no hay gastos fijos cargados (no hay nada que cubrir).
+// - publicidad: antes de publicidad cada venta deja plata, pero los anuncios se llevan más.
+// - costos: ya antes de publicidad las ventas no cubren sus propios costos.
+export type NoBreakEvenReason='sin-ventas'|'sin-gastos-fijos'|'publicidad'|'costos';
+export function noBreakEvenReason(result:{margin:number|null;marginBeforeAds?:number|null;fixed:number;breakEven:number|null}):NoBreakEvenReason|null {
+  if(result.breakEven!==null)return null;
+  if(result.margin===null)return 'sin-ventas';
+  if(result.margin<=0)return result.marginBeforeAds!==null&&result.marginBeforeAds!==undefined&&result.marginBeforeAds>0?'publicidad':'costos';
+  return result.fixed>0?null:'sin-gastos-fijos';
+}
+
+// Frase corta para cada motivo (Cashflow y meta del mes usan la misma).
+export const NO_BREAK_EVEN_TEXT:Record<NoBreakEvenReason,string>={
+  'sin-ventas':'Todavía no hay ventas este mes.',
+  'sin-gastos-fijos':'Cargá tus gastos fijos para calcularlo.',
+  publicidad:'Este mes la publicidad se lleva más de lo que dejan las ventas: con el margen de hoy no hay punto de equilibrio. Revisá el gasto en anuncios.',
+  costos:'Este mes los costos de lo que vendés superan lo que facturás: con el margen de hoy no hay punto de equilibrio. Revisá precios y costos.',
+};
 
 // Calendario de las próximas semanas (bloques de 7 días desde hoy).
 // Entradas: cobros pendientes de ventas ya hechas y el margen de las ventas nuevas al ritmo

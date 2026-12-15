@@ -20,7 +20,7 @@ export function GuideSections({sections}:{sections:GuideSection[]}) {
   </article>)}</>;
 }
 
-export function GuideCta({title='Mirá la ganancia real de tu tienda',text='Conectá Tiendanube, Mercado Libre y Meta Ads. 14 días gratis, sin tarjeta.'}:{title?:string;text?:string}) {
+export function GuideCta({title='Mirá la ganancia real de tu tienda',text='Conectá Tiendanube, Shopify o Mercado Libre y sumá tu publicidad de Meta, Google y TikTok. 14 días gratis, sin tarjeta.'}:{title?:string;text?:string}) {
   return <aside className="guideCta">
     <div><b>{title}</b><p>{text}</p></div>
     <Link className="button" href="/registro?ref=blog">Crear mi cuenta gratis <ArrowRight aria-hidden="true"/></Link>

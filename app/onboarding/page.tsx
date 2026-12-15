@@ -8,7 +8,7 @@ import { BUSINESS_CATEGORIES, GOAL_SECTION, MAIN_GOALS, MONTHLY_ORDERS, SUGGESTE
 import SignedOutCard, { StatusCard } from '../../components/signed-out-card';
 import { NEXT_KEY } from '../../lib/after-onboarding';
 
-type Step='checking'|'store'|'channels'|'connections';
+type Step='checking'|'store'|'channels'|'connections'|'install';
 type Channel='tiendanube'|'shopify'|'mercadolibre';
 type BootstrapResult={organizationId:string;needsChannels?:boolean;error?:string};
 
@@ -57,19 +57,44 @@ export default function Onboarding() {
       .then(data=>{ if(data?.pending){ setInstallStore(data.storeName||''); if(data.provider==='shopify') setInstallProvider('shopify'); if(data.storeName) setStore(current=>current||(data.storeName!.charAt(0).toLocaleUpperCase('es-AR')+data.storeName!.slice(1))); } }).catch(()=>undefined);
   },[]);
 
-  // Conecta la tienda que quedó en espera. Devuelve true si ya redirigió.
+  // Una tienda que quedó en espera nunca se conecta sola: la persona ve cuál es y confirma con un
+  // botón (alguien podría haber dejado su tienda en espera en este navegador con un link).
+  // Devuelve true si se muestra la confirmación.
+  const [installChoice,setInstallChoice]=useState<{needsChannels?:boolean;storeName:string;provider:'tiendanube'|'shopify'}|null>(null);
+  const [installError,setInstallError]=useState('');
   async function finishInstall(needsChannels?:boolean) {
+    const pending=await fetch('/api/integrations/tiendanube/claim',{cache:'no-store'}).then(response=>response.ok?response.json() as Promise<{pending?:boolean;storeName?:string|null;provider?:string}>:null).catch(()=>null);
+    if (!pending?.pending) return false;
+    setInstallChoice({needsChannels,storeName:pending.storeName||'',provider:pending.provider==='shopify'?'shopify':'tiendanube'});
+    setStep('install');
+    return true;
+  }
+  async function confirmInstall() {
+    if (saving||!installChoice) return;setSaving(true);setInstallError('');
     try {
       const result=await onboardingRequest<{claimed:boolean;automatic?:boolean;reason?:string;provider?:string}>('/api/integrations/tiendanube/claim',{});
       if (result.claimed) {
         const provider=result.provider==='shopify'?'shopify':'tiendanube';
-        if (needsChannels&&provider==='tiendanube') await onboardingRequest('/api/settings',{type:'channels',channels:['tiendanube']}).catch(()=>undefined);
+        if (installChoice.needsChannels&&provider==='tiendanube') await onboardingRequest('/api/settings',{type:'channels',channels:['tiendanube']}).catch(()=>undefined);
         window.location.assign(`/panel?section=integraciones&connected=${provider}${result.automatic?'':'&automation=pending'}`);
-        return true;
+        return;
       }
-      if (result.reason==='store_already_connected') { window.location.assign('/panel?section=integraciones&error=store_already_connected'); return true; }
-    } catch { /* sin instalación en espera o sin permiso para conectar: sigue el onboarding normal */ }
-    return false;
+      if (result.reason==='store_already_connected') { window.location.assign('/panel?section=integraciones&error=store_already_connected'); return; }
+      continueWithoutInstall();
+    } catch { setInstallError('No pudimos conectar la tienda. Revisá tu conexión y volvé a intentarlo.'); }
+    finally { setSaving(false); }
+  }
+  // "Ahora no": se descarta la tienda en espera y sigue el onboarding normal.
+  async function skipInstall() {
+    if (saving) return;setSaving(true);
+    await fetch('/api/integrations/tiendanube/claim',{method:'DELETE'}).catch(()=>undefined);
+    setSaving(false);
+    continueWithoutInstall();
+  }
+  function continueWithoutInstall() {
+    setInstallStore(null);
+    if (installChoice?.needsChannels) { setInstallChoice(null); setStep('channels'); return; }
+    window.location.assign(landing());
   }
 
   async function activateStore(data:BootstrapResult) {
@@ -160,6 +185,11 @@ export default function Onboarding() {
   const sessionReady=isLoaded&&isSignedIn;
   if (step==='checking') return <main className="onboardingPage"><header className="onboardingNav"><Link className="brand" href="/"><span className="brandMark"><img src="/favicon.svg" alt=""/></span>Rentia</Link><span>{sessionReady?'Preparando tu espacio de trabajo':'Primeros pasos'}</span></header>{error?<StatusCard tone="error" tag="ALGO SE TRABÓ" title="No pudimos terminar de preparar tu cuenta" text={<>{error} No es tu culpa y tus datos están a salvo.</>} actions={<><button type="button" className="signedOutPrimary" onClick={()=>setAttempt(current=>current+1)}>Reintentar</button><Link className="signedOutSecondary" href="/ingresar">Volver al ingreso</Link></>} note={<>Si sigue pasando, escribinos a <a href="mailto:hola@rentiaapp.com">hola@rentiaapp.com</a> y lo resolvemos.</>}/>:sessionReady?<StatusCard busy tag="PREPARANDO TU ESPACIO" title="Estamos armando tu cuenta" text="Tarda unos segundos. Después te pedimos el nombre de tu tienda y listo."/>:<StatusCard busy tag="UN MOMENTO" title="Cargando…" text="Estamos revisando tu sesión."/>}</main>;
 
+  if (step==='install'&&installChoice) {
+    const label=installChoice.provider==='shopify'?'Shopify':'Tiendanube';
+    return <main className="onboardingPage"><header className="onboardingNav"><Link className="brand" href="/"><span className="brandMark"><img src="/favicon.svg" alt=""/></span>Rentia</Link><span>Primeros pasos</span></header><StatusCard tone={installError?'error':'default'} tag="TIENDA EN ESPERA" title="¿Conectamos esta tienda a tu cuenta?" text={installError||`Instalaste Rentia en ${installChoice.storeName||'una tienda'} desde ${label}. Conectala solo si es tu tienda: Rentia va a leer sus ventas, productos y costos en esta cuenta.`} actions={<><button type="button" className="signedOutPrimary" disabled={saving} onClick={()=>void confirmInstall()}>{saving?'Conectando…':'Conectar esta tienda'}</button><button type="button" className="signedOutSecondary" disabled={saving} onClick={()=>void skipInstall()}>Ahora no</button></>}/></main>;
+  }
+
   const progress=step==='store'?1:step==='channels'?2:3;
 
   return <main className="onboardingPage">
@@ -169,7 +199,7 @@ export default function Onboarding() {
       <div className="progress" aria-hidden="true"><i className="done"/><i className={progress>=2?'done':'active'}/><i className={progress>=3?'done':step==='channels'?'active':''}/></div>
       {step==='store'?<div className="obGrid">
         <div>
-          <span className="tag">TU ESPACIO DE TRABAJO</span><h1>Contanos sobre tu tienda</h1><p className="onboardingLead">{installStore!==null?<>Ya conectamos {installStore?<b>{installStore}</b>:'tu tienda'} desde {installLabel}. Completá estos datos y entrás a tu panel.</>:'Con estos datos adaptamos Rentia a tu negocio. Te lleva menos de un minuto.'}</p>
+          <span className="tag">TU ESPACIO DE TRABAJO</span><h1>Contanos sobre tu tienda</h1><p className="onboardingLead">{installStore!==null?`Instalaste Rentia en ${installStore||'tu tienda'} desde ${installLabel}. Completá estos datos y después confirmás la conexión.`:'Con estos datos adaptamos Rentia a tu negocio. Te lleva menos de un minuto.'}</p>
           <form className="obForm" onSubmit={createStore}>
             <div className="obRow"><label><span>Tu nombre</span><input value={name} onChange={event=>setName(event.target.value)} placeholder="Martina García" autoComplete="name" required/></label><label><span>Nombre de la tienda</span><input value={store} onChange={event=>setStore(event.target.value)} placeholder="Casa Norte" required/></label></div>
             <fieldset className="obChips"><legend>¿Qué vendés?</legend><div>{BUSINESS_CATEGORIES.map(([id,label])=><button key={id} type="button" aria-pressed={category===id} className={category===id?'on':undefined} onClick={()=>setCategory(id)}>{label}</button>)}</div></fieldset>
@@ -184,7 +214,7 @@ export default function Onboarding() {
         <aside className="obPreview" aria-label="Vista previa">
           <div className="obHello"><img className="obMascot" src="/mascota/canguro-saluda-oscuro.svg" alt="Renti" width={112} height={140}/><p className="obBubble">Hola, soy <b>Renti</b>. Te voy a ayudar a ver cuánto ganás de verdad.</p></div>
           <div className="obCard"><small>Así va a verse en Rentia</small><div className="obStore"><i aria-hidden="true">{(store.trim()||'T').charAt(0).toLocaleUpperCase('es-AR')}</i><b>{store.trim()||'Tu tienda'}</b></div><div className="obTiles"><div><small>Ganancia real</small><b>$ —</b></div><div><small>Margen</small><b>— %</b></div></div></div>
-          <ul className="obCard obChecklist">{installStore!==null?<><li className="done">{installLabel} conectada</li><li className="now">Importando hasta 12 meses de ventas</li></>:<li className="now">Después conectás Tiendanube, Shopify o Mercado Libre</li>}<li>Cargar el costo de tus productos</li>{monthlyOrders&&<li className="plan">Plan sugerido para tu volumen: <b>{SUGGESTED_PLAN[monthlyOrders]}</b></li>}</ul>
+          <ul className="obCard obChecklist">{installStore!==null?<><li className="now">{`Confirmar la conexión con ${installLabel}`}</li><li>Importar hasta 12 meses de ventas</li></>:<li className="now">Después conectás Tiendanube, Shopify o Mercado Libre</li>}<li>Cargar el costo de tus productos</li>{monthlyOrders&&<li className="plan">Plan sugerido para tu volumen: <b>{SUGGESTED_PLAN[monthlyOrders]}</b></li>}</ul>
         </aside>
       </div>
       :step==='channels'?<>

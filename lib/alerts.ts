@@ -45,11 +45,14 @@ export function buildAlerts(input:AlertInput):BusinessAlert[] {
   if(input.shippingRuleChange){const rule=input.shippingRuleChange;alerts.push({id:`meli-shipping-rule-${rule.threshold}`,kind:'warning',icon:'🚚',title:`Mercado Libre cambió el envío gratis obligatorio a ${money(rule.threshold)}`,detail:`Ahora es desde ${money(rule.threshold)} (antes, desde ${money(rule.previous)}). Mirá en el simulador cuánto te queda con tus precios.`,action:'Simular precios',section:'precio-meli'});}
   if(input.missingCosts>0)alerts.push({id:'costs',kind:'danger',icon:'$',title:`${input.missingCosts} SKU sin costo`,detail:'La ganancia de las órdenes con estos productos puede estar sobreestimada.',action:'Completar costos',section:'costos'});
 
-  const losingCampaigns=input.campaigns.filter(row=>row.verdict==='pierde'&&row.spend>=settings.campaignMinSpend);
+  // Solo las campañas activas: una pausada ya no deja nada para hacer. Las pausadas que perdieron se mencionan aparte.
+  const losers=input.campaigns.filter(row=>row.verdict==='pierde'&&row.spend>=settings.campaignMinSpend).sort((a,b)=>(a.profit||0)-(b.profit||0));
+  const losingCampaigns=losers.filter(row=>row.active),pausedLosers=losers.filter(row=>!row.active);
   if(losingCampaigns.length) {
     const worst=losingCampaigns[0];
     const lost=losingCampaigns.reduce((sum,row)=>sum+(row.profit||0),0);
-    alerts.push({id:'campaigns',kind:'danger',icon:'↘',title:`${losingCampaigns.length} campaña${losingCampaigns.length===1?' pierde':'s pierden'} plata`,detail:`En conjunto, ${money(Math.abs(lost))} estimados. La que más pierde es ${worst.name}: ${money(Math.abs(worst.profit||0))}.`,action:'Ver ganancia por campaña',section:'publicidad'});
+    const paused=pausedLosers.length?` Además, ${pausedLosers.length===1?'1 campaña ya pausada perdió':`${pausedLosers.length} campañas ya pausadas perdieron`} ${money(Math.abs(pausedLosers.reduce((sum,row)=>sum+(row.profit||0),0)))}.`:'';
+    alerts.push({id:'campaigns',kind:'danger',icon:'↘',title:`${losingCampaigns.length} campaña${losingCampaigns.length===1?' activa pierde':'s activas pierden'} plata`,detail:`En conjunto, ${money(Math.abs(lost))} estimados. La que más pierde es ${worst.name}: ${money(Math.abs(worst.profit||0))}. Pausala o bajale el presupuesto.${paused}`,action:'Ver ganancia por campaña',section:'publicidad'});
   }
 
   const losingProducts=input.products.filter(row=>row.units_sold>0&&row.profit<0).sort((a,b)=>a.profit-b.profit);
