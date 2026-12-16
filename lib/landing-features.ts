@@ -1,0 +1,198 @@
+// Páginas de cada función del menú "Producto" (además de las 4 principales de landing-products).
+// Mismo formato: qué es, beneficios, cómo funciona en 3 pasos, una tarjeta de ejemplo y preguntas.
+// Solo lo que Rentia hace de verdad hoy.
+
+export type FeatureTone = 'ok' | 'bad' | 'warn' | 'cyan';
+export type FeatureVisual = {
+  title: string;
+  badge: string;
+  rows: Array<[string, string, FeatureTone?]>;
+  foot: [string, string, FeatureTone?];
+};
+export type LandingFeature = {
+  slug: string; label: string; short: string; tag: string; title: string;
+  heading: [string, string]; description: string; benefits: [string, string, string];
+  stepsTitle: string; steps: Array<[string, string]>; insight: string;
+  questions: Array<[string, string]>; visual: FeatureVisual; isNew?: boolean;
+};
+
+export const landingFeatures: LandingFeature[] = [
+  {
+    slug: 'facturacion-arca', label: 'Facturación ARCA', short: 'Facturación', tag: 'FACTURACIÓN ELECTRÓNICA', isNew: true,
+    title: 'Facturación electrónica con ARCA para tu tienda',
+    heading: ['Cada venta cobrada,', 'facturada sola.'],
+    description: 'Rentia factura en ARCA las ventas cobradas de Tiendanube, Shopify y Mercado Libre, arma el PDF con el código QR y se lo hace llegar al comprador. Vos elegís qué se factura y revisás antes de que salga.',
+    benefits: ['Factura B y C con su CAE, notas de crédito y PDF con QR.', 'Mail al comprador con el nombre de tu tienda; en Mercado Libre, la factura se sube a la venta.', 'Nada se factura dos veces: Rentia revisa si la venta ya tiene factura.'],
+    stepsTitle: 'Configurás una vez. Después se factura solo.',
+    steps: [
+      ['Poné tu CUIT', 'Rentia lee de ARCA tu razón social, tu domicilio y cómo estás inscripto. No escribís nada más.'],
+      ['Dale permiso a Rentia', 'Un trámite de 2 minutos en ARCA, con tu clave fiscal, y un punto de venta solo para Rentia. Nunca te pedimos la clave.'],
+      ['Elegí qué facturar', 'Los canales y desde qué fecha. Las primeras facturas las aprobás vos; después puede ser automático.'],
+    ],
+    insight: 'Lo que no cierra no se factura: si los productos no suman lo cobrado o el comprador cargó datos de empresa, la venta queda para que la revises.',
+    questions: [
+      ['¿Qué facturas hace?', 'Factura B (si sos responsable inscripto y le vendés a consumidor final) y Factura C (si sos monotributista o exento), con sus notas de crédito. La Factura A llega más adelante.'],
+      ['¿Y si ya facturo con otro sistema?', 'Elegís qué canales factura Rentia. En Mercado Libre, además, Rentia se fija si la venta ya tiene factura de su facturador o de otro sistema y no la vuelve a hacer.'],
+      ['¿Ya puedo usarlo?', 'Lo estamos habilitando tienda por tienda. Si te interesa, escribinos y te avisamos cuando esté listo para la tuya.'],
+    ],
+    visual: { title: 'Venta #1046 · Crema hidratante', badge: 'Factura B', rows: [['Venta cobrada en Tiendanube', '$ 49.800', 'cyan'], ['Factura B 00005-00000043', 'Autorizada', 'ok'], ['PDF con código QR', 'Listo', 'ok'], ['Mail al comprador', 'Enviado', 'ok']], foot: ['CAE', '76501234567890'] },
+  },
+  {
+    slug: 'estado-de-resultados', label: 'Estado de resultados', short: 'Resultados', tag: 'FINANZAS',
+    title: 'Estado de resultados mensual de tu tienda',
+    heading: ['Tu mes, en una', 'sola hoja.'],
+    description: 'Facturación, costo de productos, envíos, comisiones, impuestos, publicidad y gastos fijos, mes por mes y comparado con el anterior. Listo para descargar en Excel o PDF y mandarle a tu contador.',
+    benefits: ['Cada costo con su porcentaje sobre la facturación.', 'Comparación con el mes anterior y detalle por canal.', 'Descarga en Excel y PDF.'],
+    stepsTitle: 'De las ventas al resultado del mes.',
+    steps: [['Conectá tus canales', 'Las ventas llegan solas desde tu tienda, tu marketplace y tu publicidad.'], ['Completá tus costos', 'Productos, envíos, comisiones y tus gastos fijos del mes, como alquiler o sueldos.'], ['Mirá y descargá', 'El resultado neto del mes, cuánto se lleva cada costo y el archivo para tu contador.']],
+    insight: 'Si la ganancia baja, el estado de resultados te muestra qué costo creció: publicidad, envíos o el costo de los productos.',
+    questions: [['¿Reemplaza a mi contador?', 'No. Es una lectura de gestión de tu tienda para decidir mejor; no presenta impuestos.'], ['¿Puedo ver meses anteriores?', 'Sí, cualquier mes con datos, comparado con el anterior.'], ['¿Qué pasa si falta un costo?', 'El resultado se marca como provisorio y te decimos qué falta completar.']],
+    visual: { title: 'Estado de resultados · noviembre', badge: 'Cerrado', rows: [['Facturación', '$ 14.620.000'], ['Costo de productos', '-$ 4.970.800', 'bad'], ['Envíos y comisiones', '-$ 2.483.400', 'bad'], ['Publicidad', '-$ 3.101.000', 'bad']], foot: ['Resultado neto', '$ 3.426.800', 'ok'] },
+  },
+  {
+    slug: 'flujo-de-caja', label: 'Flujo de caja', short: 'Flujo de caja', tag: 'CASHFLOW',
+    title: 'Flujo de caja y punto de equilibrio de tu tienda',
+    heading: ['Sabé cuánta plata', 'vas a tener.'],
+    description: 'Tu punto de equilibrio del mes, la proyección de cierre, lo que tenés por cobrar y un calendario semanal con lo que entra y lo que sale. Con tus cuentas cargadas, arranca desde tu plata de hoy.',
+    benefits: ['Punto de equilibrio y cuánto te falta vender por día.', 'Calendario de plata por semana, con cobros y pagos.', 'Plata disponible: Mercado Pago, banco, dólares y efectivo.'],
+    stepsTitle: 'Tu plata, semana a semana.',
+    steps: [['Cargá tus gastos fijos', 'Alquiler, sueldos, servicios: lo que pagás todos los meses.'], ['Sumá tus cuentas', 'Cuánto tenés hoy en cada cuenta, en pesos o en dólares.'], ['Mirá las próximas semanas', 'Cobros pendientes, pagos programados e importaciones, con el saldo de cada semana.']],
+    insight: 'El punto de equilibrio depende de tu margen después de publicidad: si los anuncios se llevan casi todo, tenés que vender mucho más para cubrir los mismos gastos fijos.',
+    questions: [['¿Cómo se calcula el punto de equilibrio?', 'Tus gastos fijos del mes divididos por lo que te queda de cada venta después de productos, envíos, comisiones, impuestos y publicidad.'], ['¿De dónde salen los cobros pendientes?', 'De tus ventas: Pago Nube según el plazo que configures y Mercado Libre según lo que informa.'], ['¿Se conecta a mi banco?', 'No. Las cuentas las cargás vos; así no compartís accesos bancarios.']],
+    visual: { title: 'Punto de equilibrio · diciembre', badge: 'Día 16 de 31', rows: [['Vendido hasta hoy', '$ 6.840.000', 'cyan'], ['Punto de equilibrio', '$ 9.200.000'], ['Te falta vender', '$ 157.300 por día', 'warn'], ['Proyección de cierre', '$ 10.950.000', 'ok']], foot: ['Ganancia proyectada', '$ 612.000', 'ok'] },
+  },
+  {
+    slug: 'importaciones', label: 'Importaciones', short: 'Importaciones', tag: 'COMPRAS AL EXTERIOR',
+    title: 'Costo real de tus importaciones',
+    heading: ['Lo que traés de afuera,', 'con su costo real.'],
+    description: 'Cargá cada importación con sus pagos (seña, saldo, flete, impuestos, despachante), en dólares o en pesos. Rentia calcula el costo final por unidad, lo puede usar como costo del producto y te avisa antes de cada pago.',
+    benefits: ['Costo final por unidad, en pesos y en dólares.', 'Los pagos pendientes aparecen en tu flujo de caja.', 'Aviso en el panel y por mail 3 días antes de cada pago.'],
+    stepsTitle: 'De la seña al costo por unidad.',
+    steps: [['Cargá la compra', 'Cuántas unidades, cuándo llega y a qué producto de tu tienda corresponde.'], ['Sumá cada pago', 'Con su fecha y su moneda. Marcá los que ya pagaste.'], ['Usalo como costo', 'Con un clic, el costo por unidad pasa a ser el costo del producto en tus ganancias.']],
+    insight: 'El precio del proveedor no es tu costo: el flete, los impuestos y el despachante pueden sumar mucho por unidad.',
+    questions: [['¿Qué cotización usa?', 'La cotización del dólar que tengas configurada en Rentia para pasar los pagos en dólares a pesos.'], ['¿Me avisa los vencimientos?', 'Sí: 3 días antes de cada pago y si un pago vence sin marcarse como pagado.'], ['¿Cambia mis precios?', 'No. Solo actualiza el costo del producto dentro de Rentia, si vos lo confirmás.']],
+    visual: { title: 'Anteojos polarizados · 1.800 u.', badge: 'En camino', rows: [['Seña al proveedor', 'US$ 2.750', 'ok'], ['Saldo al proveedor', 'US$ 6.300', 'ok'], ['Flete', 'US$ 1.150', 'warn'], ['Impuestos de aduana', '$ 2.700.000', 'warn']], foot: ['Costo por unidad', 'US$ 6,92', 'cyan'] },
+  },
+  {
+    slug: 'ventas-fuera-de-internet', label: 'Ventas fuera de internet', short: 'Otros canales', tag: 'OTROS CANALES',
+    title: 'Ventas de local, mayorista y ferias junto a tu tienda online',
+    heading: ['Todo lo que vendés,', 'en el mismo resultado.'],
+    description: 'Sumá lo que vendés por mayor, en un local, showroom, ferias o revendedores. Con su costo de mercadería, cada canal aparece en el resumen con su ganancia, separado de tu tienda online.',
+    benefits: ['Un canal por cada forma de vender, con su nombre.', 'Carga por día o desde un archivo.', 'Ganancia de cada canal en el resumen.'],
+    stepsTitle: 'Tus otros canales, en tres pasos.',
+    steps: [['Creá el canal', 'Local, mayorista, showroom, feria, revendedores u otro.'], ['Cargá las ventas', 'A mano o subiendo un archivo, por día.'], ['Poné el costo', 'El porcentaje de costo de mercadería de ese canal, para calcular su ganancia.']],
+    insight: 'Sin el costo de mercadería, las ventas de ese canal se muestran aparte y no entran en la ganancia: así no inflan tu resultado.',
+    questions: [['¿Necesito tener local?', 'No. Sirve para cualquier venta que no pase por tu tienda online, como ventas por Instagram.'], ['¿Se mezclan con mi tienda?', 'No: cada canal se ve por separado y también sumado en el total.'], ['¿Puedo cargar muchos días juntos?', 'Sí, con un archivo de Excel.']],
+    visual: { title: 'Canales · diciembre', badge: '3 canales', rows: [['Tienda online', '$ 6.116.938', 'cyan'], ['Local Palermo', '$ 1.240.000'], ['Mayorista', '$ 2.980.000'], ['Feria de diseño', '$ 412.000']], foot: ['Ganancia de otros canales', '$ 1.318.400', 'ok'] },
+  },
+  {
+    slug: 'creativos', label: 'Creativos que venden', short: 'Creativos', tag: 'META ADS',
+    title: 'Qué anuncios de Meta te dejan ganancia',
+    heading: ['El anuncio que vende', 'no siempre gana.'],
+    description: 'Rentia cruza cada anuncio de Meta con tu margen real y te dice cuáles dejan plata, cuáles están al límite y cuáles pierden. Con la vista previa de cada creativo.',
+    benefits: ['Veredicto de cada anuncio según tu margen.', 'Vista previa del creativo y link al administrador de anuncios.', 'Solo lectura: Rentia nunca cambia tus anuncios.'],
+    stepsTitle: 'Tus creativos, con números de verdad.',
+    steps: [['Conectá Meta Ads', 'Con permiso de solo lectura.'], ['Completá tus costos', 'Para conocer tu margen real antes de publicidad.'], ['Mirá el veredicto', 'Rentable, al límite o pierde plata, anuncio por anuncio.']],
+    insight: 'Un ROAS de 2x puede ser una pérdida si tu margen es bajo. El veredicto usa tu margen, no un número genérico.',
+    questions: [['¿Rentia pausa anuncios?', 'No. Solo lee la información; las decisiones las tomás vos en Meta.'], ['¿De dónde salen las ventas de cada anuncio?', 'De lo que Meta atribuye a cada anuncio.'], ['¿Sirve para Google y TikTok?', 'Por ahora el análisis de creativos es de Meta Ads.']],
+    visual: { title: 'Creativos · últimos 30 días', badge: 'Meta Ads', rows: [['Video unboxing', 'ROAS 2,9x · Rentable', 'ok'], ['Carrusel kit noche', 'ROAS 1,7x · Al límite', 'warn'], ['Imagen promo 2x1', 'ROAS 0,9x · Pierde', 'bad'], ['Reel testimonio', 'ROAS 2,4x · Rentable', 'ok']], foot: ['Equilibrio de tu marca', '1,61x', 'cyan'] },
+  },
+  {
+    slug: 'utm-y-campanas', label: 'UTMs y campañas', short: 'UTMs', tag: 'SEGUIMIENTO',
+    title: 'UTMs y nombres de campañas ordenados',
+    heading: ['Sabé de qué campaña', 'vino cada venta.'],
+    description: 'Con UTMs en cada anuncio, tu tienda y Google Analytics saben de qué campaña vino cada venta. Rentia te arma los links, te propone una regla para nombrar campañas y revisa tus anuncios activos.',
+    benefits: ['Generador de UTMs para Meta y para otros canales.', 'Regla de nombres para tus campañas.', 'Revisión de los anuncios activos que no tienen UTMs.'],
+    stepsTitle: 'Orden en tus campañas.',
+    steps: [['Elegí la regla', 'Cómo querés nombrar campañas, conjuntos y anuncios.'], ['Copiá los UTMs', 'Listos para pegar en Meta o en cualquier link.'], ['Revisá tus anuncios', 'Rentia te muestra cuáles no los tienen.']],
+    insight: 'Sin UTMs, una venta que vino de un anuncio puede aparecer como "directa" y la campaña parece peor de lo que es.',
+    questions: [['¿Rentia cambia mis anuncios?', 'No. Te da los textos para que los pegues vos.'], ['¿Sirve para Google Analytics?', 'Sí: los UTMs son el estándar que usan las tiendas y Analytics.'], ['¿Qué pasa con las ventas viejas?', 'Las ventas que ya tienen UTMs en la página de entrada se leen igual.']],
+    visual: { title: 'Link con UTMs', badge: 'Meta Ads', rows: [['utm_source', 'facebook'], ['utm_medium', 'paid_social'], ['utm_campaign', 'deos_abo_testing_dic26'], ['Anuncios activos sin UTMs', '2 de 14', 'warn']], foot: ['Regla de nombres', 'MARCA | PRODUCTO | OBJETIVO', 'cyan'] },
+  },
+  {
+    slug: 'simulador-de-lanzamiento', label: 'Simulador de lanzamiento', short: 'Lanzamiento', tag: 'ANTES DE LANZAR',
+    title: 'Simulador de lanzamiento de productos y combos',
+    heading: ['Antes de lanzar,', 'sabé cuánto te deja.'],
+    description: 'Cargá el precio y el costo de un producto nuevo o de un combo y mirá cuánto te deja de verdad, con las comisiones, los impuestos y los envíos reales de tu tienda. Probá precios hasta encontrar el margen que buscás.',
+    benefits: ['Ganancia por venta con tus comisiones y envíos reales.', 'Precio sugerido para llegar al margen que quieras.', 'Cuánto podés gastar en publicidad por venta sin perder.'],
+    stepsTitle: 'Probá antes de publicar.',
+    steps: [['Elegí el canal', 'Tienda online o Mercado Libre, con sus costos reales.'], ['Cargá precio y costo', 'De un producto nuevo, uno que ya vendés o un combo.'], ['Ajustá', 'Mirá cómo cambia la ganancia con cada precio.']],
+    insight: 'Un combo con descuento puede vender más y dejar menos: simularlo antes evita lanzar algo que pierde plata.',
+    questions: [['¿Usa mis comisiones reales?', 'Sí, las de tus ventas recientes en cada canal.'], ['¿Publica el producto?', 'No. Es solo una simulación.'], ['¿Puedo guardar escenarios?', 'Sí, para comparar varias opciones.']],
+    visual: { title: 'Combo rutina de noche', badge: 'Simulación', rows: [['Precio de venta', '$ 42.000', 'cyan'], ['Costo de productos', '-$ 13.900', 'bad'], ['Comisiones y envío', '-$ 8.150', 'bad'], ['Publicidad máxima por venta', '$ 19.950', 'warn']], foot: ['Te deja antes de publicidad', '$ 19.950 · 47 %', 'ok'] },
+  },
+  {
+    slug: 'despachos-mercado-libre', label: 'Despachos de Mercado Libre', short: 'Despachos', tag: 'MERCADO LIBRE',
+    title: 'Despachos de Mercado Libre y reputación',
+    heading: ['Despachá a tiempo,', 'cuidá tu reputación.'],
+    description: 'Las ventas de Mercado Libre que tenés que despachar, con la hora límite que da Mercado Libre para cada una, y cómo viene tu reputación. Con un mail a la mañana con lo que vence ese día.',
+    benefits: ['Para despachar hoy y atrasados, con la hora límite.', 'Tu reputación y cuánto margen te queda antes de bajar.', 'Aviso por mail a la mañana y cuando algo se atrasa.'],
+    stepsTitle: 'Tu día de despachos, ordenado.',
+    steps: [['Conectá Mercado Libre', 'Rentia lee tus ventas y sus envíos.'], ['Mirá qué vence hoy', 'Con la hora que da Mercado Libre para cada venta.'], ['Recibí los avisos', 'A la mañana y cuando una venta se atrasa.']],
+    insight: 'Cada despacho con demora cuenta para tu reputación: saber la hora límite de cada venta evita sorpresas.',
+    questions: [['¿Sirve para Full?', 'Las ventas de Full las despacha Mercado Libre, así que no aparecen para despachar.'], ['¿Rentia despacha por mí?', 'No. Te muestra qué y cuándo; el despacho lo hacés vos.'], ['¿Cada cuánto se actualiza?', 'Con cada aviso de Mercado Libre y en la revisión diaria.']],
+    visual: { title: 'Para despachar', badge: 'Hoy', rows: [['Venta #2000011234 · Estuche', 'antes de las 13:00', 'warn'], ['Venta #2000011251 · Crema', 'antes de las 13:00', 'warn'], ['Venta #2000011190 · Kit', 'era hasta ayer', 'bad'], ['Reputación', 'Verde · MercadoLíder', 'ok']], foot: ['Demoras de los últimos 60 días', '1,8 %', 'cyan'] },
+  },
+  {
+    slug: 'simulador-de-precio', label: 'Simulador de precio', short: 'Precio', tag: 'MERCADO LIBRE · TARIFAS OFICIALES',
+    title: 'Simulador de precio para Mercado Libre',
+    heading: ['El precio justo,', 'con tarifas reales.'],
+    description: 'Elegí una publicación, probá otro precio y mirá cuánto te queda de verdad: Rentia le pide a Mercado Libre la comisión, el costo fijo y el envío para cada precio. No cambia nada en tu publicación.',
+    benefits: ['Comisión, costo fijo y envío oficiales para cada precio.', 'Avisa cuando un precio cruza el umbral de envío gratis.', 'Ganancia por venta con tu costo de producto.'],
+    stepsTitle: 'Probá precios sin riesgo.',
+    steps: [['Elegí la publicación', 'De tus publicaciones activas de Mercado Libre.'], ['Probá un precio', 'Rentia consulta las tarifas oficiales para ese precio.'], ['Compará', 'Cuánto te queda con cada precio.']],
+    insight: 'Bajar el precio por debajo del umbral de envío gratis puede dejarte más plata: lo ves antes de cambiarlo.',
+    questions: [['¿Cambia mi publicación?', 'No. Solo simula.'], ['¿De dónde salen las tarifas?', 'De Mercado Libre, en el momento, para tu publicación.'], ['¿Incluye impuestos?', 'Incluye los impuestos que tengas configurados en Rentia.']],
+    visual: { title: 'Protector solar FPS 50', badge: 'Mercado Libre', rows: [['Precio probado', '$ 32.999', 'cyan'], ['Comisión de Mercado Libre', '-$ 4.290', 'bad'], ['Envío gratis a tu cargo', '-$ 5.120', 'bad'], ['Costo del producto', '-$ 9.800', 'bad']], foot: ['Te queda por venta', '$ 13.789', 'ok'] },
+  },
+  {
+    slug: 'clientes-y-recompra', label: 'Clientes y recompra', short: 'Clientes', tag: 'CLIENTES',
+    title: 'Clientes, recompra y valor de vida',
+    heading: ['Quién vuelve a comprar', 'y cuánto vale.'],
+    description: 'Quiénes te compran, desde dónde, cómo pagan y reciben, y en qué días y horarios. Además, cuánto te compra cada cliente desde su primera compra, cuántos vuelven y cuánto podés invertir para conseguir uno nuevo.',
+    benefits: ['Provincias, ciudades, medios de pago y de envío.', 'Recompra y valor de vida por mes de primera compra.', 'Cuánto podés invertir para conseguir un cliente nuevo.'],
+    stepsTitle: 'Tus clientes, en datos.',
+    steps: [['Conectá tu tienda', 'Rentia lee tus ventas; del cliente guarda solo un código anónimo.'], ['Mirá quién compra', 'Desde dónde, cómo paga y cuándo.'], ['Medí la recompra', 'Cuántos vuelven y cuánto dejan con el tiempo.']],
+    insight: 'Si tus clientes vuelven, podés pagar más por conseguirlos: el valor de vida te dice cuánto.',
+    questions: [['¿Guardan datos personales?', 'No guardamos nombre ni mail: solo un código anónimo para saber si alguien volvió a comprar.'], ['¿Desde cuándo cuenta?', 'Desde el historial que importamos al conectar, hasta 12 meses.'], ['¿Sirve para Mercado Libre?', 'Sí, con los datos que Mercado Libre informa.']],
+    visual: { title: 'Clientes · últimos 90 días', badge: 'Recompra', rows: [['Clientes nuevos', '842', 'cyan'], ['Volvieron a comprar', '18 %', 'ok'], ['Valor de vida a 90 días', '$ 61.400'], ['Provincia que más compra', 'Buenos Aires · 46 %']], foot: ['Podés invertir por cliente nuevo', 'hasta $ 18.900', 'ok'] },
+  },
+  {
+    slug: 'carritos-abandonados', label: 'Carritos abandonados', short: 'Carritos', tag: 'VENTAS QUE NO SE CERRARON',
+    title: 'Carritos abandonados de tu tienda',
+    heading: ['Las ventas que', 'casi se cierran.'],
+    description: 'Compras que llegaron hasta el checkout, con los datos de contacto cargados, y no se pagaron. Tu tienda los guarda 30 días; Rentia te arma el historial completo y te muestra cuánto quedó en el camino.',
+    benefits: ['Monto y productos de cada carrito.', 'Contacto para escribirle al comprador.', 'Historial completo, más allá de los 30 días de tu tienda.'],
+    stepsTitle: 'Recuperá lo que quedó en el camino.',
+    steps: [['Conectá Tiendanube o Shopify', 'Rentia trae los checkouts que no se pagaron.'], ['Mirá los carritos', 'Con su monto, productos y contacto.'], ['Escribile al comprador', 'Por mail o WhatsApp, cuando tenga sentido.']],
+    insight: 'Muchos carritos abandonados con el mismo producto pueden indicar un problema de precio, envío o stock.',
+    questions: [['¿Rentia le escribe al comprador?', 'No. Te muestra el contacto para que decidas vos.'], ['¿Cuánto tiempo guardan los contactos?', 'Un tiempo limitado, por privacidad; después se borran.'], ['¿Sirve para Mercado Libre?', 'No: Mercado Libre no informa carritos abandonados.']],
+    visual: { title: 'Carritos · últimos 30 días', badge: 'Tiendanube', rows: [['Carritos sin pagar', '64', 'warn'], ['Monto que quedó en el camino', '$ 2.140.000', 'bad'], ['Producto más abandonado', 'Kit rutina de noche'], ['Con contacto cargado', '58 de 64', 'ok']], foot: ['Recuperados este mes', '9 · $ 318.000', 'ok'] },
+  },
+  {
+    slug: 'eventos-especiales', label: 'Eventos especiales', short: 'Eventos', tag: 'FECHAS ESPECIALES',
+    title: 'Resultados de Hot Sale, Cyber Monday y tus promos',
+    heading: ['¿Te dejó más plata', 'o solo más ventas?'],
+    description: '¿El Hot Sale, el Cyber Monday o tu promo te dejaron más plata, o solo vendiste más con descuentos? Cargá el evento y Rentia lo compara con días normales y con los días de después.',
+    benefits: ['Ventas, ganancia y margen del evento.', 'Comparación con días normales del mismo largo.', 'Qué pasó en los días siguientes.'],
+    stepsTitle: 'Medí cada evento.',
+    steps: [['Cargá el evento', 'Nombre y días. Por ejemplo, "Cyber Monday", de lunes a miércoles.'], ['Rentia compara', 'Contra días normales y contra los días de después.'], ['Decidí el próximo', 'Si conviene repetirlo, con qué descuento y cuánta publicidad.']],
+    insight: 'Vender el doble con 40 % de descuento puede dejar menos plata que una semana normal: el evento se mide por ganancia.',
+    questions: [['¿Puedo cargar eventos pasados?', 'Sí, cualquier evento dentro del historial importado.'], ['¿Sirve para promos propias?', 'Sí, cualquier rango de días.'], ['¿Incluye la publicidad del evento?', 'Sí, la de los días del evento.']],
+    visual: { title: 'Cyber Monday · 3 días', badge: 'Comparado', rows: [['Ventas', '$ 4.860.000 · +118 %', 'ok'], ['Margen', '21 % · -9 puntos', 'warn'], ['Publicidad', '$ 1.120.000', 'bad'], ['3 días normales', '$ 2.230.000 de ventas']], foot: ['Ganancia extra del evento', '$ 150.000', 'ok'] },
+  },
+  {
+    slug: 'resumen-semanal-y-alertas', label: 'Resumen semanal y alertas', short: 'Alertas', tag: 'AVISOS',
+    title: 'Resumen semanal por mail y alertas de tu tienda',
+    heading: ['Lo importante,', 'sin buscarlo.'],
+    description: 'Lo más importante de la semana en un minuto: cuánto vendiste, cuánto ganaste y qué conviene revisar. Y alertas en el panel cuando algo se sale de lo normal: margen bajo, campañas que pierden, stock que se termina o pagos que vencen.',
+    benefits: ['Resumen semanal por mail, cada lunes.', 'Alertas con los umbrales que elijas.', 'Cada alerta te lleva a la sección para resolverla.'],
+    stepsTitle: 'Tus números te avisan.',
+    steps: [['Elegí tus umbrales', 'Margen mínimo, caída de ventas, días de stock y más.'], ['Activá los mails', 'El resumen de los lunes y los avisos importantes.'], ['Resolvé desde el aviso', 'Cada alerta te lleva directo a donde tenés que mirar.']],
+    insight: 'Una alerta temprana de margen o de stock vale más que un reporte completo a fin de mes.',
+    questions: [['¿Puedo apagar los mails?', 'Sí, cuando quieras.'], ['¿Qué alertas hay?', 'Margen, ventas, stock, costos faltantes, campañas que pierden, despachos de Mercado Libre y pagos de importaciones, entre otras.'], ['¿Le llegan a mi equipo?', 'El resumen le llega al mail de la cuenta.']],
+    visual: { title: 'Resumen de la semana', badge: 'Lunes', rows: [['Ventas', '$ 3.412.000 · +12 %', 'ok'], ['Ganancia', '$ 702.000 · +4 %', 'ok'], ['1 campaña activa pierde plata', 'Revisar', 'bad'], ['Stock para 6 días', 'Crema hidratante', 'warn']], foot: ['Margen de la semana', '20,6 %', 'cyan'] },
+  },
+];
+
+export const findLandingFeature = (slug: string) => landingFeatures.find(feature => feature.slug === slug);

@@ -20,7 +20,7 @@ export default function SiteHeader({ home = false, lang = 'es' }: { home?: boole
               <span className="megaHead">{column.title}</span>
               {column.items.map(item => {
                 const Icon = item.icon;
-                return <Link href={item.href} key={item.label}><i><Icon aria-hidden="true"/></i><span><b>{item.label}</b><small>{item.text}</small></span></Link>;
+                return <Link href={item.href} key={item.label}><i><Icon aria-hidden="true"/></i><span><b>{item.label}{item.isNew && <em className="megaNew">Nuevo</em>}</b><small>{item.text}</small></span></Link>;
               })}
             </div>)}</div>
             <Link className="megaAll" href="/producto"><span><b>{t.seeAll}</b><small>{t.seeAllSub}</small></span><ArrowRight aria-hidden="true"/></Link>

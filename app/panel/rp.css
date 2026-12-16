@@ -562,6 +562,9 @@ to{transform:scale(1.9);opacity:0}
 .p-root .p-crumbs small{display:none}
 }
 .p-root .p-search input{min-width:0}
+/* Barra de arriba: el título ("Dashboard") nunca se encoge; si no entra todo, se achica el buscador (ver rp-glass). */
+.p-root .p-top .p-crumbs{flex:0 0 auto}
+.p-root .p-topRight{min-width:0}
 .p-root .p-pager{flex-wrap:wrap}
 .p-root .p-pager .p-pages{flex-wrap:wrap}
 @media (max-width:560px){.p-root .p-memberRow{grid-template-columns:36px minmax(0,1fr)}
