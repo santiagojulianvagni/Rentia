@@ -43,7 +43,20 @@ export default function SiteHeader({ home = false, lang = 'es' }: { home?: boole
         <details className="mobileMenu">
           <summary aria-label={t.menu}><Menu aria-hidden="true"/></summary>
           <nav className="mobilePanel" aria-label={t.menu}>
-            <Link href={lang === 'es' ? '/producto' : `${LANG_PATH[lang]}#tour`}>{t.product}</Link>
+            {/* En español, "Producto" despliega la misma lista de funciones que el menú grande de la compu. */}
+            {lang === 'es' ? <details className="mobileProduct">
+              <summary>{t.product}<ChevronDown aria-hidden="true"/></summary>
+              <div className="mobileProductList">
+                {productMenu.map(column => <div className="mobileProductCol" key={column.title}>
+                  <span className="mobileProductHead">{column.title}</span>
+                  {column.items.map(item => {
+                    const Icon = item.icon;
+                    return <Link href={item.href} key={item.label}><i><Icon aria-hidden="true"/></i><span><b>{item.label}{item.isNew && <em className="megaNew">Nuevo</em>}</b><small>{item.text}</small></span></Link>;
+                  })}
+                </div>)}
+                <Link className="mobileProductAll" href="/producto">{t.seeAll}<ArrowRight aria-hidden="true"/></Link>
+              </div>
+            </details> : <Link href={`${LANG_PATH[lang]}#tour`}>{t.product}</Link>}
             <a href={`${anchor}#integraciones`}>{t.integrations}</a>
             <a href={`${anchor}#precios`}>{t.pricing}</a>
             <a href={`${anchor}#faq`}>{t.faq}</a>
