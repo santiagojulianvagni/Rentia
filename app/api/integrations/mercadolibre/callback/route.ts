@@ -1,7 +1,8 @@
 import {after,NextResponse} from 'next/server';
 import type {NextRequest} from 'next/server';
 import {consumeMercadoLibreState,saveMercadoLibreConnection} from '../../../../../db/mercadolibre';
-import {canManageRentia,getRentiaUser} from '../../../../../lib/session';
+import {getRentiaUser} from '../../../../../lib/session';
+import {canEditArea} from '../../../../../server/team-permissions';
 import {encryptToken} from '../../../../../lib/token-crypto';
 import {MELI_OAUTH_COOKIE,MercadoLibreExchangeError,exchangeMercadoLibreCode,mercadoLibreConfigured,mercadoLibreOrigin,mercadoLibreRuntime,readMercadoLibreAttempt} from '../../../../../lib/mercadolibre';
 import {runMeliBackground} from '../../../../../lib/mercadolibre-sync';
@@ -41,7 +42,7 @@ export async function GET(request:NextRequest) {
   if(attempt.state!==state) return reject(origin,'state_mismatch');
   const user=await getRentiaUser();
   if(!user) return reject(origin,'session_missing','mercadolibre_session');
-  if(!canManageRentia(user)) return reject(origin,'role_revoked');
+  if(!await canEditArea(user,'configuracion')) return reject(origin,'role_revoked');
   if(attempt.storeUserId!==user.id) return reject(origin,'store_changed');
   if(attempt.actorId!==(user.clerkUserId||user.id)) return reject(origin,'actor_changed');
   if(!await consumeMercadoLibreState(state,user.id)) return reject(origin,'state_expired_or_used');

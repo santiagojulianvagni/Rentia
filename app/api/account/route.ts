@@ -1,3 +1,4 @@
+import { permissionsFor } from '../../../server/team-permissions';
 import { currentUser } from '@clerk/nextjs/server';
 import { z } from 'zod';
 import { getAccount, saveAccount } from '../../../db/database';
@@ -10,7 +11,8 @@ const AccountBody=z.object({
   email:z.string().trim().toLowerCase().max(254).includes('@'),
 });
 
-export const GET=route({},async({user})=>({user,account:await getAccount(user.id)}));
+// Con los permisos por área de quien entra: el panel muestra solo lo que puede ver.
+export const GET=route({},async({user})=>({user,permissions:await permissionsFor(user),account:await getAccount(user.id)}));
 
 // El email de la cuenta es el del propietario: a esa dirección van los avisos y con ella se
 // reconecta la tienda. Solo el propietario lo puede cambiar, y solo por un email que tenga

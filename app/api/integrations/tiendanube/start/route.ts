@@ -1,12 +1,13 @@
 import { env } from '../../../../../lib/env';
 import { NextResponse } from 'next/server';
-import { canManageRentia, getRentiaUser } from '../../../../../lib/session';
+import { getRentiaUser } from '../../../../../lib/session';
+import { canEditArea } from '../../../../../server/team-permissions';
 import { startOAuthBinding } from '../../../../../lib/oauth-binding';
 
 export async function GET(request:Request) {
   const user = await getRentiaUser();
   if (!user) return NextResponse.redirect(new URL('/ingresar',request.url));
-  if (!canManageRentia(user)) return NextResponse.redirect(new URL('/panel?section=integraciones&error=forbidden',request.url));
+  if (!await canEditArea(user,'configuracion')) return NextResponse.redirect(new URL('/panel?section=integraciones&error=forbidden',request.url));
   const runtime = env as unknown as {TIENDANUBE_CLIENT_ID?:string};
   if (!runtime.TIENDANUBE_CLIENT_ID) return NextResponse.redirect(new URL('/panel?setup=tiendanube',request.url));
   // El estado queda atado a este navegador y a esta sesión (cookie): la vuelta solo se acepta acá.

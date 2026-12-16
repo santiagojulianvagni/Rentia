@@ -1,6 +1,7 @@
 import {NextResponse} from 'next/server';
 import {createOAuthState} from '../../../../../db/database';
-import {canManageRentia,getRentiaUser} from '../../../../../lib/session';
+import {getRentiaUser} from '../../../../../lib/session';
+import {canEditArea} from '../../../../../server/team-permissions';
 import {MELI_CALLBACK_PATH,MELI_OAUTH_COOKIE,MELI_OAUTH_SECONDS,mercadoLibreChallenge,mercadoLibreConfigured,mercadoLibreNonce,mercadoLibreOrigin,mercadoLibreRuntime,sealMercadoLibreAttempt} from '../../../../../lib/mercadolibre';
 
 export const dynamic='force-dynamic';
@@ -8,7 +9,7 @@ export const dynamic='force-dynamic';
 export async function GET(request:Request) {
   const user=await getRentiaUser();
   if(!user) return NextResponse.redirect(new URL('/ingresar',request.url));
-  if(!canManageRentia(user)) return NextResponse.json({error:'forbidden'},{status:403});
+  if(!await canEditArea(user,'configuracion')) return NextResponse.json({error:'forbidden'},{status:403});
   if(!mercadoLibreConfigured()) return NextResponse.json({error:'mercadolibre_not_configured',message:'La conexión de Mercado Libre todavía está en preparación.'},{status:503,headers:{'cache-control':'no-store'}});
   const origin=mercadoLibreOrigin();
   // Never redirect codes or set an OAuth cookie on a spoofed request origin.

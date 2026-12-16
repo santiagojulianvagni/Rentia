@@ -1,6 +1,7 @@
 import { consumeOAuthState, createOAuthState } from '../db/database';
 import { env } from './env';
-import { canManageRentia, getRentiaUser, type RentiaUser } from './session';
+import { getRentiaUser, type RentiaUser } from './session';
+import { canEditArea } from '../server/team-permissions';
 
 // Ata cada pedido de permiso (OAuth) de Tiendanube, Meta, Google Ads y TikTok al navegador y a la
 // sesión de Rentia que lo empezó, como Mercado Libre. Al empezar se guarda una cookie HttpOnly
@@ -70,7 +71,7 @@ export async function verifyOAuthBinding(request:Request,provider:OAuthProvider,
   if (!bindingKey()) return {ok:false,reason:'credentials_missing'};
   const user=await getRentiaUser();
   if (!user) return {ok:false,reason:'session_missing'};
-  if (!canManageRentia(user)) return {ok:false,reason:'role_revoked'};
+  if (!await canEditArea(user,'configuracion')) return {ok:false,reason:'role_revoked'};
   if (!sameValue(cookie,await oauthBindingValue(provider,state,user.id,actorOf(user)))) return {ok:false,reason:'binding_mismatch'};
   if (!await consumeOAuthState(state,provider,user.id)) return {ok:false,reason:'state_expired_or_used'};
   return {ok:true,user};

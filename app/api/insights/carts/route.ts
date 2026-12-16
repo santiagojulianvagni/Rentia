@@ -1,7 +1,7 @@
 import { abandonedCartsSyncedAt, analyticsWindow, getAbandonedCarts, getAccount } from '../../../../db/database';
 import {planAnalyticsRange} from '../../../../server/analytics-window';
 import { cartSummary, type AbandonedCart, type CartContact } from '../../../../lib/abandoned-carts';
-import { canManageRentia } from '../../../../lib/session';
+import { canEditArea } from '../../../../server/team-permissions';
 import { decryptToken } from '../../../../lib/token-crypto';
 import { env } from '../../../../lib/env';
 import { route } from '../../../../server/http/route';
@@ -16,7 +16,7 @@ export const GET=route({},async({user,url})=>{
   const [{carts,paidOrders},syncedAt,account]=await Promise.all([getAbandonedCarts(user.id,since,until),abandonedCartsSyncedAt(user.id),getAccount(user.id)]);
   const summary=cartSummary(carts as StoredCart[],paidOrders);
   const key=(env as unknown as {TOKEN_ENCRYPTION_KEY?:string}).TOKEN_ENCRYPTION_KEY;
-  const canSeeContacts=canManageRentia(user)&&Boolean(key);
+  const canSeeContacts=await canEditArea(user,'ventas')&&Boolean(key);
   const recent=await Promise.all((summary.recent as StoredCart[]).map(async ({contactEncrypted,contactIv,...cart})=>{
     let contact:CartContact|null=null;
     if(canSeeContacts&&contactEncrypted&&contactIv) {

@@ -38,6 +38,8 @@ export type RouteContext<TUser,TBody>={user:TUser;body:TBody;request:Request;url
 export type RouteDeps<TUser>={
   getUser:()=>Promise<TUser|null>;
   canManage:(user:TUser)=>boolean;
+  // Permisos del equipo por área: si está, decide (con el método y la ruta) en lugar de canManage.
+  permits?:(user:TUser,pathname:string,method:string,manager:boolean)=>Promise<boolean>;
   configuredOrigin:()=>string;
   log?:(entry:Record<string,unknown>)=>void;
 };
@@ -79,7 +81,9 @@ export function createRoute<TUser>(deps:RouteDeps<TUser>) {
       try {
         const user=await deps.getUser();
         if(!user) throw new HttpError(401,'unauthorized');
-        if(options.access==='manager'&&!deps.canManage(user)) throw new HttpError(403,'forbidden');
+        if(deps.permits) {
+          if(!await deps.permits(user,url.pathname,request.method,options.access==='manager')) throw new HttpError(403,options.access==='manager'?'forbidden':'area_forbidden');
+        } else if(options.access==='manager'&&!deps.canManage(user)) throw new HttpError(403,'forbidden');
         if(options.origin) assertOrigin(request,options.origin==='configured'?deps.configuredOrigin():url.origin);
         const body=options.body?await readJsonBody(request,options.body,options.invalidBody):undefined as TBody;
         const result=await handler({user,body,request,url});

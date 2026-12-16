@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { createOAuthState, getIntegrationCredentials, getIntegrationUser } from '../../../../../db/database';
-import { canManageRentia, getRentiaUser } from '../../../../../lib/session';
+import { getRentiaUser } from '../../../../../lib/session';
+import { canEditArea } from '../../../../../server/team-permissions';
 import { shopifyAuthorizeUrl, shopifyConfigured, shopifyInstallUrl, shopifyRuntime, shopifyScopes } from '../../../../../lib/shopify';
 import { hasShopifyScopes, normalizeShopDomain, verifyShopifyQuery } from '../../../../../lib/shopify-core';
 import { shopifyStateCookie } from '../../../../../lib/shopify-oauth';
@@ -27,9 +28,9 @@ export async function GET(request:Request) {
   const sameOwner=Boolean(connected&&user?.id===connected.user_id);
   // Quien no administra la cuenta (por ejemplo, un integrante con permiso de consulta) va directo a
   // su panel: no puede renovar el permiso y la vuelta no debe abrir otra sesión.
-  if (sameOwner&&(!canManageRentia(user!)||hasShopifyScopes((await getIntegrationCredentials(user!.id,'shopify'))?.scopes,shopifyScopes()))) return NextResponse.redirect(new URL('/panel',request.url));
+  if (sameOwner&&(!await canEditArea(user!,'configuracion')||hasShopifyScopes((await getIntegrationCredentials(user!.id,'shopify'))?.scopes,shopifyScopes()))) return NextResponse.redirect(new URL('/panel',request.url));
   const state=crypto.randomUUID().replaceAll('-','');
-  if (user&&canManageRentia(user)&&(!connected||sameOwner)) await createOAuthState(user.id,'shopify',state);
+  if (user&&await canEditArea(user,'configuracion')&&(!connected||sameOwner)) await createOAuthState(user.id,'shopify',state);
   const response=NextResponse.redirect(shopifyAuthorizeUrl(shop,state,request.url));
   response.headers.append('set-cookie',shopifyStateCookie(state));
   return response;

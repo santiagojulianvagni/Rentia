@@ -10,7 +10,7 @@ import { notify, storeName } from '../../../lib/notifications';
 import { subscriptionCanceledEmail } from '../../../lib/email/templates';
 import { getPlan, plansFor, recommendedPlan, RENTIA_PLANS } from '../../../lib/plans';
 import { requireRecentVerification } from '../../../lib/reverification';
-import { canManageRentia } from '../../../lib/session';
+import { canEditArea } from '../../../server/team-permissions';
 import { TERMS_VERSION } from '../../../lib/terms';
 import { HttpError, route } from '../../../server/http/route';
 
@@ -87,8 +87,9 @@ const PlanBody=z.object({chargeId:z.unknown().optional(),action:z.unknown().opti
 export const GET=route({},async({user})=>{
   const [subscription,orders]=await Promise.all([getOrCreateSubscription(user.id),getOrderUsageLast30Days(user.id)]);
   if (!subscription) throw new HttpError(404,'account_not_found');
-  const emails=canManageRentia(user)?(await listEmailLog(user.id)).filter(email=>email.status==='sent').map(email=>({kind:email.kind,sentAt:email.sent_at||email.created_at})):[];
-  return {...serialize(user.id,subscription,orders,canManageRentia(user),await getOrderQuota(user.id),await checkoutInfo(user)),emails};
+  const manages=await canEditArea(user,'configuracion');
+  const emails=manages?(await listEmailLog(user.id)).filter(email=>email.status==='sent').map(email=>({kind:email.kind,sentAt:email.sent_at||email.created_at})):[];
+  return {...serialize(user.id,subscription,orders,manages,await getOrderQuota(user.id),await checkoutInfo(user)),emails};
 });
 
 export const POST=route({access:'manager',body:PlanBody,invalidBody:'invalid_plan'},async({user,body})=>{

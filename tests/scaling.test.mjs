@@ -189,6 +189,6 @@ test('long historical ranges are valid and every migration applies to an empty d
   assert.ok(readdirSync(new URL('../migrations/',import.meta.url)).some(name=>name.endsWith('.sql')));
   const adapter=await fixture();
   const tables=await adapter.pg.query("SELECT COUNT(*) AS total FROM information_schema.tables WHERE table_schema='public'");
-  assert.equal(tables.rows[0].total,57); // 0037 suma imports y cash_accounts; 0038, arca_settings, arca_tickets, invoices y arca_product_iva.
+  assert.equal(tables.rows[0].total,58); // 0037 suma imports y cash_accounts; 0038, arca_settings, arca_tickets, invoices y arca_product_iva; 0039, team_permissions.
   await adapter.close();
 });

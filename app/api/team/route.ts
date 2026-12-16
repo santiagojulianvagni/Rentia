@@ -1,6 +1,7 @@
 import { clerkClient } from '@clerk/nextjs/server';
 import { z } from 'zod';
-import { canManageRentia } from '../../../lib/session';
+import { AREA_IDS, effectivePermissions, normalizePermissions, type Permissions } from '../../../lib/team-permissions';
+import { deleteInvitePermissions, deletePermissions, forgetPermissionsCache, listPermissions, permissionsFor, savedInvitePermissions, savePermissions } from '../../../server/team-permissions';
 import { HttpError, route } from '../../../server/http/route';
 import { env } from '../../../lib/env';
 import { rentiaInvitationUrl } from '../../../lib/invitation-url';
@@ -17,8 +18,12 @@ function roleLabel(role:string,owner:boolean) {
 }
 function failure(error:string,status=400):never{throw new HttpError(status,error);}
 const Role=z.enum(['org:admin','org:member']);
-const InviteBody=z.object({email:z.string(),role:Role});
-const RoleBody=z.object({userId:z.string(),role:Role});
+const PermissionsInput=z.record(z.string(),z.enum(['none','view','edit']));
+const InviteBody=z.object({email:z.string(),role:Role.optional(),permissions:PermissionsInput.optional()});
+// Cambiar el acceso de una persona (userId) o de una invitación pendiente (email): por rol o por áreas.
+const RoleBody=z.object({userId:z.string().optional(),email:z.string().optional(),role:Role.optional(),permissions:PermissionsInput.optional()});
+// Con todas las áreas en "edita" es administrador en Clerk; si no, miembro (los permisos por área deciden).
+const roleFor=(permissions:Permissions)=>AREA_IDS.every(area=>permissions[area]==='edit')?'org:admin' as const:'org:member' as const;
 const RemoveBody=z.record(z.string(),z.unknown());
 
 export const GET=route({},async({user})=>{
@@ -29,14 +34,18 @@ export const GET=route({},async({user})=>{
     }
     const client=await clerkClient();
     const {memberships,invitations,capacity}=await teamSnapshot(client,user);
+    const saved=await listPermissions(user.id);
+    const mine=await permissionsFor(user);
     return {
       members:memberships.map(membership=>{
         const profile=membership.publicUserData;
         const owner=profile?.userId===user.ownerClerkUserId;
-        return {userId:profile?.userId||'',name:[profile?.firstName,profile?.lastName].filter(Boolean).join(' ')||profile?.identifier||'Usuario',email:profile?.identifier||'',imageUrl:profile?.imageUrl||'',role:owner?'owner':membership.role,roleLabel:roleLabel(membership.role,owner),owner,createdAt:membership.createdAt};
+        return {userId:profile?.userId||'',name:[profile?.firstName,profile?.lastName].filter(Boolean).join(' ')||profile?.identifier||'Usuario',email:profile?.identifier||'',imageUrl:profile?.imageUrl||'',role:owner?'owner':membership.role,roleLabel:roleLabel(membership.role,owner),owner,createdAt:membership.createdAt,
+          permissions:effectivePermissions(owner?'owner':membership.role==='org:admin'?'admin':'member',owner?null:saved.byMember(profile?.userId||''))};
       }),
-      invitations:invitations.map(invitation=>({id:invitation.id,email:invitation.emailAddress,role:invitation.role,roleLabel:roleLabel(invitation.role,false),status:invitation.status,createdAt:invitation.createdAt,expiresAt:invitation.expiresAt})),
-      canManage:canManageRentia(user),currentRole:user.role,currentUserId:user.clerkUserId,capacity,
+      invitations:invitations.map(invitation=>({id:invitation.id,email:invitation.emailAddress,role:invitation.role,roleLabel:roleLabel(invitation.role,false),status:invitation.status,createdAt:invitation.createdAt,expiresAt:invitation.expiresAt,
+        permissions:effectivePermissions(invitation.role==='org:admin'?'admin':'member',saved.byEmail(invitation.emailAddress))})),
+      canManage:mine.equipo==='edit',permissions:mine,currentRole:user.role,currentUserId:user.clerkUserId,capacity,
     };
   } catch {return failure('team_unavailable',503);}
 });
@@ -70,8 +79,11 @@ export const POST=route({access:'manager',body:InviteBody,invalidBody:'invalid_d
     ]);
     if(limited) throw new HttpError(429,'team_invite_rate_limited',{retryAfterSeconds:limited.retryAfterSeconds});
     invitationInFlight=true;
-    const invitation=await client.organizations.createOrganizationInvitation({organizationId:user.organizationId,emailAddress:email,role:body.role,inviterUserId:user.clerkUserId,expiresInDays:14,redirectUrl});
+    const permissions=body.permissions?normalizePermissions(body.permissions):null;
+    if(body.permissions&&!permissions) return failure('invalid_data');
+    const invitation=await client.organizations.createOrganizationInvitation({organizationId:user.organizationId,emailAddress:email,role:permissions?roleFor(permissions):body.role??'org:member',inviterUserId:user.clerkUserId,expiresInDays:14,redirectUrl});
     invitationInFlight=false;
+    if(permissions) await savedInvitePermissions(user.id,email,permissions,user.clerkUserId);
     return {ok:true,id:invitation.id};
   } catch(error) {
     if(error instanceof HttpError) throw error;
@@ -86,11 +98,26 @@ export const POST=route({access:'manager',body:InviteBody,invalidBody:'invalid_d
 
 export const PATCH=route({access:'manager',body:RoleBody,invalidBody:'invalid_data'},async({user,body})=>{
   if(!user.organizationId) return failure('forbidden',403);
+  const permissions=body.permissions?normalizePermissions(body.permissions):null;
+  if(body.permissions&&!permissions) return failure('invalid_data');
+  if(!permissions&&!body.role) return failure('invalid_data');
+  // Invitación pendiente: los permisos quedan guardados para cuando la persona entre.
+  if(!body.userId) {
+    const email=(body.email||'').trim().toLowerCase();
+    if(!permissions||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return failure('invalid_data');
+    await savedInvitePermissions(user.id,email,permissions,user.clerkUserId);
+    return {ok:true};
+  }
   if(body.userId===user.ownerClerkUserId) return failure('owner_is_protected',409);
   if(body.userId===user.clerkUserId) return failure('self_role_is_protected',409);
   try {
     const client=await clerkClient();
-    await client.organizations.updateOrganizationMembership({organizationId:user.organizationId,userId:body.userId,role:body.role});
+    const role=permissions?roleFor(permissions):body.role!;
+    await client.organizations.updateOrganizationMembership({organizationId:user.organizationId,userId:body.userId,role});
+    if(permissions) await savePermissions(user.id,body.userId,permissions,user.clerkUserId);
+    // Cambio de rol sin áreas: vuelve a los permisos de su rol.
+    else await deletePermissions(user.id,body.userId);
+    forgetPermissionsCache(user.id);
     return {ok:true};
   } catch {return failure('team_update_failed',503);}
 });
@@ -106,9 +133,12 @@ export const DELETE=route({access:'manager',body:RemoveBody,invalidBody:'invalid
     const client=await clerkClient();
     if(typeof body.invitationId==='string'&&body.invitationId) {
       await client.organizations.revokeOrganizationInvitation({organizationId:user.organizationId,invitationId:body.invitationId,requestingUserId:user.clerkUserId||undefined});
+      if(typeof body.email==='string'&&body.email) await deleteInvitePermissions(user.id,body.email);
       return {ok:true};
     }
     await client.organizations.deleteOrganizationMembership({organizationId:user.organizationId,userId:String(body.userId)});
+    await deletePermissions(user.id,String(body.userId));
+    forgetPermissionsCache(user.id);
     return {ok:true};
   } catch {return failure('team_update_failed',503);}
 });

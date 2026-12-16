@@ -26,6 +26,7 @@ import AlertsBell, { type AlertReads } from '../../components/panel/alerts-bell'
 import { cashflowView, useCashflowData } from '../../components/panel/use-cashflow';
 import { alertKey, buildAlerts, defaultAlertSettings, urgentAlerts, type AlertSettings } from '../../lib/alerts';
 import { importPaymentNotices, type ImportRecord } from '../../lib/imports';
+import { areaForSection, effectivePermissions, type Permissions } from '../../lib/team-permissions';
 import { MeliDispatchSection, dispatchBadge, useMeliOps } from '../../components/panel/meli-dispatch';
 import { campaignMargins, campaignProfits, brandBreakEven, productBreakEvens } from '../../lib/campaign-profit';
 import dynamic from 'next/dynamic';
@@ -107,8 +108,16 @@ function PanelApp() {
   const [store,setStore]=useState('Tu tienda');
   const [accessRole,setAccessRole]=useState<'owner'|'admin'|'member'|null>(null);
   const managementRef=useRef(false);
-  const canManage=accessRole==='owner'||accessRole==='admin';
+  // Permisos por área: el menú muestra solo lo que ve y "puede editar" depende de la sección abierta.
+  const [permissions,setPermissions]=useState<Permissions|null>(null);
   const [active,setActive]=useState('resumen');
+  const canManage=permissions?permissions[areaForSection(active)]==='edit':accessRole==='owner'||accessRole==='admin';
+  // Si abre una sección que no tiene permitida (por ejemplo desde un link), va a la primera que sí.
+  useEffect(()=>{
+    if(!permissions||permissions[areaForSection(active)]!=='none')return;
+    const first=sections.find(item=>permissions[areaForSection(item.id)]!=='none');
+    if(first)queueMicrotask(()=>setActive(first.id));
+  },[permissions,active]);
   // La sección de la dirección (por ejemplo ?section=semanal) se aplica apenas carga el panel,
   // sin esperar al resto de la carga inicial.
   useEffect(()=>{const section=sectionFromSlug(new URLSearchParams(window.location.search).get('section'));if(section&&sections.some(item=>item.id===section))void Promise.resolve().then(()=>setActive(section));},[]);
@@ -490,12 +499,15 @@ function PanelApp() {
     const accountReady=fetch('/api/account').then(async response=>{
       if (response.status===401) { window.location.href='/onboarding'; return; }
       if(!response.ok)throw new Error('account');
-      const data=await response.json() as {user?:{role:string};account?:{email?:string;store_name?:string}};
+      const data=await response.json() as {user?:{role:string};permissions?:Permissions;account?:{email?:string;store_name?:string}};
       if (!data.account||data.account.email?.endsWith('@rentia.invalid')) { window.location.href='/onboarding'; return; }
       setStore(data.account.store_name||'Tu tienda');
       const role=data.user?.role;
       setAccessRole(role==='owner'||role==='admin'?role:'member');
-      managementRef.current=role==='owner'||role==='admin';
+      const granted=data.permissions??effectivePermissions(role==='owner'||role==='admin'?role:'member',null);
+      setPermissions(granted);
+      // Sincronizar y guardar el dashboard pide editar Ventas; el servidor igual lo vuelve a revisar.
+      managementRef.current=granted.ventas==='edit';
     }).catch(()=>window.location.href='/onboarding');
     fetch('/api/settings').then(response=>{if(!response.ok)throw new Error('settings');return response.json() as Promise<{settings?:CostSettings}>;}).then(data=>{const settings=data?.settings;if(!settings)throw new Error('settings');setShipping(String(settings.shipping_cost_ars||''));setShippingMode(settings.shipping_mode==='average_only'?'average_only':'actual');setFees(String(settings.commission_percent||''));setTaxes(String(settings.tax_percent||''));setPagoNubePayoutDays(settings.pago_nube_payout_days?String(settings.pago_nube_payout_days):'');setPagoNubePlan(String(settings.pago_nube_plan_override||''));setDetectedPlan(settings.tiendanube_plan_name||null);setSettingsLoaded(true);}).catch(()=>setSettingsState('No pudimos cargar los valores guardados. Recargá la página antes de editarlos.'));
     fetch('/api/integrations').then(r=>r.ok?r.json() as Promise<{integrations?:Integration[]}>:null).then(async data=>{
@@ -636,7 +648,7 @@ function PanelApp() {
 
   const closeMenus=()=>{setPeriodOpen(false);setCustomRangeOpen(false);setCurrencyOpen(false);setLanguageOpen(false);setDashboardMenuOpen(false);setProfileOpen(false);setAlertsOpen(false);};
   const toggleMenu=(menu:'period'|'currency'|'language'|'dashboard'|'profile'|'alerts')=>{const open={period:periodOpen||customRangeOpen,currency:currencyOpen,language:languageOpen,dashboard:dashboardMenuOpen,profile:profileOpen,alerts:alertsOpen}[menu];closeMenus();if(open)return;({period:setPeriodOpen,currency:setCurrencyOpen,language:setLanguageOpen,dashboard:setDashboardMenuOpen,profile:setProfileOpen,alerts:setAlertsOpen})[menu](true);};
-  const visibleItems=(items:NavItem[])=>items.filter(item=>sectionVisible(item.channels,connectedSet));
+  const visibleItems=(items:NavItem[])=>items.filter(item=>sectionVisible(item.channels,connectedSet)&&(!permissions||permissions[areaForSection(item.id)]!=='none'));
   const navGroups:Array<[string,NavItem[],boolean]>=[[t('RESUMEN'),visibleItems(overviewSections),false],[t('OPERACIÓN'),visibleItems(operationSections),false],[t('CONFIGURACIÓN'),visibleItems(configurationSections),true]];
   const navCount:Record<string,number>={despachos:dispatchBadge(meliOps),acciones:navBadges.actions,inventario:navBadges.inventory,costos:navBadges.costs};
   const periodLabel=customRange?displayPeriod:selectedPeriodDays===90?t('Trimestre'):selectedPeriodDays===365?t('Año'):`${t('Últimos')} ${t(period)}`;
@@ -673,7 +685,7 @@ function PanelApp() {
         </div>
       </header>
 
-      {accessRole==='member'&&<div className="p-readOnly"><ShieldCheck className="p-i" aria-hidden="true"/><span><b>Acceso de consulta</b> Podés ver datos y exportar informes. Los cambios los realiza el propietario o un administrador.</span></div>}
+      {accessRole&&accessRole!=='owner'&&!canManage&&<div className="p-readOnly"><ShieldCheck className="p-i" aria-hidden="true"/><span><b>Acceso de consulta</b> En esta sección podés ver datos y exportar informes. Los cambios los hace quien tenga permiso para editarla.</span></div>}
       <main className="p-content appPage">
       {quota?.enforced&&quota.limit!==null&&active!=='plan'&&(quota.skippedTotal>0||quota.used>=quota.limit)&&<div className="p-notice p-warning" role="status"><TriangleAlert className="p-i" aria-hidden="true"/><div><b>{quota.skippedTotal>0?`Hay ${quota.skippedTotal.toLocaleString('es-AR')} ${quota.skippedTotal===1?'orden':'órdenes'} sin importar por el límite de tu plan`:'Tu tienda llegó al límite de órdenes de su plan este mes'}</b><p>Tu plan importa hasta {quota.limit.toLocaleString('es-AR')} órdenes por mes. Tus datos no se pierden: al elegir un plan mayor, las recuperamos automáticamente.</p></div><button type="button" className="p-btn p-small p-primary" onClick={()=>selectSection('plan')}>Ver planes</button></div>}
       {trialEnding&&active!=='plan'&&<div className="p-notice p-warning" role="status"><Sparkles className="p-i" aria-hidden="true"/><div><b>{trialEnding.days<=1?'Tu prueba gratis termina mañana':`Tu prueba gratis termina en ${trialEnding.days} días`}</b><p>El {new Intl.DateTimeFormat('es-AR',{day:'numeric',month:'long'}).format(new Date(trialEnding.endsAt))} pasás al plan Gratis (100 órdenes por mes y 12 meses de historial) si no elegís un plan. No perdés ningún dato.</p></div><button type="button" className="p-btn p-small p-primary" onClick={()=>selectSection('plan')}>Elegir plan</button></div>}
