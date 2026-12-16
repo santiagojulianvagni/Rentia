@@ -605,3 +605,20 @@ export async function syncAbandonedCheckouts(userId:string) {
   await purgeOldCartContacts(userId);
   return saved;
 }
+
+// Facturador ARCA: mail del comprador (para mandarle la factura) y si cargó datos de empresa
+// (puede necesitar Factura A). Se consulta en el momento y no se guarda en Rentia.
+export async function tiendanubeOrderContact(userId:string,orderId:string) {
+  if (!/^\d+$/.test(orderId)) return null;
+  const integration=await getIntegrationCredentials(userId,'tiendanube');
+  if (!integration) return null;
+  const config=runtime();
+  if (!config.TOKEN_ENCRYPTION_KEY) throw new Error('Falta la clave de cifrado del servidor');
+  const token=await decryptToken(integration.encrypted_access_token,integration.token_iv,config.TOKEN_ENCRYPTION_KEY);
+  const order=record(await apiRequest(integration.external_store_id,token,`orders/${orderId}?fields=contact_email,contact_identification,billing_business_name,billing_customer_type`,{},null));
+  return {
+    email:text(order.contact_email).trim()||null,
+    identification:text(order.contact_identification).replace(/\D/g,'')||null,
+    businessName:text(order.billing_business_name).trim()||null,
+  };
+}

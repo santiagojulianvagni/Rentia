@@ -11,7 +11,7 @@ const hello=(name:string|null|undefined)=>firstName(name)?`¡Hola, ${firstName(n
 export const longDate=(iso:string)=>new Intl.DateTimeFormat('es-AR',{day:'numeric',month:'long',year:'numeric',timeZone:'America/Argentina/Buenos_Aires'}).format(new Date(iso));
 const pesos=(amount:number)=>`$ ${new Intl.NumberFormat('es-AR',{maximumFractionDigits:0}).format(amount)}`;
 
-type Block={kind:'p';text:string}|{kind:'box';tone:'info'|'warn'|'ok';title:string;text:string}|{kind:'rows';rows:Array<[string,string]>}|{kind:'list';items:string[]};
+export type Block={kind:'p';text:string}|{kind:'box';tone:'info'|'warn'|'ok';title:string;text:string}|{kind:'rows';rows:Array<[string,string]>}|{kind:'list';items:string[]};
 type Layout={preheader:string;eyebrow:string;title:string;greeting:string;blocks:Block[];cta?:{label:string;url:string};note?:string};
 
 const COLORS={ink:'#0b1826',text:'#2a3b4c',muted:'#6b7c8d',line:'#e3e9ef',bg:'#eef3f7',accent:'#21d4c2',accentInk:'#031513',accentDark:'#0b8f83'};
@@ -27,7 +27,7 @@ function block(item:Block) {
   return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 20px">${item.items.map(text=>`<tr><td width="22" valign="top" style="padding:3px 0;font-size:15px;color:${COLORS.accentDark};font-weight:700">✓</td><td style="padding:3px 0;font-size:15px;line-height:1.5;color:${COLORS.text}">${esc(text)}</td></tr>`).join('')}</table>`;
 }
 
-function render(layout:Layout):{html:string;text:string} {
+export function render(layout:Layout):{html:string;text:string} {
   const cta=layout.cta?`<table role="presentation" cellpadding="0" cellspacing="0" style="margin:8px 0 24px"><tr><td style="border-radius:10px;background:${COLORS.accent}"><a href="${esc(layout.cta.url)}" style="display:inline-block;padding:13px 26px;font-size:15px;font-weight:700;color:${COLORS.accentInk};text-decoration:none;border-radius:10px">${esc(layout.cta.label)}</a></td></tr></table>`:'';
   const html=`<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light only"><title>${esc(layout.title)}</title></head>
 <body style="margin:0;padding:0;background:${COLORS.bg};font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif">

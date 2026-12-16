@@ -2,6 +2,7 @@ import {after,NextResponse} from 'next/server';
 import {enqueueMercadoLibreNotice} from '../../../../db/mercadolibre';
 import {mercadoLibreConfigured,mercadoLibreRuntime,parseMercadoLibreNotice,readMercadoLibreWebhookBody} from '../../../../lib/mercadolibre';
 import {runMeliBackground} from '../../../../lib/mercadolibre-sync';
+import {invoiceInBackground} from '../../../../server/arca-invoicing';
 
 export const dynamic='force-dynamic';
 
@@ -21,7 +22,7 @@ export async function POST(request:Request) {
     const userId=await enqueueMercadoLibreNotice(notice);
     // Acknowledge durable receipt before doing upstream work. after() uses the
     // existing Worker's waitUntil; a scheduler/panel can recover interrupted work.
-    if(userId)after(()=>runMeliBackground(userId));
+    if(userId)after(()=>runMeliBackground(userId).then(()=>invoiceInBackground(userId),()=>undefined));
     return NextResponse.json({ok:true});
   } catch {
     // Do not acknowledge a delivery that has not been durably recorded.

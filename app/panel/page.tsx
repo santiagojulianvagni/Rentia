@@ -25,11 +25,12 @@ import { accountAppearance } from '../../lib/account-appearance';
 import AlertsBell, { type AlertReads } from '../../components/panel/alerts-bell';
 import { cashflowView, useCashflowData } from '../../components/panel/use-cashflow';
 import { alertKey, buildAlerts, defaultAlertSettings, urgentAlerts, type AlertSettings } from '../../lib/alerts';
+import { importPaymentNotices, type ImportRecord } from '../../lib/imports';
 import { MeliDispatchSection, dispatchBadge, useMeliOps } from '../../components/panel/meli-dispatch';
 import { campaignMargins, campaignProfits, brandBreakEven, productBreakEvens } from '../../lib/campaign-profit';
 import dynamic from 'next/dynamic';
 import { confirmDialog } from '../../components/panel/rp-confirm';
-import { sectionSlug, sectionFromSlug, sectionLoading, RpRing, ProductCosts, MeliBilling, ShippingCommissionSettings, Cashflow, Imports, WeeklySummary, UtmTools, AbandonedCarts, LifetimeValue, Customers, SalesEvents, CampaignProfit, NavItem, overviewSections, operationSections, configurationSections, accountSections, sections, periodOptions, Integration, ProductAnalyticsRow, MetaAdsData, Dashboard, CostRule, SubscriptionData, OrderQuota, DisplayCurrency, DisplayLanguage, CustomDateRange, DashboardLayoutConfig, defaultDashboardLayout, ExchangeRates, PreferencesContext, locales, AccessContext, usePreferences, useT, useMoney, analyticsQuery, inclusiveRangeDays, previousDateRange, defaultDateRange, parseCost, automaticSyncLabel, ComingSoonSection } from './shared';
+import { sectionSlug, sectionFromSlug, sectionLoading, RpRing, ProductCosts, MeliBilling, ShippingCommissionSettings, Cashflow, Imports, Invoicing, WeeklySummary, UtmTools, AbandonedCarts, LifetimeValue, Customers, SalesEvents, CampaignProfit, NavItem, overviewSections, operationSections, configurationSections, accountSections, sections, periodOptions, Integration, ProductAnalyticsRow, MetaAdsData, Dashboard, CostRule, SubscriptionData, OrderQuota, DisplayCurrency, DisplayLanguage, CustomDateRange, DashboardLayoutConfig, defaultDashboardLayout, ExchangeRates, PreferencesContext, locales, AccessContext, usePreferences, useT, useMoney, analyticsQuery, inclusiveRangeDays, previousDateRange, defaultDateRange, parseCost, automaticSyncLabel, ComingSoonSection } from './shared';
 import '../report-details.css';
 import '../order-review.css';
 import './panel-v2.css';
@@ -218,6 +219,15 @@ function PanelApp() {
   const mercadoLibreState=useMercadoLibreSync(canManage,()=>Promise.all([loadDashboard(periodDaysRef.current),loadProductCosts(),loadProductAnalytics(periodDaysRef.current)]));
   // Despachos y reputación de Mercado Libre: se vuelven a pedir cada vez que cambia el resumen.
   const meliOps=useMeliOps(dashboard);
+  // Pagos de importaciones para la campanita: se vuelven a leer al cambiar de sección (por si los marcaron).
+  const [importNotices,setImportNotices]=useState<ReturnType<typeof importPaymentNotices>|null>(null);
+  useEffect(()=>{
+    const controller=new AbortController();
+    fetch('/api/imports',{cache:'no-store',signal:controller.signal}).then(response=>response.ok?response.json():null).then((data:{imports?:ImportRecord[]}|null)=>{
+      if(data?.imports)setImportNotices(importPaymentNotices(data.imports,new Date(Date.now()-3*3600000).toISOString().slice(0,10)));
+    }).catch(()=>undefined);
+    return ()=>controller.abort();
+  },[active]);
   const [advertisingTab,setAdvertisingTab]=useState('ganancia');
   const productAdsState=useProductAds(canManage,analyticsQuery(periodOptions.find(option=>option.label===period)?.days||30,customRange),()=>loadDashboard(periodDaysRef.current));
   // TikTok Ads: se sincroniza como Meta mientras usás el panel (solo si la app de TikTok está configurada).
@@ -612,7 +622,7 @@ function PanelApp() {
   const cashflowAlert=cashflowNow?{status:cashflowNow.status,shortfall:cashflowNow.shortfall,perDay:cashflowNow.perDay,monthName:new Intl.DateTimeFormat('es-AR',{month:'long',timeZone:'UTC'}).format(new Date(`${cashflowNow.month}-01T00:00:00Z`)),elapsed:cashflowNow.elapsed}:null;
   // Las alertas de margen miran el margen antes de gastos fijos; la cobertura de los fijos la avisa Cashflow.
   const alertMetrics=(value:Dashboard|null)=>value?{revenue:value.metrics.totalRevenue,profit:value.metrics.profit,margin:value.metrics.margin,orders:value.metrics.totalOrders}:null;
-  const businessAlerts=buildAlerts({metrics:alertMetrics(dashboard),previous:alertMetrics(previousDashboard),quality:dashboard?.quality?{completeOrders:dashboard.quality.completeOrders,totalOrders:dashboard.quality.totalOrders}:null,adsConnected:Boolean(dashboard?.ads.connected),syncError:dashboard?.sync?.status==='error',products:productAnalytics.filter(row=>!row.rentia_archived),missingCosts:costRows.filter(row=>!row.rentia_archived&&row.effective_cost<=0).length,campaigns:campaignRows,settings:alertSettings,money,cashflow:cashflowAlert,dispatch:meliOps.alert,shippingRuleChange:meliOps.shippingRuleChange});
+  const businessAlerts=buildAlerts({metrics:alertMetrics(dashboard),previous:alertMetrics(previousDashboard),quality:dashboard?.quality?{completeOrders:dashboard.quality.completeOrders,totalOrders:dashboard.quality.totalOrders}:null,adsConnected:Boolean(dashboard?.ads.connected),syncError:dashboard?.sync?.status==='error',products:productAnalytics.filter(row=>!row.rentia_archived),missingCosts:costRows.filter(row=>!row.rentia_archived&&row.effective_cost<=0).length,campaigns:campaignRows,settings:alertSettings,money,cashflow:cashflowAlert,dispatch:meliOps.alert,shippingRuleChange:meliOps.shippingRuleChange,importPayments:importNotices});
   const navBadges={
     costs:costRows.filter(row=>!row.rentia_archived&&row.effective_cost<=0).length,
     inventory:productAnalytics.filter(row=>!row.rentia_archived&&row.stock!==null&&row.units_sold>0&&(row.stock<=0||(row.days_stock??0)<=14)).length,
@@ -684,6 +694,7 @@ function PanelApp() {
       :active==='despachos'?<MeliDispatchSection ops={meliOps} onNavigate={selectSection}/>
       :active==='ordenes'?<OrdersSection orders={dashboard?.orders||[]} days={periodDaysRef.current} range={activeRangeRef.current} refreshKey={dashboard} period={displayPeriod} syncing={syncing} onSync={()=>void runSync()} onRefresh={()=>loadDashboard(periodDaysRef.current)} expandedOrder={expandedOrder} setExpandedOrder={setExpandedOrder}/>
       :active==='productos'?<ProductAnalyticsSection rows={productAnalytics.filter(row=>!row.rentia_archived)} period={displayPeriod} syncing={syncing} onSync={()=>void runSync()}/>
+      :active==='facturas'?<Invoicing canManage={canManage}/>
       :active==='importaciones'?<Imports money={money} canManage={canManage} usdRate={rates.USD||null} onCostApplied={()=>Promise.all([loadDashboard(periodDaysRef.current),costsLoaded?loadProductCosts():undefined])}/>
       :active==='inventario'?<InventorySection rows={productAnalytics.filter(row=>!row.rentia_archived)} period={displayPeriod} syncing={syncing} onSync={()=>void runSync()}/>
       :active==='carritos'?<AbandonedCarts query={analyticsQuery(periodOptions.find(option=>option.label===period)?.days||30,customRange)} period={displayPeriod} money={money} tiendanubeConnected={Boolean(tiendanube||connectedSet?.has('shopify'))} onConnect={()=>selectSection('integraciones')}/>

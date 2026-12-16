@@ -14,6 +14,8 @@ import {dailyTrialNotifications} from '../../../../lib/notifications';
 import {weeklySummaryEmails} from '../../../../server/weekly-email';
 import {dailyMeliDispatchNotices} from '../../../../lib/meli-dispatch-notices';
 import {refreshMeliShippingRule} from '../../../../lib/meli-shipping-rule-sync';
+import {activeInvoicingUsers,runInvoicing} from '../../../../server/arca-invoicing';
+import {dailyImportPaymentNotices} from '../../../../lib/import-payment-notices';
 
 function secureEqual(left:string,right:string) {
   if (left.length!==right.length) return false;
@@ -65,9 +67,13 @@ export async function POST(request:Request) {
   const shippingRule=mercadoLibreConfigured()?await refreshMeliShippingRule().catch(()=>({error:'shipping_rule_failed'})):null;
   // Limpieza: avisos de Mercado Libre ya resueltos y contadores de límites de uso vencidos.
   const cleanup=await Promise.all([pruneMeliWebhookEvents(),pruneRateLimits()]).then(([meliEvents])=>({meliEvents})).catch(()=>({error:'cleanup_failed'}));
+  // Importaciones: aviso de los pagos que vencen en 3 días o menos y de los vencidos sin marcar.
+  const importPayments=await dailyImportPaymentNotices().catch(()=>({error:'import_payment_notices_failed'}));
+  // Facturación ARCA: arma, emite y manda por mail lo que haya quedado pendiente.
+  const invoicing=await activeInvoicingUsers().then(async users=>{const out=[];for(const userId of users){try{out.push({userId,ok:true,...await runInvoicing(userId)});}catch{out.push({userId,ok:false});}}return out;}).catch(()=>({error:'invoicing_failed'}));
   // Cupo de personas en Clerk de las tiendas que cambiaron de plan.
   const seats=await syncRecentSeatLimits().catch(()=>({error:'seat_sync_failed'}));
-  return NextResponse.json({ok:true,processed:results.length+shopify.length+mercadolibre.length+productAds.length,results,shopify,mercadolibre,productAds,billing,trials,weekly,dispatch,shippingRule,cleanup,seats});
+  return NextResponse.json({ok:true,processed:results.length+shopify.length+mercadolibre.length+productAds.length,results,shopify,mercadolibre,productAds,billing,trials,weekly,dispatch,shippingRule,cleanup,seats,invoicing,importPayments});
 }
 
 // Vercel Cron Jobs call the path with GET.

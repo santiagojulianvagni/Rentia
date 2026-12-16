@@ -5,7 +5,7 @@ import type { MeliPostSale } from '../../lib/meli-post-sale';
 import type { PanelChannel } from '../../lib/panel-channels';
 import { type ProductAdsData } from '../../components/product-ads';
 import { createContext, useContext, useEffect, useId, useMemo, useRef, useState } from 'react';
-import { Ship, Tag, PackageCheck, Repeat, CalendarHeart, ShoppingBasket, Store, CalendarRange, Wallet, ArrowLeftRight, BadgeDollarSign, Boxes, CreditCard, FileChartColumn, LayoutDashboard, Megaphone, PackageSearch, PlugZap, ShieldCheck, ShoppingCart, SlidersHorizontal, Sparkles, Trophy, FileSpreadsheet, Calculator, UsersRound, X, type LucideIcon } from 'lucide-react';
+import { Receipt, Ship, Tag, PackageCheck, Repeat, CalendarHeart, ShoppingBasket, Store, CalendarRange, Wallet, ArrowLeftRight, BadgeDollarSign, Boxes, CreditCard, FileChartColumn, LayoutDashboard, Megaphone, PackageSearch, PlugZap, ShieldCheck, ShoppingCart, SlidersHorizontal, Sparkles, Trophy, FileSpreadsheet, Calculator, UsersRound, X, type LucideIcon } from 'lucide-react';
 import type { ProductCostRow } from '../../components/product-costs';
 import ThemedSelect from '../../components/themed-select';
 import HelpPopover from '../../components/term-help';
@@ -23,6 +23,7 @@ export const MeliBilling=dynamic(()=>import('../../components/meli-billing'),{lo
 export const ShippingCommissionSettings=dynamic(()=>import('../../components/shipping-commission-settings'),{loading:sectionLoading});
 export const ExchangeRateSettings=dynamic(()=>import('../../components/exchange-rate-settings'),{loading:sectionLoading});
 export const Imports=dynamic(()=>import('../../components/panel/imports'),{loading:sectionLoading});
+export const Invoicing=dynamic(()=>import('../../components/panel/invoicing'),{loading:sectionLoading});
 export const Cashflow=dynamic(()=>import('../../components/panel/cashflow'),{loading:sectionLoading});
 export const WeeklySummary=dynamic(()=>import('../../components/panel/weekly-summary'),{loading:sectionLoading});
 export const UtmTools=dynamic(()=>import('../../components/panel/utm-tools'),{loading:sectionLoading});
@@ -51,6 +52,7 @@ export const overviewSections:NavItem[]=[
 ];
 export const operationSections:NavItem[]=[
   {id:'ordenes',label:'Órdenes',icon:ShoppingCart},
+  {id:'facturas',label:'Facturación ARCA',icon:Receipt},
   {id:'despachos',label:'Despachos',icon:PackageCheck,channels:['mercadolibre']},
   {id:'carritos',label:'Carritos abandonados',icon:ShoppingBasket,channels:['tiendanube','shopify']},
   {id:'productos',label:'Productos',icon:PackageSearch},

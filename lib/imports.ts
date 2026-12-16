@@ -67,3 +67,34 @@ export function cashTotal(accounts:Array<Pick<CashAccount,'currency'|'balance'>>
   for(const account of accounts){const value=toArs(account.balance,account.currency,usdRate);if(value===null)missingRate=true;else totalArs+=value;}
   return {totalArs,missingRate};
 }
+
+// Avisos de pagos: los que vencen en los próximos 3 días (o hoy) y los que ya vencieron sin marcarse
+// como pagados. Salen en la campanita del panel y por mail (una sola vez cada uno).
+export const PAYMENT_NOTICE_DAYS=3;
+export type PaymentNotice={importId:number;importName:string;label:string;amount:number;currency:Currency;date:string;daysLeft:number;ref:string};
+const dayIndex=(date:string)=>Math.round(Date.parse(`${date}T00:00:00Z`)/86_400_000);
+export function importPaymentNotices(imports:Array<Pick<ImportRecord,'id'|'name'|'payments'>>,today:string) {
+  const soon:PaymentNotice[]=[],overdue:PaymentNotice[]=[];
+  for(const item of imports)for(const payment of item.payments) {
+    if(payment.paid||!payment.date||!(payment.amount>0))continue;
+    const daysLeft=dayIndex(payment.date)-dayIndex(today);
+    const notice={importId:item.id,importName:item.name,label:payment.label?.trim()||PAYMENT_LABELS[payment.concept],amount:payment.amount,currency:payment.currency,date:payment.date,daysLeft,
+      // Si cambian la fecha o el monto, es otro aviso.
+      ref:`${item.id}:${payment.concept}:${payment.date}:${payment.amount}${payment.currency}`};
+    if(daysLeft<0)overdue.push(notice);
+    else if(daysLeft<=PAYMENT_NOTICE_DAYS)soon.push(notice);
+  }
+  soon.sort((a,b)=>a.daysLeft-b.daysLeft);overdue.sort((a,b)=>b.daysLeft-a.daysLeft);
+  return {soon,overdue};
+}
+export const paymentAmount=(notice:Pick<PaymentNotice,'amount'|'currency'>)=>notice.currency==='USD'
+  ?`US$ ${notice.amount.toLocaleString('es-AR',{minimumFractionDigits:Number.isInteger(notice.amount)?0:2,maximumFractionDigits:2})}`
+  :`$ ${notice.amount.toLocaleString('es-AR',{maximumFractionDigits:0})}`;
+// "hoy", "mañana" o "el jueves 18/12".
+export function paymentWhen(notice:Pick<PaymentNotice,'date'|'daysLeft'>) {
+  if(notice.daysLeft===0)return 'hoy';
+  if(notice.daysLeft===1)return 'mañana';
+  const weekday=new Intl.DateTimeFormat('es-AR',{weekday:'long',timeZone:'UTC'}).format(new Date(`${notice.date}T12:00:00Z`));
+  return `el ${weekday} ${notice.date.slice(8,10)}/${notice.date.slice(5,7)}`;
+}
+export const paymentDay=(date:string)=>`${date.slice(8,10)}/${date.slice(5,7)}`;

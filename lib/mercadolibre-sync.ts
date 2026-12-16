@@ -87,8 +87,10 @@ export class MeliClient {
     const allowed=/^\/orders\/(?:search|\d+)$/.test(url.pathname)||/^\/items\/[A-Z]{3}\d+$/.test(url.pathname)||/^\/shipments\/\d+(?:\/(?:costs|orders|sla))?$/.test(url.pathname)||url.pathname===`/users/${this.sellerId}/items/search`||url.pathname===`/users/${this.sellerId}`||/^\/billing\/integration\/periods\/key\/\d{4}-\d{2}-01\/group\/(ML|MP)\/details$/.test(url.pathname)||/^\/post-purchase\/v1\/claims\/\d+$/.test(url.pathname)||(url.pathname==='/post-purchase/v1/claims/search'&&/^\d+$/.test(url.searchParams.get('order_id')||'')&&url.searchParams.get('players.user_id')===this.sellerId&&url.searchParams.get('players.role')==='respondent');
     // Simulador de precio: tarifas oficiales de venta y costo del envío gratis de una publicación propia. Solo lectura.
     const pricingAllowed=/^\/sites\/[A-Z]{3}\/listing_prices$/.test(url.pathname)||(url.pathname===`/users/${this.sellerId}/shipping_options/free`&&/^[A-Z]{3}\d+$/.test(url.searchParams.get('item_id')||''));
+    // Facturador: solo consulta si la venta ya tiene una factura cargada (no sube ni borra nada).
+    const fiscalAllowed=/^\/packs\/\d+\/fiscal_documents$/.test(url.pathname)||url.pathname.startsWith(`/users/${this.sellerId}/invoices/orders/`)&&/^\/users\/\d+\/invoices\/orders\/\d+$/.test(url.pathname);
     const adsAllowed=(url.pathname==='/advertising/advertisers'&&url.searchParams.get('product_id')==='PADS')||/^\/advertising\/[A-Z]{3}\/advertisers\/\d+\/product_ads\/campaigns\/search$/.test(url.pathname)||/^\/advertising\/[A-Z]{3}\/product_ads\/campaigns\/\d+$/.test(url.pathname);
-    if(url.origin!=='https://api.mercadolibre.com'||!path.startsWith('/')||path.startsWith('//')||url.username||url.password||url.hash||!(allowed||adsAllowed||pricingAllowed))throw new MeliError('mercadolibre_invalid_resource');
+    if(url.origin!=='https://api.mercadolibre.com'||!path.startsWith('/')||path.startsWith('//')||url.username||url.password||url.hash||!(allowed||adsAllowed||pricingAllowed||fiscalAllowed))throw new MeliError('mercadolibre_invalid_resource');
     let credentials=await accessToken(this.userId,this.deadline);
     if(credentials.row.external_store_id!==this.sellerId)throw new MeliError('mercadolibre_connection_changed');
     for(let attempt=0;attempt<2;attempt++) {
@@ -109,6 +111,53 @@ export class MeliClient {
     }
     throw new MeliError('mercadolibre_reauthorize');
   }
+}
+// Facturador ARCA. Antes de facturar una venta de Mercado Libre se revisa si ya tiene factura:
+// la del facturador de Mercado Libre (/users/{vendedor}/invoices/orders/{venta}) o un PDF que subió
+// otro sistema (/packs/{pack}/fiscal_documents). Una compra de carrito ("pack" con varias ventas)
+// admite un solo PDF: por ahora queda para facturar a mano.
+export type MeliInvoiceCheck='invoiced'|'clear'|'cart'|'unknown';
+const countFiscalDocuments=(body:unknown):number=>Array.isArray(body)?body.length:body&&typeof body==='object'?Object.values(body as Record<string,unknown>).reduce<number>((total,value)=>total+(Array.isArray(value)?value.length:0),0):0;
+async function meliClientFor(userId:string,seconds=15) {
+  const connection=await getMeliCredentials(userId);if(!connection)throw new MeliError('mercadolibre_reauthorize');
+  return new MeliClient(userId,connection.external_store_id,Date.now()+seconds*1000);
+}
+export async function meliInvoiceCheck(userId:string,orderId:string):Promise<MeliInvoiceCheck> {
+  if(!/^\d+$/.test(orderId))throw new MeliError('mercadolibre_invalid_resource');
+  const client=await meliClientFor(userId);
+  const order=meliRecord(await client.get(`/orders/${orderId}`));
+  const pack=/^\d+$/.test(String(order.pack_id??''))?String(order.pack_id):null;
+  const missing=(error:unknown)=>error instanceof MeliError&&error.code==='mercadolibre_resource_unavailable';
+  const forbidden=(error:unknown)=>error instanceof MeliError&&error.code==='mercadolibre_permission_missing';
+  try {
+    const issued=meliRecord(await client.get(`/users/${client.sellerId}/invoices/orders/${orderId}`));
+    if(issued.id||String(issued.status||'').toLowerCase()==='authorized')return 'invoiced';
+  } catch(error) { if(forbidden(error))return 'unknown'; if(!missing(error))throw error; }
+  try { if(countFiscalDocuments(await client.get(`/packs/${pack??orderId}/fiscal_documents`))>0)return 'invoiced'; }
+  catch(error) { if(forbidden(error))return 'unknown'; if(!missing(error))throw error; }
+  return pack?'cart':'clear';
+}
+
+// Sube el PDF de la factura a la venta. Mercado Libre le avisa al comprador por notificación y mail.
+export type MeliUpload={ok:true;ids:string[]}|{ok:false;reason:'already_uploaded'|'forbidden'|'too_large'|'rejected'|'unavailable'};
+export async function meliUploadFiscalDocument(userId:string,orderId:string,pdf:Uint8Array,filename:string):Promise<MeliUpload> {
+  if(!/^\d+$/.test(orderId))return {ok:false,reason:'rejected'};
+  if(pdf.byteLength>1_000_000)return {ok:false,reason:'too_large'};
+  const client=await meliClientFor(userId,25);
+  const order=meliRecord(await client.get(`/orders/${orderId}`));
+  const pack=/^\d+$/.test(String(order.pack_id??''))?String(order.pack_id):orderId;
+  const {value}=await accessToken(userId,client.deadline);
+  const form=new FormData();
+  form.append('fiscal_document',new Blob([new Uint8Array(pdf)],{type:'application/pdf'}),filename);
+  let response:Response;
+  try{response=await fetch(`https://api.mercadolibre.com/packs/${pack}/fiscal_documents`,{method:'POST',headers:{accept:'application/json',authorization:`Bearer ${value.accessToken}`},body:form,signal:timeout(client.deadline),redirect:'manual'});}
+  catch{return {ok:false,reason:'unavailable'};}
+  const body=meliRecord(await response.json().catch(()=>null));
+  if(response.ok)return {ok:true,ids:Array.isArray(body.ids)?body.ids.map(String):[]};
+  if(response.status===409)return {ok:false,reason:'already_uploaded'};
+  if(response.status===403)return {ok:false,reason:'forbidden'};
+  if(response.status===429||response.status>=500)return {ok:false,reason:'unavailable'};
+  return {ok:false,reason:/maximum size/i.test(String(body.message||''))?'too_large':'rejected'};
 }
 type Shipping={allocations:Map<string,number>|null;status:string|null;substatus:string|null;pending:boolean;sla:MeliSla|null};
 async function shipping(client:MeliClient,id:string):Promise<Shipping> {
