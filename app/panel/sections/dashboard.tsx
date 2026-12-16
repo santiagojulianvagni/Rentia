@@ -7,6 +7,7 @@ import { Share2, Trophy, ArrowRight, GripVertical, Plus, SlidersHorizontal, X } 
 import RpChart from '../../../components/panel/rp-chart';
 import HeroChart from './hero-chart';
 import { MascotGreeting, RecordCelebration } from '../../../components/panel/mascot';
+import RentiAlerts from '../../../components/panel/renti-alerts';
 import MonthGoal from '../../../components/panel/month-goal';
 import { MeliDispatchBanner, type useMeliOps } from '../../../components/panel/meli-dispatch';
 import type { ProductCostRow } from '../../../components/product-costs';
@@ -230,6 +231,7 @@ export function DashboardOverview({connected,dashboard,previousDashboard,days,st
     <div className="p-head"><div><div className="p-eyebrow">{greeting.date||t('MÉTRICAS PRINCIPALES')}</div><h1>{greeting.text}, <em>{storeName}</em></h1><MascotGreeting lang={language} money={money}/><p>{metrics?<>{periodLabel}: <b>{metrics.totalOrders} órdenes</b> y <b className={metrics.profit<0?'p-neg':'p-pos'}>{money(metrics.profit)}</b> de ganancia conocida. </>:null}{t('La ganancia es provisoria cuando faltan costos. Las ventas de otros canales sin costo cargado se muestran aparte.')}</p></div><div className="p-actions"><button type="button" className="p-btn" onClick={shareStats} disabled={!metrics}><Share2 className="p-i" aria-hidden="true"/>Compartir</button>{canManage&&<><button type="button" className={`p-btn ${arranging?'p-primary':''}`} onClick={()=>setArranging(value=>!value)}><SlidersHorizontal className="p-i" aria-hidden="true"/>{arranging?'Finalizar':'Personalizar'}</button><button type="button" className="p-btn" onClick={()=>onNavigate('facturacion')}><Plus className="p-i" aria-hidden="true"/>{t('Ventas de otros canales')}</button></>}</div></div>
     <RecordCelebration lang={language} money={money} onShare={setShare}/>
     {meliOps&&<MeliDispatchBanner ops={meliOps} onNavigate={onNavigate}/>}
+    <RentiAlerts onNavigate={onNavigate}/>
     {monthGoal&&<MonthGoal result={monthGoal.result} revenue={monthGoal.revenue} money={money} canManage={canManage} onNavigate={onNavigate}/>}
      {share&&<ShareDialog content={share} storeName={storeName} onClose={()=>setShare(null)}/>}
     {arranging&&<div className="p-arrangeBar p-reveal"><span><GripVertical className="p-i" aria-hidden="true"/><b>Ordená las tarjetas</b><small>Arrastrá una caja a la posición o sección que quieras.</small></span><span><em>{savingLayout?'Guardando…':'Los cambios se guardan automáticamente'}</em><button type="button" className="p-btn p-small" onClick={onEdit}>Editar secciones y métricas</button></span></div>}

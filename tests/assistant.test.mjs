@@ -125,3 +125,51 @@ test('the store snapshot is built from the panel numbers, even for an empty stor
   assert.match(text,/## Punto de equilibrio del mes/);
   assert.match(text,/Todavía no hay ventas de productos/);
 });
+
+const alertsModule=await import('../server/assistant-alerts.ts');
+const sampleAlerts={alerts:[
+  {area:'publicidad',tone:'bad',title:'Pausá «Prueba · Estáticos»',detail:'ROAS 1,30x, abajo de tu equilibrio de 2,05x. Perdió $ 184.000 esta semana.',action:'Ver campaña',section:'publicidad'},
+  {area:'productos',tone:'good',title:'Empujá la Crema niacinamida',detail:'Deja 34,6 % de margen y no tiene campaña propia.',action:'Ver producto',section:'productos'},
+]};
+
+test('daily alerts keep only valid items, at most 3',()=>{
+  const cleaned=alertsModule.cleanAlerts({alerts:[...sampleAlerts.alerts,{area:'hackeo',tone:'bad',title:'x',detail:'y',action:'z',section:'publicidad'},{area:'ventas',tone:'info',title:'  Cargá   costos ',detail:'Faltan costos',action:'',section:'costos'},{area:'stock',tone:'bad',title:'Reponé',detail:'Quedan 3 días',action:'Ver',section:'otra'},{area:'stock',tone:'bad',title:'Cuarto',detail:'No entra',action:'Ver',section:'inventario'}]});
+  assert.equal(cleaned.length,3);
+  assert.deepEqual(cleaned[2],{area:'ventas',tone:'info',title:'Cargá costos',detail:'Faltan costos',action:'Ver detalle',section:'costos'});
+  assert.deepEqual(alertsModule.cleanAlerts('nada'),[]);
+});
+
+test('daily alerts are built once a day for paid plans and do not use the question quota',async()=>{
+  const pg=await setup('growth');
+  let calls=0;
+  const deps={env:ENV,now:NOW,snapshot:async()=>'# Tienda',claude:async()=>{calls++;return {alerts:alertsModule.cleanAlerts(sampleAlerts),usage};}};
+  const first=await alertsModule.dailyAlerts(owner,{lang:'es'},deps);
+  assert.equal(first.visible,true);assert.equal(first.pending,false);assert.equal(first.alerts.length,2);
+  const again=await alertsModule.dailyAlerts(owner,{lang:'es'},deps);
+  assert.deepEqual(again,first);
+  assert.equal(calls,1);
+  // En otro idioma se arma aparte; al día siguiente, de nuevo.
+  await alertsModule.dailyAlerts(owner,{lang:'pt'},deps);
+  await alertsModule.dailyAlerts(owner,{lang:'es'},{...deps,now:new Date('2026-12-17T12:00:00Z')});
+  assert.equal(calls,3);
+  const row=(await pg.query("SELECT questions,cost_micros FROM ai_usage WHERE user_id='a' AND day='2026-12-16'")).rows[0];
+  assert.equal(row.questions,0);
+  assert.equal(Number(row.cost_micros),2*14_800);
+});
+
+test('daily alerts: free plan gets none, a second tab waits and a failure retries later',async()=>{
+  await setup('free');
+  const deps={env:ENV,now:NOW,snapshot:async()=>'x',claude:async()=>({alerts:[],usage})};
+  assert.deepEqual(await alertsModule.dailyAlerts(owner,{},deps),{visible:false});
+
+  const pg=await setup('pro');
+  // Otra pestaña lo está armando hace un minuto.
+  await pg.query(`INSERT INTO ai_daily_alerts (user_id,day,lang,status,created_at,updated_at) VALUES ('a','2026-12-16','es','pending','2026-12-16T14:59:00Z','2026-12-16T14:59:00Z')`);
+  assert.deepEqual(await alertsModule.dailyAlerts(owner,{lang:'es'},{...deps,claude:async()=>{throw new Error('no debería');}}),{visible:true,pending:true});
+  // Si falla, no se reintenta enseguida, pero sí a la media hora.
+  const failing={...deps,claude:async()=>{throw new Error('caído');}};
+  assert.deepEqual(await alertsModule.dailyAlerts(owner,{lang:'en'},failing),{visible:false});
+  assert.deepEqual(await alertsModule.dailyAlerts(owner,{lang:'en'},{...deps,claude:async()=>({alerts:alertsModule.cleanAlerts(sampleAlerts),usage})}),{visible:false});
+  const later=await alertsModule.dailyAlerts(owner,{lang:'en'},{...deps,now:new Date('2026-12-16T15:40:00Z'),claude:async()=>({alerts:alertsModule.cleanAlerts(sampleAlerts),usage})});
+  assert.equal(later.alerts.length,2);
+});
