@@ -4864,5 +4864,16 @@
 "Tu panel va a abrir en":"Your dashboard will open on",
 ", lo que más te importa.":", what matters most to you.",
 "Flujo de caja":"Cash flow",
-"Guardamos tu CUIT. Elegí tu condición fiscal abajo.":"We saved your CUIT. Choose your tax status below."
-}
+"Guardamos tu CUIT. Elegí tu condición fiscal abajo.":"We saved your CUIT. Choose your tax status below.",
+"¿Llego al punto de equilibrio este mes?":"Will I reach break-even this month?",
+"Llegaste a las preguntas de hoy de tu plan. Mañana seguimos.":"You've used today's questions for your plan. Let's continue tomorrow.",
+"Dame unos segundos entre pregunta y pregunta.":"Give me a few seconds between questions.",
+"Estoy descansando un rato. Probá de nuevo más tarde.":"I'm taking a short break. Try again later.",
+"La pregunta es muy larga: acortala un poco.":"The question is too long: shorten it a bit.",
+"No tenés permiso para ver todos los números de la tienda. Pedile acceso a quien la administra.":"You don't have permission to see all of the store's numbers. Ask whoever manages it for access.",
+"Se me trabó algo al mirar tus números. Probá de nuevo en un rato.":"Something got stuck while looking at your numbers. Try again in a while.",
+"No pude conectarme. Revisá tu conexión y probá de nuevo.":"I couldn't connect. Check your connection and try again.",
+"¡Hola! Soy Renti. Preguntame lo que quieras sobre tu tienda: qué producto te deja más plata, por qué bajó la ganancia o qué campaña conviene pausar. Te respondo con tus ventas, costos y campañas.":"Hi! I'm Renti. Ask me anything about your store: which product makes you the most money, why profit dropped or which campaign to pause. I answer with your sales, costs and campaigns.",
+"Mirando tus números…":"Looking at your numbers…",
+"Ya usaste las preguntas de hoy. Mañana seguimos.":"You've used today's questions. Let's continue tomorrow.",
+"Te quedan {0} de {1} preguntas hoy.":"You have {0} of {1} questions left today."}

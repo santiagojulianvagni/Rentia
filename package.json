@@ -17,6 +17,7 @@
     "test:integration": "node scripts/test-connection-health.cjs && node scripts/test-meli-billing.cjs && node scripts/test-mercadolibre-oauth.cjs && node scripts/test-mercadolibre.cjs && node scripts/test-product-ads-refunds.cjs && node scripts/test-meli-price.cjs && node scripts/test-tiktok.cjs && node scripts/test-google-ads.cjs"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.21.0",
     "@clerk/localizations": "^4.17.1",
     "@clerk/nextjs": "^7.9.4",
     "lucide-react": "0.468.0",
