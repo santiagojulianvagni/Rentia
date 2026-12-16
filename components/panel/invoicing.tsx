@@ -29,6 +29,7 @@ export type InvoicingView = {
   environment: 'homologacion' | 'produccion';
   rentiaCuit: string; rentiaName: string;
   connected: Channel[];
+  suggestedCuit?: string | null;          // el CUIT que la tienda cargó al registrarse
   settings: Settings | null;
   active: boolean;                        // la tienda ya activó la facturación
   autoAfter: number; authorizedCount: number;
@@ -97,7 +98,7 @@ export default function Invoicing({ canManage }: { canManage: boolean }) {
     if (settings) {
       setCuit(cuitLabel(settings.cuit)); setPoint(String(settings.pointOfSale)); setChannels(settings.channels.length ? settings.channels : data.connected);
       setStartDate(settings.startDate.slice(0, 10)); setIvaRate(String(settings.defaultIvaRate)); setGrossIncome(settings.grossIncomeId ?? ''); setActivityStart(settings.activityStart ?? '');
-    } else setChannels(data.connected);
+    } else { setChannels(data.connected); if (data.suggestedCuit) setCuit(current => current || cuitLabel(data.suggestedCuit!)); }
     setSetupOpen(!data.active);
     if (data.active && !data.invoices.some(FILTERS.approve.match)) setFilter(data.invoices.some(FILTERS.review.match) ? 'review' : 'issued');
   }, []);

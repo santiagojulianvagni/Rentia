@@ -685,6 +685,8 @@ export async function invoicingView(userId: string, now = new Date()) {
     rentiaCuit: rentiaCuit(),
     rentiaName: env.ARCA_RENTIA_NAME || 'IMPORTADORA SOLDOUT S.R.L.',
     connected: connected.length ? connected : ['tiendanube'] as InvoicingChannel[],
+    // CUIT cargado en la configuración inicial: completa el campo mientras el facturador no está configurado.
+    suggestedCuit: settings ? null : (await database().prepare('SELECT cuit FROM accounts WHERE user_id=?').bind(userId).first<{ cuit: string | null }>())?.cuit ?? null,
     settings: settings ? (({ padronCheckedAt: _checked, monotributoCategory: _category, ...rest }) => rest)(settings) : null,
     active: Boolean(settings?.activatedAt),
     autoAfter: AUTO_AFTER,
@@ -698,3 +700,30 @@ export async function invoicingView(userId: string, now = new Date()) {
   };
 }
 const arcaDateOf = (date: Date) => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Argentina/Buenos_Aires', year: 'numeric', month: '2-digit', day: '2-digit' }).format(date).replaceAll('-', '');
+
+// Configuración inicial: con el CUIT que escribe la tienda se trae su nombre y cómo está inscripta,
+// para no pedirle la condición fiscal a mano. Solo con el certificado de producción: el servidor de
+// pruebas de ARCA no tiene los CUIT reales y mostraría a otra persona, así que ahí no se consulta.
+export type CuitLookup = { status: 'ok'; name: string; condition: IssuerCondition | null; active: boolean } | { status: 'invalid' | 'not_found' | 'unavailable' | 'off' };
+export async function onboardingCuitLookup(cuit: string, options: { configured?: boolean; lookup?: (cuit: string) => Promise<TaxpayerInfo>; timeoutMs?: number } = {}): Promise<CuitLookup> {
+  const digits = cleanCuit(cuit);
+  if (!validCuit(digits)) return { status: 'invalid' };
+  const configured = options.configured ?? (arcaConfigured() && arcaEnvironment() === 'produccion');
+  // Sin certificado de producción no se consulta: el CUIT igual se guarda.
+  if (!configured) return { status: 'off' };
+  const lookup = options.lookup ?? ((value: string) => lookupTaxpayer(ticketStore, value, 'produccion'));
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    const taxpayer = await Promise.race([
+      lookup(digits),
+      new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error('timeout')), options.timeoutMs ?? 10_000); }),
+    ]);
+    if (!taxpayer.name && taxpayer.problems.some(problem => /no existe/i.test(problem))) return { status: 'not_found' };
+    if (!taxpayer.name) return { status: 'unavailable' };
+    return { status: 'ok', name: taxpayer.name, condition: taxpayer.condition, active: taxpayer.active };
+  } catch {
+    return { status: 'unavailable' };
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}

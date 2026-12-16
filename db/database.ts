@@ -1684,10 +1684,10 @@ export async function revokeComplimentaryPlan(userId:string) {
 }
 
 // Datos del negocio del onboarding (rubro, órdenes por mes, condición fiscal, objetivo).
-export async function saveBusinessProfile(userId:string,profile:{category:string|null;monthlyOrders:string|null;taxCondition:string|null;goal:string|null}) {
+export async function saveBusinessProfile(userId:string,profile:{category:string|null;categoryDetail?:string|null;monthlyOrders:string|null;taxCondition:string|null;goal:string|null;cuit?:string|null}) {
   await ensureSchema();
-  await database().prepare('UPDATE accounts SET business_category=COALESCE(?,business_category),monthly_orders=COALESCE(?,monthly_orders),tax_condition=COALESCE(?,tax_condition),main_goal=COALESCE(?,main_goal),updated_at=? WHERE user_id=?')
-    .bind(profile.category,profile.monthlyOrders,profile.taxCondition,profile.goal,new Date().toISOString(),userId).run();
+  await database().prepare('UPDATE accounts SET business_category=COALESCE(?,business_category),business_category_detail=COALESCE(?,business_category_detail),monthly_orders=COALESCE(?,monthly_orders),tax_condition=COALESCE(?,tax_condition),main_goal=COALESCE(?,main_goal),cuit=COALESCE(?,cuit),updated_at=? WHERE user_id=?')
+    .bind(profile.category,profile.categoryDetail??null,profile.monthlyOrders,profile.taxCondition,profile.goal,profile.cuit??null,new Date().toISOString(),userId).run();
 }
 
 // Ventas directas (WhatsApp, Instagram, en persona…): se guardan como órdenes pagas de
