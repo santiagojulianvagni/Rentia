@@ -7,7 +7,7 @@ import { argentinaDay } from '../../lib/local-date';
 import RpSelect from './rp-select';
 
 type ChannelRow={provider:string;label:string;orders:number;revenue:number;productCost?:number;shipping?:number;commissions?:number;taxes?:number;profitBeforeAds?:number|null};
-type MonthData={metrics:StatementMetrics&{orders:number;externalRevenue:number};channels:ChannelRow[]};
+export type MonthData={metrics:StatementMetrics&{orders:number;externalRevenue:number};channels:ChannelRow[]};
 
 const monthLabel=(month:string)=>{const text=new Intl.DateTimeFormat('es-AR',{month:'long',year:'numeric',timeZone:'UTC'}).format(new Date(`${month}-01T12:00:00Z`));return text.charAt(0).toUpperCase()+text.slice(1);};
 const pct=(value:number|null)=>value===null?'—':`${value<-0.0005?'−':''}${Math.abs(value*100).toFixed(1).replace('.',',')} %`;
@@ -23,18 +23,19 @@ async function getMonth(month:string,today:string):Promise<MonthData|null> {
 }
 
 // Estado de resultados del mes elegido, comparado con el mes anterior, para el dueño o el contador.
-export default function IncomeStatement({money,storeName}:{money:(value:number)=>string;storeName:string}) {
+// loadMonth e initialMonth los usa la demo de la página principal (datos de ejemplo, sin pedir nada al servidor).
+export default function IncomeStatement({money,storeName,loadMonth=getMonth,initialMonth}:{money:(value:number)=>string;storeName:string;loadMonth?:(month:string,today:string)=>Promise<MonthData|null>;initialMonth?:string}) {
   const [today]=useState(()=>argentinaDay(new Date().toISOString()));
   const months=recentMonths(today.slice(0,7));
-  const [month,setMonth]=useState(months[0]);
+  const [month,setMonth]=useState(initialMonth&&months.includes(initialMonth)?initialMonth:months[0]);
   const [state,setState]=useState<{month:string;current:MonthData|null;previous:MonthData|null;error:boolean}|null>(null);
   useEffect(()=>{
     let cancelled=false;
-    Promise.all([getMonth(month,today),getMonth(previousMonth(month),today)])
+    Promise.all([loadMonth(month,today),loadMonth(previousMonth(month),today)])
       .then(([current,previous])=>{if(!cancelled)setState({month,current,previous,error:!current});})
       .catch(()=>{if(!cancelled)setState({month,current:null,previous:null,error:true});});
     return ()=>{cancelled=true;};
-  },[month,today]);
+  },[month,today,loadMonth]);
   const loading=!state||state.month!==month;
   const lines=state?.current?incomeStatement(state.current.metrics):[];
   const previousLines=new Map((state?.previous?incomeStatement(state.previous.metrics):[]).map(line=>[line.key,line.amount]));

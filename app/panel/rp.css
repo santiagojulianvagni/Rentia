@@ -100,8 +100,8 @@ to{transform:scale(1.9);opacity:0}
 .p-root .p-g4{grid-template-columns:repeat(4,1fr)}
 .p-root .p-span2{grid-column:span 2}
 .p-root .p-grid>*{min-width:0}
-.p-root .p-reveal{opacity:0;transform:translateY(14px);animation:rise .6s var(--ease) forwards;animation-delay:calc(var(--i,0) * 60ms)}
-@keyframes rise{to{opacity:1;transform:none}
+.p-root .p-reveal{opacity:0;transform:translateY(14px);animation:p-rise .6s var(--ease) forwards;animation-delay:calc(var(--i,0) * 60ms)}
+@keyframes p-rise{to{opacity:1;transform:none}
 }
 .p-root .p-kpi{padding:16px 18px;overflow:hidden}
 .p-root .p-kpi small{display:flex;align-items:center;gap:6px;color:var(--muted);font-size:12px;font-weight:600}
@@ -584,7 +584,7 @@ to{transform:scale(1.9);opacity:0}
 .p-root .p-view.p-on{animation:none}
 .p-root .p-view.p-anim{animation:viewIn .5s var(--ease)}
 .p-root .p-reveal{opacity:1;transform:none;animation:none}
-.p-root .p-view.p-anim .p-reveal{opacity:0;transform:translateY(14px);animation:rise .6s var(--ease) forwards;animation-delay:calc(var(--i,0) * 60ms)}
+.p-root .p-view.p-anim .p-reveal{opacity:0;transform:translateY(14px);animation:p-rise .6s var(--ease) forwards;animation-delay:calc(var(--i,0) * 60ms)}
 .p-root .p-planPick{transition:border-color .35s,background .35s}
 .p-root .p-planPick.p-swap>*{animation:planSwap .35s var(--ease) both}
 .p-root .p-planPick.p-swap>*:nth-child(n+4){animation-delay:40ms}

@@ -91,10 +91,11 @@ export const NO_BREAK_EVEN_TEXT:Record<NoBreakEvenReason,string>={
 // Calendario de las próximas semanas (bloques de 7 días desde hoy).
 // Entradas: cobros pendientes de ventas ya hechas y el margen de las ventas nuevas al ritmo
 // actual (suponiendo que se repone la mercadería que se vende). Salidas: gastos fijos en su
-// día de pago (los que no tienen día se reparten parejo) y la publicidad al ritmo actual.
+// día de pago (los que no tienen día se reparten parejo), la publicidad al ritmo actual y los pagos
+// pendientes de importaciones en su fecha (importOutflows en lib/imports).
 export type ScheduleRule=CashflowRule&{due_day?:number|null};
-export type ScheduleInput={today:string;weeks?:number;receivables:{pagoNube:Array<{date:string;amount:number}>;mercadolibre:{amount:number}};rules:ScheduleRule[];dailySales:number;marginBeforeAds:number|null;dailyAds:number;openingBalance?:number|null};
-export type ScheduleWeek={start:string;end:string;collections:number;newSales:number;fixed:number;fixedItems:Array<{name:string;date:string;amount:number}>;ads:number;net:number;balance:number|null};
+export type ScheduleInput={today:string;weeks?:number;receivables:{pagoNube:Array<{date:string;amount:number}>;mercadolibre:{amount:number}};rules:ScheduleRule[];dailySales:number;marginBeforeAds:number|null;dailyAds:number;openingBalance?:number|null;importPayments?:Array<{name:string;date:string;amount:number}>};
+export type ScheduleWeek={start:string;end:string;collections:number;newSales:number;fixed:number;fixedItems:Array<{name:string;date:string;amount:number}>;ads:number;imports:number;importItems:Array<{name:string;date:string;amount:number}>;net:number;balance:number|null};
 
 export function weeklySchedule(input:ScheduleInput):ScheduleWeek[] {
   const start=time(input.today),weeks=input.weeks??5;
@@ -118,9 +119,11 @@ export function weeklySchedule(input:ScheduleInput):ScheduleWeek[] {
     const fixed=fixedItems.reduce((sum,item)=>sum+item.amount,0)+spread;
     const newSales=input.marginBeforeAds&&input.marginBeforeAds>0?input.dailySales*input.marginBeforeAds*7:0;
     const ads=input.dailyAds*7;
-    const net=collections+newSales-fixed-ads;
+    const importItems=(input.importPayments||[]).filter(item=>index===0?time(item.date)<=to:inRange(item.date));
+    const imports=importItems.reduce((sum,item)=>sum+item.amount,0);
+    const net=collections+newSales-fixed-ads-imports;
     if(balance!==null)balance+=net;
-    result.push({start:iso(from),end:iso(to),collections,newSales,fixed,fixedItems,ads,net,balance});
+    result.push({start:iso(from),end:iso(to),collections,newSales,fixed,fixedItems,ads,imports,importItems,net,balance});
   }
   return result;
 }

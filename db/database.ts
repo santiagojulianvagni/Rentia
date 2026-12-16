@@ -5,6 +5,7 @@ import type {AnalyticsOrder} from '../lib/order-calculations';
 import {atomicBatches} from '../lib/atomic-batches';
 import {ARGENTINA_DAY_SQL,ARGENTINA_MONTH_SQL,argentinaDay,argentinaDayStart,argentinaMonth} from '../lib/local-date';
 import {billingEnforced,monthKey,monthlyOrderLimit} from '../lib/billing';
+import type {CashAccount,ImportInput,ImportPayment,ImportRecord} from '../lib/imports';
 
 export type Account = {
   user_id: string; email: string; owner_name: string; store_name: string;
@@ -1748,4 +1749,74 @@ export async function getOrdersWithLandingUtm(userId:string,sinceDay:string,unti
   const next=new Date(`${untilDay}T12:00:00Z`);next.setUTCDate(next.getUTCDate()+1);
   const rows=await database().prepare("SELECT landing_utm,total FROM orders WHERE user_id=? AND provider='tiendanube' AND payment_status='paid' AND status!='cancelled' AND source_created_at>=? AND source_created_at<? AND landing_utm IS NOT NULL").bind(userId,argentinaDayStart(sinceDay),argentinaDayStart(next.toISOString().slice(0,10))).all<{landing_utm:string;total:number}>();
   return rows.results.map(row=>({utm:row.landing_utm,total:Number(row.total||0)}));
+}
+
+// Importaciones: los pagos van en una lista (JSONB) dentro de cada importación.
+// El cliente de la base pasa los true/false como 1/0: por eso received se escribe con ?::int<>0.
+const IMPORT_COLUMNS='id,name,variant_id,units,arrival_date,received,payments,applied_cost,applied_at';
+const importRow=(row:Record<string,unknown>):ImportRecord=>({id:Number(row.id),name:String(row.name),variantId:row.variant_id==null?null:Number(row.variant_id),units:Number(row.units),arrivalDate:row.arrival_date==null?null:String(row.arrival_date),received:Boolean(row.received),payments:(typeof row.payments==='string'?JSON.parse(row.payments):row.payments||[]) as ImportPayment[],appliedCost:row.applied_cost==null?null:Number(row.applied_cost),appliedAt:row.applied_at==null?null:String(row.applied_at)});
+
+export async function listImports(userId:string) {
+  const rows=await database().prepare(`SELECT ${IMPORT_COLUMNS} FROM imports WHERE user_id=? ORDER BY received, COALESCE(arrival_date,'9999-12-31'), id DESC`).bind(userId).all<Record<string,unknown>>();
+  return rows.results.map(importRow);
+}
+
+export async function countImports(userId:string) {
+  const row=await database().prepare('SELECT COUNT(*) AS total FROM imports WHERE user_id=?').bind(userId).first<{total:number|string}>();
+  return Number(row?.total||0);
+}
+
+export async function createImport(userId:string,input:ImportInput) {
+  const now=new Date().toISOString();
+  const row=await database().prepare(`INSERT INTO imports (user_id,name,variant_id,units,arrival_date,received,payments,created_at,updated_at) VALUES (?,?,?,?,?,(?::int<>0),?::jsonb,?,?) RETURNING ${IMPORT_COLUMNS}`)
+    .bind(userId,input.name,input.variantId,input.units,input.arrivalDate,input.received,JSON.stringify(input.payments),now,now).first<Record<string,unknown>>();
+  return row?importRow(row):null;
+}
+
+export async function updateImport(userId:string,id:number,input:ImportInput) {
+  const row=await database().prepare(`UPDATE imports SET name=?,variant_id=?,units=?,arrival_date=?,received=(?::int<>0),payments=?::jsonb,updated_at=? WHERE id=? AND user_id=? RETURNING ${IMPORT_COLUMNS}`)
+    .bind(input.name,input.variantId,input.units,input.arrivalDate,input.received,JSON.stringify(input.payments),new Date().toISOString(),id,userId).first<Record<string,unknown>>();
+  return row?importRow(row):null;
+}
+
+export async function deleteImport(userId:string,id:number) {
+  return Boolean(await database().prepare('DELETE FROM imports WHERE id=? AND user_id=? RETURNING id').bind(id,userId).first<{id:number}>());
+}
+
+// Anota que el costo por unidad de la importación se usó como costo del producto (el costo se guarda aparte).
+export async function markImportApplied(userId:string,id:number,cost:number) {
+  const now=new Date().toISOString();
+  const row=await database().prepare(`UPDATE imports SET applied_cost=?,applied_at=?,updated_at=? WHERE id=? AND user_id=? RETURNING ${IMPORT_COLUMNS}`).bind(cost,now,now,id,userId).first<Record<string,unknown>>();
+  return row?importRow(row):null;
+}
+
+export async function variantBelongsToUser(userId:string,variantId:number) {
+  return Boolean(await database().prepare('SELECT id FROM product_variants WHERE id=? AND user_id=?').bind(variantId,userId).first<{id:number}>());
+}
+
+// Plata disponible: el saldo de cada cuenta, cargado a mano.
+const ACCOUNT_COLUMNS='id,name,kind,currency,balance,updated_at';
+const accountRow=(row:Record<string,unknown>):CashAccount=>({id:Number(row.id),name:String(row.name),kind:String(row.kind) as CashAccount['kind'],currency:String(row.currency) as CashAccount['currency'],balance:Number(row.balance),updatedAt:String(row.updated_at)});
+export type CashAccountInput=Pick<CashAccount,'name'|'kind'|'currency'|'balance'>;
+
+export async function listCashAccounts(userId:string) {
+  const rows=await database().prepare(`SELECT ${ACCOUNT_COLUMNS} FROM cash_accounts WHERE user_id=? ORDER BY id`).bind(userId).all<Record<string,unknown>>();
+  return rows.results.map(accountRow);
+}
+
+export async function createCashAccount(userId:string,input:CashAccountInput) {
+  const now=new Date().toISOString();
+  const row=await database().prepare(`INSERT INTO cash_accounts (user_id,name,kind,currency,balance,created_at,updated_at) VALUES (?,?,?,?,?,?,?) ON CONFLICT(user_id,name) DO NOTHING RETURNING ${ACCOUNT_COLUMNS}`)
+    .bind(userId,input.name,input.kind,input.currency,input.balance,now,now).first<Record<string,unknown>>();
+  return row?accountRow(row):null;
+}
+
+export async function updateCashAccount(userId:string,id:number,input:CashAccountInput) {
+  const row=await database().prepare(`UPDATE cash_accounts SET name=?,kind=?,currency=?,balance=?,updated_at=? WHERE id=? AND user_id=? RETURNING ${ACCOUNT_COLUMNS}`)
+    .bind(input.name,input.kind,input.currency,input.balance,new Date().toISOString(),id,userId).first<Record<string,unknown>>();
+  return row?accountRow(row):null;
+}
+
+export async function deleteCashAccount(userId:string,id:number) {
+  return Boolean(await database().prepare('DELETE FROM cash_accounts WHERE id=? AND user_id=? RETURNING id').bind(id,userId).first<{id:number}>());
 }

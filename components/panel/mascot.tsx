@@ -1,11 +1,12 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useContext, useEffect, useRef, useState } from 'react';
 import { Share2, X } from 'lucide-react';
 import { MASCOT_ART, type MascotPose } from './mascot-art';
 import { dailyGreeting, liveRecords, recordText, todayInArgentina, type Greeting, type Lang, type LiveRecord, type Piece, type SalesDay } from '../../lib/mascot';
 import type { ShareContent } from './share-card';
 import { buildAchievementShare } from './achievement-share';
+import { PanelDemoContext } from './demo-mode';
 
 // El dibujo es fijo y propio (no viene de datos de nadie), por eso se puede insertar tal cual.
 // Con label, los lectores de pantalla lo nombran ("Renti"); sin label es decorativo.
@@ -17,12 +18,15 @@ export function Mascot({pose,size,className='',label}:{pose:MascotPose;size:numb
 let historyRequest:Promise<SalesDay[]>|null=null;
 export function useSalesHistory() {
   const [days,setDays]=useState<SalesDay[]|null>(null);
+  // En la demo de la página principal no hay cuenta: sin historial no aparecen el saludo ni el festejo.
+  const demo=useContext(PanelDemoContext);
   useEffect(()=>{
+    if(demo)return;
     historyRequest??=fetch('/api/insights/records',{cache:'no-store'}).then(response=>response.ok?response.json():null).then(data=>Array.isArray(data?.days)?data.days as SalesDay[]:[]).catch(()=>{historyRequest=null;return [];});
     let alive=true;
     historyRequest.then(value=>{if(alive)setDays(value);});
     return ()=>{alive=false;};
-  },[]);
+  },[demo]);
   return days;
 }
 

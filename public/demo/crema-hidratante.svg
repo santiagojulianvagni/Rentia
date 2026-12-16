@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 160" role="img" aria-label="Crema hidratante 50 ml">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#dff6f1"/><stop offset="1" stop-color="#b9e6f2"/></linearGradient>
+    <radialGradient id="glow" cx=".3" cy=".2" r=".9"><stop offset="0" stop-color="#ffffff" stop-opacity=".85"/><stop offset="1" stop-color="#ffffff" stop-opacity="0"/></radialGradient>
+    <linearGradient id="jar" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#e9eef2"/><stop offset=".18" stop-color="#ffffff"/><stop offset=".55" stop-color="#f4f7f9"/><stop offset=".85" stop-color="#d9e1e7"/><stop offset="1" stop-color="#c9d3db"/></linearGradient>
+    <linearGradient id="lid" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#0f6f73"/><stop offset=".25" stop-color="#21b8a8"/><stop offset=".5" stop-color="#3fd3c1"/><stop offset=".8" stop-color="#16928c"/><stop offset="1" stop-color="#0d5d63"/></linearGradient>
+    <linearGradient id="lidTop" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#6fe6d6"/><stop offset="1" stop-color="#1aa79b"/></linearGradient>
+    <linearGradient id="label" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#f3ede4"/><stop offset=".5" stop-color="#fbf8f3"/><stop offset="1" stop-color="#e6ddd0"/></linearGradient>
+    <filter id="soft" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="4"/></filter>
+  </defs>
+  <rect width="160" height="160" rx="34" fill="url(#bg)"/>
+  <rect width="160" height="160" rx="34" fill="url(#glow)"/>
+  <!-- hojitas -->
+  <path d="M120 34c14 2 22 13 22 27-13-1-23-10-22-27z" fill="#7fd6b5" opacity=".8"/>
+  <path d="M121 35c6 8 11 16 20 25" stroke="#4fb894" stroke-width="1.4" fill="none" opacity=".8"/>
+  <path d="M26 112c-12-6-16-19-12-30 11 4 17 15 12 30z" fill="#9fe0c6" opacity=".7"/>
+  <!-- gotas -->
+  <circle cx="34" cy="44" r="5" fill="#ffffff" opacity=".9"/><circle cx="46" cy="32" r="2.6" fill="#ffffff" opacity=".8"/>
+  <!-- sombra -->
+  <ellipse cx="80" cy="132" rx="46" ry="8" fill="#0b4a55" opacity=".28" filter="url(#soft)"/>
+  <!-- frasco -->
+  <path d="M38 78h84v42c0 7-6 12-13 12H51c-7 0-13-5-13-12z" fill="url(#jar)"/>
+  <ellipse cx="80" cy="78" rx="42" ry="7" fill="#dfe6eb"/>
+  <rect x="38" y="92" width="84" height="26" fill="url(#label)"/>
+  <rect x="38" y="92" width="84" height="1.2" fill="#d6c9b6"/><rect x="38" y="116.8" width="84" height="1.2" fill="#d6c9b6"/>
+  <text x="80" y="104.5" text-anchor="middle" font-family="Georgia, 'Times New Roman', serif" font-size="9.5" letter-spacing="2.4" fill="#1d4b52">HIDRA</text>
+  <text x="80" y="113" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="5" letter-spacing="1.2" fill="#6b8a8f">CREMA HIDRATANTE · 50 ML</text>
+  <path d="M46 84v30" stroke="#ffffff" stroke-width="5" stroke-linecap="round" opacity=".75"/>
+  <!-- tapa -->
+  <path d="M40 58h80v18c0 4-18 8-40 8s-40-4-40-8z" fill="url(#lid)"/>
+  <ellipse cx="80" cy="58" rx="40" ry="8" fill="url(#lidTop)"/>
+  <ellipse cx="68" cy="56" rx="16" ry="3" fill="#ffffff" opacity=".35"/>
+  <path d="M47 62v12" stroke="#ffffff" stroke-width="3.5" stroke-linecap="round" opacity=".35"/>
+</svg>

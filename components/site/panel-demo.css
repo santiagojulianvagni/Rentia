@@ -1,0 +1,57 @@
+/* Demo del panel en la página principal: el panel real (.p-root, mismos componentes y estilos)
+   dentro de un marco de alto fijo, con el contenido que se desplaza adentro.
+   Las reglas van con .rl .pd-frame delante para ganarle a las del panel sin tocarlas.
+   El marco tiene transform: así lo que el panel fija a la pantalla (avisos, menús) queda adentro. */
+
+.rl .pd-shell{width:min(1360px,100% - 48px);margin-inline:auto}
+.rl .panelDemoSection .sectionHead{margin-bottom:40px}
+.rl .pd-frame{position:relative;height:680px;border:1px solid rgba(255,255,255,.12);border-radius:26px;overflow:hidden;isolation:isolate;transform:translateZ(0);contain:layout paint;
+  background:radial-gradient(620px circle at 2% 0%,rgba(33,212,194,.3),transparent 60%),radial-gradient(560px circle at 100% 12%,rgba(59,108,255,.3),transparent 60%),radial-gradient(1200px 760px at 70% -12%,#0f2a42 0%,#050b14 62%);
+  box-shadow:0 40px 120px rgba(0,0,0,.55),0 0 0 1px rgba(33,212,194,.06),0 0 80px rgba(33,212,194,.08)}
+.rl .pd-caption{margin:18px auto 0;max-width:760px;text-align:center;color:var(--dim);font-size:13px}
+
+/* Mientras carga: la silueta del panel, del mismo tamaño, para que la página no salte. */
+.rl .pd-skeleton{position:absolute;inset:0;display:grid;grid-template-columns:258px minmax(0,1fr);gap:14px;padding:14px}
+.rl .pd-skeleton i{display:block;border:1px solid rgba(255,255,255,.08);border-radius:20px;background:linear-gradient(160deg,rgba(255,255,255,.07),rgba(255,255,255,.02))}
+.rl .pd-skeleton div{display:grid;grid-template-rows:54px 1fr;gap:14px;min-width:0}
+.rl .pd-skeleton span{display:grid;place-items:center;color:var(--dim);font-size:13px;border:1px solid rgba(255,255,255,.06);border-radius:20px;background:rgba(255,255,255,.02)}
+
+/* El panel ocupa el marco: menú lateral fijo a la izquierda y el contenido con su propio desplazamiento. */
+.rl .pd-frame .p-root.p-glass{position:absolute;inset:0;z-index:1;display:flex;flex-direction:column;min-height:0;height:100%;background-attachment:scroll;font-size:14px;line-height:1.5;text-align:left}
+.rl .pd-frame .p-root .p-app{flex:1 1 auto;min-height:0;height:auto;grid-template-columns:var(--side) minmax(0,1fr)}
+.rl .pd-frame .p-root.p-glass .p-side{position:relative;top:auto;bottom:auto;left:auto;width:auto;height:auto;min-height:0;margin:14px 0 14px 14px;transform:none}
+.rl .pd-frame .p-root .p-main{height:100%;min-height:0;overflow-x:hidden;overflow-y:auto;scrollbar-width:thin;scrollbar-color:#274660 transparent}
+.rl .pd-frame .p-root .p-content{flex:0 0 auto;min-width:0}
+.rl .pd-frame .p-root .managementFields{min-width:0;margin:0;padding:0;border:0}
+/* Con mouse: al llegar al final del panel la página no sigue de largo. */
+@media (hover:hover) and (pointer:fine){.rl .pd-frame .p-root .p-main{overscroll-behavior:contain}}
+
+/* Estilos de la portada que no tienen que tocar al panel. */
+.rl .pd-frame em{font-style:italic;color:inherit}
+.rl .pd-frame h2{margin:revert;font-size:revert;line-height:revert;letter-spacing:normal;font-weight:revert}
+html:has(.rl .pd-frame){scrollbar-color:auto}
+
+/* Tablet y celular: como en el panel real, el menú lateral se abre con el botón de tres rayas.
+   Queda dentro del marco (el marco tiene transform, así que fixed se ubica respecto de él). */
+@media (max-width:900px){
+  .rl .pd-shell{width:calc(100% - 32px)}
+  .rl .pd-frame{height:min(640px,calc(100svh - 96px));min-height:520px;border-radius:20px}
+  .rl .pd-skeleton{grid-template-columns:minmax(0,1fr)}
+  .rl .pd-skeleton>i{display:none}
+  .rl .pd-frame .p-root .p-app{grid-template-columns:minmax(0,1fr)}
+  .rl .pd-frame .p-root.p-glass .p-side{position:absolute;top:0;bottom:0;left:0;z-index:30;width:min(280px,86%);height:100%;margin:0;transform:translateX(-105%)}
+  .rl .pd-frame .p-root.p-glass .p-app.p-navOpen .p-side{transform:none}
+  .rl .pd-frame .p-root .p-app.p-navOpen .p-navScrim{position:absolute}
+}
+@media (max-width:560px){
+  .rl .pd-shell{width:calc(100% - 20px)}
+  /* Las 6 tarjetas de Meta Ads, de a una: en dos columnas los montos no entran. */
+  .rl .pd-frame .p-root .p-g6{grid-template-columns:minmax(0,1fr)}
+  .rl .pd-frame{height:min(620px,calc(100svh - 80px));border-radius:18px}
+  .rl .pd-caption{font-size:12.5px}
+}
+/* 320 px: las tarjetas del dashboard, de a una, para que los montos se lean completos. */
+@media (max-width:400px){
+  .rl .pd-frame .p-root.p-glass .p-mGrid{grid-template-columns:minmax(0,1fr)!important}
+  .rl .pd-frame .p-root .p-content{padding-left:10px;padding-right:10px}
+}

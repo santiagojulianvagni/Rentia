@@ -1,8 +1,10 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { goalPlan, NO_BREAK_EVEN_TEXT, noBreakEvenReason, simulate, weeklySchedule, type ScheduleRule, type SimulationBase } from '../../lib/cashflow';
 import { cashflowView, type CashflowData } from './use-cashflow';
+import CashAccounts from './cash-accounts';
+import { importOutflows, type ImportRecord } from '../../lib/imports';
 
 const monthLabel=new Intl.DateTimeFormat('es-AR',{month:'long',year:'numeric',timeZone:'UTC'});
 const dayLabel=new Intl.DateTimeFormat('es-AR',{day:'numeric',month:'long',timeZone:'UTC'});
@@ -88,13 +90,22 @@ function GoalCard({base,money,monthName,days}:{base:SimulationBase;money:(value:
   </div>;
 }
 
-export default function Cashflow({data,error,rules,money,onNavigate}:{data:CashflowData|null;error:boolean;rules:ScheduleRule[];money:(value:number)=>string;onNavigate:(section:string)=>void}) {
+export default function Cashflow({data,error,rules,money,onNavigate,canManage=false,usdRate=null}:{data:CashflowData|null;error:boolean;rules:ScheduleRule[];money:(value:number)=>string;onNavigate:(section:string)=>void;canManage?:boolean;usdRate?:number|null}) {
   const [balanceText,setBalanceText]=useState(readBalance);
+  // Con cuentas cargadas en Plata disponible, el saldo de hoy es su total; si no, el que se escribe a mano.
+  const [accountsTotal,setAccountsTotal]=useState<number|null>(null);
+  const onAccountsTotal=useCallback((total:number|null)=>setAccountsTotal(total),[]);
+  // Pagos pendientes de importaciones: salen del calendario en su fecha.
+  const [imports,setImports]=useState<ImportRecord[]>([]);
+  useEffect(()=>{let cancelled=false;fetch('/api/imports',{cache:'no-store'}).then(response=>response.ok?response.json():null).then(body=>{if(!cancelled&&body?.imports)setImports(body.imports);}).catch(()=>undefined);return ()=>{cancelled=true;};},[]);
   const [adsChange,setAdsChange]=useState(0);
   const [priceChange,setPriceChange]=useState(0);
   const view=useMemo(()=>data?cashflowView(data,rules):null,[data,rules]);
-  const balance=balanceText.trim()?Number(balanceText.replace(/\./g,'').replace(',','.')):null;
-  const schedule=useMemo(()=>data&&view?weeklySchedule({today:data.today,receivables:data.receivables||{pagoNube:[],mercadolibre:{amount:0}},rules,dailySales:view.result.pace,marginBeforeAds:view.marginBeforeAds,dailyAds:view.recentAds,openingBalance:balance!==null&&Number.isFinite(balance)?balance:null}):[],[data,view,rules,balance]);
+  const manualBalance=balanceText.trim()?Number(balanceText.replace(/\./g,'').replace(',','.')):null;
+  const balance=accountsTotal??manualBalance;
+  const importPayments=useMemo(()=>data?importOutflows(imports,usdRate,data.today):[],[imports,usdRate,data]);
+  const schedule=useMemo(()=>data&&view?weeklySchedule({today:data.today,receivables:data.receivables||{pagoNube:[],mercadolibre:{amount:0}},rules,dailySales:view.result.pace,marginBeforeAds:view.marginBeforeAds,dailyAds:view.recentAds,openingBalance:balance!==null&&Number.isFinite(balance)?balance:null,importPayments}):[],[data,view,rules,balance,importPayments]);
+  const hasImports=schedule.some(week=>week.imports>0);
   const simulation=view?.simulation?simulate(view.simulation,adsChange,priceChange):null;
   const saveBalance=(value:string)=>{const clean=value.replace(/[^0-9.,-]/g,'');setBalanceText(clean);try{window.localStorage.setItem(BALANCE_KEY,clean);}catch{/* Solo es una comodidad de este navegador. */}};
 
@@ -138,22 +149,24 @@ export default function Cashflow({data,error,rules,money,onNavigate}:{data:Cashf
           {receivables&&(receivables.mercadoPagoOrders||0)>0&&<p className="p-sub" style={{margin:'10px 0 0'}}>{receivables.mercadoPagoOrders===1?'1 venta reciente se cobró con Mercado Pago: la acredita Mercado Pago según tu plazo ahí, así que no la sumamos acá.':`${receivables.mercadoPagoOrders} ventas recientes se cobraron con Mercado Pago: las acredita Mercado Pago según tu plazo ahí, así que no las sumamos acá.`}</p>}
         </div>
       </div>
+      <CashAccounts money={money} canManage={canManage} usdRate={usdRate} onTotal={onAccountsTotal}/>
       <div className="p-card p-reveal" style={{marginBottom:16}}>
         <div className="p-cardHead"><div><span className="p-eyebrowS">PRÓXIMAS SEMANAS</span><h3>Calendario de plata</h3><span className="p-sub">Entradas y salidas estimadas, semana por semana.</span></div>
-          <label className="p-balanceField"><span>Saldo de hoy · opcional</span><span className="p-input"><span>$</span><input value={balanceText} onChange={event=>saveBalance(event.target.value)} inputMode="decimal" placeholder="0" aria-label="Saldo disponible hoy"/></span></label></div>
+          {accountsTotal!==null?<div className="p-balanceField"><span>Saldo de hoy · de tus cuentas</span><b className="p-mono">{money(accountsTotal)}</b></div>:<label className="p-balanceField"><span>Saldo de hoy · opcional</span><span className="p-input"><span>$</span><input value={balanceText} onChange={event=>saveBalance(event.target.value)} inputMode="decimal" placeholder="0" aria-label="Saldo disponible hoy"/></span></label>}</div>
         <div className="p-tableWrap"><table className="p-cashTable">
-          <thead><tr><th>Semana</th><th className="p-r">Cobros</th><th className="p-r" title="Lo que te dejan las ventas nuevas al ritmo actual, después de sus costos (no la facturación)">Margen de ventas nuevas</th><th className="p-r">Gastos fijos</th><th className="p-r">Publicidad</th><th className="p-r">Neto</th>{balance!==null&&<th className="p-r">Saldo</th>}</tr></thead>
+          <thead><tr><th>Semana</th><th className="p-r">Cobros</th><th className="p-r" title="Lo que te dejan las ventas nuevas al ritmo actual, después de sus costos (no la facturación)">Margen de ventas nuevas</th><th className="p-r">Gastos fijos</th><th className="p-r">Publicidad</th>{hasImports&&<th className="p-r">Importaciones</th>}<th className="p-r">Neto</th>{balance!==null&&<th className="p-r">Saldo</th>}</tr></thead>
           <tbody>{schedule.map(week=><tr key={week.start}>
-            <td><b>{shortDate.format(asDate(week.start))} al {shortDate.format(asDate(week.end))}</b>{week.fixedItems.length>0&&<><br/><small className="p-sub">{week.fixedItems.map(item=>`${item.name} el ${shortDate.format(asDate(item.date))}`).join(' · ')}</small></>}</td>
+            <td><b>{shortDate.format(asDate(week.start))} al {shortDate.format(asDate(week.end))}</b>{[...week.fixedItems,...week.importItems].length>0&&<><br/><small className="p-sub">{[...week.fixedItems,...week.importItems].map(item=>`${item.name} el ${shortDate.format(asDate(item.date))}`).join(' · ')}</small></>}</td>
             <td className="p-r p-mono">{money(week.collections)}</td>
             <td className="p-r p-mono">{money(week.newSales)}</td>
             <td className="p-r p-mono p-neg">−{money(week.fixed)}</td>
             <td className="p-r p-mono p-neg">−{money(week.ads)}</td>
+            {hasImports&&<td className="p-r p-mono p-neg">{week.imports?`−${money(week.imports)}`:money(0)}</td>}
             <td className={`p-r p-mono ${week.net<0?'p-neg':'p-pos'}`}>{money(week.net)}</td>
             {balance!==null&&<td className={`p-r p-mono ${(week.balance||0)<0?'p-neg':''}`}><b>{money(week.balance||0)}</b></td>}
           </tr>)}</tbody>
         </table></div>
-        <p className="p-sub" style={{margin:'10px 0 0'}}>Margen de ventas nuevas: lo que te dejan las ventas al ritmo actual, suponiendo que reponés la mercadería que vendés. Los gastos sin día de pago se reparten parejo en el mes. El saldo de hoy queda guardado solo en este navegador.</p>
+        <p className="p-sub" style={{margin:'10px 0 0'}}>Margen de ventas nuevas: lo que te dejan las ventas al ritmo actual, suponiendo que reponés la mercadería que vendés. Los gastos sin día de pago se reparten parejo en el mes.{hasImports?' Los pagos pendientes de importaciones salen en su fecha (los vencidos, en la semana de hoy).':''}{accountsTotal===null?' El saldo escrito a mano queda guardado solo en este navegador.':''}</p>
       </div>
       {view.simulation&&<GoalCard base={view.simulation} money={money} monthName={monthName} days={view.result.totalDays}/>}
       <div className="p-grid p-g2" style={{marginBottom:16}}>

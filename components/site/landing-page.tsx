@@ -6,8 +6,11 @@ import SiteHeader from './site-header';
 import SiteFooter from './site-footer';
 import SiteEffects from './site-effects';
 import ProfitDemo from './profit-demo';
+import PricingPlans from './pricing-plans';
 import PricingCalculator from './pricing-calculator';
 import ProductTour from './product-tour';
+import PanelDemo from './panel-demo';
+import FinanceControl from './finance-control';
 import Words from './words';
 import RememberLanguage from './remember-language';
 import { LANG_HREFLANG, LANG_PATH, LANGS, landingCopy, type Lang } from '../../lib/landing-i18n';
@@ -82,6 +85,14 @@ export default function LandingPage({ lang }: { lang: Lang }) {
       </div>
     </section>
 
+    <section className="section panelDemoSection" id="panel" style={{ paddingTop: 24 }}>
+      <div className="pd-shell">
+        <div className="sectionHead center" data-reveal><span className="tag">{t.panelDemo.tag}</span><h2>{t.panelDemo.h2a}<br/><em>{t.panelDemo.h2b}</em></h2><p className="lede">{t.panelDemo.lede}</p></div>
+        <PanelDemo lang={lang} loading={t.panelDemo.loading} aria={t.panelDemo.aria}/>
+        <p className="pd-caption">{t.panelDemo.caption}</p>
+      </div>
+    </section>
+
     <div className="marquee" aria-label={t.marquee.label}>
       <div className="track">{[...marquee, ...marquee].map(([logo, name, detail], index) => <span key={index} aria-hidden={index >= marquee.length || undefined}><img src={logo} alt=""/>{name} <em>{detail}</em><i className="sep"/></span>)}</div>
     </div>
@@ -97,6 +108,8 @@ export default function LandingPage({ lang }: { lang: Lang }) {
         <p className="footnote" data-reveal>{t.compare.footnote}</p>
       </div>
     </section>
+
+    <FinanceControl lang={lang}/>
 
     <section className="section" id="integraciones" style={{ paddingTop: 40 }}>
       <div className="shell flow">
@@ -168,7 +181,9 @@ export default function LandingPage({ lang }: { lang: Lang }) {
     <section className="section" id="precios" style={{ paddingTop: 60 }}>
       <div className="shell">
         <div className="sectionHead center" data-reveal><span className="tag">{t.pricing.tag}</span><h2>{t.pricing.h2a}<br/><em>{t.pricing.h2b}</em></h2><p className="lede">{t.pricing.lede}</p></div>
-        <PricingCalculator lang={lang}/>
+        {/* En la compu, las tarjetas de planes; en el celular, la calculadora (más corta). */}
+        <div className="ppDesktop"><PricingPlans lang={lang}/></div>
+        <div className="ppMobile"><PricingCalculator lang={lang}/></div>
       </div>
     </section>
 

@@ -1,8 +1,7 @@
 import Link from 'next/link';
 import { ArrowRight, ChevronDown, Globe, Menu } from 'lucide-react';
-import { landingProducts } from '../../lib/landing-products';
+import { productMenu } from './product-menu';
 import { LANG_NAME, LANG_PATH, LANGS, landingCopy, type Lang } from '../../lib/landing-i18n';
-import { productIcons } from './product-icons';
 
 // The product menu links to pages that exist only in Spanish; the English and
 // Portuguese home pages point to their own product tour instead.
@@ -17,10 +16,13 @@ export default function SiteHeader({ home = false, lang = 'es' }: { home?: boole
           <button className="menuBtn" type="button" aria-haspopup="true">{t.product} <ChevronDown aria-hidden="true"/></button>
           <div className="mega">
             <div className="megaIntro"><span>{t.explore}</span><small>{t.exploreSub}</small></div>
-            <div className="megaGrid">{landingProducts.map(product => {
-              const Icon = productIcons[product.kind];
-              return <Link href={`/producto/${product.slug}`} key={product.slug}><i><Icon aria-hidden="true"/></i><span><b>{product.label}</b><small>{product.menuDescription}</small></span></Link>;
-            })}</div>
+            <div className="megaGrid">{productMenu.map(column => <div className="megaCol" key={column.title}>
+              <span className="megaHead">{column.title}</span>
+              {column.items.map(item => {
+                const Icon = item.icon;
+                return <Link href={item.href} key={item.label}><i><Icon aria-hidden="true"/></i><span><b>{item.label}</b><small>{item.text}</small></span></Link>;
+              })}
+            </div>)}</div>
             <Link className="megaAll" href="/producto"><span><b>{t.seeAll}</b><small>{t.seeAllSub}</small></span><ArrowRight aria-hidden="true"/></Link>
           </div>
         </div> : <a href="#tour">{t.product}</a>}
