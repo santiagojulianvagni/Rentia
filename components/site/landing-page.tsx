@@ -49,7 +49,7 @@ export default function LandingPage({ lang }: { lang: Lang }) {
     { icon: '/brands/mercado-libre-icon.png', name: ml, desc: t.flow.nodes[1], pending: false },
     { icon: '/brands/shopify.svg', name: 'Shopify', desc: t.flow.nodes[3], pending: true },
     { icon: '/brands/meta.png', name: 'Meta Ads', desc: t.flow.nodes[2], pending: false },
-    { icon: '/brands/google-ads.png', name: 'Google Ads', desc: t.flow.nodes[4], pending: true },
+    { icon: '/brands/google-ads.png', name: 'Google Ads', desc: t.flow.nodes[4], pending: false },
     { icon: '/brands/tiktok.png', name: 'TikTok Ads', desc: t.flow.nodes[5], pending: true },
   ];
   const tn = lang === 'pt' ? 'Tiendanube (Nuvemshop)' : 'Tiendanube';
