@@ -1,0 +1,41 @@
+/* Página "UTMs y campañas" (components/site/feature-pages/utm-y-campanas*.tsx). Prefijo ut. */
+.rl .utSeg{flex-wrap:wrap}
+.rl .utTools{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;margin:0 0 12px}.rl .utTools .pnSeg{margin-left:0}
+.rl .utKpis{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:14px}
+.rl .utKpis>div{display:grid;gap:2px;padding:12px;border:1px solid var(--line);border-radius:12px;background:rgba(7,17,31,.35)}
+.rl .utKpis small{color:var(--dim);font-size:12px}.rl .utKpis b{font-family:var(--font-geist-mono),monospace;font-size:20px}.rl .utKpis em{color:var(--dim);font-size:11.5px;font-style:normal}
+.rl .utKpis .g b{color:#6ee7a8}.rl .utKpis .r b{color:#ff98a4}
+.rl .utCheck{display:inline-flex;align-items:center;gap:8px;color:var(--muted);font-size:13px;cursor:pointer}.rl .utCheck input{width:16px;height:16px;accent-color:var(--cyan)}
+.rl .pnRow.utRow{grid-template-columns:minmax(0,1.6fr) minmax(0,1.7fr) .6fr minmax(0,1.5fr)}
+.rl .utCut{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rl .utChips{display:flex;flex-wrap:wrap;gap:4px}
+.rl .utFix{display:grid;gap:8px;margin:0;padding:0;list-style:none}.rl ul.utFix li{display:flex;justify-content:flex-start;gap:8px;align-items:flex-start}.rl .utFix li .pnState{flex:0 0 auto}
+.rl .utKv{display:grid;margin:8px 0 12px;padding:0;max-width:560px;list-style:none}
+.rl ul.utKv li{display:grid;grid-template-columns:110px minmax(0,1fr);gap:10px;padding:7px 0;border-top:1px solid var(--line);font-size:13px}
+.rl .utKv li>span{color:var(--dim);font-family:var(--font-geist-mono),monospace}.rl .utKv li>b{color:var(--text);font-family:var(--font-geist-mono),monospace;font-weight:600;overflow-wrap:anywhere}
+.rl .utKv li.miss>b{color:#ff98a4;font-family:inherit}
+.rl .utHelp{margin:14px 0 12px;color:var(--muted);font-size:14px}.rl .utHelp b{color:var(--text)}
+.rl .utLabel{display:block;margin:0 0 8px;color:var(--dim);font-size:11.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase}
+.rl .utPick{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 12px}
+.rl .utPick button{padding:7px 12px;border:1px solid var(--line2);border-radius:999px;background:none;color:var(--muted);font:inherit;font-size:12.5px;font-weight:700;cursor:pointer}.rl .utPick button.on{border-color:var(--cyan);background:rgba(33,212,194,.1);color:var(--text)}
+.rl .utCode{margin:0;padding:12px 14px;border:1px solid var(--line2);border-radius:12px;background:#07111f;color:#c9f3ee;font-family:var(--font-geist-mono),monospace;font-size:12.5px;line-height:1.6;white-space:pre-wrap;overflow-wrap:anywhere}
+.rl .utCopy{display:inline-flex;align-items:center;gap:6px;margin-top:10px;padding:8px 14px;border:1px solid var(--line2);border-radius:10px;background:none;color:var(--text);font:inherit;font-size:13px;font-weight:700;cursor:pointer}.rl .utCopy svg{width:15px;height:15px}.rl .utCopy:disabled{opacity:.5;cursor:default}
+.rl .utTwo{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,.9fr);gap:22px;margin-top:14px}
+.rl .utFields{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:12px;margin:14px 0 12px}
+.rl .utField{display:grid;gap:6px;color:var(--dim);font-size:12.5px;font-weight:700}
+.rl .utField input{width:100%;min-width:0;padding:10px 12px;border:1px solid var(--line2);border-radius:10px;background:#07111f;color:var(--text);font:inherit;font-size:14px;font-weight:400}.rl .utField input:focus{outline:2px solid var(--cyan);outline-offset:1px}
+.rl .utWarn{margin:0;color:var(--amber);font-size:13.5px}
+/* Bloques de la página */
+.rl .utParam{display:grid;grid-template-columns:110px minmax(0,1fr);gap:2px 12px;padding:9px 0;border-top:1px solid var(--line);font-size:14px}
+.rl .utParam>small{grid-row:span 2;color:var(--dim);font-family:var(--font-geist-mono),monospace;font-size:12.5px;padding-top:2px}.rl .utParam>b{font-family:var(--font-geist-mono),monospace;font-weight:600;color:#c9f3ee;overflow-wrap:anywhere}.rl .utParam>span{color:var(--muted);font-size:13px}
+.rl .utName{margin:0 0 12px;padding:10px 12px;border:1px dashed var(--line2);border-radius:10px;font-family:var(--font-geist-mono),monospace;font-size:13px;color:#c9f3ee;overflow-wrap:anywhere}
+.rl .utCamp{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:9px 0;border-top:1px solid var(--line);font-size:13.5px}.rl .utCamp>span{min-width:0;font-family:var(--font-geist-mono),monospace;color:var(--muted);overflow-wrap:anywhere}.rl .utCamp .pnState{flex:0 0 auto}
+.rl .utConf{display:grid;grid-template-columns:minmax(0,1.6fr) .8fr .8fr;gap:10px;align-items:center;padding:9px 0;border-top:1px solid var(--line);font-size:13.5px}
+.rl .utConf>b{font-family:var(--font-geist-mono),monospace;text-align:right}.rl .utConf.head{border-top:0;color:var(--dim);font-size:11.5px;font-weight:700;letter-spacing:.04em;text-transform:uppercase}.rl .utConf.head>span:not(:first-child){text-align:right}
+@media (max-width:900px){
+  .rl .pnRow.utRow{grid-template-columns:minmax(0,1fr) minmax(0,.9fr)}
+  .rl .pnRow.utRow>:nth-child(2),.rl .pnRow.utRow>:nth-child(3){display:none}
+  .rl .pnRow.utRow>:nth-child(4){display:flex;justify-content:flex-end}
+  .rl .utKpis{grid-template-columns:1fr 1fr}.rl .utTwo,.rl .utFields{grid-template-columns:1fr}
+  .rl ul.utKv li,.rl .utParam{grid-template-columns:96px minmax(0,1fr)}
+}

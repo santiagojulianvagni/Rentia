@@ -1,0 +1,49 @@
+/* Pantalla de ejemplo de la página "Facturación ARCA" (facturacion-arca-screen.tsx). Prefijo arc. */
+.rl .arcKpis{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:14px}
+.rl .arcKpi{display:grid;gap:3px;padding:12px 14px;border:1px solid var(--line);border-radius:14px;background:rgba(7,17,31,.35)}
+.rl .arcKpi small{color:var(--dim);font-size:11.5px;font-weight:700;letter-spacing:.04em;text-transform:uppercase}
+.rl .arcKpi b{font-family:var(--font-geist-mono),monospace;font-size:20px}.rl .arcKpi b.bad{color:#ff98a4}
+.rl .arcKpi span{color:var(--muted);font-size:12.5px}
+.rl .arcBar{display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding-bottom:10px;border-bottom:1px solid var(--line)}
+.rl .arcTabs{display:flex;flex-wrap:wrap;gap:4px}
+.rl .arcTabs button{padding:6px 11px;border:1px solid var(--line2);border-radius:999px;background:none;color:var(--muted);font:inherit;font-size:12.5px;font-weight:700;cursor:pointer}
+.rl .arcTabs button.on{border-color:var(--cyan);background:rgba(33,212,194,.1);color:var(--text)}
+.rl .arcGo{display:inline-flex;align-items:center;gap:7px;margin-left:auto;padding:8px 13px;border:0;border-radius:10px;background:var(--cyan);color:var(--cyanInk);font:inherit;font-size:13px;font-weight:700;cursor:pointer}.rl .arcGo svg{width:15px;height:15px}
+.rl .arcGo.ghost{border:1px solid var(--line2);background:none;color:var(--text)}
+.rl .arcItem{display:grid;grid-template-columns:30px minmax(0,1fr);align-items:center;border-bottom:1px solid var(--line)}
+.rl .arcItem>span{display:grid;place-items:center}.rl .arcItem input{width:16px;height:16px;accent-color:var(--cyan);cursor:pointer}
+.rl .arcRow{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1.7fr) minmax(0,.9fr) minmax(0,1.25fr) 18px;align-items:center;gap:10px;width:100%;padding:11px 6px;border:0;background:none;color:var(--muted);font:inherit;font-size:13.5px;text-align:left;cursor:pointer}
+.rl .arcRow:hover,.rl .arcRow.open{background:rgba(33,212,194,.05)}
+.rl .arcRow>svg{width:16px;height:16px;color:var(--dim);transition:transform .2s}.rl .arcRow.open>svg{transform:rotate(180deg);color:var(--cyan)}
+.rl .arcSale{display:flex;align-items:center;gap:8px;min-width:0}.rl .arcSale img{flex:0 0 22px;width:22px;height:22px;object-fit:contain;padding:3px;border:1px solid var(--line);border-radius:6px;background:#0c1828}
+.rl .arcSale b,.rl .arcDoc b{display:block;overflow:hidden;color:var(--text);font-size:13.5px;text-overflow:ellipsis;white-space:nowrap}
+.rl .arcSale small,.rl .arcDoc small{display:block;color:var(--dim);font-size:11.5px}
+.rl .arcDoc small.warn{color:#ff98a4}
+.rl .arcTotal{font-family:var(--font-geist-mono),monospace;color:var(--text);text-align:right}.rl .arcTotal.neg{color:#ff98a4}
+.rl .arcState{display:flex;flex-wrap:wrap;align-items:center;gap:4px 6px}.rl .arcState small{display:inline-flex;align-items:center;gap:4px;color:var(--dim);font-size:11.5px}.rl .arcState small svg{width:13px;height:13px}
+.rl .arcDetail{grid-column:1/-1;padding:12px 14px 14px 36px;background:rgba(7,17,31,.4);font-size:13.5px;color:var(--muted)}
+.rl .arcLines{display:grid;gap:4px;max-width:440px;margin:0 0 10px;padding:0;list-style:none}
+.rl .arcLines li{display:flex;justify-content:space-between;gap:12px}.rl .arcLines li b{font-family:var(--font-geist-mono),monospace;color:var(--text);font-weight:600}
+.rl .arcLines li.sum{margin-top:4px;padding-top:6px;border-top:1px solid var(--line2);color:var(--text);font-weight:700}.rl .arcLines li.sum b{color:var(--cyan)}
+.rl .arcLines li.soft{color:var(--dim)}.rl .arcLines li.soft b{color:var(--muted)}
+.rl .arcDetail p{margin:0 0 10px}
+.rl .arcActs{display:flex;flex-wrap:wrap;gap:8px}
+.rl .arcActs button{display:inline-flex;align-items:center;gap:6px;padding:7px 11px;border:1px solid var(--line2);border-radius:9px;background:none;color:var(--text);font:inherit;font-size:12.5px;font-weight:700;cursor:pointer}.rl .arcActs button svg{width:14px;height:14px}
+.rl .arcActs button.main{border-color:var(--cyan);background:var(--cyan);color:var(--cyanInk)}
+.rl .arcEmpty{margin:0;padding:22px 6px;color:var(--dim);font-size:14px;text-align:center}
+.rl .arcMode{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin-top:14px;padding:12px 14px;border:1px solid var(--line);border-radius:14px}
+.rl .arcMode>span{color:var(--muted);font-size:13px}.rl .arcMode .pnSeg{margin-left:0}.rl .arcMode .pnSeg button:disabled{opacity:.45;cursor:not-allowed}
+.rl .arcMode small{flex-basis:100%;color:var(--dim);font-size:12px}
+.rl .arcSteps{display:grid;gap:0;margin:0;padding:0;list-style:none}
+.rl .arcSteps li{display:grid;grid-template-columns:26px minmax(0,1fr);gap:12px;padding:10px 0;border-top:1px solid var(--line)}
+.rl .arcSteps li>i{display:grid;place-items:center;width:24px;height:24px;border-radius:99px;background:rgba(50,213,131,.15);color:#6ee7a8}.rl .arcSteps li>i svg{width:14px;height:14px}
+.rl .arcSteps b{display:block;font-size:14.5px}.rl .arcSteps small{color:var(--muted);font-size:13px}
+.rl .arcMail{display:grid;gap:10px}
+.rl .arcMail>small{color:var(--dim);font-size:12px}
+.rl .arcMail h4{margin:0;font-size:17px}
+.rl .arcMail p{margin:0;color:var(--muted);font-size:14px}
+.rl .arcFile{display:flex;align-items:center;gap:10px;padding:10px 12px;border:1px solid var(--line2);border-radius:12px;font-size:13.5px}.rl .arcFile svg{width:18px;height:18px;color:var(--cyan)}.rl .arcFile small{margin-left:auto;color:var(--dim)}
+.rl .arcChecks{display:grid;gap:6px;margin:10px 0 0;padding:0;list-style:none;font-size:13.5px;color:var(--muted)}
+.rl .arcChecks li{display:flex;gap:8px}.rl .arcChecks svg{flex:0 0 15px;width:15px;height:15px;margin-top:2px;color:#6ee7a8}
+@media (max-width:900px){.rl .arcRow{grid-template-columns:minmax(0,1.3fr) minmax(0,.9fr) minmax(0,1.1fr) 16px}.rl .arcRow>.arcDoc{display:none}.rl .arcGo{margin-left:0}.rl .arcDetail{padding-left:12px}}
+@media (max-width:600px){.rl .arcKpis{grid-template-columns:1fr}.rl .arcKpi{grid-template-columns:1fr auto;align-items:baseline}.rl .arcKpi span{grid-column:1/-1}.rl .arcState small{display:none}.rl .arcRow{gap:6px;font-size:12.5px}}

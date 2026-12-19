@@ -1,9 +1,10 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { ArrowRight, Megaphone, Package, Receipt, Sparkles, TrendingUp, Wallet, Warehouse, type LucideIcon } from 'lucide-react';
+import { ArrowRight, ChevronLeft, ChevronRight, Megaphone, Package, Receipt, Sparkles, TrendingUp, Wallet, Warehouse, type LucideIcon } from 'lucide-react';
 
-// "Renti te avisa": arriba del Dashboard, las 3 cosas más importantes para hoy que arma la IA.
+// "Renti te avisa": arriba del Dashboard, las cosas más importantes para hoy que arma la IA.
+// Ocupa una sola línea: un aviso por vez con flechas, y "por qué" despliega la explicación.
 type Alert={area:string;tone:'bad'|'good'|'info';title:string;detail:string;action:string;section:string};
 type Result={visible:boolean;pending?:boolean;alerts?:Alert[]};
 
@@ -11,6 +12,8 @@ const AREAS:Record<string,[string,LucideIcon]>={publicidad:['Publicidad',Megapho
 
 export default function RentiAlerts({onNavigate}:{onNavigate:(section:string)=>void}) {
   const [result,setResult]=useState<Result|null>(null);
+  const [index,setIndex]=useState(0);
+  const [open,setOpen]=useState(false);
   useEffect(()=>{
     let cancelled=false,tries=0;
     const lang=(document.documentElement.lang||'es').slice(0,2);
@@ -26,15 +29,20 @@ export default function RentiAlerts({onNavigate}:{onNavigate:(section:string)=>v
   if(!result?.visible)return null;
   const alerts=result.alerts||[];
   if(!result.pending&&!alerts.length)return null;
-  return <section className="p-card p-renti p-reveal" aria-label="Renti te avisa">
-    <div className="p-rentiHead"><Sparkles className="p-i" aria-hidden="true"/><b>Renti te avisa</b>{!result.pending&&<span className="p-chip">{alerts.length===1?'1 para hoy':`${alerts.length} para hoy`}</span>}</div>
-    {result.pending
-      ?<div className="p-rentiLoading"><i/><i/><i/><span>Renti está mirando tus números de hoy…</span></div>
-      :<div className="p-rentiList">{alerts.map((alert,index)=>{const [label,Icon]=AREAS[alert.area]||AREAS.ventas;return <div key={index} className={`p-rentiItem p-${alert.tone}`}>
+  const alert=alerts[Math.min(index,alerts.length-1)];
+  const go=(step:number)=>{setIndex(current=>(current+step+alerts.length)%alerts.length);setOpen(false);};
+  const [label,Icon]=alert?AREAS[alert.area]||AREAS.ventas:AREAS.ventas;
+  return <section className={`p-renti p-reveal${alert?` p-${alert.tone}`:''}`} aria-label="Renti te avisa">
+    <span className="p-rentiTag"><Sparkles aria-hidden="true"/>Renti te avisa</span>
+    {result.pending||!alert
+      ?<span className="p-rentiLoading"><i/><i/><i/>Mirando tus números de hoy…</span>
+      :<>
         <span className="p-rentiArea"><Icon aria-hidden="true"/>{label}</span>
-        <b translate="no">{alert.title}</b>
-        <small translate="no">{alert.detail}</small>
-        <button type="button" onClick={()=>onNavigate(alert.section)}><span translate="no">{alert.action}</span><ArrowRight aria-hidden="true"/></button>
-      </div>;})}</div>}
+        <b className="p-rentiTitle" translate="no">{alert.title}</b>
+        <button type="button" className="p-rentiWhy" aria-expanded={open} onClick={()=>setOpen(value=>!value)}>{open?'menos':'por qué'}</button>
+        <button type="button" className="p-rentiGo" onClick={()=>onNavigate(alert.section)}><span translate="no">{alert.action}</span><ArrowRight aria-hidden="true"/></button>
+        {alerts.length>1&&<span className="p-rentiNav"><button type="button" onClick={()=>go(-1)} aria-label="Aviso anterior"><ChevronLeft aria-hidden="true"/></button>{`${index+1}/${alerts.length}`}<button type="button" onClick={()=>go(1)} aria-label="Aviso siguiente"><ChevronRight aria-hidden="true"/></button></span>}
+        {open&&<small className="p-rentiDetail" translate="no">{alert.detail}</small>}
+      </>}
   </section>;
 }

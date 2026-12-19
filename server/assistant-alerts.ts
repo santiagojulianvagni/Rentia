@@ -114,7 +114,7 @@ export async function dailyAlerts(user:RentiaUser,input:{lang?:unknown},deps:{en
     if (taken.row?.status==='pending') return {visible:true,pending:true};
     return {visible:false};
   }
-  const finish=async(status:'ready'|'failed',alerts:DailyAlert[]|null)=>database().prepare('UPDATE ai_daily_alerts SET status=?,alerts=?,updated_at=? WHERE user_id=? AND day=? AND lang=?').bind(status,alerts?JSON.stringify(alerts):null,new Date().toISOString(),user.id,day,lang).run();
+  const finish=async(status:'ready'|'failed',alerts:DailyAlert[]|null)=>database().prepare('UPDATE ai_daily_alerts SET status=?,alerts=?,updated_at=? WHERE user_id=? AND day=? AND lang=?').bind(status,alerts?JSON.stringify(alerts):null,now.toISOString(),user.id,day,lang).run();
   const budget=monthlyBudgetMicros(env.RENTIA_AI_MONTHLY_BUDGET_USD),spent=await monthSpendMicros(day.slice(0,7));
   if (spent>=budget) { await budgetReached(day.slice(0,7),spent,budget,env); await finish('failed',null); return {visible:false}; }
   try {

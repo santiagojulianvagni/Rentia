@@ -1,0 +1,36 @@
+/* Página "Eventos especiales" (components/site/feature-pages/eventos-especiales*.tsx). Prefijo ee. */
+.rl .eeSeg{flex-wrap:wrap}
+.rl .eeTop{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:14px;margin-bottom:14px}
+.rl .eeVerdict{display:grid;align-content:start;gap:6px;padding:16px;border:1px solid var(--line2);border-radius:14px;background:rgba(7,17,31,.4)}
+.rl .eeVerdict small{color:var(--dim);font-size:12px}.rl .eeVerdict b{font-size:18px;line-height:1.25;color:var(--text)}.rl .eeVerdict p{margin:0;color:var(--muted);font-size:13.5px;line-height:1.5}
+.rl .eeVerdict.g{border-color:rgba(50,213,131,.4)}.rl .eeVerdict.a{border-color:rgba(245,196,81,.45)}.rl .eeVerdict.r{border-color:rgba(255,102,120,.45)}
+.rl .eeVerdict .pnState{justify-self:start}
+.rl .eeBars{display:grid;gap:12px;padding:16px;border:1px solid var(--line);border-radius:14px}
+.rl .eeBars>div>b{display:block;margin-bottom:6px;color:var(--dim);font-size:11.5px;letter-spacing:.04em;text-transform:uppercase}
+.rl .eeBar{display:grid;grid-template-columns:118px minmax(0,1fr) 104px;align-items:center;gap:10px;padding:3px 0;font-size:13px;color:var(--muted)}
+.rl .eeBar>div{height:9px;border-radius:99px;background:var(--line)}.rl .eeBar i{display:block;height:100%;border-radius:99px;background:#5b7b97;transition:width .35s}.rl .eeBar i.ev{background:var(--cyan)}
+.rl .eeBar>b{text-align:right;color:var(--text);font-family:var(--font-geist-mono),monospace;font-size:13px}
+.rl .eeTable{display:grid}
+.rl .eeRow{display:grid;grid-template-columns:minmax(0,1.7fr) 1fr 1fr .8fr;align-items:center;gap:10px;width:100%;padding:10px 8px;border:0;border-bottom:1px solid var(--line);background:none;color:var(--muted);font:inherit;font-size:13.5px;text-align:left;cursor:pointer}
+.rl .eeRow>span{font-family:var(--font-geist-mono),monospace}.rl .eeRow>.pnName{font-family:inherit}.rl .eeRow>.pnName b{font-size:13.5px}
+.rl .eeRow:hover,.rl .eeRow.open{background:rgba(33,212,194,.05)}.rl .eeRow.open .pnName svg{transform:rotate(180deg);color:var(--cyan)}
+.rl .eeHead{cursor:default;color:var(--dim);font-size:11.5px;font-weight:700;letter-spacing:.04em;text-transform:uppercase}.rl .eeHead>span{font-family:inherit}.rl .eeHead:hover{background:none}
+.rl .eeRow .pnState{font-family:var(--font-geist-mono),monospace}
+.rl .eeNext{margin-top:14px;padding:14px 16px;border:1px solid var(--line);border-radius:14px;background:rgba(7,17,31,.4)}
+.rl .eeNext>b{display:block;margin-bottom:8px;color:var(--dim);font-size:11.5px;letter-spacing:.06em;text-transform:uppercase}
+.rl .eeNext ul{display:grid;gap:8px;margin:0;padding:0;list-style:none}.rl .eeNext li{display:flex;gap:10px;align-items:flex-start;color:var(--muted);font-size:13.5px;line-height:1.5}.rl .eeNext li .pnState{flex:0 0 auto}.rl .eeNext li b{color:var(--text)}
+.rl .eeWindow{display:grid;grid-template-columns:4fr 1fr 1.4fr 1.6fr;gap:4px;margin:4px 0 12px}
+.rl .eeWindow span{display:grid;place-items:center;min-height:44px;padding:6px;border-radius:10px;background:rgba(91,123,151,.25);color:var(--muted);font-size:12px;font-weight:700;text-align:center;line-height:1.2}
+.rl .eeWindow span.skip{background:repeating-linear-gradient(135deg,rgba(155,176,193,.12) 0 6px,transparent 6px 12px);color:var(--dim)}
+.rl .eeWindow span.ev{background:rgba(33,212,194,.18);color:var(--cyan)}.rl .eeWindow span.after{background:rgba(245,196,81,.13);color:var(--amber)}
+.rl .eeChips{display:flex;flex-wrap:wrap;gap:6px;margin-top:4px}.rl .eeChips span{padding:5px 10px;border:1px solid var(--line2);border-radius:999px;color:var(--muted);font-size:12.5px;font-weight:600}.rl .eeChips span.on{border-color:var(--cyan);color:var(--text);background:rgba(33,212,194,.08)}
+@media (max-width:900px){
+  .rl .eeTop{grid-template-columns:1fr}
+}
+@media (max-width:600px){
+  .rl .eeRow{grid-template-columns:1fr 1fr auto;row-gap:4px;padding:10px 6px}
+  .rl .eeRow>.pnName{grid-column:1/-1}
+  .rl .eeHead>span:first-child{display:none}
+  .rl .eeBar{grid-template-columns:86px minmax(0,1fr) 92px;gap:8px;font-size:12px}
+  .rl .eeWindow{grid-template-columns:1fr 1fr}.rl .eeWindow span{min-height:38px}
+}
