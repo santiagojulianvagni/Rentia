@@ -1,0 +1,125 @@
+/* Cuenta y detalles: equipo (lugares), plan (barra de uso), guía de ARCA y retoques visuales.
+   Todo con el prefijo p-cd- para no pisar otras pantallas. */
+
+/* Equipo: lugares como casilleros */
+.p-root .p-cd-seatHead{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;margin-bottom:10px}
+.p-root .p-cd-seatHead h3{margin:0 0 2px}
+.p-root .p-cd-seatCount{text-align:right;flex:none}
+.p-root .p-cd-seatCount b{display:block;font-size:24px;font-weight:600;letter-spacing:-.03em;line-height:1.1}
+.p-root .p-cd-seatCount b span{color:var(--dim);font-size:15px;font-weight:500}
+.p-root .p-cd-seatCount small{color:var(--muted);font-size:12px}
+.p-root .p-cd-seats{display:grid;gap:6px;margin:2px 0 8px}
+.p-root .p-cd-seat{height:20px;border-radius:7px;border:1px solid var(--line2);background:rgba(255,255,255,.02)}
+.p-root .p-cd-seat.p-cd-used{border-color:transparent;background:linear-gradient(135deg,var(--cyan),#1aa99b)}
+.p-root .p-cd-seat.p-cd-pending{border:1px dashed var(--cyan);background:rgba(33,212,194,.1)}
+.p-root .p-cd-seatLegend{display:flex;gap:14px;flex-wrap:wrap;color:var(--dim);font-size:11.5px;margin-bottom:8px}
+.p-root .p-cd-seatLegend span{display:inline-flex;align-items:center;gap:6px}
+.p-root .p-cd-seatLegend i{width:12px;height:12px;border-radius:4px;border:1px solid var(--line2)}
+.p-root .p-cd-seatLegend i.p-cd-used{border:0;background:var(--cyan)}
+.p-root .p-cd-seatLegend i.p-cd-pending{border:1px dashed var(--cyan)}
+.p-root .p-cd-seatBar{width:100%;margin:2px 0 10px}
+.p-root .p-cd-inv{display:grid;gap:6px}
+.p-root .p-cd-invActions{display:flex;justify-content:flex-end;gap:8px;margin:-2px 12px 4px}
+.p-root .p-cd-full{margin:8px 0 0}
+.p-root .p-tpWho small.p-cd-lastIn{color:var(--muted);font-size:11.5px}
+
+/* Plan: una sola tarjeta con una barra */
+.p-root .p-cd-plan{margin-bottom:16px;max-width:820px}
+.p-root .p-cd-planTop{display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+.p-root .p-cd-planTop>div{flex:1;min-width:240px}
+.p-root .p-cd-planTop h2{margin:6px 0 2px;font-size:26px}
+.p-root .p-cd-planTop h2 span{color:var(--muted);font-weight:500;font-size:15px}
+/* El ícono de la tarjeta va en el mismo renglón que el texto del cobro (los svg son block por defecto). */
+.p-root .p-cd-planTop .p-sub>svg{display:inline-block;vertical-align:-2px;margin-right:2px}
+.p-root .p-cd-hr{border:0;border-top:1px solid var(--line);margin:16px 0}
+.p-root .p-cd-meterHead{display:flex;align-items:baseline;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.p-root .p-cd-meterHead>span{display:inline-flex;align-items:center;gap:6px;color:var(--muted);font-size:13px;position:relative}
+.p-root .p-cd-meterHead b{font-size:22px;font-weight:600;letter-spacing:-.02em}
+.p-root .p-cd-meterHead b span{color:var(--dim);font-size:15px;font-weight:500;font-family:var(--font-geist-sans),system-ui,sans-serif}
+.p-root .p-cd-meter{height:12px;border-radius:99px;background:#16283a;overflow:hidden;margin:12px 0 8px}
+.p-root .p-cd-meter i{display:block;height:100%;border-radius:inherit;background:linear-gradient(90deg,var(--cyan),var(--blue));transition:width .6s var(--ease)}
+.p-root .p-cd-meter.p-cd-near i,.p-root .p-cd-meter.p-cd-projected_over i{background:var(--amber)}
+.p-root .p-cd-meter.p-cd-over i{background:var(--coral)}
+.p-root .p-cd-meterFoot{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;color:var(--dim);font-size:12px}
+.p-root .p-cd-unlim{display:inline-flex;align-items:center;gap:8px;margin-top:10px;padding:8px 12px;border-radius:11px;background:rgba(33,212,194,.08);color:#bfeee8;font-size:13px}
+.p-root .p-cd-why{margin:12px 0 0;color:var(--dim);font-size:12px}
+.p-root .p-cd-anchor{scroll-margin-top:80px}
+
+/* Guía de ARCA: CUIT de Rentia con botón para copiar */
+.p-root .p-cd-cuitBox{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:8px 0 4px;padding:10px 12px;border:1px solid rgba(33,212,194,.4);border-radius:12px;background:rgba(33,212,194,.07)}
+.p-root .p-cd-cuitBox .p-mono{font-size:17px;font-weight:700;color:var(--text);letter-spacing:.02em}
+.p-root .p-cd-cuitBox small{display:block;color:var(--muted);font-size:11.5px}
+.p-root .p-cd-cuitBox .p-btn{margin-left:auto}
+.p-root li .p-cd-why{display:block;margin:2px 0 0}
+
+/* Botón de Renti: se achica a la carita al llegar abajo o si tapa un botón */
+.p-root .p-askFab.p-cd-fabSmall{justify-content:center;width:50px;height:50px;padding:0;overflow:hidden;opacity:.92}
+.p-root .p-askFab.p-cd-fabSmall .p-askLabel{display:none}
+.p-root .p-askFab.p-cd-fabSmall .p-mascot{margin:12px 0 0}
+
+/* Nombres: producto en hasta dos renglones; campañas sin la parte que se repite */
+.p-root .p-cd-orderDate{margin-left:2px;color:var(--dim);font-size:12px;font-weight:500;white-space:nowrap}
+.p-root .p-cd-items{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;width:clamp(200px,22vw,340px);margin-top:3px;color:#dbe6ee;font-size:13px;line-height:1.35;white-space:normal}
+.p-root .p-cd-itemsMeta{display:block;margin-top:2px}
+.p-root .p-cd-itemsMeta:empty{display:none}
+.p-root .p-cd-groupHead{padding:9px 14px;color:var(--dim);font-size:11.5px;font-weight:700;border-bottom:1px solid var(--line)}
+.p-root .p-campaignName.p-cd-campaign,.p-root .p-fit .p-campaignName.p-cd-campaign{max-width:min(280px,22vw);white-space:normal}
+.p-root .p-cd-campaign>b{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;font-size:13px;line-height:1.3}
+.p-root .p-cd-campaign>small{display:block}
+/* Celular y tablet: 22vw es muy angosto (unos 86 px en 390): el nombre de la campaña toma un ancho fijo razonable,
+   y en Órdenes la fecha baja a su renglón para que la columna no empuje el resto de la tabla. */
+@media (max-width:900px){
+  .p-root .p-campaignName.p-cd-campaign,.p-root .p-fit .p-campaignName.p-cd-campaign{min-width:150px;max-width:200px}
+  .p-root .p-chan:has(>.p-cd-orderDate){flex-wrap:wrap;row-gap:0}
+  .p-root .p-cd-orderDate{flex-basis:100%;margin-left:0}
+  .p-root .p-chan:has(>img)>.p-cd-orderDate{margin-left:25px}
+  .p-root .p-cd-dot{display:none}
+  .p-root .p-cd-items{width:190px}
+}
+
+/* Tarjetas vacías: canales sin ventas en una línea, Product Ads en $0 en un renglón */
+.p-root .p-cd-collapsed{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 14px 0;color:var(--dim);font-size:12.5px}
+.p-root .p-cd-collapsed button{border:0;background:none;color:var(--cyan);font:inherit;font-weight:700;padding:0;cursor:pointer}
+.p-root .p-cd-oneLine{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:16px;padding:12px 16px;border:1px solid var(--line);border-radius:14px;color:var(--muted);font-size:13px}
+/* Informes: las aclaraciones chicas de las celdas de números ("0 por conciliar", "te alcanza para unos 5 meses")
+   van en letra normal, no monoespaciada, para que las tablas no se salgan del ancho y no tapen la última columna. */
+.p-root .p-reportDetails td.p-mono small{font-family:var(--font-geist-sans),system-ui,sans-serif;font-size:11.5px}
+/* Stock: "más de 10 años de stock" y "Sobra stock" pueden ir en dos renglones, así la columna no se sale de la tabla. */
+.p-root .p-reportDetails td.p-cd-stock{white-space:normal;min-width:150px;max-width:190px}
+.p-root .p-reportDetails td.p-cd-stock .p-chip{margin-top:3px}
+
+/* Logros: la fecha va debajo del título, en un renglón; "Compartir" es un ícono */
+.p-root .p-lgItem.p-cd-ach{grid-template-columns:40px minmax(0,1fr) auto auto}
+.p-root .p-cd-achDate{color:var(--dim);white-space:nowrap}
+.p-root .p-btn.p-cd-iconBtn{width:34px;padding:0;justify-content:center}
+/* Celular: el botón de compartir queda en el mismo renglón (sin la fecha al costado ya no hace falta un segundo renglón). */
+@media (max-width:640px){.p-root .p-lgItem.p-cd-ach{grid-template-columns:34px minmax(0,1fr) auto 34px;gap:10px;padding:12px}.p-root .p-lgItem.p-cd-ach .p-btn{grid-column:auto;grid-row:auto}.p-root .p-lgItem.p-cd-ach .p-lgValue{font-size:14px}}
+
+/* Imprimir en Informes: solo la hoja blanca */
+.p-cd-printRoot{display:none}
+.p-cd-sheet{width:100%;max-width:794px;margin:0 auto;padding:0;background:#fff;color:#102131;font-family:var(--font-geist-sans),system-ui,-apple-system,Segoe UI,Roboto,sans-serif;font-size:12.5px;line-height:1.5}
+.p-cd-sheet h3{margin:8px 0 2px;font-size:22px;letter-spacing:-.02em;color:#0b1a28}
+.p-cd-sheet small{color:#5a6b7b;font-size:12px}
+.p-cd-sheetTop{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;padding-bottom:14px;border-bottom:2px solid #0f6b66}
+.p-cd-sheetMeta{text-align:right}
+.p-cd-brand{display:flex;align-items:center;gap:8px;font-weight:800;font-size:16px;color:#0f6b66}
+.p-cd-brand i{display:inline-block;width:18px;height:18px;border-radius:5px;background:linear-gradient(135deg,#21d4c2,#3b8cff);print-color-adjust:exact;-webkit-print-color-adjust:exact}
+.p-cd-sheetKpis{display:grid;grid-template-columns:1.4fr repeat(4,1fr);gap:8px;margin:16px 0}
+.p-cd-sheetKpis div{padding:10px 12px;border:1px solid #d7e1e6;border-radius:8px;break-inside:avoid}
+.p-cd-sheetKpis div:first-child{background:#edf9f7;border-color:#9fdcd3;print-color-adjust:exact;-webkit-print-color-adjust:exact}
+.p-cd-sheetKpis div:first-child:has(.p-cd-neg){background:#fdf1f3;border-color:#efb7c1}
+.p-cd-sheetKpis span{display:block;color:#5a6b7b;font-size:10.5px}
+.p-cd-sheetKpis b{display:block;font-size:16px;color:#0b1a28}
+.p-cd-sheet h4{margin:16px 0 6px;font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:#0f6b66}
+.p-cd-sheet table{width:100%;border-collapse:collapse;font-size:12px}
+.p-cd-sheet th{padding:6px 8px;background:#f3f6f8;color:#5a6b7b;font-size:10.5px;text-align:left;border-bottom:1px solid #d7e1e6}
+.p-cd-sheet td{padding:6px 8px;border-bottom:1px solid #e6edf0;color:#102131}
+.p-cd-sheet tr{break-inside:avoid}
+.p-cd-sheet .p-cd-r{text-align:right}
+.p-cd-sheet .p-cd-neg{color:#c7354f}
+.p-cd-sheetFoot{display:flex;justify-content:space-between;margin-top:18px;padding-top:10px;border-top:1px solid #d7e1e6;color:#7a8a99;font-size:10.5px}
+@media print{
+  body:has(>.p-cd-printRoot)>*:not(.p-cd-printRoot){display:none!important}
+  html:has(.p-cd-printRoot),body:has(>.p-cd-printRoot){background:#fff!important;color:#102131!important}
+  body>.p-cd-printRoot{display:block!important}
+}

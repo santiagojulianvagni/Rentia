@@ -29,12 +29,16 @@ export function parseMeliListing(value:unknown,sellerId:string):MeliListing {
 // Para cada precio: si está por encima del umbral, el envío gratis es obligatorio; si no, se respeta
 // lo que elija la persona (por defecto, lo que tiene hoy la publicación).
 // Cotiza el precio actual de la publicación y, si se pasa, otro precio (proposed).
-export async function quoteMeliPrices(userId:string,itemId:string,proposed:number|null,options:{threshold:number;freeShippingBelow:boolean|null}) {
+// listingType: otro tipo de publicación (Clásica o Premium) para el precio propuesto; el actual va siempre
+// con el tipo que tiene hoy. Con otro tipo, el precio propuesto se cotiza aunque sea el mismo.
+export async function quoteMeliPrices(userId:string,itemId:string,proposed:number|null,options:{threshold:number;freeShippingBelow:boolean|null;listingType?:string|null}) {
   const connection=await getMeliCredentials(userId);
   if (!connection) throw new MeliError('mercadolibre_reauthorize');
   const client=new MeliClient(userId,connection.external_store_id,Date.now()+15_000);
   const listing=parseMeliListing(await client.get(`/items/${meliItemId(itemId)}`),connection.external_store_id);
-  const prices=[listing.price,...(proposed!==null&&proposed!==listing.price?[proposed]:[])];
+  const otherType=options.listingType&&options.listingType!==listing.listingType?options.listingType:null;
+  const target=proposed??(otherType?listing.price:null);
+  const prices=[listing.price,...(target!==null&&(target!==listing.price||otherType)?[target]:[])];
   // Si la publicación hoy está por encima del umbral, Mercado Libre la marca con envío gratis obligatorio:
   // eso no dice qué haría la persona por debajo. En ese caso, por defecto se asume que lo sigue ofreciendo.
   const offerBelow=options.freeShippingBelow??listing.freeShipping;
@@ -49,16 +53,17 @@ export async function quoteMeliPrices(userId:string,itemId:string,proposed:numbe
       if (listing.logisticType) query.set('logistic_type',listing.logisticType);
       shipping=await client.get(`/users/${connection.external_store_id}/shipping_options/free?${query}`).then(parseShippingCost).catch(()=>null);
     }
-    const query=new URLSearchParams({price:String(price),currency_id:listing.currency,listing_type_id:listing.listingType});
+    const listingType=index>0&&otherType?otherType:listing.listingType;
+    const query=new URLSearchParams({price:String(price),currency_id:listing.currency,listing_type_id:listingType});
     if (listing.categoryId) query.set('category_id',listing.categoryId);
     if (listing.logisticType) query.set('logistic_type',listing.logisticType);
     if (listing.mode) query.set('shipping_mode',listing.mode);
     if (shipping?.billableWeight) query.set('billable_weight',String(Math.round(shipping.billableWeight)));
-    const fee=parseSaleFee(await client.get(`/sites/${listing.site}/listing_prices?${query}`),listing.listingType);
+    const fee=parseSaleFee(await client.get(`/sites/${listing.site}/listing_prices?${query}`),listingType);
     if (!fee) throw new MeliError('mercadolibre_invalid_api_response');
     // Sin Mercado Envíos 2, el envío lo maneja el vendedor: no lo podemos cotizar.
     return {price,...fee,freeShipping,mandatoryFree,shipping:freeShipping?shipping?.cost??0:0,shippingKnown:!freeShipping||shipping!==null,billableWeight:shipping?.billableWeight??null};
   }));
-  return {listing,sides};
+  return {listing,sides,proposedType:otherType??listing.listingType};
 }
 

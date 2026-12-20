@@ -1,6 +1,7 @@
 import { analyticsWindow, getProductAnalyticsData } from '../db/database';
 import { calculateVariableAdditionalCosts, calculateOrderCosts, type CostRule } from '../lib/cost-engine';
 import {planAnalyticsRange} from './analytics-window';
+import {parseTaxHistory} from '../lib/tax-setup';
 
 // Ventas, costos y ganancia por variante en el período (antes de publicidad y gastos fijos).
 // La usan la sección Productos del panel y Renti con IA.
@@ -11,7 +12,7 @@ export async function productAnalytics(userId:string,url:URL) {
   const {days,range}=await planAnalyticsRange(userId,url);
   const data=await getProductAnalyticsData(userId,days,range);
   const catalog=data.catalog as unknown as CatalogRow[];
-  const settings={shipping_cost_ars:Number(data.settings?.shipping_cost_ars||0),shipping_mode:data.settings?.shipping_mode||'average',commission_percent:Number(data.settings?.commission_percent||0),tax_percent:Number(data.settings?.tax_percent||0),tiendanube_plan_name:data.settings?.tiendanube_plan_name||null,pago_nube_plan_override:data.settings?.pago_nube_plan_override||null,pago_nube_payout_days:data.settings?.pago_nube_payout_days||null};
+  const settings={shipping_cost_ars:Number(data.settings?.shipping_cost_ars||0),shipping_mode:data.settings?.shipping_mode||'average',commission_percent:Number(data.settings?.commission_percent||0),tax_percent:Number(data.settings?.tax_percent||0),tiendanube_plan_name:data.settings?.tiendanube_plan_name||null,pago_nube_plan_override:data.settings?.pago_nube_plan_override||null,pago_nube_payout_days:data.settings?.pago_nube_payout_days||null,tax_history:parseTaxHistory(data.settings?.tax_history)};
   const rules=data.costRules as unknown as CostRule[];
   const totalRevenue=data.totalRevenue;
   const additionalTotal=calculateVariableAdditionalCosts(totalRevenue,days,rules,new Date(analyticsWindow(days,0,range).periodEnd));

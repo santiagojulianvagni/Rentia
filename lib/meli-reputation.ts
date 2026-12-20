@@ -90,9 +90,12 @@ function headline(mode:ReputationView['mode'],color:ColorId,target:ColorId|null,
   if(mode==='none'||!target)return 'Estos son los números con los que Mercado Libre calcula tu reputación.';
   const counted=metrics.filter(metric=>metric.state!=='not_counted'&&metric.state!=='unknown');
   if(mode==='climb') {
-    const worst=counted.filter(metric=>metric.state==='over').sort((a,b)=>(b.rate||0)/(b.limit||1)-(a.rate||0)/(a.limit||1))[0];
-    if(!worst)return `Tus números ya están dentro del ${COLOR_NAMES[target]}: Mercado Libre actualiza el color todos los días.`;
-    return `Para subir a ${COLOR_NAMES[target]}, tus ${NOUNS[worst.key][1]} tienen que bajar a ${pct(worst.limit||0)} o menos de tus ventas.`;
+    // Se nombran todas las métricas pasadas, de la peor a la menos mala (no solo una).
+    const over=counted.filter(metric=>metric.state==='over').sort((a,b)=>(b.rate||0)/(b.limit||1)-(a.rate||0)/(a.limit||1));
+    if(!over.length)return `Tus números ya están dentro del ${COLOR_NAMES[target]}: Mercado Libre actualiza el color todos los días.`;
+    const [worst,...rest]=over;
+    const others=rest.map(metric=>`tus ${NOUNS[metric.key][1]} a ${pct(metric.limit||0)}`);
+    return `Para subir a ${COLOR_NAMES[target]}, tus ${NOUNS[worst.key][1]} tienen que bajar a ${pct(worst.limit||0)} o menos de tus ventas${others.length?`, y ${joinEs(others)}`:''}.`;
   }
   const over=counted.find(metric=>metric.state==='over');
   if(over)return `Pasaste el límite de ${NOUNS[over.key][1]} del ${COLOR_NAMES[target]}: si no baja, vas a bajar de color.`;
@@ -133,4 +136,105 @@ export function reputationAtRisk(stored:StoredReputation|null,site:string|null) 
   const view=reputationView(stored,site);
   if(view.mode!=='keep')return null;
   return view.metrics.some(metric=>metric.state==='over'||metric.state!=='not_counted'&&metric.remaining!==null&&metric.remaining<=1)?view.headline:null;
+}
+
+const joinEs=(parts:string[])=>parts.length<2?parts.join(''):`${parts.slice(0,-1).join(', ')} y ${parts[parts.length-1]}`;
+
+// Cuánto falta para que una métrica pasada vuelva al límite: ventas nuevas sin ese problema.
+// Con V casos sobre B ventas y un máximo L, hacen falta B' ventas con V/B' ≤ L → B' = ⌈V/L⌉.
+export function salesToLimit(value:number|null,base:number|null,limit:number|null) {
+  if(value===null||base===null||limit===null||limit<=0||value<=0)return 0;
+  return Math.max(0,Math.ceil(value/limit-1e-9)-base);
+}
+
+export type ReputationGoal={key:MetricKey;label:string;value:number|null;rate:number|null;base:number|null;limit:number;state:'over'|'ok'|'not_counted'|'unknown';missing:number;progress:number;period:string|null};
+export type ReputationAlert={tone:'red'|'orange'|'risk';color:ColorId;target:ColorId|null;title:string;sub:string;goals:ReputationGoal[]};
+
+// Aviso del Dashboard y de Despachos. Rojo y Naranja avisan siempre (cuánto falta para subir un
+// color); los demás colores, solo si están por bajar (reputationAtRisk). Verde claro no tiene
+// límites propios en la tabla de Mercado Libre: se mide contra los del amarillo.
+export function reputationAlert(stored:StoredReputation|null,site:string|null):ReputationAlert|null {
+  if(!stored||site&&site!=='MLA')return null;
+  const view=reputationView(stored,site);
+  const effective=view.realColor||view.color;
+  if(effective==='gray')return null;
+  const goalsFor=(limits:Limits)=>view.metrics.map(metric=>{
+    const raw=stored.metrics[metric.key],limit=limits[metric.key],base=metric.base;
+    const counted=!(base!==null&&base<MIN_SALES&&metric.key!=='cancellations');
+    const state:ReputationGoal['state']=!counted?'not_counted':raw.rate===null?'unknown':raw.rate>limit+1e-9?'over':'ok';
+    const missing=state==='over'?salesToLimit(raw.value,base,limit):0;
+    const progress=state==='over'?(base!==null&&base+missing>0?base/(base+missing):0):raw.rate!==null?Math.min(1,raw.rate/limit):0;
+    return {key:metric.key,label:metric.label,value:raw.value,rate:raw.rate,base,limit,state,missing,progress,period:raw.period};
+  });
+  if(effective==='red'||effective==='orange') {
+    const target:ColorId=effective==='red'?'orange':'yellow';
+    const goals=goalsFor(effective==='red'?MLA_LIMITS.orange:MLA_LIMITS.yellow);
+    const over=goals.filter(goal=>goal.state==='over').sort((a,b)=>b.missing-a.missing);
+    const title=`Mercado Libre: tu reputación está en ${COLOR_LABELS[effective]}`;
+    if(!over.length)return {tone:effective,color:effective,target,title,sub:`Tus números ya están dentro del ${COLOR_NAMES[target]}: Mercado Libre actualiza el color todos los días.`,goals};
+    const detail=joinEs(over.map(goal=>`${NOUNS[goal.key][1]} ${formatRate(goal.rate)} (máximo ${pct(goal.limit)})`));
+    const start=over.length===1?`Tenés los ${NOUNS[over[0].key][1]} pasados del límite: ${formatRate(over[0].rate)} (máximo ${pct(over[0].limit)}).`:`Tenés ${over.length} cosas pasadas del límite: ${detail}.`;
+    const needed=over[0].missing;
+    const names=over.map(goal=>NOUNS[goal.key][1]),without=names.length<2?names.join(''):`${names.slice(0,-1).join(', ')} ni ${names[names.length-1]}`;
+    return {tone:effective,color:effective,target,title,sub:needed>0?`${start} Con unas ${needed} ${needed===1?'venta':'ventas'} sin ${without} subís a ${COLOR_LABELS[target]}.`:start,goals};
+  }
+  const risk=reputationAtRisk(stored,site);
+  if(effective==='light_green') {
+    // Sin tabla propia: avisa si alguna métrica pasó (o está a un caso de pasar) el límite del amarillo.
+    const goals=goalsFor(MLA_LIMITS.yellow);
+    const near=goals.find(goal=>goal.state==='over'||goal.state==='ok'&&goal.base!==null&&goal.value!==null&&Math.floor(goal.limit*goal.base+1e-9)-goal.value<=1);
+    if(!near)return null;
+    return {tone:'risk',color:effective,target:'yellow',title:'Mercado Libre: cuidá tu reputación',sub:near.state==='over'?`Tus ${NOUNS[near.key][1]} pasaron el límite del amarillo (${pct(near.limit)}): si no bajan, vas a bajar de color.`:`${near.key==='cancellations'?'Una cancelación más':near.key==='claims'?'Un reclamo más':'Un despacho con demora más'} y podés bajar de Verde claro.`,goals};
+  }
+  if(!risk||view.mode!=='keep'||!view.target)return null;
+  const limits=view.target==='green'?MLA_LIMITS.green:view.target==='yellow'?MLA_LIMITS.yellow:MLA_LIMITS.orange;
+  return {tone:'risk',color:effective,target:view.target,title:'Mercado Libre: cuidá tu reputación',sub:risk,goals:goalsFor(limits)};
+}
+
+// Ventas de Mercado Libre con reclamo, cancelación o reembolso, agrupadas por producto: las que
+// mueven la reputación. Va de la más reciente a la más vieja.
+// Días que mira Mercado Libre para reclamos y cancelaciones ("60 days", "365 days"); 60 si no lo dice.
+export function reputationPeriodDays(stored:StoredReputation|null) {
+  const days=(['claims','cancellations'] as MetricKey[]).map(key=>{const match=/^(\d+)\s*(day|month)/i.exec(stored?.metrics[key]?.period||'');return match?Number(match[1])*(match[2].toLowerCase()==='month'?30:1):0;});
+  const value=Math.max(...days);
+  return value>0&&value<=730?value:60;
+}
+
+// Motivo del reclamo según el reason_id de Mercado Libre: empieza con PNR (no le llegó), PDD (distinto
+// o con fallas) o CS (pidió cancelar). Otro código no se traduce.
+export function claimReasonLabel(reasonId:string|null|undefined) {
+  const code=(reasonId||'').toUpperCase();
+  return code.startsWith('PNR')?'no le llegó el producto':code.startsWith('PDD')?'el producto es distinto o vino con fallas':code.startsWith('CS')?'pidió cancelar la compra':null;
+}
+export type HurtSale={orderId:string;number:string|null;title:string|null;date:string;total:number;claims:number;cancelled:boolean;refunded:boolean;reasons?:Array<string|null>};
+// reason: el motivo del reclamo más reciente del grupo (si Mercado Libre lo informó).
+export type HurtGroup={title:string;kind:'claim'|'cancelled'|'refund';sales:number;refunded:number;amount:number;lastDate:string;lastOrderId:string;reason?:string|null};
+export function groupHurtSales(sales:HurtSale[]):HurtGroup[] {
+  const groups=new Map<string,HurtGroup&{claimSales:number;cancelledSales:number}>();
+  for(const sale of [...sales].sort((a,b)=>b.date.localeCompare(a.date))) {
+    const title=(sale.title||'Venta de Mercado Libre').trim();
+    const group=groups.get(title)||{title,kind:'refund' as HurtGroup['kind'],sales:0,refunded:0,amount:0,lastDate:sale.date,lastOrderId:sale.orderId,claimSales:0,cancelledSales:0,reason:null as string|null};
+    // Van de la más nueva a la más vieja: queda el motivo del reclamo más reciente que se pueda leer.
+    if(!group.reason)group.reason=(sale.reasons||[]).map(claimReasonLabel).find(Boolean)||null;
+    group.sales++;group.amount+=sale.total;
+    if(sale.refunded)group.refunded++;
+    if(sale.claims>0)group.claimSales++;else if(sale.cancelled)group.cancelledSales++;
+    group.kind=group.claimSales?'claim':group.cancelledSales?'cancelled':'refund';
+    groups.set(title,group);
+  }
+  return [...groups.values()].map(({claimSales:_claims,cancelledSales:_cancelled,...group})=>group).sort((a,b)=>b.sales-a.sales||b.lastDate.localeCompare(a.lastDate));
+}
+
+// "Qué hacer ahora": consejos armados con los números reales, del más urgente al menos.
+export function reputationTips(alert:ReputationAlert,groups:HurtGroup[]) {
+  const tips:Array<{title:string;detail:string}>=[];
+  const goal=(key:MetricKey)=>alert.goals.find(item=>item.key===key);
+  const repeated=groups.find(group=>group.kind==='claim'&&group.sales>=2);
+  if(repeated)tips.push({title:`Pausá «${repeated.title}» y revisá por qué lo reclaman`,detail:`${repeated.sales} ventas con reclamo${repeated.refunded?` · ${repeated.refunded} con reembolso`:''} · $ ${Math.round(repeated.amount).toLocaleString('es-AR')}.`});
+  const claims=goal('claims'),cancellations=goal('cancellations'),delayed=goal('delayed');
+  if(claims&&(claims.state==='over'||claims.progress>=0.8))tips.push({title:'Respondé cada reclamo nuevo en menos de 24 horas',detail:'Si lo resolvés con el comprador antes de que intervenga Mercado Libre, pesa menos.'});
+  if(cancellations&&(cancellations.state==='over'||cancellations.progress>=0.8))tips.push({title:'No canceles ventas: que el stock de Mercado Libre sea el real',detail:'Cada venta que cancelás vos cuenta en contra de tu reputación.'});
+  if(delayed&&delayed.state==='over')tips.push({title:'Despachá antes de la hora límite',detail:`Las demoras están en ${formatRate(delayed.rate)}, con un máximo de ${pct(delayed.limit)}.`});
+  else if(delayed&&delayed.state==='ok')tips.push({title:'Seguí despachando en el día',detail:`Las demoras están bien: ${formatRate(delayed.rate)} de un máximo de ${pct(delayed.limit)}.`});
+  return tips;
 }

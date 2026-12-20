@@ -1,0 +1,102 @@
+/* Impuestos: avisos de impuestos en 0 %, confirmación y carga guiada. Todo con el prefijo p-tax-. */
+
+/* Ayuda al pasar el mouse (o con el teclado) */
+.p-root .p-tax-tipWrap{position:relative;display:inline-flex;align-items:center;cursor:help;outline:0}
+.p-root .p-tax-tip{position:absolute;left:50%;bottom:calc(100% + 8px);z-index:30;width:260px;padding:10px 12px;border:1px solid var(--line2);border-radius:12px;background:#0d1a2a;color:#cfdce6;font-size:12px;font-weight:500;line-height:1.45;letter-spacing:0;text-transform:none;white-space:normal;text-align:left;box-shadow:0 18px 40px rgba(0,0,0,.5);opacity:0;visibility:hidden;transform:translate(-50%,4px);transition:.18s;pointer-events:none}
+.p-root .p-tax-tipWrap:hover .p-tax-tip,.p-root .p-tax-tipWrap:focus-within .p-tax-tip{opacity:1;visibility:visible;transform:translate(-50%,0)}
+.p-root .p-tax-q{display:inline-grid;place-items:center;width:16px;height:16px;margin-left:5px;border:1px solid var(--line2);border-radius:50%;color:var(--dim);font-size:10px;font-weight:800}
+.p-root .p-tax-chip{display:inline-flex;align-items:center}
+
+/* Aviso ámbar */
+.p-root .p-tax-warn{display:flex;align-items:center;gap:16px;flex-wrap:wrap;padding:14px 18px;margin:0 0 16px;border:1px solid rgba(245,196,81,.4);border-radius:16px;background:linear-gradient(90deg,rgba(245,196,81,.12),rgba(245,196,81,.03))}
+.p-root .p-tax-warnIcon{display:grid;place-items:center;width:40px;height:40px;flex:0 0 40px;border-radius:12px;background:rgba(245,196,81,.16);color:var(--amber);font-size:20px;font-weight:800}
+.p-root .p-tax-warnBody{flex:1;min-width:260px}
+.p-root .p-tax-warnBody>b{display:block;font-size:14.5px}
+.p-root .p-tax-warnBody p{margin:3px 0 0;color:#e7d7a6;font-size:13px}
+.p-root .p-tax-warnBody p strong{color:#fff}
+.p-root .p-tax-actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.p-root .p-tax-error{flex-basis:100%;color:#ff8c99;font-size:12.5px}
+.p-root .p-tax-ok{display:flex;align-items:center;gap:10px;padding:10px 14px;margin:0 0 16px;border:1px solid rgba(50,213,131,.3);border-radius:14px;background:rgba(50,213,131,.06);color:#bfeed4;font-size:13px}
+.p-root .p-tax-ok button{margin-left:auto;border:0;background:none;color:var(--muted);font-size:12.5px;text-decoration:underline;white-space:nowrap}
+.p-root .p-tax-pctIn{display:inline-flex;align-items:center;gap:4px;height:28px;padding:0 8px;margin:0 2px;border:1px solid rgba(245,196,81,.5);border-radius:8px;background:rgba(4,11,20,.5);vertical-align:middle;color:#fff;font-weight:800}
+.p-root .p-tax-pctIn input{width:42px;border:0;outline:0;background:none;color:#fff;font-weight:800;text-align:right}
+.p-root .p-tax-compact{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:10px 14px;margin:0 0 16px;border:1px solid rgba(245,196,81,.35);border-radius:14px;background:rgba(245,196,81,.06);color:#e7d7a6;font-size:13px}
+.p-root .p-tax-compact>span{flex:1;min-width:240px}
+.p-root .p-tax-compact b{color:#fff}
+
+/* Comparación con barras */
+.p-root .p-tax-cmp{display:grid;gap:8px;margin-top:14px}
+.p-root .p-tax-cmpRow{display:grid;grid-template-columns:200px minmax(0,1fr) 120px;gap:12px;align-items:center;font-size:12.5px;color:var(--muted)}
+.p-root .p-tax-cmpRow b{text-align:right;color:var(--text);font-family:var(--font-geist-mono),ui-monospace,monospace}
+.p-root .p-tax-cmpTrack{height:12px;border-radius:99px;background:#13233a;overflow:hidden}
+.p-root .p-tax-cmpTrack i{display:block;height:100%;border-radius:99px;transition:width .5s}
+
+/* Calidad de datos */
+.p-root .p-tax-minus{display:inline-flex;align-items:center;gap:6px;margin-top:8px;padding:4px 10px;border-radius:10px;background:rgba(245,196,81,.12);color:var(--amber);font-size:12px;font-weight:700}
+.p-root .p-tax-cov{display:flex;flex-direction:column;gap:6px}
+/* El anillo de la calidad no se achica cuando el texto de al lado es largo ("Solo falta confirmar tus impuestos" + la pastilla). */
+.p-root .p-scoreBig>.p-ring{flex:none}
+.p-root .p-tax-cov .p-tax-actions{margin-top:8px}
+/* En tarjetas angostas (celular) los botones se parten en dos renglones en vez de salirse de la tarjeta. */
+.p-root .p-tax-actions>.p-btn,.p-root .p-tax-actions>.p-tax-tipWrap,.p-root .p-tax-actions .p-tax-tipWrap>.p-btn{max-width:100%;min-width:0}
+.p-root .p-tax-actions .p-btn.p-btn{white-space:normal;text-align:center;height:auto;min-height:32px;padding-top:6px;padding-bottom:6px;line-height:1.25}
+
+/* Líneas de los simuladores */
+.p-root .p-tax-line{color:#e7d7a6!important}
+.p-root .p-tax-line .p-mono,.p-root .p-tax-line b{color:var(--amber)!important}
+.p-root .p-tax-toggleLine{display:flex;align-items:center;gap:10px;margin-top:12px;color:var(--muted);font-size:13px}
+.p-root .p-tax-est{color:var(--amber)!important;font-style:italic}
+.p-root .p-tax-note{margin-top:12px}
+
+/* Carga guiada */
+.p-root dialog.p-tax-dialog{width:min(1100px,calc(100% - 32px));padding:0}
+.p-root .p-tax-dialogIn{padding:22px}
+.p-root .p-tax-dialogHead{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px}
+.p-root .p-tax-dialogHead h3{margin:2px 0 0;font-size:20px}
+.p-root .p-tax-wiz{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(300px,1fr);gap:18px;align-items:start}
+.p-root .p-tax-step{padding:18px 0;border-bottom:1px solid var(--line)}
+.p-root .p-tax-step:first-child{padding-top:0}
+.p-root .p-tax-step:last-child{border-bottom:0;padding-bottom:0}
+.p-root .p-tax-stepHead{display:flex;align-items:center;gap:10px;margin-bottom:12px}
+.p-root .p-tax-stepHead>span:first-child{display:grid;place-items:center;width:24px;height:24px;flex:0 0 24px;border-radius:50%;background:rgba(33,212,194,.14);color:var(--cyan);font-size:12px;font-weight:800}
+.p-root .p-tax-stepHead b{font-size:15px}
+.p-root .p-tax-opts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.p-root .p-tax-opts.p-tax-two{grid-template-columns:repeat(2,minmax(0,1fr))}
+.p-root .p-tax-opts .p-opt{text-align:left;width:100%;color:inherit}
+.p-root .p-tax-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;align-items:start}
+.p-root .p-tax-fields select{width:100%;border:0;outline:0;background:none;color:var(--text);font:inherit}
+.p-root .p-tax-fields select option{background:#0b1726}
+.p-root .p-tax-check{display:flex;align-items:flex-start;gap:12px;padding:12px 14px;border:1px solid var(--line);border-radius:14px;background:rgba(7,17,31,.35);margin-top:10px}
+.p-root .p-tax-check b{display:block;font-size:13.5px}
+.p-root .p-tax-check small{color:var(--dim);font-size:12px}
+.p-root .p-tax-check .p-switch{margin-top:2px}
+.p-root .p-tax-check.p-tax-disabled{opacity:.55}
+.p-root .p-tax-info{color:var(--cyan);font-weight:800;width:40px;flex:0 0 40px;text-align:center}
+.p-root .p-tax-arca{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:10px;padding:12px 14px;border:1px dashed var(--line2);border-radius:14px;color:var(--muted);font-size:13px}
+.p-root .p-tax-arca .p-input{width:180px}
+.p-root .p-tax-impact{position:sticky;top:16px}
+.p-root .p-tax-impBig{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;margin:6px 0 2px}
+.p-root .p-tax-impBig s{color:var(--dim);font-size:15px}
+.p-root .p-tax-impBig b{font-family:var(--font-geist-mono),ui-monospace,monospace;font-size:34px;letter-spacing:-.03em}
+.p-root .p-tax-lines{margin:12px 0 0;padding:0;list-style:none}
+.p-root .p-tax-lines li{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:9px 0;border-bottom:1px solid var(--line);color:#e7d7a6;font-size:13.5px}
+.p-root .p-tax-lines li b{color:var(--amber);font-weight:600;font-family:var(--font-geist-mono),ui-monospace,monospace;white-space:nowrap}
+.p-root .p-tax-lines li.p-tax-total{border-bottom:0;color:var(--text);font-weight:700;font-size:15px}
+.p-root .p-tax-lines li.p-tax-total b{color:var(--text)}
+.p-root .p-tax-mini{font-size:12px;color:var(--dim)}
+.p-root .p-tax-kv{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:14px 0}
+.p-root .p-tax-kv>div{padding:12px;border:1px solid var(--line);border-radius:12px;background:var(--surface2)}
+.p-root .p-tax-kv small{display:block;color:var(--muted);font-size:11.5px}
+.p-root .p-tax-kv b{font-size:16px}
+.p-root .p-tax-foot{margin-top:10px;color:var(--dim);font-size:11.5px}
+.p-root .p-tax-eyebrow{color:var(--cyan);font-size:11px;font-weight:800;letter-spacing:.14em}
+
+@media (max-width:1100px){
+  .p-root .p-tax-wiz{grid-template-columns:1fr}
+  .p-root .p-tax-impact{position:static}
+}
+@media (max-width:700px){
+  .p-root .p-tax-opts,.p-root .p-tax-opts.p-tax-two,.p-root .p-tax-fields{grid-template-columns:1fr}
+  .p-root .p-tax-cmpRow{grid-template-columns:1fr 90px}
+  .p-root .p-tax-cmpTrack{grid-column:1/-1;grid-row:2}
+}

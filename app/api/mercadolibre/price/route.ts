@@ -1,5 +1,5 @@
 import {DEFAULT_FREE_SHIPPING_THRESHOLD,quoteMeliPrices} from '../../../../lib/meli-price';
-import {getMeliShippingRule} from '../../../../db/mercadolibre';
+import {getMeliShippingRule,saveMeliListingFee} from '../../../../db/mercadolibre';
 import {MeliError} from '../../../../lib/mercadolibre-sync';
 import {HttpError,route} from '../../../../server/http/route';
 
@@ -23,9 +23,14 @@ export const GET=route({headers},async({user,request})=>{
     // Un cambio de los últimos 30 días se avisa en el simulador.
     recent:Boolean(rule?.changed_at&&Date.now()-Date.parse(rule.changed_at)<30*86400000)};
   const free=params.get('free');
+  // type: cotizar el precio propuesto como Clásica o Premium (la publicación no cambia).
+  const type=params.get('type');
+  if (type!==null&&!['gold_special','gold_pro'].includes(type)) throw new HttpError(400,'invalid_type');
   try {
-    const {listing,sides}=await quoteMeliPrices(user.id,item,proposed,{threshold,freeShippingBelow:free===null?null:free==='1'});
-    return Response.json({connected:true,threshold,rule:ruleInfo,listing,current:sides[0],proposed:sides[1]??sides[0]},{headers});
+    const {listing,sides,proposedType}=await quoteMeliPrices(user.id,item,proposed,{threshold,freeShippingBelow:free===null?null:free==='1',listingType:type});
+    // La tarifa de hoy queda anotada: así se ve si Mercado Libre la cambia (aviso "Cambió una tarifa").
+    await saveMeliListingFee(user.id,{item:listing.id,listingType:listing.listingType,categoryId:listing.categoryId,price:listing.price,percentage:sides[0].percentage}).catch(()=>null);
+    return Response.json({connected:true,threshold,rule:ruleInfo,listing,current:sides[0],proposed:sides[1]??sides[0],proposedType},{headers});
   } catch (error) {
     if (error instanceof MeliError) {
       if (error.code==='mercadolibre_reauthorize') return Response.json({connected:false},{headers});

@@ -1,7 +1,8 @@
 import { estimatePagoNubeFee } from './pago-nube-fees';
+import { taxPercentAt, type TaxPeriod } from './tax-setup';
 
 export type CostRule={id:number;category:'commission'|'additional';name:string;match_value:string|null;calculation:'hybrid'|'fixed_monthly'|'percentage_revenue';amount:number;percentage:number;starts_at:string|null;ends_at:string|null;enabled:number};
-export type CostSettings={shipping_cost_ars:number;shipping_mode:string;commission_percent:number;tax_percent:number;tiendanube_plan_name?:string|null;pago_nube_plan_override?:string|null;pago_nube_payout_days?:number|null};
+export type CostSettings={shipping_cost_ars:number;shipping_mode:string;commission_percent:number;tax_percent:number;tiendanube_plan_name?:string|null;pago_nube_plan_override?:string|null;pago_nube_payout_days?:number|null;tax_history?:TaxPeriod[]|null;tax_zero_confirmed?:boolean};
 export type CostOrder={provider?:string;total:number;currency?:string|null;payment_method?:string|null;payment_type?:string|null;payment_installments?:number|null;source_shipping_cost?:number|null;source_commission_cost?:number|null;manual_commission_cost?:number|null;source_created_at:string};
 
 function normalized(value:string|null|undefined) { return (value||'').trim().toLocaleLowerCase('es'); }
@@ -29,7 +30,8 @@ export function calculateOrderCosts(order:CostOrder,settings:CostSettings,rules:
   const hasManualCommission=manualCommission!==null&&Number.isFinite(manualCommission)&&manualCommission>=0;
   const estimatedCommission=marketplace||hasActualCommission||hasManualCommission?null:estimatePagoNubeFee({total,currency:order.currency||'ARS',gateway:order.payment_method,paymentType:order.payment_type,installments:order.payment_installments,planName:settings.pago_nube_plan_override||settings.tiendanube_plan_name,payoutDays:settings.pago_nube_payout_days});
   const commissions=hasActualCommission?actualCommission:hasManualCommission?manualCommission:marketplace?0:estimatedCommission!==null?estimatedCommission:commissionRule?total*Number(commissionRule.percentage||0)/100+Number(commissionRule.amount||0):total*Number(settings.commission_percent||0)/100;
-  const taxes=total*Number(settings.tax_percent||0)/100;
+  // El % que valía el día de la venta: con «Solo desde hoy», las anteriores mantienen el suyo.
+  const taxes=total*taxPercentAt(Number(settings.tax_percent||0),settings.tax_history,order.source_created_at)/100;
   const commissionSource=hasActualCommission?(marketplace?'Mercado Libre · tarifa de venta informada':'Tiendanube · cargo informado'):hasManualCommission?'Costo exacto · cargado por la tienda':marketplace?'Mercado Libre · cargo pendiente':estimatedCommission!==null?'Pago Nube · calculada con tarifa pública':commissionRule?.name|| (Number(settings.commission_percent||0)>0?'Promedio general':'Sin costo de pago informado');
   return {shipping,commissions,taxes,shippingSource:useActual?'real':marketplace?'pendiente':'promedio',commissionSource};
 }

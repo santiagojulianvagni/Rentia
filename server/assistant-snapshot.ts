@@ -121,11 +121,14 @@ export async function storeSnapshot(userId:string,now=new Date()) {
   const meta=m.adSpendComparable?await getMetaAnalyticsData(userId,range.days,0,range.range).then(data=>(data.campaigns as Array<Record<string,unknown>>).map(row=>({external_campaign_id:String(row.external_campaign_id),name:String(row.name??''),status:row.status as string|null,effective_status:row.effective_status as string|null,spend:Number(row.spend||0),purchases:Number(row.purchases||0),purchase_value:Number(row.purchase_value||0),daily_budget:row.daily_budget===null||row.daily_budget===undefined?null:Number(row.daily_budget)}))).catch(()=>[]):[];
   const margins=campaignMargins(current as never);
   const campaigns=campaignProfits({meta:meta as never,mercadolibre:m.meliAdsComparable?((current.meliAds as {campaigns?:unknown[]}|null)?.campaigns||[]) as never:[],tiktok:m.tiktokAdsComparable?(current.tiktokAds?.campaigns||[]) as never:[],google:m.googleAdsComparable?(current.googleAds?.campaigns||[]) as never:[],metaMargin:margins.meta,meliMargin:margins.mercadolibre});
-  const comparableAds=(m.adSpendComparable?Number(m.adSpend||0):0)+(m.meliAdsComparable?Number(m.meliAdSpend||0):0)+(m.tiktokAdsComparable?Number(m.tiktokAdSpend||0):0)+(m.googleAdsComparable?Number(m.googleAdSpend||0):0);
+  // ROAS de la marca con toda la publicidad contada (cuentas en dólares pasadas a pesos y la cargada a mano), igual que el panel.
+  const comparableAds=Number(m.totalAdSpend||0);
   const brand=brandBreakEven(margins.overall,Number(m.revenue||0),comparableAds);
   const recentByDate=new Map((recent.timeline as Array<{date:string;storeRevenue:number}>).map(point=>[point.date.slice(0,10),Number(point.storeRevenue||0)]));
   const recentDaily=Array.from({length:14},(_,index)=>recentByDate.get(iso(base-(14-index)*DAY))||0);
-  const flow=cashflow({month,today,metrics:m as never,rules:rulesResult.results as unknown as CashflowRule[],recentDaily});
+  // Publicidad de los mismos 14 días que el ritmo de venta: misma cuenta que el Cashflow del panel.
+  const recentAds=recent.metrics as {totalAdSpend?:number;adSpend?:number};
+  const flow=cashflow({month,today,metrics:m as never,rules:rulesResult.results as unknown as CashflowRule[],recentDaily,recentAdsDaily:Number(recentAds.totalAdSpend??recentAds.adSpend??0)/14});
 
   const profile=account as unknown as {store_name?:string;business_category?:string;business_category_detail?:string;tax_condition?:string}|null;
   const header=[`# Tienda: ${label(profile?.store_name)}`,`- Hoy es ${today} (hora de Argentina). Moneda: pesos argentinos.`,profile?.business_category?`- Rubro: ${label(profile.business_category_detail||profile.business_category)}`:'',profile?.tax_condition?`- Condición fiscal: ${label(profile.tax_condition)}`:'',current.historyFrom?`- Su plan solo deja ver datos desde ${current.historyFrom}.`:''].filter(Boolean).join('\n');

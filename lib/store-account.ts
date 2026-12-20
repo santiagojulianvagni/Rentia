@@ -2,13 +2,14 @@ import { clerkClient } from '@clerk/nextjs/server';
 import { database } from '../db/client';
 import { getOrCreateSubscription, saveAccount, saveAccountContact, saveBusinessProfile, saveStoreIdentityLink } from '../db/database';
 import { parseBusinessProfile } from './business-profile';
-import { clerkMemberLimit } from './clerk-limits';
+import { applyClerkMemberLimit } from './clerk-limits';
 import { TRIAL_TEAM_SIZE, teamEntitlement } from './plans';
 
 // Personas que Clerk deja tener en la organización de una tienda: las de su plan de Rentia (sin pasar
-// el tope del plan de Clerk). Así nadie puede sumar gente por fuera de Rentia más allá de lo que paga.
+// el tope de Clerk: ver applyClerkMemberLimit). Así nadie puede sumar gente por fuera de Rentia más
+// allá de lo que paga.
 export async function storeSeatLimit(storeUserId:string) {
-  return clerkMemberLimit(teamEntitlement(await getOrCreateSubscription(storeUserId)).limit);
+  return teamEntitlement(await getOrCreateSubscription(storeUserId)).limit;
 }
 
 // Crea el espacio de una tienda en Rentia para una persona de Clerk: la organización (el equipo),
@@ -18,8 +19,8 @@ export async function createStoreAccount(input:{clerkUserId:string;email:string;
   const client=await clerkClient();
   const storeUserId=input.storeUserId||`rentia:${crypto.randomUUID()}`;
   // Una tienda nueva arranca con la prueba gratis; una que ya existía, con su plan.
-  const maxAllowedMemberships=input.storeUserId?await storeSeatLimit(input.storeUserId):clerkMemberLimit(TRIAL_TEAM_SIZE);
-  const organization=await client.organizations.createOrganization({name:input.storeName,createdBy:input.clerkUserId,privateMetadata:{storeUserId},maxAllowedMemberships});
+  const seats=input.storeUserId?await storeSeatLimit(input.storeUserId):TRIAL_TEAM_SIZE;
+  const {result:organization}=await applyClerkMemberLimit(seats,maxAllowedMemberships=>client.organizations.createOrganization({name:input.storeName,createdBy:input.clerkUserId,privateMetadata:{storeUserId},maxAllowedMemberships}));
   try {
     await saveAccount({userId:storeUserId,email:input.email.toLowerCase(),name:input.ownerName,store:input.storeName});
     await saveBusinessProfile(storeUserId,parseBusinessProfile(input.profile||{}));
@@ -43,7 +44,7 @@ export async function syncRecentSeatLimits(now=Date.now(),days=3) {
   const client=await clerkClient();
   let updated=0;
   for (const row of rows.results) {
-    try { await client.organizations.updateOrganization(row.clerk_organization_id,{maxAllowedMemberships:await storeSeatLimit(row.store_user_id)});updated++; }
+    try { const seats=await storeSeatLimit(row.store_user_id);await applyClerkMemberLimit(seats,maxAllowedMemberships=>client.organizations.updateOrganization(row.clerk_organization_id,{maxAllowedMemberships}));updated++; }
     catch { /* la organización ya no existe o Clerk no respondió: se reintenta mañana si sigue en la ventana */ }
   }
   return {checked:rows.results.length,updated};

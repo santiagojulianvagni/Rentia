@@ -6,6 +6,7 @@ import { confirmDialog } from './rp-confirm';
 import RpDate from './rp-date';
 import RpSelect from './rp-select';
 import './invoicing.css';
+import '../../app/panel/area-cuenta.css';
 
 // Facturación electrónica: la tienda le da permiso a Rentia en ARCA y Rentia factura sus ventas
 // cobradas (Factura B o C). Arriba, la configuración en 4 pasos; abajo, las facturas.
@@ -46,6 +47,16 @@ const CHANNELS: Record<Channel, { label: string; logo: string }> = {
 const CONDITION: Record<Settings['ivaCondition'], string> = { monotributo: 'Monotributista', responsable_inscripto: 'Responsable inscripto', exento: 'Exento en IVA' };
 const money = (cents: number) => `$ ${new Intl.NumberFormat('es-AR', { maximumFractionDigits: 0 }).format(Math.round(cents / 100))}`;
 const cuitLabel = (value: string) => value.length === 11 ? `${value.slice(0, 2)}-${value.slice(2, 10)}-${value.slice(10)}` : value;
+
+// CUIT de Rentia para dar el permiso en ARCA, grande y con botón para copiarlo (sin guiones, como lo pide ARCA).
+function RentiaCuit({ cuit, name }: { cuit: string; name: string }) {
+  const [copied, setCopied] = useState(false);
+  const copy = () => { void navigator.clipboard?.writeText(cuit).then(() => { setCopied(true); window.setTimeout(() => setCopied(false), 1800); }).catch(() => undefined); };
+  return <div className="p-cd-cuitBox">
+    <div><span className="p-mono">{cuitLabel(cuit)}</span><small>{name}</small></div>
+    <button type="button" className="p-btn p-small" onClick={copy}>{copied ? 'Copiado ✓' : 'Copiar CUIT'}</button>
+  </div>;
+}
 const shortDay = (value: string) => { const iso = value.length === 8 ? `${value.slice(0, 4)}-${value.slice(4, 6)}-${value.slice(6, 8)}` : value.slice(0, 10); return `${iso.slice(8, 10)}/${iso.slice(5, 7)}`; };
 const voucher = (invoice: Invoice) => `${invoice.kind === 'factura' ? 'Factura' : 'Nota de crédito'} ${invoice.letter}${invoice.number ? ` ${String(invoice.pointOfSale).padStart(5, '0')}-${String(invoice.number).padStart(8, '0')}` : ''}`;
 const productsLabel = (invoice: Invoice) => { const units = invoice.lines.filter(line => line.description !== 'Envío').reduce((acc, line) => acc + line.quantity, 0); return `${units} ${units === 1 ? 'producto' : 'productos'}${invoice.lines.some(line => line.description === 'Envío') ? ' + envío' : ''}`; };
@@ -209,7 +220,10 @@ export default function Invoicing({ canManage }: { canManage: boolean }) {
             <li>Entrá a <b>arca.gob.ar</b> con tu clave fiscal.</li>
             <li>Abrí <b>Administrador de relaciones de clave fiscal</b> y tocá <b>Nueva relación</b> (no "Adherir servicio").</li>
             <li>En Servicio tocá <b>Buscar</b> y elegí <b>ARCA → WebServices → Facturación electrónica</b>.</li>
-            <li>En Representante tocá <b>Buscar</b> y poné el CUIT de Rentia: <b className="p-mono">{cuitLabel(view.rentiaCuit)}</b> ({view.rentiaName}).</li>
+            <li>En Representante tocá <b>Buscar</b> y pegá este CUIT:
+              <RentiaCuit cuit={view.rentiaCuit} name={view.rentiaName} />
+              <span className="p-cd-why">{view.rentiaName} es la empresa detrás de Rentia: por eso en ARCA vas a ver ese nombre.</span>
+            </li>
             <li>Tocá <b>Confirmar</b>. Si aparece "no cuenta con computadores fiscales", es normal.</li>
           </ol>}
           {step >= 2 && <button type="button" className="p-btn p-small" disabled={!canManage || busy === 'verify'} onClick={verify}>{busy === 'verify' ? <Loader2 className="p-i p-fxSpin" aria-hidden="true" /> : <RotateCcw className="p-i" aria-hidden="true" />}Ya lo hice, verificar</button>}

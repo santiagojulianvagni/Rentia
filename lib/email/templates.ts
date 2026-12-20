@@ -242,29 +242,44 @@ export function welcomeEmail(input:{ownerName:string|null;storeName:string;trial
 
 export type WeekMetrics={revenue:number;profit:number;margin:number;orders:number;aov:number;adSpend:number};
 
-export function weeklySummaryEmail(input:{ownerName:string|null;storeName:string;from:string;to:string;current:WeekMetrics;previous:WeekMetrics}):Email {
+// taxes: impuestos en 0 % sin confirmar (lib/tax-setup weeklyTaxNote): cuánto quedaría con un % de ejemplo.
+export function weeklySummaryEmail(input:{ownerName:string|null;storeName:string;from:string;to:string;current:WeekMetrics;previous:WeekMetrics;taxes?:{rate:number;profitWith:number}|null}):Email {
+  const {current:c,previous:p}=input;
+  // Formato argentino: "6,4 %", "1.234 órdenes", "-$ 48.332". Misma regla que el panel (lib/period-compare):
+  // con menos de 5 ventas en la semana anterior no se compara, y si alguna semana dio pérdida la ganancia va en pesos.
+  const pct1=(value:number)=>Number(value||0).toLocaleString('es-AR',{minimumFractionDigits:1,maximumFractionDigits:1});
+  const count=(value:number)=>Math.round(Number(value||0)).toLocaleString('es-AR');
+  const money=(value:number)=>`${Math.round(value)<0?'-':''}${pesos(Math.abs(value))}`;
+  const base=p.orders>=5&&p.revenue>0,noSales=!c.orders;
   const delta=(now:number,before:number)=>{
     if (!before) return now?'nuevo':'—';
     const change=Math.round((now/before-1)*100);
-    return `${change>0?'▲ +':change<0?'▼ ':''}${change} %`;
+    if (Math.abs(change)>500) return `${now>before?'▲ +':'▼ −'}${money(Math.abs(now-before))}`;
+    return `${change>0?'▲ +':change<0?'▼ −':''}${Math.abs(change)} %`;
   };
-  const {current:c,previous:p}=input;
+  const profitDelta=()=>{
+    if (c.profit>=0&&p.profit>=0) return delta(c.profit,p.profit);
+    const diff=Math.round(c.profit-p.profit);
+    return diff===0?'igual que la semana anterior':`${diff>0?'▲ +':'▼ −'}${money(Math.abs(diff))}`;
+  };
+  const row=(value:string,change:string)=>base&&change?`${value}  ·  ${change}`:value;
   const fmtDay=(iso:string)=>new Intl.DateTimeFormat('es-AR',{day:'numeric',month:'short',timeZone:'UTC'}).format(new Date(`${iso}T12:00:00Z`));
-  const headline=c.profit>p.profit?'Ganaste más que la semana anterior':c.revenue>p.revenue?'Vendiste más que la semana anterior':c.orders?'Así le fue a tu tienda esta semana':'Esta semana no hubo ventas';
-  return {subject:`Tu semana en Rentia: ${pesos(c.profit)} de ganancia`,...render({
-    preheader:`Del ${fmtDay(input.from)} al ${fmtDay(input.to)}: ${pesos(c.revenue)} facturados, ${c.orders} órdenes, margen ${c.margin.toFixed(1)} %.`,
+  const headline=c.profit>p.profit&&c.profit>0?'Ganaste más que la semana anterior':c.revenue>p.revenue?'Vendiste más que la semana anterior':c.orders?'Así le fue a tu tienda esta semana':'Esta semana no hubo ventas';
+  return {subject:Math.round(c.profit)<0?`Tu semana en Rentia: perdiste ${pesos(Math.abs(c.profit))}`:`Tu semana en Rentia: ${pesos(c.profit)} de ganancia`,...render({
+    preheader:noSales?`Del ${fmtDay(input.from)} al ${fmtDay(input.to)}: no hubo ventas.`:`Del ${fmtDay(input.from)} al ${fmtDay(input.to)}: ${pesos(c.revenue)} facturados, ${count(c.orders)} ${c.orders===1?'orden':'órdenes'}, margen ${pct1(c.margin)} %.`,
     eyebrow:`Resumen semanal · ${fmtDay(input.from)} al ${fmtDay(input.to)}`,title:headline,greeting:hello(input.ownerName),
     blocks:[
-      {kind:'p',text:`Estos son los números de ${input.storeName} de la semana pasada, comparados con la anterior.`},
+      {kind:'p',text:base?`Estos son los números de ${input.storeName} de la semana pasada, comparados con la anterior.`:`Estos son los números de ${input.storeName} de la semana pasada. No los comparamos con la anterior porque ${p.orders?`tuvo solo ${count(p.orders)} ${p.orders===1?'venta':'ventas'}`:'no tuvo ventas'}: con tan pocas, cualquier porcentaje engaña.`},
       {kind:'rows',rows:[
-        ['Ganancia real',`${pesos(c.profit)}  ·  ${delta(c.profit,p.profit)}`],
-        ['Facturación',`${pesos(c.revenue)}  ·  ${delta(c.revenue,p.revenue)}`],
-        ['Margen',`${c.margin.toFixed(1)} %  ·  antes ${p.margin.toFixed(1)} %`],
-        ['Órdenes',`${c.orders}  ·  ${delta(c.orders,p.orders)}`],
-        ['Ticket promedio',`${pesos(c.aov)}  ·  ${delta(c.aov,p.aov)}`],
-        ['Inversión publicitaria',`${pesos(c.adSpend)}  ·  ${delta(c.adSpend,p.adSpend)}`],
+        ['Ganancia real',row(money(c.profit),profitDelta())],
+        ['Facturación',row(pesos(c.revenue),noSales?'':delta(c.revenue,p.revenue))],
+        ['Margen',noSales?'—':row(`${pct1(c.margin)} %`,`antes ${pct1(p.margin)} %`)],
+        ['Órdenes',row(count(c.orders),noSales?'':delta(c.orders,p.orders))],
+        ['Ticket promedio',noSales?'—':row(pesos(c.aov),delta(c.aov,p.aov))],
+        ['Inversión publicitaria',row(pesos(c.adSpend),delta(c.adSpend,p.adSpend))],
       ]},
-      ...(c.margin<p.margin-3?[{kind:'box' as const,tone:'warn' as const,title:'Tu margen bajó',text:'Revisá en Rentia qué productos o campañas lo explican: costos que subieron, más descuentos o publicidad que no rindió.'}]:[]),
+      ...(base&&!noSales&&c.margin<p.margin-3?[{kind:'box' as const,tone:'warn' as const,title:'Tu margen bajó',text:'Revisá en Rentia qué productos o campañas lo explican: costos que subieron, más descuentos o publicidad que no rindió.'}]:[]),
+      ...(input.taxes?[{kind:'box' as const,tone:'warn' as const,title:'Tus impuestos están en 0 %',text:`Con ${input.taxes.rate.toLocaleString('es-AR')} % de Ingresos Brutos, tu ganancia de la semana sería ${money(input.taxes.profitWith)} en vez de ${money(c.profit)}. Cargá tus impuestos o confirmá que no pagás impuestos por venta en Rentia.`}]:[]),
     ],
     cta:{label:'Ver el detalle en Rentia',url:`${APP_URL}/panel?section=semanal`},
     note:'Recibís este resumen porque lo activaste en Alertas. Lo podés desactivar cuando quieras desde ahí.',

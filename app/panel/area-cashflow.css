@@ -1,0 +1,88 @@
+/* Cashflow: objetivo del mes con dos caminos, proyección única con aviso de margen finito,
+   gráfico de ganancia día por día y órdenes que faltan (en total y por día). Prefijo p-cf-. */
+
+/* Cartel principal */
+.p-root .p-cf-heroTitle{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.p-root .p-cf-heroTitle h2{margin:6px 0 4px}
+.p-root .p-cashHero.p-cf-justo{border-color:rgba(245,196,81,.45);background:linear-gradient(160deg,#2a2412,#0b1d2b)}
+.p-root .p-cashHero.p-cf-justo .p-cashBar i{background:linear-gradient(90deg,#f5c451,#21d4c2)}
+.p-root .p-cf-thin{display:flex;gap:12px;align-items:flex-start;margin-top:16px;padding:12px 14px;border:1px solid rgba(245,196,81,.4);border-radius:12px;background:rgba(245,196,81,.07)}
+.p-root .p-cf-thin>i{display:grid;place-items:center;flex:0 0 26px;height:26px;border-radius:8px;background:rgba(245,196,81,.18);color:var(--amber);font-style:normal;font-weight:800}
+.p-root .p-cf-thin b{color:#f3dc9c}
+.p-root .p-cf-thin p{margin:2px 0 0;color:#e2d3a6;font-size:12.5px;line-height:1.5}
+
+/* Gráfico de ganancia del mes */
+.p-root .p-cf-chartWrap{position:relative}
+.p-root .p-cf-chart{display:block;width:100%;height:auto;overflow:visible}
+.p-root .p-cf-chart text{font-family:inherit}
+.p-root .p-cf-tip{position:absolute;z-index:2;pointer-events:none;transform:translate(-50%,-110%);padding:8px 11px;border:1px solid var(--line2);border-radius:10px;background:#0d1a2a;box-shadow:0 10px 30px rgba(0,0,0,.4);font-size:12px;white-space:nowrap}
+.p-root .p-cf-tip b{display:block}
+.p-root .p-cf-same{display:inline-flex;align-items:center;gap:6px;margin-top:6px;padding:3px 9px;border-radius:99px;background:rgba(33,212,194,.12);color:var(--cyan);font-size:11px;font-weight:700}
+.p-root .p-cf-today td{background:rgba(255,255,255,.02)}
+
+/* Órdenes que faltan: en total y por día */
+.p-root .p-cf-twoStats{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.p-root .p-cf-stat{padding:16px 18px;border:1px solid var(--line);border-radius:14px;background:var(--surface2)}
+.p-root .p-cf-stat small{display:block;color:var(--cyan);font-size:10.5px;font-weight:800;letter-spacing:.14em}
+.p-root .p-cf-stat b{display:block;margin:6px 0 2px;font-size:24px;letter-spacing:-.03em}
+.p-root .p-cf-stat span{color:#c8d6e2;font-size:13px}
+.p-root .p-cf-stat em{display:block;margin-top:6px;color:var(--dim);font-size:12px}
+.p-root .p-cf-orders{display:flex;gap:4px;flex-wrap:wrap;margin-top:10px}
+.p-root .p-cf-orders i{width:14px;height:14px;border-radius:4px;background:rgba(33,212,194,.25);border:1px solid rgba(33,212,194,.55)}
+
+/* Objetivo del mes */
+.p-root .p-cf-goalTop{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.p-root .p-cf-goalField{display:flex;align-items:center;gap:8px;width:220px;height:44px;padding:0 12px;border:1px solid var(--line2);border-radius:11px;background:var(--bg)}
+.p-root .p-cf-goalField:focus-within{border-color:var(--cyan);box-shadow:0 0 0 4px rgba(33,212,194,.12)}
+.p-root .p-cf-goalField b{color:var(--dim)}
+.p-root .p-cf-goalField input{flex:1;min-width:0;border:0;outline:0;background:transparent!important;color:var(--text);font:inherit;font-size:17px;font-weight:650}
+.p-root .p-cf-progress{margin-top:16px}
+.p-root .p-cf-progressBar{position:relative;height:12px;border-radius:99px;background:rgba(255,255,255,.08);overflow:hidden}
+.p-root .p-cf-progressBar i{display:block;height:100%;border-radius:inherit;background:linear-gradient(90deg,#21d4c2,#32d583);transition:width .5s ease}
+.p-root .p-cf-progressBar.p-cf-low i{background:linear-gradient(90deg,#f5c451,#ff8c99)}
+.p-root .p-cf-progressLabels{display:flex;justify-content:space-between;gap:10px;margin-top:8px;color:var(--muted);font-size:12px;font-weight:600}
+.p-root .p-cf-paths{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:16px}
+.p-root .p-cf-path{padding:16px;border:1px solid var(--line);border-radius:14px;background:var(--surface2)}
+.p-root .p-cf-path h4{margin:0 0 2px;font-size:14px}
+.p-root .p-cf-path>p{margin:0 0 10px;color:var(--dim);font-size:12.5px}
+.p-root .p-cf-path dl{display:grid;grid-template-columns:1fr auto;gap:8px 12px;margin:0}
+.p-root .p-cf-path dt{color:#c8d6e2;font-size:13px}
+.p-root .p-cf-path dt small{display:block;color:var(--dim);font-size:11.5px}
+.p-root .p-cf-path dd{margin:0;text-align:right;font-weight:650}
+.p-root .p-cf-verdict{margin-top:10px;padding:9px 12px;border-radius:10px;font-size:12.5px;line-height:1.45}
+.p-root .p-cf-verdict.p-cf-hard{background:rgba(255,102,120,.08);color:#ffc2c9}
+.p-root .p-cf-verdict.p-cf-ok{background:rgba(50,213,131,.08);color:#a9f0c8}
+.p-root .p-cf-verdict.p-cf-mid{background:rgba(245,196,81,.08);color:#ecdba7}
+.p-root .p-cf-reached{margin-top:16px;padding:14px 16px;border:1px solid rgba(50,213,131,.4);border-radius:14px;background:rgba(50,213,131,.07);color:#bff3d6}
+
+/* Listas con nombre, aclaración y monto: el nombre baja de renglón en vez de cortarse y la aclaración
+   va debajo. LA CUENTA (p-cf-stack) siempre; el resto, en el celular. */
+.p-root .p-cf-stack li{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:12px;row-gap:2px;align-items:center}
+.p-root .p-cf-stack li>span:first-child{white-space:normal;overflow:visible;line-height:1.4}
+.p-root .p-cf-stack li>small{grid-column:1;grid-row:2;line-height:1.35}
+.p-root .p-cf-stack li>b{grid-column:2;grid-row:1 / span 2;text-align:right;white-space:nowrap}
+
+@media (max-width:760px){
+  .p-root .p-cf-twoStats,.p-root .p-cf-paths{grid-template-columns:1fr}
+  .p-root .p-cf-goalField{width:100%}
+  .p-root .p-cf-stat b{font-size:20px}
+  .p-root .p-cf-list li{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:12px;row-gap:2px;align-items:center}
+  .p-root .p-cf-list li>span:first-child{white-space:normal;overflow:visible;line-height:1.4}
+  .p-root .p-cf-list li>small{grid-column:1;grid-row:2;line-height:1.35}
+  .p-root .p-cf-list li>b{grid-column:2;grid-row:1 / span 2;text-align:right;white-space:nowrap}
+}
+
+/* Pagos anotados (pedidos de stock desde Inventario), debajo del calendario. */
+.p-root .p-cf-planned{display:grid;gap:4px;margin-top:14px;padding-top:12px;border-top:1px solid var(--line)}
+.p-root .p-cf-planned>b{font-size:13px}
+.p-root .p-cf-plannedList{margin-top:6px}
+.p-root .p-cf-plannedList li{display:grid;grid-template-columns:minmax(0,1fr) auto auto;column-gap:12px;row-gap:2px;align-items:center}
+.p-root .p-cf-plannedList li>span:first-child{white-space:normal;overflow:visible;line-height:1.4}
+.p-root .p-cf-plannedList li>small{grid-column:1;grid-row:2;line-height:1.35}
+.p-root .p-cf-plannedList li>b{grid-column:2;grid-row:1 / span 2;text-align:right;white-space:nowrap}
+.p-root .p-cf-plannedList li>button{grid-column:3;grid-row:1 / span 2}
+
+/* Calendario: los gastos, importaciones y pagos anotados de cada semana bajan de renglón en vez de
+   ensanchar la tabla (con los pagos anotados, Saldo y Ganancia del mes quedaban fuera de la vista). */
+.p-root .p-cashTable td:first-child{white-space:normal;min-width:150px;max-width:240px}
+.p-root .p-tableWrap .p-cashTable td:first-child small.p-sub{display:inline-block;max-width:none;white-space:normal;overflow:visible;text-overflow:clip;line-height:1.35}

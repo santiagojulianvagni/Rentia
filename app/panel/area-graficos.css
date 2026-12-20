@@ -1,0 +1,39 @@
+/* Gráficos chicos del panel (RpChart): pérdidas debajo de $ 0, referencia con totales, promedio por día y tooltip con detalle. Prefijo p-gc-. */
+.p-root .p-chart .p-gc-zero{stroke:rgba(220,235,248,.45);stroke-width:1.2}
+.p-root .p-chart .p-axis text.p-gc-zeroLabel{fill:#dce8f2;font-weight:700}
+.p-root .p-chart rect.p-barr.p-gc-barNeg{transform-origin:top}
+.p-root .p-chart rect.p-barr{transition:opacity .15s}
+.p-root .p-chart .p-gc-avg{stroke:#f5c451;stroke-width:1.2;stroke-dasharray:5 5;opacity:.85}
+.p-root .p-chart .p-gc-avgText{fill:#f5c451;font-size:10.5px;font-weight:700}
+.p-root .p-chart .p-gc-avgSub{fill:var(--dim);font-size:10px}
+.p-root .p-tip.p-gc-tip{min-width:190px;width:max-content;max-width:100%}
+.p-root .p-tip.p-gc-tip>b{margin-bottom:5px}
+.p-root .p-tip .p-gc-tipRow{display:flex;align-items:center;justify-content:space-between;gap:16px;line-height:1.7}
+.p-root .p-tip .p-gc-tipRow span{display:inline-flex;align-items:center;gap:6px;color:var(--muted);white-space:normal}
+.p-root .p-tip .p-gc-tipRow i{width:8px;height:8px;border-radius:2px}
+.p-root .p-tip .p-gc-tipRow b{display:inline;margin:0}
+.p-root .p-tip .p-gc-tipRow b.p-gc-neg{color:#ff8c99}
+.p-root .p-tip .p-gc-tipNote{margin-top:5px;padding-top:5px;border-top:1px solid var(--line);color:var(--dim);font-size:11.5px;white-space:normal;max-width:240px}
+.p-root .p-gc-legend{display:flex;flex-wrap:wrap;gap:8px 18px;margin:-4px 0 12px}
+.p-root .p-gc-legend>span{display:inline-flex;align-items:center;gap:7px;color:var(--muted);font-size:12px}
+.p-root .p-gc-legend i{display:inline-block;width:10px;height:10px;border-radius:3px}
+.p-root .p-gc-legend i.p-gc-swLine{width:14px;height:3px;border-radius:2px}
+.p-root .p-gc-legend i.p-gc-swAvg{background:repeating-linear-gradient(90deg,#f5c451 0 4px,transparent 4px 7px)}
+.p-root .p-gc-legend b{color:var(--text);font-family:var(--font-geist-mono),ui-monospace,monospace;font-size:12.5px}
+.p-root .p-gc-legend b.p-gc-neg{color:#ff8c99}
+.p-root .p-gc-lossRow{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:10px;color:var(--dim);font-size:12px}
+/* Con "reducir movimiento" no hay animación: el relleno de las áreas se ve igual (si no, quedaba invisible). */
+@media (prefers-reduced-motion:reduce){.p-root .p-chart svg path.p-areaFill{opacity:1}}
+/* Hoy (o la semana o el mes de hoy) todavía en curso: punteado y sin rojo. */
+.p-root .p-chart svg .p-gc-liveLine{stroke-width:2;stroke-dasharray:4 4;fill:none;opacity:.9}
+.p-root .p-chart svg .p-gc-liveDot{fill:#07111f;stroke-width:2}
+.p-root .p-chart svg rect.p-gc-barLive{stroke:#c7d3de;stroke-width:1;stroke-dasharray:3 3;fill-opacity:.55}
+.p-root .p-gc-legend i.p-gc-swLive{background:transparent!important;border:1.5px dashed #8ea3b6;height:10px;width:12px}
+.p-root .p-gc-liveTag{display:inline-block;margin-left:8px;padding:1px 7px;border-radius:999px;font-size:10.5px;font-weight:700;color:#c7d3de;background:rgba(142,163,182,.18);vertical-align:1px}
+.p-root .p-heroTip .p-gc-liveTag,.p-root.p-glass .p-heroTip span.p-gc-liveTag{display:inline-block;margin-left:6px;color:#c7d3de}
+.p-root .p-heroTip small.p-gc-heroLiveNote{display:block;margin-top:2px;color:#9fb1c0;font-size:11px;line-height:1.4;white-space:normal;max-width:230px}
+/* El tramo en curso aparece cuando la línea termina de dibujarse (no antes). */
+@keyframes p-gc-liveIn{from{opacity:0}to{opacity:.9}}
+.p-root .p-chart svg .p-gc-liveLine,.p-root .p-chart svg .p-gc-liveDot{animation:p-gc-liveIn .3s ease 1.3s both}
+@media (prefers-reduced-motion:reduce){.p-root .p-chart svg .p-gc-liveLine,.p-root .p-chart svg .p-gc-liveDot{animation:none}}
+.p-root .p-heroTip .p-heroTipReal.p-gc-heroLive b{color:#fff}

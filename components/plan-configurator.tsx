@@ -8,7 +8,8 @@ type Props={
   plans:RentiaPlan[];
   initialPlanId?:string;
   recommendedPlanId?:string;
-  usageOrders?:number;
+  // Ventas del mes con la misma cuenta que la barra del plan (lib/plan-usage), no los últimos 30 días.
+  usage?:{used:number;skipped:number;projected:number;monthName:string};
   annual:boolean;
   onAnnualChange:(annual:boolean)=>void;
   onChoose?:(planId:string)=>void;
@@ -32,7 +33,7 @@ export const rateDate=(value:string|null)=>value?new Intl.DateTimeFormat('es-AR'
 const formatNumber=(value:number)=>new Intl.NumberFormat('es-AR',{minimumFractionDigits:Number.isInteger(value)?0:2,maximumFractionDigits:2}).format(value);
 const capacity=(plan:RentiaPlan)=>plan.orders===null?'Más de 10.000':`Hasta ${formatNumber(plan.orders)}`;
 
-export default function PlanConfigurator({plans,initialPlanId='growth',recommendedPlanId,usageOrders,annual,onAnnualChange,onChoose,currentPlanId,requestedPlanId,requestedBillingCycle,savingPlanId,canManage=true,publicPricing=false,officialRate=null,checkoutEnabled=false,shopifyBilling=false,currentBillingCycle,changing=false}:Props) {
+export default function PlanConfigurator({plans,initialPlanId='growth',recommendedPlanId,usage,annual,onAnnualChange,onChoose,currentPlanId,requestedPlanId,requestedBillingCycle,savingPlanId,canManage=true,publicPricing=false,officialRate=null,checkoutEnabled=false,shopifyBilling=false,currentBillingCycle,changing=false}:Props) {
   const initialIndex=Math.max(0,plans.findIndex(plan=>plan.id===initialPlanId));
   const [sliderPosition,setSliderPosition]=useState(initialIndex);
   const [dragging,setDragging]=useState(false);
@@ -70,7 +71,7 @@ export default function PlanConfigurator({plans,initialPlanId='growth',recommend
           <output htmlFor={sliderId}><b key={plan.id} className="p-mono p-swapValue" style={{fontSize:30}}>{capacity(plan)}</b> <span className="p-sub">órdenes / mes</span></output>
           <input id={sliderId} aria-label="Volumen mensual de órdenes" aria-valuetext={`${capacity(plan)} órdenes por mes. Plan ${plan.name}. ${quote.monthlyEquivalent===null?'Precio a medida':`USD ${formatNumber(quote.monthlyEquivalent)} por mes`}.`} aria-describedby={detailsId} type="range" min={0} max={Math.max(0,plans.length-1)} step={0.01} value={sliderPosition} data-dragging={dragging} style={{'--fill':`${progress}%`,margin:'14px 0 8px'} as CSSProperties} onChange={event=>setSliderPosition(Number(event.target.value))} onKeyDown={handleSliderKey} onPointerDown={event=>{setDragging(true);event.currentTarget.setPointerCapture(event.pointerId);}} onPointerUp={finishDrag} onPointerCancel={finishDrag} onLostPointerCapture={finishDrag}/>
           <div className="p-ticks">{plans.map((item,index)=><button type="button" key={item.id} className={index===selectedIndex?'p-on':''} aria-label={`${item.name}: ${capacity(item)} órdenes por mes`} aria-pressed={index===selectedIndex} onClick={()=>selectPlan(index)}><b>{item.orders===null?'+10.000':formatNumber(item.orders)}</b><small>{item.name}</small></button>)}</div>
-          {usageOrders!==undefined&&<><p className="p-sub" style={{margin:'14px 0 6px'}}><BarChart3 size={14} aria-hidden="true" style={{verticalAlign:-2}}/> Tu tienda tuvo <b style={{color:'var(--text)'}}>{formatNumber(usageOrders)} órdenes</b> en los últimos 30 días.</p><button type="button" className="p-btn p-small p-ghost" onClick={()=>selectPlan(Math.max(0,plans.findIndex(item=>item.id===recommendedPlanId)))}>Ver mi recomendado <ArrowRight size={13} aria-hidden="true"/></button></>}
+          {usage!==undefined&&<><p className="p-sub" style={{margin:'14px 0 6px'}}><BarChart3 size={14} aria-hidden="true" style={{display:'inline-block',verticalAlign:-2}}/> Este mes llevás <b style={{color:'var(--text)'}}>{formatNumber(usage.used)} {usage.used===1?'venta':'ventas'}</b> que {usage.used===1?'cuenta':'cuentan'} para el plan{usage.skipped>0?` y ${formatNumber(usage.skipped)} ${usage.skipped===1?'guardada':'guardadas'} aparte por el tope`:''} · al ritmo actual cerrarías {usage.monthName} con unas <b style={{color:'var(--text)'}}>{formatNumber(usage.projected)}</b>.</p><button type="button" className="p-btn p-small p-ghost" onClick={()=>selectPlan(Math.max(0,plans.findIndex(item=>item.id===recommendedPlanId)))}>Ver mi recomendado <ArrowRight size={13} aria-hidden="true"/></button></>}
         </div>
         <div className={`p-planPick ${recommended?'p-rec':''}`} id={detailsId}>
           <div className="p-cardHead" style={{margin:0}}><span className="p-eyebrowS">{plan.id==='enterprise'?'PARA GRANDES OPERACIONES':plan.id==='free'?'TU PRIMER PASO':'PLAN RENTIA'}</span>{recommended?<span className="p-chip p-c">Ideal para tu volumen</span>:current?<span className="p-chip p-g">Plan actual</span>:null}</div>

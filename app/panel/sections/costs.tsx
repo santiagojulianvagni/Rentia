@@ -6,6 +6,7 @@ import RpDate from '../../../components/panel/rp-date';
 import { FormEvent, useContext, useState } from 'react';
 import { Coins, CreditCard, Plus } from 'lucide-react';
 import { PhysicalStores, ExchangeRateSettings, CostRule, AccessContext, usePreferences, useMoney, parseCost } from '../shared';
+import { parsePercent } from '../../../lib/amount-input';
 import { paymentMethodLabel } from '../../../lib/payment-methods';
 
 export function ExternalRevenueSection({onChanged}:{onChanged:()=>Promise<unknown>}) {
@@ -44,7 +45,7 @@ export function AdvancedCostRules({rules,paymentMethods,onChanged}:{rules:CostRu
 
   async function addCommission(event:FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const name=method.trim(),percentage=parseCost(commissionPercent||'0'),amount=parseCost(commissionFixed||'0');
+    const name=method.trim(),percentage=parsePercent(commissionPercent||'0'),amount=parseCost(commissionFixed||'0');
     if(!name||!Number.isFinite(percentage)||percentage<0||percentage>100||!Number.isFinite(amount)||amount<0||(!percentage&&!amount)){setRuleState('Ingresá un medio de pago y una comisión mayor a cero. El porcentaje no puede superar 100.');return;}
     if(rules.some(rule=>rule.category==='commission'&&rule.match_value?.trim().toLocaleLowerCase('es')===name.toLocaleLowerCase('es'))){setRuleState('Ya existe una regla para este medio de pago. Revisá la lista antes de agregar otra.');return;}
     const ok=await requestRule({category:'commission',name,matchValue:name,percentage,amount});
@@ -53,7 +54,8 @@ export function AdvancedCostRules({rules,paymentMethods,onChanged}:{rules:CostRu
 
   async function addExpense(event:FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const value=parseCost(expenseValue||'0');
+    const value=expenseType==='percentage_revenue'?parsePercent(expenseValue||'0'):parseCost(expenseValue||'0');
+    if(!Number.isFinite(value)||value<0){setRuleState('Revisá el valor: escribilo como 7.000 o 7000,50.');return;}
     const ok=await requestRule({category:'additional',name:expenseName,calculation:expenseType,amount:expenseType==='fixed_monthly'?value:0,percentage:expenseType==='percentage_revenue'?value:0,startsAt:expenseStart||null,endsAt:expenseEnd||null,dueDay:expenseType==='fixed_monthly'&&expenseDueDay?Number(expenseDueDay):null});
     if (ok) {setExpenseName('');setExpenseValue('');setExpenseStart('');setExpenseEnd('');setExpenseDueDay('');}
   }

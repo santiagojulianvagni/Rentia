@@ -17,6 +17,11 @@ export function monthlyOrderLimit(subscription:BillingSubscription|null,now=Date
   return plan.orders;
 }
 
+// Qué órdenes cuentan para el tope del mes: las del mes calendario (hora argentina), sin las ventas
+// directas cargadas a mano, sin canceladas ni anuladas y sin las reembolsadas. Es la misma regla para
+// la barra de "Plan" y para el tope que frena la importación. alias: prefijo de la tabla ("o." o "").
+export const QUOTA_ORDER_SQL=(alias='')=>`left(${alias}provider,8)<>'directa_' AND lower(${alias}status) NOT IN ('cancelled','canceled','voided') AND lower(${alias}payment_status) NOT IN ('refunded','voided')`;
+
 export function monthKey(value:string|null|undefined) {
   // Mes en hora argentina, igual que el conteo de órdenes del mes en la base.
   return typeof value==='string'&&/^\d{4}-\d{2}/.test(value)?argentinaMonth(value):argentinaMonth(new Date().toISOString());

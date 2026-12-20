@@ -24,3 +24,12 @@ export async function decryptToken(encryptedToken:string,ivBase64:string,keyBase
   const decrypted = await crypto.subtle.decrypt({name:'AES-GCM',iv:base64ToBytes(ivBase64)},key,base64ToBytes(encryptedToken));
   return new TextDecoder().decode(decrypted);
 }
+
+// Para descifrar muchos valores con la misma clave (por ejemplo, todos los carritos de un período):
+// la clave se importa una sola vez.
+export async function tokenDecrypter(keyBase64:string) {
+  const keyBytes = base64ToBytes(keyBase64);
+  if (keyBytes.length !== 32) throw new Error('TOKEN_ENCRYPTION_KEY must contain 32 bytes');
+  const key = await crypto.subtle.importKey('raw',keyBytes,{name:'AES-GCM'},false,['decrypt']);
+  return async (encryptedToken:string,ivBase64:string) => new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:base64ToBytes(ivBase64)},key,base64ToBytes(encryptedToken)));
+}

@@ -8,7 +8,7 @@ import { rentiaInvitationUrl } from '../../../lib/invitation-url';
 import { acquireTeamAdmission, releaseTeamAdmission, renewTeamAdmission, teamSnapshot } from '../../../lib/team-capacity';
 import { getOrCreateSubscription } from '../../../db/database';
 import { teamEntitlement } from '../../../lib/plans';
-import { clerkMemberLimit } from '../../../lib/clerk-limits';
+import { clerkMemberLimit, clerkMemberLimits, clerkRejectedLimit } from '../../../lib/clerk-limits';
 import { hitRateLimits } from '../../../lib/rate-limit';
 
 const TEAM_INVITES_PER_HOUR=5,TEAM_INVITES_PER_DAY=20;
@@ -25,6 +25,20 @@ const RoleBody=z.object({userId:z.string().optional(),email:z.string().optional(
 // Con todas las áreas en "edita" es administrador en Clerk; si no, miembro (los permisos por área deciden).
 const roleFor=(permissions:Permissions)=>AREA_IDS.every(area=>permissions[area]==='edit')?'org:admin' as const:'org:member' as const;
 const RemoveBody=z.record(z.string(),z.unknown());
+type Client=Awaited<ReturnType<typeof clerkClient>>;
+
+// Última vez que entró cada persona (Clerk guarda lastSignInAt). Solo se pide para quien gestiona el
+// equipo; si Clerk falla, la pantalla sigue sin ese dato.
+async function lastSignIns(client:Client,userIds:string[]) {
+  const found=new Map<string,number>();
+  try {
+    for(let index=0;index<userIds.length;index+=100) {
+      const page=await client.users.getUserList({userId:userIds.slice(index,index+100),limit:100});
+      for(const item of page.data) if(typeof item.lastSignInAt==='number'&&item.lastSignInAt>0) found.set(item.id,item.lastSignInAt);
+    }
+  } catch { /* sin el dato: la fila muestra solo el correo */ }
+  return found;
+}
 
 export const GET=route({},async({user})=>{
   try {
@@ -36,11 +50,13 @@ export const GET=route({},async({user})=>{
     const {memberships,invitations,capacity}=await teamSnapshot(client,user);
     const saved=await listPermissions(user.id);
     const mine=await permissionsFor(user);
+    const signIns=mine.equipo==='edit'?await lastSignIns(client,memberships.map(item=>item.publicUserData?.userId||'').filter(Boolean)):new Map<string,number>();
     return {
       members:memberships.map(membership=>{
         const profile=membership.publicUserData;
         const owner=profile?.userId===user.ownerClerkUserId;
-        return {userId:profile?.userId||'',name:[profile?.firstName,profile?.lastName].filter(Boolean).join(' ')||profile?.identifier||'Usuario',email:profile?.identifier||'',imageUrl:profile?.imageUrl||'',role:owner?'owner':membership.role,roleLabel:roleLabel(membership.role,owner),owner,createdAt:membership.createdAt,
+        const lastSignInAt=signIns.get(profile?.userId||'');
+        return {userId:profile?.userId||'',name:[profile?.firstName,profile?.lastName].filter(Boolean).join(' ')||profile?.identifier||'Usuario',email:profile?.identifier||'',imageUrl:profile?.imageUrl||'',role:owner?'owner':membership.role,roleLabel:roleLabel(membership.role,owner),owner,createdAt:membership.createdAt,...(lastSignInAt?{lastSignInAt}:{}),
           permissions:effectivePermissions(owner?'owner':membership.role==='org:admin'?'admin':'member',owner?null:saved.byMember(profile?.userId||''))};
       }),
       invitations:invitations.map(invitation=>({id:invitation.id,email:invitation.emailAddress,role:invitation.role,roleLabel:roleLabel(invitation.role,false),status:invitation.status,createdAt:invitation.createdAt,expiresAt:invitation.expiresAt,
@@ -65,10 +81,17 @@ export const POST=route({access:'manager',body:InviteBody,invalidBody:'invalid_d
     if(capacity.limit===null) return failure('team_limit_unconfigured',409);
     if(capacity.remaining===0) throw new HttpError(409,'team_limit_reached',{capacity});
     if(!await renewTeamAdmission(user.id,token)) return failure('team_busy',409);
-    // Clerk no acepta un límite mayor al de su plan: se pide el menor entre el plan de Rentia y ese tope.
-    const providerLimit=clerkMemberLimit(capacity.limit);
-    if(capacity.used>=providerLimit) return failure('team_provider_limit',409);
-    await client.organizations.updateOrganization(user.organizationId,{maxAllowedMemberships:providerLimit});
+    // Clerk no acepta un límite mayor al de su plan: se pide el cupo del plan de Rentia (sin pasar el
+    // tope de Clerk) y, si Clerk lo rechaza, el tope viejo. Si con eso no entra nadie más, se avisa.
+    const organizationId=user.organizationId;
+    const candidates=clerkMemberLimits(capacity.limit).filter(limit=>limit>capacity.used);
+    if(!candidates.length) throw new HttpError(409,'team_provider_limit',{providerLimit:clerkMemberLimit(capacity.limit)});
+    let accepted=false;
+    for(const maxAllowedMemberships of candidates) {
+      try { await client.organizations.updateOrganization(organizationId,{maxAllowedMemberships});accepted=true;break; }
+      catch(error) { if(!clerkRejectedLimit(error))throw error; /* Clerk rechazó ese cupo: se prueba con el siguiente */ }
+    }
+    if(!accepted) throw new HttpError(409,'team_provider_limit',{providerLimit:candidates[candidates.length-1]});
     const config=env as unknown as {RENTIA_PUBLIC_ORIGIN?:string};
     const redirectUrl=rentiaInvitationUrl(config.RENTIA_PUBLIC_ORIGIN||new URL(request.url).origin,user.organizationId);
     // Cada invitación es un mail que manda Clerk: tope por tienda por hora y por día. Se cuentan al

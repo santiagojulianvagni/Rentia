@@ -4,7 +4,8 @@ import { claimEmail, finishEmail, releaseEmail } from '../db/database';
 import { invoicePdf, voucherCode, voucherName } from '../lib/arca/pdf';
 import { invoiceEmail } from '../lib/email/invoice-email';
 import { sendEmail } from '../lib/email/send';
-import { accessTicket, arcaConfigured, arcaEnvironment, ArcaTimeout, lookupTaxpayer, rentiaCuit, type ArcaEnvironment, type TicketStore, wsfeClient } from '../lib/arca/client';
+import { accessTicket, arcaConfigured, arcaEnvironment, ArcaTimeout, lookupTaxpayer, type ArcaEnvironment, type TicketStore, wsfeClient } from '../lib/arca/client';
+import { LEGAL } from '../lib/legal';
 import type { TaxpayerInfo } from '../lib/arca/padron';
 import { ArcaFault, type ArcaMessage } from '../lib/arca/soap';
 import {
@@ -682,8 +683,10 @@ export async function invoicingView(userId: string, now = new Date()) {
   return {
     ready: arcaConfigured(),
     environment: arcaEnvironment(),
-    rentiaCuit: rentiaCuit(),
-    rentiaName: env.ARCA_RENTIA_NAME || 'IMPORTADORA SOLDOUT S.R.L.',
+    // CUIT que la tienda pone como representante en ARCA: el de la empresa (lib/legal), fijo y separado
+    // de ARCA_CUIT (el del certificado, que en pruebas puede ser otro). Nunca se muestra vacío.
+    rentiaCuit: LEGAL.taxId.replace(/\D/g, ''),
+    rentiaName: LEGAL.company,
     connected: connected.length ? connected : ['tiendanube'] as InvoicingChannel[],
     // CUIT cargado en la configuración inicial: completa el campo mientras el facturador no está configurado.
     suggestedCuit: settings ? null : (await database().prepare('SELECT cuit FROM accounts WHERE user_id=?').bind(userId).first<{ cuit: string | null }>())?.cuit ?? null,

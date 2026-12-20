@@ -4,8 +4,11 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { BadgeDollarSign, Check, Mail, Megaphone, PackageSearch, PlugZap, Receipt, ShoppingCart, Trash2, UserPlus, UsersRound, type LucideIcon } from 'lucide-react';
 import { AREA_IDS, AREA_LABELS, PROFILES, profileOf, type Access, type AreaId, type Permissions } from '../../lib/team-permissions';
 import type { TeamCapacity } from '../../lib/team-capacity';
+import { invitationDaysLeft, lastSignInText, nextSeatPlan, seatBoxes } from '../../lib/team-seats';
+import { LEGAL } from '../../lib/legal';
 import { confirmDialog } from './rp-confirm';
 import './team-permissions.css';
+import '../../app/panel/area-cuenta.css';
 
 // Equipo con permisos por área: cada persona ve en el menú solo las áreas que tiene, y en cada una
 // puede "ver" o "editar". Se arranca con un perfil (Socio, Marketing…) y se ajusta área por área.
@@ -21,7 +24,7 @@ const summary = (permissions: Permissions) => {
 const profileName = (permissions: Permissions) => PROFILES.find(profile => profile.id === profileOf(permissions))?.label ?? 'A medida';
 const validEmail = (value: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.trim());
 
-type Member = { userId: string; name: string; email: string; imageUrl?: string; owner: boolean; permissions: Permissions };
+type Member = { userId: string; name: string; email: string; imageUrl?: string; owner: boolean; permissions: Permissions; lastSignInAt?: number };
 type Invitation = { id: string; email: string; expiresAt: number; permissions: Permissions };
 type TeamData = { members: Member[]; invitations: Invitation[]; canManage: boolean; currentUserId?: string; transition?: boolean; capacity: TeamCapacity };
 type Target = { kind: 'member'; id: string } | { kind: 'invitation'; id: string } | { kind: 'new' };
@@ -30,7 +33,7 @@ const ERRORS: Record<string, string> = {
   forbidden: 'Tu acceso no permite gestionar el equipo.',
   area_forbidden: 'Tu acceso no permite gestionar el equipo.',
   team_limit_reached: 'El cupo está completo. Cancelá una invitación pendiente o revisá los planes.',
-  team_provider_limit: 'Por ahora cada tienda puede tener hasta 5 personas. Cancelá una invitación pendiente para sumar a alguien.',
+  team_provider_limit: 'Ahora no pudimos sumar más personas a tu tienda. Escribinos a hola@rentiaapp.com y lo resolvemos.',
   team_limit_unconfigured: 'El cupo de Enterprise debe acordarse antes de invitar.',
   team_busy: 'Hay otra invitación en proceso. Esperá un momento y volvé a intentar.',
   team_invite_rate_limited: 'Mandaste muchas invitaciones seguidas. Probá de nuevo más tarde.',
@@ -71,7 +74,6 @@ export function TeamSection({ onPlans }: { onPlans: () => void }) {
   const original = selected?.permissions ?? null;
   const changed = target?.kind === 'new' || Boolean(original && AREA_IDS.some(area => draft[area] !== original[area]));
   const current = profileOf(draft);
-  const used = data ? data.members.length + data.invitations.length : 0;
   const full = Boolean(data && (data.capacity.limit === null || data.capacity.remaining === 0));
   const canEdit = Boolean(data?.canManage && !data.transition);
   const editable = canEdit && (target?.kind !== 'member' || (target.id !== data?.currentUserId && !data?.members.find(member => member.userId === target.id)?.owner));
@@ -99,6 +101,26 @@ export function TeamSection({ onPlans }: { onPlans: () => void }) {
     if (target.kind === 'member') await send('PATCH', { userId: target.id, permissions: draft }, 'Guardado. Ya ve solo lo que le diste.');
     else await send('PATCH', { email: (selected as Invitation).email, permissions: draft }, 'Guardado. Cuando entre, va a ver solo lo que le diste.');
   }
+  // Reenviar: Clerk no reenvía el mismo mail, así que se cancela la invitación y se manda una nueva
+  // con los mismos accesos (vuelve a vencer en 14 días).
+  async function resend(invitation: Invitation) {
+    setBusy(true); setMessage('');
+    try {
+      const cancel = await fetch('/api/team', { method: 'DELETE', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ invitationId: invitation.id, email: invitation.email }), signal: AbortSignal.timeout(20000) });
+      if (!cancel.ok) { const result = await cancel.json().catch(() => ({})) as { error?: string }; setMessage(ERRORS[result.error || ''] || 'No pudimos reenviar la invitación. Probá de nuevo en un rato.'); return; }
+      const again = await fetch('/api/team', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email: invitation.email, permissions: invitation.permissions }), signal: AbortSignal.timeout(20000) });
+      const result = await again.json().catch(() => ({})) as { error?: string };
+      setMessage(again.ok ? `Invitación reenviada a ${invitation.email}. Vence en 14 días.` : `La invitación anterior quedó cancelada y no pudimos mandar la nueva. ${ERRORS[result.error || ''] || `Volvé a invitar a ${invitation.email}.`}`);
+      if (target?.kind === 'invitation' && target.id === invitation.id) setTarget(null);
+    } catch { setMessage('No pudimos confirmar el reenvío. Revisá las invitaciones pendientes antes de reintentar.'); }
+    finally { await load().catch(() => undefined); setBusy(false); }
+  }
+  async function cancelInvitation(invitation: Invitation) {
+    const ok = await confirmDialog({ title: '¿Cancelar la invitación?', message: 'El link que le llegó por mail deja de funcionar.', confirmLabel: 'Cancelar invitación', danger: true });
+    if (!ok) return;
+    const done = await send('DELETE', { invitationId: invitation.id, email: invitation.email }, 'Invitación cancelada.');
+    if (done && target?.kind === 'invitation' && target.id === invitation.id) setTarget(null);
+  }
   async function remove() {
     if (!target || target.kind === 'new' || !selected) return;
     const isMember = target.kind === 'member';
@@ -114,25 +136,28 @@ export function TeamSection({ onPlans }: { onPlans: () => void }) {
   return <section className="p-tp">
     <div className="p-head"><div><div className="p-eyebrow">ORGANIZACIÓN</div><h1>Equipo y <em>accesos</em></h1><p>Sumá a tu socio, tu equipo y tu contador. Cada uno ve y hace solo lo que le toca.</p></div></div>
     {data.transition && <div className="p-note" style={{ marginBottom: 14 }}>Ingresá con email o Google para vincular tu acceso y habilitar el equipo, sin perder los datos de esta tienda.</div>}
-    {full && !data.transition && <div className="p-note p-warn" style={{ marginBottom: 14 }}><b>{data.capacity.limit === null ? 'Cupo a medida.' : 'Cupo de equipo completo.'}</b> {data.capacity.limit === null ? 'En Enterprise la cantidad de personas se acuerda con Rentia: escribinos a hola@rentiaapp.com.' : 'Para sumar a alguien, cancelá una invitación pendiente o pasá a un plan con más lugares.'} {data.capacity.limit !== null && <button type="button" className="p-btn p-small" onClick={onPlans}>Ver planes</button>}</div>}
     {message && <div className="p-note" role="status" style={{ marginBottom: 14 }}>{message}</div>}
     <div className="p-tpGrid">
       <div className="p-card p-tpList">
-        <div className="p-tpListHead"><h3>Quién entra a tu cuenta</h3><div className="p-tpCap"><b>{used}</b> de {data.capacity.limit ?? '—'}<span className="p-tpCapBar"><i style={{ width: `${data.capacity.limit ? Math.min(100, used / data.capacity.limit * 100) : 0}%` }}/></span></div></div>
+        <SeatHeader capacity={data.capacity}/>
         {data.members.map(member => {
           const self = member.userId === data.currentUserId;
           return <button type="button" key={member.userId} className={`p-tpMember ${target?.kind === 'member' && target.id === member.userId ? 'p-on' : ''}`} onClick={() => choose({ kind: 'member', id: member.userId }, member.permissions)}>
             <span className="p-tpAvatar" data-tone={member.email.length % 4} style={member.imageUrl ? { backgroundImage: `url(${member.imageUrl})`, backgroundSize: 'cover' } : undefined}>{member.imageUrl ? '' : member.name.split(/\s+/).map(part => part[0]).join('').slice(0, 2).toUpperCase()}</span>
-            <span className="p-tpWho"><b>{member.name}{self ? ' (vos)' : ''}</b><small>{member.email}</small></span>
+            <span className="p-tpWho"><b>{member.name}{self ? ' (vos)' : ''}</b><small>{member.email}</small>{member.lastSignInAt ? <small className="p-cd-lastIn">{lastSignInText(member.lastSignInAt)}</small> : null}</span>
             <span className="p-tpRole"><b>{member.owner ? 'Dueño' : profileName(member.permissions)}</b><small>{member.owner ? 'Todo' : summary(member.permissions)}</small></span>
           </button>;
         })}
-        {data.invitations.map(invitation => <button type="button" key={invitation.id} className={`p-tpMember ${target?.kind === 'invitation' && target.id === invitation.id ? 'p-on' : ''}`} onClick={() => choose({ kind: 'invitation', id: invitation.id }, invitation.permissions)}>
-          <span className="p-tpAvatar p-tpPending"><Mail aria-hidden="true"/></span>
-          <span className="p-tpWho"><b>{invitation.email}</b><small>Invitación enviada</small></span>
-          <span className="p-tpRole"><b>{profileName(invitation.permissions)}</b><small>{summary(invitation.permissions)}</small></span>
-        </button>)}
-        {canEdit && <button type="button" className="p-btn p-primary p-tpInvite" onClick={() => { choose({ kind: 'new' }, PROFILES[1].permissions); setEmail(''); }} disabled={full}><UserPlus className="p-i" aria-hidden="true"/>Invitar persona</button>}
+        {data.invitations.map(invitation => { const days = invitationDaysLeft(invitation.expiresAt); return <div key={invitation.id} className="p-cd-inv">
+          <button type="button" className={`p-tpMember ${target?.kind === 'invitation' && target.id === invitation.id ? 'p-on' : ''}`} onClick={() => choose({ kind: 'invitation', id: invitation.id }, invitation.permissions)}>
+            <span className="p-tpAvatar p-tpPending"><Mail aria-hidden="true"/></span>
+            <span className="p-tpWho"><b>{invitation.email}</b><small>Invitación enviada · {days === 0 ? 'vence hoy' : days === 1 ? 'vence mañana' : `vence en ${days} días`}</small></span>
+            <span className="p-tpRole"><b>{profileName(invitation.permissions)}</b><small>{summary(invitation.permissions)}</small></span>
+          </button>
+          {canEdit && <div className="p-cd-invActions"><button type="button" className="p-btn p-small" disabled={busy} onClick={() => void resend(invitation)}>Reenviar</button><button type="button" className="p-btn p-small p-ghost" disabled={busy} onClick={() => void cancelInvitation(invitation)}>Cancelar</button></div>}
+        </div>; })}
+        {canEdit && full ? <SeatsFull capacity={data.capacity} onPlans={onPlans}/>
+          : canEdit && <button type="button" className="p-btn p-primary p-tpInvite" onClick={() => { choose({ kind: 'new' }, PROFILES[1].permissions); setEmail(''); }} disabled={full}><UserPlus className="p-i" aria-hidden="true"/>Invitar persona</button>}
       </div>
 
       <div className="p-card p-tpEditor">
@@ -163,4 +188,33 @@ export function TeamSection({ onPlans }: { onPlans: () => void }) {
       </div>
     </div>
   </section>;
+}
+
+// Cupo del equipo: cuántas personas incluye el plan y cómo están los lugares (casilleros).
+function SeatHeader({ capacity }: { capacity: TeamCapacity }) {
+  const limit = capacity.limit;
+  const used = capacity.used;
+  const boxes = seatBoxes(capacity);
+  const trial = capacity.planName.startsWith('Prueba');
+  return <>
+    <div className="p-cd-seatHead">
+      <div><h3>Quién entra a tu cuenta</h3>{limit !== null && <span className="p-sub">{trial ? `Tu prueba gratis incluye ${limit} ${limit === 1 ? 'persona' : 'personas'}, contándote a vos.` : `Tu plan ${capacity.planName} incluye ${limit} ${limit === 1 ? 'persona' : 'personas'}, contándote a vos.`}</span>}</div>
+      <div className="p-cd-seatCount"><b>{used} <span>de {limit ?? '—'}</span></b>{limit !== null && <small>{capacity.remaining === 0 ? 'Sin lugares libres' : capacity.remaining === 1 ? 'Te queda 1 lugar' : `Te quedan ${capacity.remaining} lugares`}</small>}</div>
+    </div>
+    {boxes.length > 0 ? <>
+      <div className="p-cd-seats" style={{ gridTemplateColumns: `repeat(${Math.min(boxes.length, 10)},1fr)` }} aria-hidden="true">{boxes.map((kind, index) => <span key={index} className={`p-cd-seat p-cd-${kind}`}/>)}</div>
+      <div className="p-cd-seatLegend"><span><i className="p-cd-used"/>Ya entran</span><span><i className="p-cd-pending"/>Invitación enviada</span><span><i/>Libre</span></div>
+    </> : limit !== null && <span className="p-tpCapBar p-cd-seatBar"><i style={{ width: `${Math.min(100, used / limit * 100)}%` }}/></span>}
+  </>;
+}
+
+// Equipo completo: en vez de un error, qué plan deja sumar más gente.
+function SeatsFull({ capacity, onPlans }: { capacity: TeamCapacity; onPlans: () => void }) {
+  if (capacity.limit === null) return <div className="p-note p-warn p-cd-full"><b>Cupo a medida.</b> En Enterprise la cantidad de personas se acuerda con Rentia: escribinos a {LEGAL.email}.</div>;
+  const next = nextSeatPlan(capacity.limit);
+  return <div className="p-note p-warn p-cd-full">
+    Llegaste a {capacity.limit === 1 ? 'la persona' : `las ${capacity.limit} personas`} de {capacity.planName.startsWith('Prueba') ? 'tu prueba gratis' : `tu plan ${capacity.planName}`}.
+    {next ? <> Para sumar a alguien más, pasá a <b>{next.name}</b> ({next.users} personas) o sacale el acceso a alguien.</> : <> Si necesitás más lugares, escribinos y lo armamos a medida.</>}
+    <div style={{ marginTop: 10 }}>{next ? <button type="button" className="p-btn p-small" onClick={onPlans}>Ver planes</button> : <a className="p-btn p-small" href={`mailto:${LEGAL.email}`}>Escribirnos</a>}</div>
+  </div>;
 }

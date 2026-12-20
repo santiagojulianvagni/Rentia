@@ -76,13 +76,20 @@ export function campaignTotals(rows:CampaignProfitRow[]) {
   };
 }
 
-// Márgenes para estimar campañas: Meta impulsa la tienda online (Tiendanube) y Product Ads
-// a Mercado Libre. Si no hay datos del canal, Meta usa el margen general de la tienda.
+// Márgenes para estimar campañas. Meta, TikTok y Google usan el margen de toda la tienda antes de publicidad
+// (ganancia antes de publicidad ÷ facturación): así su equilibrio es el mismo ROAS mínimo de «Para no perder
+// plata», una sola regla y un solo número. Product Ads vende solo en Mercado Libre: usa el margen de ese canal.
+// Sin ninguna orden con todos sus costos no hay margen confiable (null).
 type DashboardForMargins={metrics?:{revenue:number;profitBeforeAds:number}|null;channels?:Array<ChannelMarginInput&{provider:string}>;quality?:{completeOrders:number;totalOrders:number}|null};
+export function storeMargin(dashboard:DashboardForMargins|null|undefined):number|null {
+  const metrics=dashboard?.metrics;
+  if(!metrics||!(metrics.revenue>0)||(dashboard?.quality&&!(dashboard.quality.completeOrders>0)))return null;
+  return metrics.profitBeforeAds/metrics.revenue;
+}
 export function campaignMargins(dashboard:DashboardForMargins|null|undefined) {
   const channel=(provider:string)=>dashboard?.channels?.find(row=>row.provider===provider);
-  const overall=dashboard?.metrics&&dashboard.quality?contributionRate({revenue:dashboard.metrics.revenue,orders:dashboard.quality.totalOrders,completeOrders:dashboard.quality.completeOrders,profit:dashboard.metrics.profitBeforeAds}):null;
-  return {meta:contributionRate(channel('tiendanube'))??overall,mercadolibre:contributionRate(channel('mercadolibre')),overall};
+  const overall=storeMargin(dashboard);
+  return {meta:overall,mercadolibre:contributionRate(channel('mercadolibre')),overall};
 }
 
 // ROAS de equilibrio de la marca (con el margen general antes de publicidad) contra el ROAS

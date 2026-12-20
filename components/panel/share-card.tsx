@@ -10,6 +10,8 @@ import { Copy, Download, Share2, X } from 'lucide-react';
 
 export type ShareStat={label:string;value:string;privateValue:string};
 export type ShareContent={eyebrow:string;title:string;value?:string;privateValue?:string;period:string;stats?:ShareStat[];series?:number[];image?:string|null;
+  // Aviso en la ventana (no sale en la imagen) cuando, sin montos, se sacó algún dato: por ejemplo, el crecimiento sin base.
+  notice?:string;
   // Logros y récords: diseño con el cangurito festejando, un subtítulo y el producto estrella.
   achievement?:{tag:string;subtitle:string;privateSubtitle:string;product:{name:string;image:string|null;detail:string;privateDetail:string}|null}};
 type Format='post'|'story';
@@ -238,7 +240,7 @@ async function draw(canvas:HTMLCanvasElement,content:ShareContent,options:Option
 
 export default function ShareDialog({content,storeName,onClose}:{content:ShareContent;storeName:string;onClose:()=>void}) {
   const canvas=useRef<HTMLCanvasElement>(null);
-  const [format,setFormat]=useState<Format>('story');
+  const [format,setFormat]=useState<Format>('post');
   const [showAmounts,setShowAmounts]=useState(false);
   const [showStore,setShowStore]=useState(false);
   const [qr,setQr]=useState(true);
@@ -249,7 +251,7 @@ export default function ShareDialog({content,storeName,onClose}:{content:ShareCo
   const text=()=>{
     const value=showAmounts?content.value:content.privateValue;
     const subtitle=content.achievement?(showAmounts?content.achievement.subtitle:content.achievement.privateSubtitle):'';
-    const stats=(content.stats||[]).map(stat=>`${stat.label}: ${showAmounts?stat.value:stat.privateValue}`).join(' · ');
+    const stats=(content.stats||[]).filter(stat=>{const shown=showAmounts?stat.value:stat.privateValue;return Boolean(shown)&&shown!=='—';}).map(stat=>`${stat.label}: ${showAmounts?stat.value:stat.privateValue}`).join(' · ');
     return [`${content.title}${value?`: ${value}`:''}${subtitle?` ${subtitle}`:''}`,stats,`${content.period}. Medido con Rentia.`].filter(Boolean).join('\n');
   };
   const fileName=`rentia-${format==='story'?'historia':'publicacion'}.png`;
@@ -284,6 +286,7 @@ export default function ShareDialog({content,storeName,onClose}:{content:ShareCo
             <button type="button" role="tab" aria-selected={format==='post'} className={format==='post'?'p-on':''} onClick={()=>setFormat('post')}>Publicación</button>
           </div>
           <label className="p-check"><input type="checkbox" checked={showAmounts} onChange={event=>setShowAmounts(event.target.checked)}/><span><b>Mostrar montos</b><br/>Si lo dejás apagado, solo se ven porcentajes y crecimiento.</span></label>
+          {content.notice&&!showAmounts&&<p className="p-note" role="status" style={{margin:0}}>{content.notice}</p>}
           <label className="p-check"><input type="checkbox" checked={showStore} onChange={event=>setShowStore(event.target.checked)}/><span><b>Mostrar el nombre de la tienda</b><br/>{storeName}</span></label>
           <label className="p-check"><input type="checkbox" checked={qr} onChange={event=>setQr(event.target.checked)}/><span><b>Incluir código QR</b><br/>Lleva a la prueba gratis de Rentia.</span></label>
           <div className="p-shareActions">

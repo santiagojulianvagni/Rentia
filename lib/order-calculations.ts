@@ -1,6 +1,7 @@
 import {calculateOrderCosts, type CostRule, type CostSettings} from './cost-engine';
 import {readMeliPostSale} from './meli-post-sale';
 import {readRefundAdjustment,refundLoss} from './refund-adjustment';
+import {parseTaxHistory} from './tax-setup';
 
 export type AnalyticsOrder=Record<string,unknown> & {provider:string;external_order_id:string;source_created_at:string};
 export type CalculatedOrder=AnalyticsOrder&{refund_adjustment:import('./refund-adjustment').RefundAdjustment|null;refund_loss:number|null;post_sale:import('./meli-post-sale').MeliPostSale|null;product_cost:number;shipping_cost:number;shipping_source:string;commission_cost:number;commission_source:string;commission_missing_reason:string|null;tax_cost:number};
@@ -21,5 +22,5 @@ export function allocateOrderCosts(order:CalculatedOrder,revenue:number,paidCoun
 }
 
 export function costSettings(value:Record<string,unknown>|null|undefined):CostSettings {
-  return {shipping_cost_ars:Number(value?.shipping_cost_ars||0),shipping_mode:String(value?.shipping_mode||'average'),commission_percent:Number(value?.commission_percent||0),tax_percent:Number(value?.tax_percent||0),tiendanube_plan_name:value?.tiendanube_plan_name?String(value.tiendanube_plan_name):null,pago_nube_plan_override:value?.pago_nube_plan_override?String(value.pago_nube_plan_override):null,pago_nube_payout_days:value?.pago_nube_payout_days?Number(value.pago_nube_payout_days):null};
+  return {shipping_cost_ars:Number(value?.shipping_cost_ars||0),shipping_mode:String(value?.shipping_mode||'average'),commission_percent:Number(value?.commission_percent||0),tax_percent:Number(value?.tax_percent||0),tiendanube_plan_name:value?.tiendanube_plan_name?String(value.tiendanube_plan_name):null,pago_nube_plan_override:value?.pago_nube_plan_override?String(value.pago_nube_plan_override):null,pago_nube_payout_days:value?.pago_nube_payout_days?Number(value.pago_nube_payout_days):null,tax_history:parseTaxHistory(value?.tax_history),tax_zero_confirmed:Boolean(value?.tax_zero_confirmed_at)};
 }

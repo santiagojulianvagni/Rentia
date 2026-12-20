@@ -1,6 +1,7 @@
 import {meliAmount,meliId,meliList,meliRecord} from './mercadolibre-data';
 
-export type MeliClaim={id:string;status:string;type:string;stage:string;resolution:string|null};
+// reason: el motivo que da Mercado Libre (reason_id, por ejemplo PDD9939); ver claimReasonLabel en meli-reputation.ts.
+export type MeliClaim={id:string;status:string;type:string;stage:string;resolution:string|null;reason?:string|null};
 export type MeliPostSale={version:1;refundAmount:number|null;refundStatus:'none'|'partial'|'refunded'|'charged_back'|'reported';claims:MeliClaim[];claimsChecked:boolean;claimsError:string|null};
 
 // Only provider facts, not available_actions, an open claim or a requested refund.
@@ -47,7 +48,8 @@ export function normalizeMeliClaims(value:unknown,orderId:string,sellerId:string
     if(!(claim.resource==='order'&&String(claim.resource_id)===orderId)&&String(claim.order_id)!==orderId)continue;
     const resolution=meliRecord(claim.resolution).reason;
     const id=meliId(claim.id);
-    claims.set(id,{id,status:String(claim.status||'unknown'),type:String(claim.type||'unknown'),stage:String(claim.stage||'unknown'),resolution:typeof resolution==='string'?resolution:null});
+    const reason=typeof claim.reason_id==='string'&&/^[A-Z]{2,6}\d{0,10}$/.test(claim.reason_id)?claim.reason_id:null;
+    claims.set(id,{id,status:String(claim.status||'unknown'),type:String(claim.type||'unknown'),stage:String(claim.stage||'unknown'),resolution:typeof resolution==='string'?resolution:null,reason});
   }
   return [...claims.values()];
 }
@@ -56,7 +58,7 @@ export function readMeliPostSale(raw:unknown):MeliPostSale|null {
   try {
     const value=meliRecord(typeof raw==='string'?JSON.parse(raw):raw);
     if(value.version!==1||!Array.isArray(value.claims)||!['none','partial','refunded','charged_back','reported'].includes(String(value.refundStatus))||typeof value.claimsChecked!=='boolean'||!(value.claimsError===null||typeof value.claimsError==='string')||!(value.refundAmount===null||typeof value.refundAmount==='number'&&Number.isFinite(value.refundAmount)&&value.refundAmount>=0))return null;
-    if(!value.claims.every(raw=>{const claim=meliRecord(raw);return /^\d+$/.test(String(claim.id))&&['status','type','stage'].every(key=>typeof claim[key]==='string')&&(claim.resolution===null||typeof claim.resolution==='string');}))return null;
+    if(!value.claims.every(raw=>{const claim=meliRecord(raw);return /^\d+$/.test(String(claim.id))&&['status','type','stage'].every(key=>typeof claim[key]==='string')&&(claim.resolution===null||typeof claim.resolution==='string')&&(claim.reason===undefined||claim.reason===null||typeof claim.reason==='string');}))return null;
     return value as MeliPostSale;
   }catch{return null;}
 }

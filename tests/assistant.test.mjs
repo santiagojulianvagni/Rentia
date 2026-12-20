@@ -127,6 +127,20 @@ test('the store snapshot is built from the panel numbers, even for an empty stor
   assert.match(text,/Todavía no hay ventas de productos/);
 });
 
+test('Renti uses the same brand ROAS as the panel: all counted ads, manual ones included',async()=>{
+  const pg=await setup('pro');
+  // $ 500.000 vendidos y solo publicidad cargada a mano ($ 310.000 en diciembre, se reparte por día).
+  await pg.query("INSERT INTO orders (user_id,provider,external_order_id,status,payment_status,total,source_created_at,synced_at) VALUES ('a','tiendanube','r1','open','paid',500000,'2026-12-10T15:00:00.000Z','2026-12-10T15:00:00.000Z')");
+  const spend=await import('../db/ad-spend.ts');
+  assert.equal((await spend.saveManualAdSpend('a',{month:'2026-12',channel:'otra',name:'Influencer',currency:'ARS',amount:310000},'owner')).status,'ok');
+  const {dashboardPayload}=await import('../server/dashboard-payload.ts');
+  const m=(await dashboardPayload('a',new URL('https://rentia.local/api/dashboard?start=2026-12-01&end=2026-12-16'))).metrics;
+  assert.ok(m.manualAdSpend>0&&m.totalAdSpend===m.manualAdSpend);
+  const roas=m.revenue/m.totalAdSpend;
+  const text=await storeSnapshot('a',NOW);
+  assert.ok(text.includes(`ROAS actual de la marca: ${roas.toLocaleString('es-AR',{maximumFractionDigits:2,minimumFractionDigits:2})}x`),text.split('\n').find(line=>line.includes('ROAS actual')));
+});
+
 const alertsModule=await import('../server/assistant-alerts.ts');
 const sampleAlerts={alerts:[
   {area:'publicidad',tone:'bad',title:'Pausá «Prueba · Estáticos»',detail:'ROAS 1,30x, abajo de tu equilibrio de 2,05x. Perdió $ 184.000 esta semana.',action:'Ver campaña',section:'publicidad'},

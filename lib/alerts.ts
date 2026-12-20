@@ -82,8 +82,13 @@ export function buildAlerts(input:AlertInput):BusinessAlert[] {
   if(losingProducts.length)alerts.push({id:'products',kind:'danger',icon:'↓',title:`${losingProducts.length} producto${losingProducts.length===1?' pierde':'s pierden'} dinero`,detail:`El más urgente es ${losingProducts[0].product_name}: ${money(losingProducts[0].profit)} en el período.`,action:'Analizar productos',section:'productos'});
 
   if(metrics&&complete&&metrics.revenue>0&&metrics.margin<settings.marginMin)alerts.push({id:'margin-low',kind:'warning',icon:'%',title:`Margen real de ${pct(metrics.margin)}`,detail:`Es el mismo margen real del tablero: después de productos, envíos, comisiones, publicidad y gastos fijos. Está por debajo del mínimo que configuraste (${pct(settings.marginMin)}).`,action:'Ver desglose',section:'resumen'});
-  if(metrics&&previous&&complete&&previous.revenue>0&&metrics.revenue>0&&previous.margin-metrics.margin>=settings.marginDrop)alerts.push({id:'margin-drop',kind:'warning',icon:'%',title:`El margen real bajó ${(previous.margin-metrics.margin).toFixed(1).replace('.',',')} puntos`,detail:`Pasó de ${pct(previous.margin)} a ${pct(metrics.margin)} respecto del período anterior (margen real, como en el tablero).`,action:'Ver desglose',section:'resumen'});
-  if(metrics&&previous&&previous.revenue>0) {
+  // Misma regla que el tablero (comparisonBase en lib/period-compare, acá copiada para no cargar otros módulos):
+  // con menos de 5 ventas en el período anterior no se compara, sería una alarma falsa.
+  // Ojo: quien llama pasa orders = totalOrders y revenue = totalRevenue (con la facturación externa),
+  // igual que comparisonBase; si no, el tablero compararía y estas alertas no.
+  const comparable=Boolean(previous&&previous.orders>=5&&previous.revenue>0);
+  if(metrics&&previous&&complete&&comparable&&metrics.revenue>0&&previous.margin-metrics.margin>=settings.marginDrop)alerts.push({id:'margin-drop',kind:'warning',icon:'%',title:`El margen real bajó ${(previous.margin-metrics.margin).toFixed(1).replace('.',',')} puntos`,detail:`Pasó de ${pct(previous.margin)} a ${pct(metrics.margin)} respecto del período anterior (${previous.orders.toLocaleString('es-AR')} ventas; margen real, como en el tablero).`,action:'Ver desglose',section:'resumen'});
+  if(metrics&&previous&&comparable) {
     const change=(metrics.revenue-previous.revenue)/previous.revenue*100;
     if(-change>=settings.salesDrop)alerts.push({id:'sales-drop',kind:'warning',icon:'↘',title:`Las ventas cayeron ${Math.abs(change).toFixed(0)}%`,detail:`Facturaste ${money(metrics.revenue)} contra ${money(previous.revenue)} del período anterior.`,action:'Ver órdenes',section:'ordenes'});
   }

@@ -140,7 +140,7 @@ to{transform:scale(1.9);opacity:0}
 .p-root .p-chart svg{display:block;overflow:visible}
 .p-root .p-chart .p-axis text{fill:var(--dim);font-size:10.5px}
 .p-root .p-chart .p-gridl{stroke:#16283a}
-.p-root .p-chart path.p-line{fill:none;stroke-width:2.5;stroke-dasharray:2000;stroke-dashoffset:2000;animation:draw 1.4s var(--ease) forwards}
+.p-root .p-chart path.p-line{fill:none;stroke-width:2.5;stroke-linejoin:round;stroke-dasharray:1;stroke-dashoffset:1;animation:draw 1.4s var(--ease) forwards}
 .p-root .p-chart path.p-prev{fill:none;stroke:#3a5268;stroke-width:1.5;stroke-dasharray:5 6}
 .p-root .p-chart path.p-areaFill{opacity:0;animation:fade .9s .4s forwards}
 .p-root .p-chart rect.p-barr{transform-origin:bottom;transform-box:fill-box;animation:grow .8s var(--ease) both}
@@ -600,3 +600,5 @@ to{transform:scale(1.9);opacity:0}
 }
 
 
+/* Celular: en la tarjeta de Meta con cuentas, el logo va en su renglón y el texto usa todo el ancho. */
+@media (max-width:560px){.p-root .p-integ:has(.p-metaPick){align-items:flex-start}.p-root .p-integ:has(.p-metaPick) .p-meta{flex-basis:100%}}

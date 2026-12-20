@@ -1,0 +1,54 @@
+/* Comparaciones con el período anterior: pastilla "Sin base para comparar", globos con la explicación
+   y pérdidas del resumen semanal. */
+.p-root .p-cmp-tipWrap{position:relative;display:inline-flex;vertical-align:middle;outline:none}
+.p-root .p-cmp-noBase{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;font-weight:700;padding:4px 10px;border-radius:999px;color:#b9c7d3;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.14);cursor:help;white-space:nowrap}
+.p-root .p-cmp-noBase svg{width:14px;height:14px;flex:0 0 14px}
+.p-root .p-cmp-tipWrap:focus-visible .p-cmp-noBase,.p-root .p-cmp-tipWrap:focus-visible>.p-chip{box-shadow:0 0 0 2px rgba(33,212,194,.55)}
+.p-root .p-cmp-tip{position:absolute;z-index:30;left:0;top:calc(100% + 8px);width:290px;max-width:min(290px,80vw);padding:12px 14px;border:1px solid var(--line2);border-radius:12px;background:#0c1a2b;box-shadow:0 18px 40px rgba(0,0,0,.5);color:#dbe6ee;font-size:12.5px;font-weight:500;line-height:1.5;letter-spacing:0;text-transform:none;white-space:normal;text-align:left;opacity:0;visibility:hidden;transform:translateY(-4px);pointer-events:none;transition:opacity .18s,transform .18s,visibility .18s}
+.p-root .p-cmp-tipWrap:hover .p-cmp-tip,.p-root .p-cmp-tipWrap:focus-within .p-cmp-tip{opacity:1;visibility:visible;transform:none}
+.p-root .p-cmp-tip strong{color:#fff}
+.p-root .p-cmp-chip{cursor:help}
+/* La tarjeta con globo deja salir la explicación y queda arriba de las de al lado mientras se ve. */
+.p-root .p-kpi.p-cmp-host{overflow:visible}
+.p-root .p-cmp-host:hover,.p-root .p-cmp-host:focus-within{z-index:6}
+.p-root .p-cmp-kpiNote{display:block;margin-top:6px;font-size:11.5px;color:var(--dim)}
+.p-root .p-cmp-loss{color:#ff8c99;font-weight:700}
+/* En Acciones la línea ocupa todo el ancho de la grilla, sin estirarse al alto de la tarjeta de al lado. */
+.p-root .p-note.p-cmp-actionNote{display:flex;gap:10px;align-items:flex-start;margin:0;grid-column:1/-1;align-self:start}
+.p-root .p-cmp-actionNote svg{width:16px;height:16px;flex:0 0 16px;margin-top:2px;color:var(--muted)}
+/* Número grande del Dashboard en rojo cuando es una pérdida (igual que la tarjeta de Ganancia real). */
+.p-root .p-heroValue b.p-cmp-heroLoss{color:#ff8c99}
+.p-root.p-glass .p-heroValue b.p-cmp-heroLoss{background:linear-gradient(180deg,#ffc2c9,#ff8c99);-webkit-background-clip:text;background-clip:text;color:transparent}
+/* Tarjetas del resumen semanal: en el celular (dos columnas angostas) las pastillas largas
+   ("−$ 182.587 vs semana anterior", "Sin base para comparar") bajan de renglón en vez de salirse. */
+.p-root .p-cmp-weekKpis .p-kpi .p-chip,.p-root .p-cmp-weekKpis .p-cmp-noBase{white-space:normal;max-width:100%;line-height:1.35}
+.p-root .p-cmp-weekKpis .p-cmp-tipWrap{max-width:100%}
+.p-root .p-cmp-weekKpis .p-cmp-noBase{align-items:flex-start}
+.p-root .p-cmp-weekKpis .p-cmp-noBase svg{margin-top:1px}
+@media (max-width:640px){
+  .p-root .p-cmp-weekKpis .p-cmp-noBase{font-size:11px;gap:4px;padding:3px 8px}
+  .p-root .p-cmp-weekKpis .p-cmp-noBase svg{width:12px;height:12px;flex-basis:12px}
+}
+/* Tocar la pastilla en el celular abre el globo (y queda abierto hasta tocar afuera). */
+.p-root .p-cmp-tipWrap.p-cmp-open .p-cmp-tip{opacity:1;visibility:visible;transform:none}
+/* Tarjetas del Dashboard (son botones): la pastilla deja salir el globo y queda arriba de las de al lado. */
+.p-root .p-kpi:has(.p-cmp-tipWrap){overflow:visible}
+.p-root .p-kpi:has(.p-cmp-tipWrap:hover),.p-root .p-kpi:has(.p-cmp-open){z-index:6}
+.p-root .p-kpi .p-cmp-tipWrap{max-width:100%}
+.p-root .p-kpi .p-cmp-noBase{white-space:normal;line-height:1.3;font-size:11.5px;padding:3px 9px}
+/* Semana sin ventas: una sola línea neutra en lugar de "-100%" en cada tarjeta. */
+.p-root .p-cmp-noSales{display:block;margin-top:6px;font-size:12px;color:var(--muted)}
+/* Listas del resumen semanal: la columna nunca crece más que la tarjeta (con textos largos en una sola
+   línea, la grilla tomaba el ancho del texto entero y los montos y botones se salían en el celular). */
+.p-root .p-cmp-weekRows,.p-root .p-cmp-weekAlerts{grid-template-columns:minmax(0,1fr)}
+.p-root .p-cmp-weekRows li>small,.p-root .p-cmp-weekRows li>b,.p-root .p-cmp-weekRows li>.p-chip{flex-shrink:0;white-space:nowrap}
+.p-root .p-cmp-weekAlerts li>.p-btn{flex-shrink:0;max-width:100%}
+@media (max-width:640px){
+  .p-root .p-cmp-weekRows li{gap:8px;padding:10px}
+  .p-root .p-cmp-weekRows li>b{font-size:13px}
+  .p-root .p-cmp-weekRows li>small{font-size:11px}
+  /* Alertas: el texto arriba completo y el botón abajo, sin cortarse. */
+  .p-root .p-cmp-weekAlerts li{flex-wrap:wrap;gap:8px}
+  .p-root .p-cmp-weekAlerts li>span:first-child{flex:1 1 100%;white-space:normal}
+  .p-root .p-cmp-weekAlerts li>.p-btn{white-space:normal;text-align:left;height:auto;min-height:32px}
+}

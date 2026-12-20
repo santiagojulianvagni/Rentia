@@ -4,7 +4,7 @@ import {SKU_COST_LOOKUP,ITEM_COST_JOINS,ITEM_UNIT_COST_SQL,ITEM_COST_SOURCE_SQL,
 import type {AnalyticsOrder} from '../lib/order-calculations';
 import {atomicBatches} from '../lib/atomic-batches';
 import {ARGENTINA_DAY_SQL,ARGENTINA_MONTH_SQL,argentinaDay,argentinaDayStart,argentinaMonth} from '../lib/local-date';
-import {billingEnforced,monthKey,monthlyOrderLimit} from '../lib/billing';
+import {billingEnforced,monthKey,monthlyOrderLimit,QUOTA_ORDER_SQL} from '../lib/billing';
 import type {CashAccount,ImportInput,ImportPayment,ImportRecord} from '../lib/imports';
 import {applyDueScheduledChanges,applyScheduledPlanChange} from './billing';
 
@@ -33,7 +33,7 @@ export type SyncedProduct = {
 export type SyncedOrder = {
   externalId:string; number:string|null; currency:string; status:string; paymentStatus:string;
   paymentMethod:string|null; paymentType:string|null; paymentInstallments:number|null; shippingStatus:string|null; shippingCost:number|null; total:number; subtotal:number; discount:number; createdAt:string; updatedAt:string|null;
-  customerKey?:string|null; province?:string|null; city?:string|null; shippingMethod?:string|null; storefront?:string|null; landingUtm?:string|null;
+  customerKey?:string|null; province?:string|null; city?:string|null; shippingMethod?:string|null; storefront?:string|null; landingUtm?:string|null; contactKeys?:string|null;
   items:Array<{externalLineId:string;productId:string|null;variantId:string|null;name:string;sku:string|null;quantity:number;unitPrice:number;unitCost:number}>;
 };
 
@@ -257,8 +257,8 @@ export async function ensureTiendanubeAccount(userId:string, storeId:string) {
 
 export async function getSettings(userId:string) {
   await ensureSchema();
-  return database().prepare("SELECT primary_channel, shipping_cost_ars, shipping_mode, commission_percent, tax_percent, tiendanube_plan_name, pago_nube_plan_override, pago_nube_payout_days, onboarding_complete FROM store_settings WHERE user_id = ?")
-    .bind(userId).first<{primary_channel:string|null;shipping_cost_ars:number;shipping_mode:string;commission_percent:number;tax_percent:number;tiendanube_plan_name:string|null;pago_nube_plan_override:string|null;pago_nube_payout_days:number|null;onboarding_complete:number}>();
+  return database().prepare("SELECT primary_channel, shipping_cost_ars, shipping_mode, commission_percent, tax_percent, tiendanube_plan_name, pago_nube_plan_override, pago_nube_payout_days, onboarding_complete, tax_zero_confirmed_at, tax_history, tax_notice_snoozed_until FROM store_settings WHERE user_id = ?")
+    .bind(userId).first<{primary_channel:string|null;shipping_cost_ars:number;shipping_mode:string;commission_percent:number;tax_percent:number;tiendanube_plan_name:string|null;pago_nube_plan_override:string|null;pago_nube_payout_days:number|null;onboarding_complete:number;tax_zero_confirmed_at:string|null;tax_history:string|null;tax_notice_snoozed_until:string|null}>();
 }
 
 export async function saveTiendanubePlan(userId:string,planName:string|null) {
@@ -552,8 +552,8 @@ export async function upsertOrders(userId:string,provider:string,orders:SyncedOr
   const groups:Statement[][]=[];
   for (const order of orders) {
     const statements:Statement[]=[];
-    statements.push(database().prepare("INSERT INTO orders (user_id,provider,external_order_id,order_number,currency,status,payment_status,payment_method,payment_type,payment_installments,shipping_status,source_shipping_cost,total,subtotal,discount,source_created_at,source_updated_at,synced_at,customer_key,ship_province,ship_city,shipping_method,storefront,landing_utm) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(user_id,provider,external_order_id) DO UPDATE SET customer_key=COALESCE(excluded.customer_key,orders.customer_key),landing_utm=COALESCE(excluded.landing_utm,orders.landing_utm),ship_province=COALESCE(excluded.ship_province,orders.ship_province),ship_city=COALESCE(excluded.ship_city,orders.ship_city),shipping_method=COALESCE(excluded.shipping_method,orders.shipping_method),storefront=COALESCE(excluded.storefront,orders.storefront),order_number=excluded.order_number,currency=excluded.currency,status=excluded.status,payment_status=excluded.payment_status,payment_method=excluded.payment_method,payment_type=COALESCE(excluded.payment_type,orders.payment_type),payment_installments=COALESCE(excluded.payment_installments,orders.payment_installments),shipping_status=excluded.shipping_status,source_shipping_cost=excluded.source_shipping_cost,source_commission_cost=CASE WHEN orders.source_updated_at IS DISTINCT FROM excluded.source_updated_at THEN NULL ELSE orders.source_commission_cost END,source_commission_checked_at=CASE WHEN orders.source_updated_at IS DISTINCT FROM excluded.source_updated_at THEN NULL ELSE orders.source_commission_checked_at END,total=excluded.total,subtotal=excluded.subtotal,discount=excluded.discount,source_updated_at=excluded.source_updated_at,synced_at=excluded.synced_at")
-      .bind(userId,provider,order.externalId,order.number,order.currency,order.status,order.paymentStatus,order.paymentMethod,order.paymentType,order.paymentInstallments,order.shippingStatus,order.shippingCost,order.total,order.subtotal,order.discount,order.createdAt,order.updatedAt,now,order.customerKey??null,order.province??null,order.city??null,order.shippingMethod??null,order.storefront??null,order.landingUtm??null));
+    statements.push(database().prepare("INSERT INTO orders (user_id,provider,external_order_id,order_number,currency,status,payment_status,payment_method,payment_type,payment_installments,shipping_status,source_shipping_cost,total,subtotal,discount,source_created_at,source_updated_at,synced_at,customer_key,ship_province,ship_city,shipping_method,storefront,landing_utm,contact_keys) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(user_id,provider,external_order_id) DO UPDATE SET customer_key=COALESCE(excluded.customer_key,orders.customer_key),landing_utm=COALESCE(excluded.landing_utm,orders.landing_utm),contact_keys=COALESCE(excluded.contact_keys,orders.contact_keys),ship_province=COALESCE(excluded.ship_province,orders.ship_province),ship_city=COALESCE(excluded.ship_city,orders.ship_city),shipping_method=COALESCE(excluded.shipping_method,orders.shipping_method),storefront=COALESCE(excluded.storefront,orders.storefront),order_number=excluded.order_number,currency=excluded.currency,status=excluded.status,payment_status=excluded.payment_status,payment_method=excluded.payment_method,payment_type=COALESCE(excluded.payment_type,orders.payment_type),payment_installments=COALESCE(excluded.payment_installments,orders.payment_installments),shipping_status=excluded.shipping_status,source_shipping_cost=excluded.source_shipping_cost,source_commission_cost=CASE WHEN orders.source_updated_at IS DISTINCT FROM excluded.source_updated_at THEN NULL ELSE orders.source_commission_cost END,source_commission_checked_at=CASE WHEN orders.source_updated_at IS DISTINCT FROM excluded.source_updated_at THEN NULL ELSE orders.source_commission_checked_at END,total=excluded.total,subtotal=excluded.subtotal,discount=excluded.discount,source_updated_at=excluded.source_updated_at,synced_at=excluded.synced_at")
+      .bind(userId,provider,order.externalId,order.number,order.currency,order.status,order.paymentStatus,order.paymentMethod,order.paymentType,order.paymentInstallments,order.shippingStatus,order.shippingCost,order.total,order.subtotal,order.discount,order.createdAt,order.updatedAt,now,order.customerKey??null,order.province??null,order.city??null,order.shippingMethod??null,order.storefront??null,order.landingUtm??null,order.contactKeys??null));
     statements.push(database().prepare("DELETE FROM order_items WHERE user_id=? AND provider=? AND external_order_id=?").bind(userId,provider,order.externalId));
     // Nine lines use 99 parameters per statement, which keeps each insert small.
     for(let index=0;index<order.items.length;index+=9) {
@@ -1099,7 +1099,7 @@ export async function allowedOrderIds(userId:string,provider:string,orders:Array
   for(const order of fresh){const key=monthKey(order.createdAt);byMonth.set(key,[...(byMonth.get(key)||[]),order]);}
   const now=new Date().toISOString();
   for(const [month,list] of byMonth) {
-    const row=await database().prepare(`SELECT COUNT(*) AS total FROM orders WHERE user_id=? AND left(provider,8)<>'directa_' AND ${ARGENTINA_MONTH_SQL('source_created_at')}=?`).bind(userId,month).first<{total:number}>();
+    const row=await database().prepare(`SELECT COUNT(*) AS total FROM orders WHERE user_id=? AND ${QUOTA_ORDER_SQL()} AND ${ARGENTINA_MONTH_SQL('source_created_at')}=?`).bind(userId,month).first<{total:number}>();
     let remaining=Math.max(0,limit-Number(row?.total||0));
     for(const order of list) {
       if(remaining>0){allowed.add(order.externalId);remaining--;continue;}
@@ -1117,7 +1117,7 @@ export async function getOrderQuota(userId:string,now=new Date()) {
   const limit=monthlyOrderLimit(subscription,now.getTime());
   const month=argentinaMonth(now.toISOString());
   const [used,skipped,pending]=await Promise.all([
-    database().prepare(`SELECT COUNT(*) AS total FROM orders WHERE user_id=? AND left(provider,8)<>'directa_' AND ${ARGENTINA_MONTH_SQL('source_created_at')}=?`).bind(userId,month).first<{total:number}>(),
+    database().prepare(`SELECT COUNT(*) AS total FROM orders WHERE user_id=? AND ${QUOTA_ORDER_SQL()} AND ${ARGENTINA_MONTH_SQL('source_created_at')}=?`).bind(userId,month).first<{total:number}>(),
     database().prepare(`SELECT COUNT(*) AS total FROM skipped_orders WHERE user_id=? AND ${ARGENTINA_MONTH_SQL('source_created_at')}=?`).bind(userId,month).first<{total:number}>(),
     database().prepare('SELECT COUNT(*) AS total FROM skipped_orders WHERE user_id=?').bind(userId).first<{total:number}>(),
   ]);
@@ -1135,7 +1135,7 @@ export async function recoverableSkippedOrders(userId:string,provider:string,max
   const limit=monthlyOrderLimit(await getOrCreateSubscription(userId));
   const rows=limit===null
     ?await database().prepare('SELECT external_order_id FROM skipped_orders WHERE user_id=? AND provider=? ORDER BY source_created_at LIMIT ?').bind(userId,provider,max).all<{external_order_id:string}>()
-    :await database().prepare(`SELECT s.external_order_id FROM skipped_orders s WHERE s.user_id=? AND s.provider=? AND (SELECT COUNT(*) FROM orders o WHERE o.user_id=s.user_id AND left(o.provider,8)<>'directa_' AND ${ARGENTINA_MONTH_SQL('o.source_created_at')}=${ARGENTINA_MONTH_SQL('s.source_created_at')})<? ORDER BY s.source_created_at LIMIT ?`).bind(userId,provider,limit,max).all<{external_order_id:string}>();
+    :await database().prepare(`SELECT s.external_order_id FROM skipped_orders s WHERE s.user_id=? AND s.provider=? AND (SELECT COUNT(*) FROM orders o WHERE o.user_id=s.user_id AND ${QUOTA_ORDER_SQL('o.')} AND ${ARGENTINA_MONTH_SQL('o.source_created_at')}=${ARGENTINA_MONTH_SQL('s.source_created_at')})<? ORDER BY s.source_created_at LIMIT ?`).bind(userId,provider,limit,max).all<{external_order_id:string}>();
   return rows.results.map(row=>row.external_order_id);
 }
 
@@ -1174,7 +1174,7 @@ const DASHBOARD_VERSION_SQL=`SELECT concat_ws('|',
   (SELECT COALESCE(MAX(updated_at),'') FROM exchange_rate_settings WHERE user_id=?),
   (SELECT COUNT(*)::text||':'||COALESCE(MAX(updated_at),'') FROM order_item_cost_overrides WHERE user_id=?),
   (SELECT COUNT(*)::text||':'||COALESCE(MAX(synced_at),'') FROM meta_insights_daily WHERE user_id=?),
-  (SELECT COALESCE(string_agg(external_account_id||':'||selected::text||':'||COALESCE(synced_at,''),',' ORDER BY external_account_id),'') FROM meta_ad_accounts WHERE user_id=?),
+  (SELECT COALESCE(string_agg(external_account_id||':'||selected::text||':'||included::text||':'||COALESCE(synced_at,''),',' ORDER BY external_account_id),'') FROM meta_ad_accounts WHERE user_id=?),
   (SELECT COUNT(*)::text||':'||COALESCE(MAX(imported_at),'') FROM meli_billing_entries WHERE user_id=?),
   (SELECT COALESCE(string_agg(advertiser_id||':'||selected::text||':'||COALESCE(last_completed_at,''),',' ORDER BY advertiser_id),'') FROM meli_ads_accounts WHERE user_id=?),
   (SELECT COUNT(*)::text||':'||COALESCE(MAX(synced_at),'') FROM tiktok_insights_daily WHERE user_id=?),
@@ -1183,11 +1183,13 @@ const DASHBOARD_VERSION_SQL=`SELECT concat_ws('|',
   (SELECT COALESCE(string_agg(external_account_id||':'||selected::text||':'||currency||':'||COALESCE(synced_at,''),',' ORDER BY external_account_id),'') FROM google_ads_accounts WHERE user_id=?),
   (SELECT COUNT(*)::text FROM meli_ads_daily WHERE user_id=?),
   (SELECT COALESCE(string_agg(provider||':'||COALESCE(status,'')||':'||COALESCE(last_completed_at,'')||':'||COALESCE(last_error,'')||':'||COALESCE(webhook_status,''),',' ORDER BY provider),'') FROM sync_status WHERE user_id=?),
-  (SELECT COUNT(*)::text||':'||COALESCE(MAX(updated_at),'') FROM integrations WHERE user_id=?)
+  (SELECT COUNT(*)::text||':'||COALESCE(MAX(updated_at),'') FROM integrations WHERE user_id=?),
+  (SELECT COUNT(*)::text||':'||COALESCE(MAX(updated_at),'') FROM manual_ad_spend WHERE user_id=?),
+  (SELECT COALESCE(MAX(usd_rate||':'||updated_at),'') FROM ad_spend_settings WHERE user_id=?)
 ) AS version`;
 
 export async function getDashboardVersion(userId:string,now=new Date()) {
-  const row=await database().prepare(DASHBOARD_VERSION_SQL).bind(...Array.from({length:20},()=>userId)).first<{version:string}>();
+  const row=await database().prepare(DASHBOARD_VERSION_SQL).bind(...Array.from({length:22},()=>userId)).first<{version:string}>();
   return `${now.toISOString().slice(0,13)}|${row?.version||''}`;
 }
 

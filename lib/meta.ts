@@ -12,6 +12,7 @@ import {
   upsertMetaAdAccounts,
 } from '../db/database';
 import { decryptToken } from './token-crypto';
+import { getIncludedMetaAccountIds } from '../db/ad-spend';
 import {importHistoryStart} from './import-history';
 import type {CreativeBudget,CreativeRow} from './creative-analysis';
 
@@ -124,38 +125,52 @@ export async function syncMetaAds(userId:string) {
     const now=new Date();
     const fromDate=importHistoryStart(now).slice(0,10);
     const today=now.toISOString().slice(0,10);
-    const [campaignRows,insightRows,adsetRows]=await Promise.all([
-      fetchAll(`${accountId}/campaigns`,token,{fields:'id,name,status,effective_status,daily_budget,lifetime_budget,objective,bid_strategy,start_time,stop_time',limit:'200'}),
-      fetchAll(`${accountId}/insights`,token,{
-        level:'campaign',
-        fields:'campaign_id,campaign_name,date_start,date_stop,spend,impressions,clicks,actions,action_values',
-        time_range:JSON.stringify({since:fromDate,until:today}),
-        time_increment:'1',
-        limit:'500',
-      }),
-      // Presupuesto de los conjuntos (campañas con presupuesto por conjunto). Si falla, la campaña queda sin ese dato.
-      fetchAll(`${accountId}/adsets`,token,{fields:'campaign_id,effective_status,daily_budget,lifetime_budget,bid_strategy',limit:'500'},5).catch(()=>[] as UnknownRecord[]),
-    ]);
-    const adsetBudgets=adsetBudgetsByCampaign(adsetRows);
-    const campaigns:MetaCampaignInput[]=campaignRows.map(row=>({
-      externalId:text(row.id),name:text(row.name)||'Campaña sin nombre',status:text(row.status)||null,effectiveStatus:text(row.effective_status)||null,
-      dailyBudget:number(row.daily_budget)/100,lifetimeBudget:number(row.lifetime_budget)/100,
-      objective:text(row.objective)||null,bidStrategy:text(row.bid_strategy)||adsetBudgets.get(text(row.id))?.bidStrategy||null,
-      startTime:text(row.start_time)||null,stopTime:text(row.stop_time)||null,
-      adsetDailyBudget:adsetBudgets.get(text(row.id))?.daily||0,adsetLifetimeBudget:adsetBudgets.get(text(row.id))?.lifetime||0,activeAdsets:adsetBudgets.get(text(row.id))?.active||0,
-    })).filter(campaign=>Boolean(campaign.externalId));
-    const insights:MetaInsightInput[]=insightRows.map(row=>({
-      campaignId:text(row.campaign_id),date:text(row.date_start),spend:number(row.spend),impressions:Math.round(number(row.impressions)),clicks:Math.round(number(row.clicks)),
-      purchases:actionValue(row.actions),purchaseValue:actionValue(row.action_values),
-    })).filter(insight=>Boolean(insight.campaignId&&insight.date));
-    await replaceMetaCampaignsAndInsights(userId,accountId,campaigns,insights,fromDate);
-    await markSyncCompleted(userId,'meta',campaigns.length,insights.length,2);
-    return {accounts:accounts.length,campaigns:campaigns.length,insights:insights.length,account:accountId};
+    const result=await syncMetaAccount(userId,token,accountId,fromDate,today);
+    // Las cuentas que la tienda marcó para sumar (además de la elegida) también traen su gasto. Si una
+    // falla (por ejemplo, perdió el permiso), se conserva lo que ya estaba y no frena a la cuenta elegida.
+    let extra=0;
+    for (const other of await getIncludedMetaAccountIds(userId)) {
+      if (other===accountId) continue;
+      try { extra+=(await syncMetaAccount(userId,token,other,fromDate,today)).insights; }
+      catch (error) { console.warn('Meta included account sync failed',error instanceof Error?error.message:'unknown'); }
+    }
+    await markSyncCompleted(userId,'meta',result.campaigns,result.insights+extra,2);
+    return {accounts:accounts.length,campaigns:result.campaigns,insights:result.insights,account:accountId};
   } catch (error) {
     const message=error instanceof Error?error.message:'Error desconocido al sincronizar Meta';
     await markSyncFailed(userId,'meta',message);
     throw error;
   }
+}
+
+// Campañas e inversión diaria de una cuenta publicitaria, desde el inicio del historial hasta hoy.
+async function syncMetaAccount(userId:string,token:string,accountId:string,fromDate:string,today:string) {
+  const [campaignRows,insightRows,adsetRows]=await Promise.all([
+    fetchAll(`${accountId}/campaigns`,token,{fields:'id,name,status,effective_status,daily_budget,lifetime_budget,objective,bid_strategy,start_time,stop_time',limit:'200'}),
+    fetchAll(`${accountId}/insights`,token,{
+      level:'campaign',
+      fields:'campaign_id,campaign_name,date_start,date_stop,spend,impressions,clicks,actions,action_values',
+      time_range:JSON.stringify({since:fromDate,until:today}),
+      time_increment:'1',
+      limit:'500',
+    }),
+    // Presupuesto de los conjuntos (campañas con presupuesto por conjunto). Si falla, la campaña queda sin ese dato.
+    fetchAll(`${accountId}/adsets`,token,{fields:'campaign_id,effective_status,daily_budget,lifetime_budget,bid_strategy',limit:'500'},5).catch(()=>[] as UnknownRecord[]),
+  ]);
+  const adsetBudgets=adsetBudgetsByCampaign(adsetRows);
+  const campaigns:MetaCampaignInput[]=campaignRows.map(row=>({
+    externalId:text(row.id),name:text(row.name)||'Campaña sin nombre',status:text(row.status)||null,effectiveStatus:text(row.effective_status)||null,
+    dailyBudget:number(row.daily_budget)/100,lifetimeBudget:number(row.lifetime_budget)/100,
+    objective:text(row.objective)||null,bidStrategy:text(row.bid_strategy)||adsetBudgets.get(text(row.id))?.bidStrategy||null,
+    startTime:text(row.start_time)||null,stopTime:text(row.stop_time)||null,
+    adsetDailyBudget:adsetBudgets.get(text(row.id))?.daily||0,adsetLifetimeBudget:adsetBudgets.get(text(row.id))?.lifetime||0,activeAdsets:adsetBudgets.get(text(row.id))?.active||0,
+  })).filter(campaign=>Boolean(campaign.externalId));
+  const insights:MetaInsightInput[]=insightRows.map(row=>({
+    campaignId:text(row.campaign_id),date:text(row.date_start),spend:number(row.spend),impressions:Math.round(number(row.impressions)),clicks:Math.round(number(row.clicks)),
+    purchases:actionValue(row.actions),purchaseValue:actionValue(row.action_values),
+  })).filter(insight=>Boolean(insight.campaignId&&insight.date));
+  await replaceMetaCampaignsAndInsights(userId,accountId,campaigns,insights,fromDate);
+  return {campaigns:campaigns.length,insights:insights.length};
 }
 
 // Anuncios activos con sus parámetros de URL, para revisar UTMs y nombres. Solo lectura

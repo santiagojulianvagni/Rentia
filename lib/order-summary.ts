@@ -3,6 +3,7 @@ import {allocateOrderCosts,orderCosts,type AnalyticsOrder} from './order-calcula
 import {emptySalesChannel,type SalesChannelTotals} from './sales-channels';
 import {orderReturnNeedsReview} from './sales-channels';
 import {argentinaDay} from './local-date';
+import {refundView} from './refund-display';
 
 export async function summarizeOrders(source:AsyncIterable<AnalyticsOrder>,settings:CostSettings,rules:CostRule[],days:number,paidTotals:{orders:number;revenue:number},configurationSaved:boolean,periodEnd:Date) {
   // A cada orden solo se le cargan los gastos variables; los fijos van una vez al total.
@@ -14,7 +15,7 @@ export async function summarizeOrders(source:AsyncIterable<AnalyticsOrder>,setti
   // los usa para mostrar la cuenta: antes de publicidad − publicidad − gastos fijos = ganancia real).
   const timeline=new Map<string,{date:string;orders:number;storeRevenue:number;externalRevenue:number;profit:number;adSpend:number;operatingCosts:number;adsDeducted?:number;fixedCosts?:number}>();
   const channelTimelines=new Map<string,typeof timeline>();
-  const postSaleOrders:Array<{provider:string;externalOrderId:string;date:string;total:number;currency:string;refundAmount:number|null;state:string}>=[];
+  const postSaleOrders:Array<{provider:string;externalOrderId:string;date:string;total:number;currency:string;refundAmount:number|null;state:string;tone:string;loss:number|null}>=[];
   let openClaims=0,refundOrders=0,refundPending=0,claimsUnchecked=0;
   const dimensions={products:{complete:0},shipping:{complete:0},commissions:{complete:0},taxes:{complete:0}};
   let completeOrders=0,coveredRevenue=0,coveredProfit=0;
@@ -27,7 +28,7 @@ export async function summarizeOrders(source:AsyncIterable<AnalyticsOrder>,setti
     const refund=orderReturnNeedsReview({payment_status:String(order.payment_status)});
     if(order.provider==='mercadolibre'&&!order.post_sale?.claimsChecked)claimsUnchecked++;
     if(claimOpen)openClaims++;if(refund)refundOrders++;
-    if(claimOpen||refund){postSaleOrders.push({provider:order.provider,externalOrderId:order.external_order_id,date:order.source_created_at,total:Number(order.total||0),currency:String(order.currency||'ARS'),refundAmount:order.post_sale?.refundAmount??null,state:refund?(order.refund_loss!==null?'Reembolso total · producto no recuperado':order.refund_adjustment?'Reembolso · falta el costo del producto':'Reembolso · por conciliar'):'Reclamo abierto'});if(postSaleOrders.length>12)postSaleOrders.shift();}
+    if(claimOpen||refund){postSaleOrders.push({provider:order.provider,externalOrderId:order.external_order_id,date:order.source_created_at,total:Number(order.total||0),currency:String(order.currency||'ARS'),refundAmount:order.post_sale?.refundAmount??null,...(refund?(view=>({state:view.quality,tone:view.tone,loss:view.loss}))(refundView(order)):{state:'Reclamo abierto',tone:'p-a',loss:null})});if(postSaleOrders.length>12)postSaleOrders.shift();}
     if(refund) {
       const channel=channels.get(order.provider)||emptySalesChannel(order.provider);channel.refundOrders++;
       if(order.refund_loss===null){refundPending++;channel.refundPending++;}
@@ -74,9 +75,13 @@ export async function summarizeOrders(source:AsyncIterable<AnalyticsOrder>,setti
   const qualityDimensions={products:dimension('products'),shipping:dimension('shipping'),commissions:dimension('commissions'),taxes:dimension('taxes')};
   const weighted=totals.orders?Math.round(qualityDimensions.products.percent*.5+qualityDimensions.shipping.percent*.2+qualityDimensions.commissions.percent*.2+qualityDimensions.taxes.percent*.1):0;
   // Con reembolsos por conciliar, reclamos abiertos o impuestos en $ 0 en todas las ventas (Calidad de datos
-  // pide confirmarlo), la ganancia todavía puede cambiar: no llega a 100 ni a "Excelente".
-  const taxesUnconfirmed=totals.orders>0&&totals.taxes===0;
+  // pide confirmarlo), la ganancia todavía puede cambiar: no llega a 100 ni a "Excelente". Los impuestos en $ 0
+  // dejan de contar cuando la tienda confirmó «No pago impuestos por venta» o cargó un % (lib/tax-setup.ts).
+  const taxesUnconfirmed=totals.orders>0&&totals.taxes===0&&!settings.tax_zero_confirmed&&!(Number(settings.tax_percent||0)>0);
   const postSalePending=refundPending+openClaims+(taxesUnconfirmed?1:0);
-  const score=completeOrders===totals.orders&&!postSalePending?weighted:Math.min(postSalePending?89:99,weighted);
-  return {totals,channels:[...channels.values()],timeline,channelTimelines:Object.fromEntries([...channelTimelines].map(([provider,points])=>[provider,[...points.values()].sort((a,b)=>a.date.localeCompare(b.date))])),latest:latest.reverse().map(order=>({...order,items:[]})),quality:{score,status:totals.orders===0?'empty':score>=90?'excellent':score>=70?'good':score>=40?'warning':'critical',totalOrders:totals.orders,completeOrders,coveredRevenue,coveredProfit,configurationSaved,dimensions:qualityDimensions,incompleteOrders:incompleteOrders.reverse(),postSale:{openClaims,refundOrders,refundPending,claimsUnchecked,refundLoss:totals.refundLoss,orders:postSaleOrders.reverse()}}};
+  const scoreFor=(pending:number)=>completeOrders===totals.orders&&!pending?weighted:Math.min(pending?89:99,weighted);
+  const score=scoreFor(postSalePending);
+  // Cuántos puntos resta no haber confirmado los impuestos (lo que sube al confirmarlos).
+  const taxPenalty=taxesUnconfirmed?scoreFor(postSalePending-1)-score:0;
+  return {totals,channels:[...channels.values()],timeline,channelTimelines:Object.fromEntries([...channelTimelines].map(([provider,points])=>[provider,[...points.values()].sort((a,b)=>a.date.localeCompare(b.date))])),latest:latest.reverse().map(order=>({...order,items:[]})),quality:{score,status:totals.orders===0?'empty':score>=90?'excellent':score>=70?'good':score>=40?'warning':'critical',totalOrders:totals.orders,completeOrders,coveredRevenue,coveredProfit,configurationSaved,taxesUnconfirmed,taxPenalty,dimensions:qualityDimensions,incompleteOrders:incompleteOrders.reverse(),postSale:{openClaims,refundOrders,refundPending,claimsUnchecked,refundLoss:totals.refundLoss,orders:postSaleOrders.reverse()}}};
 }

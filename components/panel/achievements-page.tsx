@@ -7,6 +7,8 @@ import ShareDialog, { type ShareContent } from './share-card';
 import { buildAchievementShare } from './achievement-share';
 import { achievementHistory, type AchievementEvent, type AchievementKind } from '../../lib/achievement-history';
 import { todayInArgentina } from '../../lib/mascot';
+import { compactDate } from '../../lib/plain-labels';
+import '../../app/panel/area-cuenta.css';
 
 type Lang='es'|'en'|'pt';
 const LOCALE:Record<Lang,string>={es:'es-AR',en:'en-US',pt:'pt-BR'};
@@ -72,12 +74,11 @@ export default function AchievementsPage({storeName,money,language}:{storeName:s
     {!data.events.length&&<div className="p-card p-empty">{copy.none}</div>}
     {[...groups.entries()].map(([month,events])=><section key={month}>
       <div className="p-lgMonth">{monthYear(month).toLocaleUpperCase(locale)}</div>
-      {events.map(event=>{const Icon=ICONS[event.kind],text=describe(event,lang,money);return <div className="p-lgItem" key={event.id}>
+      {events.map(event=>{const Icon=ICONS[event.kind],text=describe(event,lang,money);return <div className="p-lgItem p-cd-ach" key={event.id}>
         <span className="p-lgIcon"><Icon className="p-i" aria-hidden="true"/></span>
-        <div className="p-lgText"><b>{text.title}</b><small>{text.detail}</small></div>
+        <div className="p-lgText"><b>{text.title}</b><small>{text.detail} · <time className="p-cd-achDate" dateTime={event.date} title={shortDate(event.date)}>{compactDate(event.date,locale)}</time></small></div>
         <b className="p-mono p-lgValue">{text.value}</b>
-        <time className="p-lgDate" dateTime={event.date}>{shortDate(event.date)}</time>
-        <button type="button" className="p-btn p-small" onClick={()=>void shareEvent(event)} disabled={preparing!==null}><Share2 className="p-i" aria-hidden="true"/>{preparing===event.id?'…':copy.share}</button>
+        <button type="button" className="p-btn p-small p-cd-iconBtn" onClick={()=>void shareEvent(event)} disabled={preparing!==null} title={copy.share} aria-label={copy.share}>{preparing===event.id?'…':<Share2 className="p-i" aria-hidden="true"/>}</button>
       </div>;})}
     </section>)}
     {share&&<ShareDialog content={share} storeName={storeName} onClose={()=>setShare(null)}/>}

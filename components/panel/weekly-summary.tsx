@@ -8,9 +8,15 @@ import { achievements } from '../../lib/achievements';
 import { buildAlerts, type AlertSettings } from '../../lib/alerts';
 import { campaignMargins, campaignProfits, type MeliCampaignInput, type MetaCampaignInput, type TiktokCampaignInput, type GoogleAdsCampaignInput } from '../../lib/campaign-profit';
 import { recordAchievements, type SalesDay } from '../../lib/records';
+import { comparisonBase, relativeChange, shareGrowth, type ComparisonBase, type PeriodChange } from '../../lib/period-compare';
+import { previousWeekNote, profitChangeSentence, signedMoney, weekCards, weekStoryLead } from '../../lib/week-compare';
+import { NoBasePill, TipChip } from './compare-pill';
+import { fillDays, profitNote } from '../../lib/chart-series';
+import { TaxCompactNotice } from './tax-notice';
+import type { TaxSetupView } from '../../lib/tax-setup';
 
 type WeekMetrics={revenue:number;totalRevenue:number;profit:number;profitBeforeAds:number;margin:number;marginBeforeFixed?:number;orders:number;totalOrders:number;totalAdSpend?:number;adSpend:number;reportedRoas:number;totalAov:number;adSpendComparable:boolean;meliAdsComparable?:boolean;tiktokAdsComparable?:boolean;googleAdsComparable?:boolean};
-type WeekDashboard={metrics:WeekMetrics;timeline:Array<{date:string;storeRevenue:number;externalRevenue:number;profit:number}>;channels:Array<{provider:string;revenue:number;orders:number;completeOrders:number;profit:number|null;profitBeforeAds?:number|null}>;quality:{completeOrders:number;totalOrders:number};ads:{connected:boolean};meliAds?:{connected:boolean;campaigns:MeliCampaignInput[]};tiktokAds?:{connected:boolean;campaigns:TiktokCampaignInput[]};googleAds?:{connected:boolean;campaigns:GoogleAdsCampaignInput[]};sync:{status:string}|null};
+type WeekDashboard={metrics:WeekMetrics;timeline:Array<{date:string;storeRevenue:number;externalRevenue:number;profit:number;adsDeducted?:number;fixedCosts?:number}>;channels:Array<{provider:string;revenue:number;orders:number;completeOrders:number;profit:number|null;profitBeforeAds?:number|null}>;quality:{completeOrders:number;totalOrders:number};ads:{connected:boolean};meliAds?:{connected:boolean;campaigns:MeliCampaignInput[]};tiktokAds?:{connected:boolean;campaigns:TiktokCampaignInput[]};googleAds?:{connected:boolean;campaigns:GoogleAdsCampaignInput[]};sync:{status:string}|null};
 type WeekProduct={product_name:string;units_sold:number;profit:number;stock:number|null;days_stock:number|null;rentia_archived:number;image_url:string|null;provider:string;external_product_id:string};
 type Week={start:string;end:string};
 
@@ -26,16 +32,28 @@ export function completedWeek(offset:number,now=Date.now()):Week {
 }
 const dayMonth=new Intl.DateTimeFormat('es-AR',{day:'numeric',month:'long',timeZone:'UTC'});
 const shortDay=new Intl.DateTimeFormat('es-AR',{weekday:'short',day:'numeric',timeZone:'UTC'});
+const longDay=new Intl.DateTimeFormat('es-AR',{weekday:'long',day:'numeric',month:'long',timeZone:'UTC'});
 const weekLabel=(week:Week)=>`${week.start.slice(0,7)===week.end.slice(0,7)?dayMonth.format(new Date(`${week.start}T00:00:00Z`)).replace(/ de \w+$/,''):dayMonth.format(new Date(`${week.start}T00:00:00Z`))} al ${dayMonth.format(new Date(`${week.end}T00:00:00Z`))}`;
-// Igual que el tablero: con una base muy chica (o de distinto signo) el porcentaje no dice nada.
-const change=(current:number,previous:number|undefined)=>{if(!previous)return null;const value=((current-previous)/Math.abs(previous))*100;return Math.abs(value)>500||(previous<0&&current>0)?NaN:value;};
-const signed=(value:number|null)=>value===null?'—':Number.isNaN(value)?'sin base de comparación':`${value>0?'+':''}${Math.round(value)}%`;
-
-function Delta({value,inverse=false}:{value:number|null;inverse?:boolean}) {
-  if(value===null)return <span className="p-sub">Sin semana anterior</span>;
-  if(Number.isNaN(value))return <span className="p-sub">Sin base de comparación</span>;
-  const good=inverse?value<0:value>0;
-  return <span className={`p-chip ${Math.abs(value)<1?'p-n':good?'p-g':'p-r'}`}>{signed(value)} vs semana anterior</span>;
+// Igual que el tablero (lib/period-compare): con menos de 5 ventas en la semana anterior no se compara
+// en porcentaje, y si alguna de las dos semanas dio pérdida la ganancia se compara en pesos.
+type PreviousTotals={totalOrders:number;totalRevenue:number}|null;
+function Delta({change,inverse=false,previous,who,money}:{change:PeriodChange;inverse?:boolean;previous:PreviousTotals;who:string;money:(value:number)=>string}) {
+  if(change.kind==='sin-anterior')return <span className="p-sub">Sin semana anterior</span>;
+  if(change.kind==='sin-base')return <NoBasePill previous={previous} who={who}/>;
+  if(change.kind==='muy-grande')return <span className="p-sub">Sin base de comparación</span>;
+  if(change.kind==='pesos') {
+    const diff=Math.round(change.diff);
+    return <><TipChip className={`p-chip ${diff===0?'p-n':diff>0?'p-g':'p-r'}`} tip={profitChangeSentence(change.current,change.previous,money)}>{diff===0?'Igual que la semana anterior':`${signedMoney(diff,money)} vs semana anterior`}</TipChip><span className="p-cmp-kpiNote">{previousWeekNote(change.previous,money)}</span></>;
+  }
+  const good=inverse?change.value<0:change.value>0;
+  return <span className={`p-chip ${Math.abs(change.value)<1?'p-n':good?'p-g':'p-r'}`}>{change.value>0?'+':''}{Math.round(change.value)}% vs semana anterior</span>;
+}
+// Margen: diferencia en puntos, solo con base para comparar.
+function MarginDelta({base,current,previous,previousTotals,who}:{base:ComparisonBase;current:number;previous:number|undefined;previousTotals:PreviousTotals;who:string}) {
+  if(base==='cargando'||previous===undefined)return <span className="p-sub">Sin semana anterior</span>;
+  if(base==='no')return <NoBasePill previous={previousTotals} who={who}/>;
+  const delta=current-previous;
+  return <span className={`p-chip ${Math.abs(delta)<0.5?'p-n':delta>0?'p-g':'p-r'}`}>{delta>0?'+':''}{delta.toFixed(1).replace('.',',')} pts</span>;
 }
 
 async function getJson<T>(url:string):Promise<T|null> {
@@ -81,25 +99,33 @@ export default function WeeklySummary({money,storeName,settings,onNavigate}:{mon
     // Los siete días de la semana, con cero en los días sin ventas, para dibujar la curva completa.
     const byDate=new Map(current.timeline.map(day=>[day.date,day.storeRevenue+day.externalRevenue]));
     const series=Array.from({length:7},(_,index)=>byDate.get(new Date(Date.parse(`${week.start}T00:00:00Z`)+index*DAY).toISOString().slice(0,10))||0);
-    const days=current.timeline.map(day=>({label:shortDay.format(new Date(`${day.date}T00:00:00Z`)),revenue:day.storeRevenue+day.externalRevenue,profit:day.profit}));
+    // Los siete días en el gráfico (los que no tuvieron movimiento, en cero), con la ganancia del día
+    // después de publicidad y gastos fijos: los días con pérdida bajan de $ 0.
+    const days=fillDays<WeekDashboard['timeline'][number]>(current.timeline,week,date=>({date,storeRevenue:0,externalRevenue:0,profit:0})).map(day=>({date:day.date,label:shortDay.format(new Date(`${day.date}T00:00:00Z`)),detail:longDay.format(new Date(`${day.date}T00:00:00Z`)),revenue:day.storeRevenue+day.externalRevenue,profit:day.profit,adsDeducted:day.adsDeducted||0,fixedCosts:day.fixedCosts||0}));
     const best=current.timeline.reduce<typeof current.timeline[number]|null>((top,day)=>!top||day.storeRevenue+day.externalRevenue>top.storeRevenue+top.externalRevenue?day:top,null);
     const topProducts=[...data.products].filter(row=>row.units_sold>0).sort((a,b)=>b.profit-a.profit).slice(0,3);
+    const previousTotals=p?{totalOrders:p.totalOrders,totalRevenue:p.totalRevenue}:null,base=comparisonBase(previousTotals);
+    const revenueChange=relativeChange(m.totalRevenue,p?.totalRevenue,base);
     const losing=campaigns.filter(row=>row.verdict==='pierde');
     const winning=[...campaigns].filter(row=>row.verdict==='gana').sort((a,b)=>(b.profit||0)-(a.profit||0));
     const story=[
-      m.totalOrders?`Vendiste ${money(m.totalRevenue)} en ${m.totalOrders.toLocaleString('es-AR')} ${m.totalOrders===1?'orden':'órdenes'}${p?.totalRevenue?` (${signed(change(m.totalRevenue,p.totalRevenue))} frente a la semana anterior)`:''} y te quedó una ganancia de ${money(m.profit)}, un margen de ${m.margin.toFixed(1).replace('.',',')}%.`:'No hubo ventas registradas esta semana.',
+      // Si la semana dio pérdida se dice con palabras ("perdiste $ X"), en rojo, y cuánto fue la anterior.
+      weekStoryLead({revenue:m.totalRevenue,orders:m.totalOrders,profit:m.profit,margin:m.margin,revenueChange:revenueChange.kind==='porcentaje'?revenueChange.value:null,previousProfit:p?p.profit:null,money}),
       best&&best.storeRevenue+best.externalRevenue>0?`Tu mejor día fue el ${shortDay.format(new Date(`${best.date}T00:00:00Z`))}, con ${money(best.storeRevenue+best.externalRevenue)}.`:'',
       topProducts[0]?`El producto que más ganancia dejó fue ${topProducts[0].product_name}: ${money(topProducts[0].profit)} antes de publicidad.`:'',
       losing[0]?`Ojo: la campaña ${losing[0].name} perdió ${money(Math.abs(losing[0].profit||0))} estimados.`:winning[0]?`La campaña ${winning[0].name} dejó ${money(winning[0].profit||0)} de ganancia estimada.`:'',
-    ].filter(Boolean);
-    return {m,p,campaigns,alerts,wins,days,topProducts,losing,winning,story,series};
+    ].filter(Boolean).map(line=>typeof line==='string'?[{text:line}]:line);
+    return {m,p,base,previousTotals,campaigns,alerts,wins,days,topProducts,losing,winning,story,series};
   },[data,settings,money,history,week]);
 
-  const shareWeek=()=>{if(!view)return;const {m,p}=view;setShare({eyebrow:'Resumen semanal',title:'Mi semana en números',period:`Semana del ${label}`,series:view.series,stats:[
-    {label:'Facturación',value:money(m.totalRevenue),privateValue:signed(change(m.totalRevenue,p?.totalRevenue))},
-    {label:'Ganancia',value:money(m.profit),privateValue:signed(change(m.profit,p?.profit))},
-    {label:'Margen real',value:`${m.margin.toFixed(1).replace('.',',')}%`,privateValue:`${m.margin.toFixed(1).replace('.',',')}%`},
-    {label:'Órdenes',value:m.totalOrders.toLocaleString('es-AR'),privateValue:p?.totalOrders?signed(change(m.totalOrders,p.totalOrders)):m.totalOrders.toLocaleString('es-AR')},
+  // Sin montos: crecimiento solo con base y sin pérdidas de por medio (lib/period-compare shareGrowth).
+  // Semana sin ventas: el margen no existe ("—", no se muestra) y no hay crecimientos de "-100%".
+  const shareWeek=()=>{if(!view)return;const {m,p,base}=view;const profitGrowth=shareGrowth(m.profit,p?.profit,base),noSales=!m.totalOrders,margin=noSales?'—':`${m.margin.toFixed(1).replace('.',',')}%`;setShare({eyebrow:'Resumen semanal',title:'Mi semana en números',period:`Semana del ${label}`,series:view.series,
+    notice:noSales?'No hubo ventas esta semana.':base==='no'?(p&&!p.totalOrders?'No mostramos crecimiento porque la semana anterior no tuvo ventas.':'No mostramos crecimiento porque la semana anterior tuvo muy pocas ventas.'):base==='si'&&!profitGrowth&&(m.profit<0||Number(p?.profit||0)<0)?'No mostramos el crecimiento de la ganancia porque una de las dos semanas dio pérdida.':undefined,stats:[
+    {label:'Facturación',value:money(m.totalRevenue),privateValue:shareGrowth(m.totalRevenue,p?.totalRevenue,base)},
+    {label:'Ganancia',value:money(m.profit),privateValue:profitGrowth},
+    {label:'Margen real',value:margin,privateValue:margin},
+    {label:'Órdenes',value:m.totalOrders.toLocaleString('es-AR'),privateValue:shareGrowth(m.totalOrders,p?.totalOrders,base)||m.totalOrders.toLocaleString('es-AR')},
   ]});};
 
   return <>
@@ -112,23 +138,29 @@ export default function WeeklySummary({money,storeName,settings,onNavigate}:{mon
     {error?<div className="p-empty" role="alert">No pudimos cargar la semana. <button type="button" className="p-btn p-small" onClick={()=>setOffset(value=>value)}>Reintentar</button></div>
     :!view?<div className="p-empty" role="status">Preparando el resumen…</div>
     :<>
-      <div className="p-card p-reveal p-weekStory"><span className="p-eyebrowS">EN POCAS PALABRAS</span>{view.story.map(line=><p key={line}>{line}</p>)}</div>
-      <div className="p-grid p-g4" style={{marginBottom:16}}>
-        {([['Facturación',money(view.m.totalRevenue),change(view.m.totalRevenue,view.p?.totalRevenue),false],['Ganancia',money(view.m.profit),change(view.m.profit,view.p?.profit),false],['Margen real',`${view.m.margin.toFixed(1).replace('.',',')}%`,view.p&&view.p.totalRevenue>0?view.m.margin-view.p.margin:null,false],['Órdenes',view.m.totalOrders.toLocaleString('es-AR'),change(view.m.totalOrders,view.p?.totalOrders),false],['Inversión publicitaria',money(view.m.totalAdSpend??view.m.adSpend),change(view.m.totalAdSpend??view.m.adSpend,view.p?.totalAdSpend??view.p?.adSpend),true],['Ticket promedio',money(view.m.totalAov),change(view.m.totalAov,view.p?.totalAov),false]] as const).map(([title,value,delta,inverse],index)=>
-          <div key={title} className={`p-card p-kpi p-reveal ${title==='Ganancia'?'p-hero':''}`} style={{'--i':index} as React.CSSProperties}><small><span className="p-kpiLabel">{title}</span></small><b className="p-mono">{value}</b>{title==='Margen real'&&delta!==null?<span className={`p-chip ${Math.abs(delta)<0.5?'p-n':delta>0?'p-g':'p-r'}`}>{delta>0?'+':''}{delta.toFixed(1).replace('.',',')} pts</span>:<Delta value={delta} inverse={inverse}/>}</div>)}
+      <TaxCompactNotice setup={(data?.current as {taxSetup?:TaxSetupView}|null|undefined)?.taxSetup} profit={view.m.profit} periodText="de la semana" money={money}/>
+      <div className="p-card p-reveal p-weekStory"><span className="p-eyebrowS">EN POCAS PALABRAS</span>{view.story.map((parts,index)=><p key={index}>{parts.map((part,at)=>part.tone==='perdida'?<span key={at} className="p-cmp-loss">{part.text}</span>:part.text)}</p>)}</div>
+      <div className="p-grid p-g4 p-cmp-weekKpis" style={{marginBottom:16}}>
+        {(()=>{const {m,p,base,previousTotals}=view,who=`La semana anterior (${weekLabel(previousWeek)})`;
+          const cards=weekCards(m,p,base,money);
+          return cards.map((card,index)=>{const tip=!card.quiet&&(card.change?card.change.kind==='sin-base'||card.change.kind==='pesos':base==='no');
+            return <div key={card.hero?'ganancia':card.title} className={`p-card p-kpi p-reveal ${card.hero?'p-hero':''} ${card.hero&&card.negative?'p-heroNeg':''} ${tip?'p-cmp-host':''}`} style={{'--i':index} as React.CSSProperties}><small><span className="p-kpiLabel">{card.title}</span></small><b className={`p-mono ${card.negative?'p-neg':''}`}>{card.value}</b>{card.quiet?card.note?<span className="p-cmp-noSales">{card.note}</span>:null:card.change?<Delta change={card.change} inverse={card.inverse} previous={previousTotals} who={who} money={money}/>:<MarginDelta base={base} current={m.margin} previous={p?.margin} previousTotals={previousTotals} who={who}/>}</div>;});})()}
       </div>
       <div className="p-grid p-g2" style={{marginBottom:16}}>
-        <div className="p-card p-reveal"><div className="p-cardHead"><div><span className="p-eyebrowS">DÍA POR DÍA</span><h3>Facturación y ganancia</h3></div></div>{view.days.some(day=>day.revenue>0)?<RpChart data={view.days} valueKey="revenue" secondKey="profit" type="bar" color="#3b8cff" secondColor="#21d4c2" height={220} format={value=>money(value)} name="Facturación" secondName="Ganancia"/>:<div className="p-empty">Sin ventas esta semana.</div>}</div>
+        <div className="p-card p-reveal"><div className="p-cardHead"><div><span className="p-eyebrowS">DÍA POR DÍA</span><h3>Facturación y ganancia</h3><span className="p-sub">Ganancia después de publicidad y gastos fijos</span></div></div>{view.days.some(day=>day.revenue>0||Math.round(day.profit)!==0)?<>
+          <RpChart data={view.days} valueKey="revenue" secondKey="profit" type="bar" color="#3b8cff" secondColor="#21d4c2" height={220} format={value=>money(value)} name="Facturación" secondName="Ganancia" legend lossLabel="Día con pérdida" tipNote={point=>profitNote({revenue:Number(point.revenue),profit:Number(point.profit),adsDeducted:Number(point.adsDeducted),fixedCosts:Number(point.fixedCosts)})}/>
+          {view.days.some(day=>Math.round(day.profit)<0)&&<div className="p-gc-lossRow">Días con pérdida:{view.days.filter(day=>Math.round(day.profit)<0).map(day=><span key={day.label} className="p-chip p-r">{day.label} · {money(day.profit)}</span>)}</div>}
+        </>:<div className="p-empty">Sin ventas esta semana.</div>}</div>
         <div className="p-card p-reveal"><div className="p-cardHead"><div><span className="p-eyebrowS">PRODUCTOS</span><h3>Los que más ganancia dejaron</h3><span className="p-sub">Antes de publicidad</span></div><button type="button" className="p-btn p-small" onClick={()=>onNavigate('productos')}>Ver productos</button></div>
-          {view.topProducts.length?<ol className="p-weekList">{view.topProducts.map(row=><li key={row.product_name}><span title={row.product_name}>{row.product_name}</span><small className="p-sub">{row.units_sold} u.</small><b className={`p-mono ${row.profit<0?'p-neg':'p-pos'}`}>{money(row.profit)}</b></li>)}</ol>:<div className="p-empty">Sin productos vendidos esta semana.</div>}
+          {view.topProducts.length?<ol className="p-weekList p-cmp-weekRows">{view.topProducts.map(row=><li key={row.product_name}><span title={row.product_name}>{row.product_name}</span><small className="p-sub">{row.units_sold} u.</small><b className={`p-mono ${row.profit<0?'p-neg':'p-pos'}`}>{money(row.profit)}</b></li>)}</ol>:<div className="p-empty">Sin productos vendidos esta semana.</div>}
         </div>
       </div>
       <div className="p-grid p-g2" style={{marginBottom:16}}>
         <div className="p-card p-reveal"><div className="p-cardHead"><div><span className="p-eyebrowS">PUBLICIDAD</span><h3>Campañas de la semana</h3></div><button type="button" className="p-btn p-small" onClick={()=>onNavigate('publicidad')}>Ver campañas</button></div>
-          {view.campaigns.length?<ul className="p-weekList">{[...view.losing.slice(0,2),...view.winning.slice(0,2)].map(row=><li key={row.key}><span title={row.name}>{row.name}</span><span className={`p-chip ${row.verdict==='gana'?'p-g':'p-r'}`}>{row.verdict==='gana'?'Gana':'Pierde'}</span><b className={`p-mono ${(row.profit||0)<0?'p-neg':'p-pos'}`}>{money(row.profit||0)}</b></li>)}{!view.losing.length&&!view.winning.length&&<li><span className="p-sub">Las campañas estuvieron en equilibrio o falta el margen para estimarlas.</span></li>}</ul>:<div className="p-empty">Sin inversión publicitaria esta semana.</div>}
+          {view.campaigns.length?<ul className="p-weekList p-cmp-weekRows">{[...view.losing.slice(0,2),...view.winning.slice(0,2)].map(row=><li key={row.key}><span title={row.name}>{row.name}</span><span className={`p-chip ${row.verdict==='gana'?'p-g':'p-r'}`}>{row.verdict==='gana'?'Gana':'Pierde'}</span><b className={`p-mono ${(row.profit||0)<0?'p-neg':'p-pos'}`}>{money(row.profit||0)}</b></li>)}{!view.losing.length&&!view.winning.length&&<li><span className="p-sub">Las campañas estuvieron en equilibrio o falta el margen para estimarlas.</span></li>}</ul>:<div className="p-empty">Sin inversión publicitaria esta semana.</div>}
         </div>
         <div className="p-card p-reveal"><div className="p-cardHead"><div><span className="p-eyebrowS">PARA REVISAR</span><h3>Alertas de la semana</h3></div></div>
-          {view.alerts.filter(alert=>alert.kind!=='info').length?<ul className="p-weekList">{view.alerts.filter(alert=>alert.kind!=='info').slice(0,4).map(alert=><li key={alert.id}><span>{alert.title}</span><button type="button" className="p-btn p-small" onClick={()=>onNavigate(alert.section)}>{alert.action}</button></li>)}</ul>:<div className="p-empty">Nada urgente esta semana.</div>}
+          {view.alerts.filter(alert=>alert.kind!=='info').length?<ul className="p-weekList p-cmp-weekAlerts">{view.alerts.filter(alert=>alert.kind!=='info').slice(0,4).map(alert=><li key={alert.id}><span>{alert.title}</span><button type="button" className="p-btn p-small" onClick={()=>onNavigate(alert.section)}>{alert.action}</button></li>)}</ul>:<div className="p-empty">Nada urgente esta semana.</div>}
         </div>
       </div>
       {view.topProducts[0]&&view.topProducts[0].profit>0&&(()=>{const star=view.topProducts[0];return <div className="p-card p-reveal" style={{marginBottom:16}}><div className="p-cardHead"><div><span className="p-eyebrowS">PRODUCTO ESTRELLA</span><h3>El que más ganancia dejó</h3></div><button type="button" className="p-btn p-small" onClick={()=>setShare({eyebrow:'Producto estrella de la semana',title:star.product_name,value:money(star.profit),privateValue:`${star.units_sold.toLocaleString('es-AR')} vendidos`,period:`Semana del ${label}`,image:star.image_url?`/api/products/image?provider=${encodeURIComponent(star.provider)}&product=${encodeURIComponent(star.external_product_id)}`:null})}><Share2 className="p-i" aria-hidden="true"/>Compartir</button></div>

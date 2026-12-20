@@ -3,12 +3,15 @@
 import { salesChannelLabel } from '../../../lib/sales-channels';
 import { dashboardSections, STORE_CHANNEL_LABELS, type PanelChannel } from '../../../lib/panel-channels';
 import { useContext, useEffect, useRef, useState } from 'react';
-import { Share2, Trophy, ArrowRight, GripVertical, Plus, SlidersHorizontal, X } from 'lucide-react';
+import { Share2, Trophy, ArrowRight, GripVertical, Info, Plus, SlidersHorizontal, X } from 'lucide-react';
 import RpChart from '../../../components/panel/rp-chart';
 import HeroChart from './hero-chart';
+import '../area-comparaciones.css';
 import { MascotGreeting, RecordCelebration } from '../../../components/panel/mascot';
 import RentiAlerts from '../../../components/panel/renti-alerts';
 import MonthGoal from '../../../components/panel/month-goal';
+import { BreakEvenStrip } from '../../../components/panel/ad-breakeven';
+import { TaxDashboardNotice } from '../../../components/panel/tax-notice';
 import { MeliDispatchBanner, type useMeliOps } from '../../../components/panel/meli-dispatch';
 import type { ProductCostRow } from '../../../components/product-costs';
 import type { ShareContent } from '../../../components/panel/share-card';
@@ -16,8 +19,10 @@ import { type AlertSettings, type BusinessAlert } from '../../../lib/alerts';
 import { campaignMargins, type CampaignProfitRow } from '../../../lib/campaign-profit';
 import { type CreativeRow } from '../../../lib/creative-analysis';
 import { creativeActions, creativePeriodText } from '../../../lib/creative-actions';
-import { comparisonBase } from '../../../lib/period-compare';
+import { bestAds } from '../../../lib/best-ads';
+import { alertsNoBaseNote, comparisonBase, previousPeriodName, shareGrowth } from '../../../lib/period-compare';
 import { roundParts } from '../../../lib/rounding';
+import { compactMoney, emptyTimelinePoint, fillDays, seriesTotal } from '../../../lib/chart-series';
 import { AlertSettingsCard, ShareDialog, ProductAnalyticsRow, TimelinePoint, Dashboard, DashboardMetricKey, DashboardChannel, DashboardLayoutSection, DashboardLayoutConfig, dashboardMetricKeys, dashboardPresets, AccessContext, useT, useMoney, usePreferences, TermHelp, Granularity, timelineGranularity, aggregateTimeline, dashboardMetricLabels, dashboardMetricHelp, Sparkline, RpDelta, dailySeries } from '../shared';
 
 export function DashboardEditor({layout,saving,message,onClose,onSave,onPreview}:{layout:DashboardLayoutConfig;saving:boolean;message:string;onClose:()=>void;onSave:(layout:DashboardLayoutConfig)=>void;onPreview:(layout:DashboardLayoutConfig)=>void}) {
@@ -99,13 +104,15 @@ export function DashboardOverview({connected,dashboard,previousDashboard,days,st
   const shareStats=()=>{
     if(!metrics)return;
     const prev=previousDashboard?.metrics;
-    const growth=(current:number,previous?:number)=>previous?`${current>=previous?'+':''}${Math.round((current-previous)/Math.abs(previous)*100)}%`:'—';
+    // Misma regla que el tablero: sin base (menos de 5 ventas antes) no se muestra crecimiento, y la
+    // ganancia tampoco cuando alguno de los dos períodos dio pérdida. Sin montos quedan órdenes y margen.
+    const shareBase=comparisonBase(prev),profitGrowth=shareGrowth(metrics.profit,prev?.profit,shareBase);
     const margin=`${metrics.margin.toFixed(1).replace('.',',')}%`;
-    setShare({eyebrow:'Mis números',title:'Así le fue a mi tienda',period:periodLabel,series:dailySeries(dashboard?.timeline||[]),stats:[
-      {label:'Facturación',value:money(metrics.totalRevenue),privateValue:growth(metrics.totalRevenue,prev?.totalRevenue)},
-      {label:'Ganancia',value:money(metrics.profit),privateValue:growth(metrics.profit,prev?.profit)},
+    setShare({eyebrow:'Mis números',title:'Así le fue a mi tienda',period:periodLabel,series:dailySeries(dashboard?.timeline||[]),notice:shareBase==='no'?'No mostramos crecimiento porque el período anterior tuvo muy pocas ventas.':shareBase==='si'&&!profitGrowth&&(metrics.profit<0||Number(prev?.profit||0)<0)?'No mostramos el crecimiento de la ganancia porque uno de los dos períodos dio pérdida.':undefined,stats:[
+      {label:'Facturación',value:money(metrics.totalRevenue),privateValue:shareGrowth(metrics.totalRevenue,prev?.totalRevenue,shareBase)},
+      {label:'Ganancia',value:money(metrics.profit),privateValue:profitGrowth},
       {label:'Margen real',value:margin,privateValue:margin},
-      {label:'Órdenes',value:metrics.totalOrders.toLocaleString('es-AR'),privateValue:prev?.totalOrders?growth(metrics.totalOrders,prev.totalOrders):metrics.totalOrders.toLocaleString('es-AR')},
+      {label:'Órdenes',value:metrics.totalOrders.toLocaleString('es-AR'),privateValue:shareGrowth(metrics.totalOrders,prev?.totalOrders,shareBase)||metrics.totalOrders.toLocaleString('es-AR')},
     ]});
   };
   const previous=previousDashboard?.metrics;
@@ -116,7 +123,6 @@ export function DashboardOverview({connected,dashboard,previousDashboard,days,st
   const points=chartChannel==='combined'||layout.chart.metric==='adSpend'?allPoints:dashboard?.channelTimelines?.[chartChannel]||[];
   const channelFor=(source:Dashboard|null,provider:string)=>source?.channels.find(channel=>channel.provider===provider)||null;
   const mercadoLibre=channelFor(dashboard,'mercadolibre');
-  const axisMoney=(value:number)=>{const text=money(value);const digits=Number(text.replace(/[^\d,-]/g,'').replace(',','.'));return Math.abs(value)>=1e6?text.replace(/[\d.,]+/,(Math.abs(digits)/1e6).toLocaleString('es-AR',{maximumFractionDigits:1})+' M'):Math.abs(value)>=1e4?text.replace(/[\d.,]+/,Math.round(Math.abs(digits)/1e3)+'k'):text;};
   const moveDashboardCard=(targetSectionId:string,targetIndex:number)=>{
     if(!draggedCard)return;
     const sections=layout.sections.map(section=>({...section,metrics:[...section.metrics]}));
@@ -198,7 +204,7 @@ export function DashboardOverview({connected,dashboard,previousDashboard,days,st
       {arranging&&<span className="p-grip"><GripVertical className="p-i" aria-hidden="true"/></span>}
       <small>{channel!=='custom'&&logoFor(channel)&&<img className="p-mini" src={logoFor(channel)} alt=""/>}<span className="p-kpiLabel" title={label}>{channel==='tiendanube'||channel==='shopify'||channel==='mercadolibre'?label.replace(/ (Tiendanube|Shopify|Mercado Libre)$/,''):label}</span>{dashboardMetricHelp[key]&&<TermHelp term={dashboardMetricHelp[key]}/>}</small>
       <b className={`p-mono ${valueClass} ${typeof value==='string'&&value.length>11?'p-long':''}`}>{value}</b>
-      {partial&&knownChannel?<span className="p-sub p-partial">{knownChannel.completeOrders} de {knownChannel.orders} órdenes · {knownChannel.pendingOrders} por revisar · {key==='mlProfit'?'Product Ads según cobertura':'antes de Meta Ads'}</span>:otherCurrency?<span className="p-sub p-partial">{otherCurrency}</span>:metrics&&!pending?<RpDelta current={current} previous={previousValue} mode={mode} neutral={neutral} base={base} format={mode==='points'?undefined:/orders/i.test(key)?(amount:number)=>Math.round(amount).toLocaleString('es-AR'):typeof value==='string'&&value.includes('$')?(amount:number)=>money(amount):undefined}/>:<span className="p-sub p-partial">{pending||t('Cargando')}</span>}
+      {partial&&knownChannel?<span className="p-sub p-partial">{knownChannel.completeOrders} de {knownChannel.orders} órdenes · {knownChannel.pendingOrders} por revisar · {key==='mlProfit'?'Product Ads según cobertura':'antes de Meta Ads'}</span>:otherCurrency?<span className="p-sub p-partial">{otherCurrency}</span>:metrics&&!pending?<RpDelta current={current} previous={previousValue} mode={mode} neutral={neutral} base={base} previousTotals={previous} who={previousPeriodName(previousDashboard?.period)} format={mode==='points'?undefined:/orders/i.test(key)?(amount:number)=>Math.round(amount).toLocaleString('es-AR'):typeof value==='string'&&value.includes('$')?(amount:number)=>money(amount):undefined}/>:<span className="p-sub p-partial">{pending||t('Cargando')}</span>}
       {!pending&&key!=='roas'&&<Sparkline values={sparkSeries(key)} color={sparkColor}/>}
       <i className="p-more">{arranging?'Arrastrar':pending?'Configurar →':'Ver detalle →'}</i>
     </button>;
@@ -207,20 +213,27 @@ export function DashboardOverview({connected,dashboard,previousDashboard,days,st
   // Vista del gráfico: automática según el período, o la que elija la persona (día, semana o mes).
   const [granularityChoice]=useState<Granularity|null>(null);
   const granularity=granularityChoice||timelineGranularity(days);
-  const buckets=aggregateTimeline(points,days,granularity).map(point=>({...point,revenue:point.storeRevenue+point.externalRevenue}));
-  const metaBuckets=aggregateTimeline(dashboard?.metaTimeline||[],days);
+  // Gráficos de abajo (Órdenes e Inversión): todos los días del período, en cero los que no tuvieron movimiento.
+  const buckets=aggregateTimeline(fillDays(points,dashboard?.period,emptyTimelinePoint),days,granularity).map(point=>({...point,revenue:point.storeRevenue+point.externalRevenue}));
+  const revenueByBucket=new Map(buckets.map(row=>[row.key,row.revenue]));
+  const metaBuckets=aggregateTimeline(fillDays(dashboard?.metaTimeline||[],dashboard?.period,emptyTimelinePoint),days,granularity).map(point=>({...point,revenue:revenueByBucket.get(point.key)||0}));
+  const chartText=granularity==='mes'?{orders:t('Órdenes por mes'),spend:t('Inversión por mes'),revenueOf:t('Facturación del mes'),sold:t('Ese mes vendiste')}:granularity==='semana'?{orders:t('Órdenes por semana'),spend:t('Inversión por semana'),revenueOf:t('Facturación de la semana'),sold:t('Esa semana vendiste')}:{orders:t('Órdenes por día'),spend:t('Inversión por día'),revenueOf:t('Facturación del día'),sold:t('Ese día vendiste')};
+  // Promedio por día: solo en la vista por día y con el período completo (los días sin datos cuentan como cero).
+  const showAverage=granularity==='día'&&Boolean(dashboard?.period);
   const revenue=metrics?.revenue||0;
   const stack:Array<{label:React.ReactNode;value:number;text:React.ReactNode;color?:string}>=metrics?[
     {label:t('Productos'),value:metrics.productCost,text:`− ${money(metrics.productCost)}`},
     {label:t('Envíos'),value:metrics.shipping,text:`− ${money(metrics.shipping)}`},
     {label:<>{t('Comisiones')} <TermHelp term="Comisiones"/></>,value:metrics.commissions,text:`− ${money(metrics.commissions)}`},
-    {label:t('Impuestos'),value:metrics.taxes,text:`− ${money(metrics.taxes)}`},
+    {label:<>{t('Impuestos')}{dashboard?.taxSetup?.status==='pending'&&<span className="p-chip p-a" style={{marginLeft:6}}>Sin cargar</span>}</>,value:metrics.taxes,text:`− ${money(metrics.taxes)}`},
     {label:t('Costos adicionales'),value:metrics.additional,text:`− ${money(metrics.additional)}`},
     {label:'Gastos fijos',value:metrics.fixedCosts||0,text:`− ${money(metrics.fixedCosts||0)}`},
-    {label:'Meta Ads',value:dashboard?.ads.connected&&metrics.adSpendComparable?metrics.adSpend:0,text:dashboard?.ads.connected&&metrics.adSpendComparable?`− ${money(metrics.adSpend)}`:dashboard?.ads.connected?'Moneda diferente':'—',color:'#ff6fae'},
+    // Publicidad descontada, en la moneda de la tienda (las cuentas en dólares ya vienen pasadas a pesos día por día).
+    {label:'Meta Ads',value:metrics.metaAdSpend??(dashboard?.ads.connected&&metrics.adSpendComparable?metrics.adSpend:0),text:metrics.metaAdSpend!==undefined?(metrics.metaAdsCounted?(metrics.metaAdSpend>0||!metrics.adSpend?`− ${money(metrics.metaAdSpend)}`:'Moneda diferente'):'—'):dashboard?.ads.connected&&metrics.adSpendComparable?`− ${money(metrics.adSpend)}`:dashboard?.ads.connected?'Moneda diferente':'—',color:'#ff6fae'},
     {label:'Product Ads',value:metrics.meliAdsComparable?metrics.meliAdSpend||0:0,text:metrics.meliAdsComparable?`− ${money(metrics.meliAdSpend||0)}`:'Pendiente de consulta',color:'#f5c451'},
-    ...(dashboard?.tiktokAds?.connected?[{label:'TikTok Ads',value:metrics.tiktokAdsComparable?metrics.tiktokAdSpend||0:0,text:metrics.tiktokAdsComparable?`− ${money(metrics.tiktokAdSpend||0)}`:'Moneda diferente',color:'#25f4ee'}]:[]),
-    ...(dashboard?.googleAds?.connected?[{label:'Google Ads',value:metrics.googleAdsComparable?metrics.googleAdSpend||0:0,text:metrics.googleAdsComparable?`− ${money(metrics.googleAdSpend||0)}`:'Moneda diferente',color:'#4285f4'}]:[]),
+    ...(dashboard?.tiktokAds?.connected||metrics.tiktokAdSpendStore?[{label:'TikTok Ads',value:metrics.tiktokAdSpendStore??(metrics.tiktokAdsComparable?metrics.tiktokAdSpend||0:0),text:(metrics.tiktokAdSpendStore??0)>0||(metrics.tiktokAdSpendStore===undefined&&metrics.tiktokAdsComparable)||!metrics.tiktokAdSpend?`− ${money(metrics.tiktokAdSpendStore??metrics.tiktokAdSpend??0)}`:'Moneda diferente',color:'#25f4ee'}]:[]),
+    ...(dashboard?.googleAds?.connected||metrics.googleAdSpendStore?[{label:'Google Ads',value:metrics.googleAdSpendStore??(metrics.googleAdsComparable?metrics.googleAdSpend||0:0),text:(metrics.googleAdSpendStore??0)>0||(metrics.googleAdSpendStore===undefined&&metrics.googleAdsComparable)||!metrics.googleAdSpend?`− ${money(metrics.googleAdSpendStore??metrics.googleAdSpend??0)}`:'Moneda diferente',color:'#4285f4'}]:[]),
+    ...(metrics.manualAdSpend?[{label:'Publicidad cargada a mano',value:metrics.manualAdSpend,text:`− ${money(metrics.manualAdSpend)}`,color:'#b692f6'}]:[]),
     {label:'Pérdidas por reembolsos confirmadas',value:metrics.refundLoss||0,text:`− ${money(metrics.refundLoss||0)}`},
   ]:[];
   // Los renglones se redondean para que facturación − costos dé justo la ganancia que se muestra.
@@ -233,12 +246,14 @@ export function DashboardOverview({connected,dashboard,previousDashboard,days,st
     {meliOps&&<MeliDispatchBanner ops={meliOps} onNavigate={onNavigate}/>}
     <RentiAlerts onNavigate={onNavigate}/>
     {monthGoal&&<MonthGoal result={monthGoal.result} revenue={monthGoal.revenue} money={money} canManage={canManage} onNavigate={onNavigate}/>}
+    {metrics&&<BreakEvenStrip metrics={metrics} money={value=>money(value)} onOpen={()=>onNavigate('publicidad')}/>}
      {share&&<ShareDialog content={share} storeName={storeName} onClose={()=>setShare(null)}/>}
     {arranging&&<div className="p-arrangeBar p-reveal"><span><GripVertical className="p-i" aria-hidden="true"/><b>Ordená las tarjetas</b><small>Arrastrá una caja a la posición o sección que quieras.</small></span><span><em>{savingLayout?'Guardando…':'Los cambios se guardan automáticamente'}</em><button type="button" className="p-btn p-small" onClick={onEdit}>Editar secciones y métricas</button></span></div>}
     <div className="p-grid p-g3" style={{margin:'0 0 16px'}}>
       <HeroChart dashboard={dashboard} previousDashboard={previousDashboard} days={days} periodLabel={periodLabel} onPeriodChange={onPeriodChange}/>
       <TodayLive dashboard={dashboard} onNavigate={onNavigate}/>
     </div>
+    {metrics&&<TaxDashboardNotice setup={dashboard?.taxSetup} profit={metrics.profit} periodText={days===1?'de hoy':`de ${days} días`} money={money}/>}
     {dashboardSections(layout.sections,connected??null,channel=>Number(channelFor(dashboard,channel)?.orders||0)>0).map(section=>{const channel=section.channel||'custom';const logo=logoFor(channel);return <section className={`p-mSection ch-${channel} ${dropTarget?.sectionId===section.id&&dropTarget.index===section.metrics.length?'p-dropSection':''}`} key={section.id}
       onDragOver={event=>{if(!arranging||!draggedCard)return;event.preventDefault();setDropTarget({sectionId:section.id,index:section.metrics.length});}}
       onDrop={event=>{if(!arranging)return;event.preventDefault();moveDashboardCard(section.id,section.metrics.length);setDraggedCard(null);setDropTarget(null);}}>
@@ -256,8 +271,12 @@ export function DashboardOverview({connected,dashboard,previousDashboard,days,st
         <button type="button" className="p-btn p-small" style={{marginTop:14,width:'100%'}} onClick={()=>onNavigate(dashboard?.ads.connected?'publicidad':'configuracion')}>{t(dashboard?.ads.connected?'Analizar publicidad':'Configurar costos')}</button>
       </div>
       <div className="p-stackCol">
-      <div className="p-card p-reveal"><div className="p-cardHead"><div><span className="p-eyebrowS">{t('VOLUMEN DE VENTAS')}</span><h3>{t('Órdenes')}</h3></div><b className="p-mono p-big">{chartChannel==='combined'?(metrics?.totalOrders??'—'):(selectedChannel?.orders??0)}</b></div><p className="p-sub" style={{margin:'-8px 0 8px'}}>{metrics?`${money(chartChannel==='combined'?metrics.totalAov:selectedChannel?.aov||0)} ${t('de ticket promedio')}`:'Cargando datos'}</p>{buckets.length?<RpChart data={buckets} valueKey="orders" type="bar" color="#a78bfa" height={180} format={value=>Math.round(value).toLocaleString('es-AR')} name="Órdenes"/>:<div className="p-empty">{t('Todavía no hay ventas en este período.')}</div>}</div>
-      <div className="p-card p-reveal" style={{'--i':1} as React.CSSProperties}><div className="p-cardHead"><div><span className="p-eyebrowS">META ADS</span><h3>{t('Inversión publicitaria')}</h3></div><b className="p-mono p-big">{dashboard?.ads.connected?money(metrics?.adSpend||0,metrics?.metaCurrency||'ARS'):'—'}</b></div><p className="p-sub" style={{margin:'-8px 0 8px'}}>{dashboard?.ads.connected&&metrics?`${metrics.reportedRoas.toFixed(2).replace('.',',')}x ROAS reportado · ${metrics.blendedRoas.toFixed(2).replace('.',',')}x global`:t('Conectá Meta para completar este análisis')}</p>{dashboard?.ads.connected&&metaBuckets.length?<RpChart data={metaBuckets} valueKey="adSpend" color="#ff6fae" height={180} format={value=>money(value,metrics?.metaCurrency||'ARS')} axisFormat={axisMoney} name="Inversión"/>:<div className="p-empty">{t('La inversión aparecerá al sincronizar Meta Ads.')}</div>}</div>
+      <div className="p-card p-reveal"><div className="p-cardHead"><div><span className="p-eyebrowS">{t('VOLUMEN DE VENTAS')}</span><h3>{t('Órdenes')}</h3></div><b className="p-mono p-big">{chartChannel==='combined'?(metrics?.totalOrders??'—'):(selectedChannel?.orders??0)}</b></div><p className="p-sub" style={{margin:'-8px 0 8px'}}>{metrics?`${money(chartChannel==='combined'?metrics.totalAov:selectedChannel?.aov||0)} ${t('de ticket promedio')}`:'Cargando datos'}</p>{buckets.some(point=>point.orders>0)?<RpChart data={buckets} valueKey="orders" type="bar" color="#a78bfa" height={180} format={value=>`${Math.round(value).toLocaleString('es-AR')} ${Math.round(value)===1?t('orden'):t('órdenes')}`} axisFormat={value=>Math.round(value).toLocaleString('es-AR')} name={chartText.orders} legend total={`${Math.round(seriesTotal(buckets.map(point=>point.orders))).toLocaleString('es-AR')} ${t('en total')}`}
+        average={showAverage?{label:t('Promedio por día'),format:value=>value.toLocaleString('es-AR',{maximumFractionDigits:1})}:undefined}
+        tipNote={point=>`${chartText.revenueOf}: ${money(Number(point.revenue)||0)}`}/>:<div className="p-empty">{t('Todavía no hay ventas en este período.')}</div>}</div>
+      <div className="p-card p-reveal" style={{'--i':1} as React.CSSProperties}><div className="p-cardHead"><div><span className="p-eyebrowS">META ADS</span><h3>{t('Inversión publicitaria')}</h3></div><b className="p-mono p-big">{dashboard?.ads.connected?money(metrics?.adSpend||0,metrics?.metaCurrency||'ARS'):'—'}</b></div><p className="p-sub" style={{margin:'-8px 0 8px'}}>{dashboard?.ads.connected&&metrics?`${metrics.reportedRoas.toFixed(2).replace('.',',')}x ROAS reportado · ${metrics.blendedRoas.toFixed(2).replace('.',',')}x global`:t('Conectá Meta para completar este análisis')}</p>{dashboard?.ads.connected&&metaBuckets.some(point=>point.adSpend>0)?<RpChart data={metaBuckets} valueKey="adSpend" type="line" color="#ff6fae" height={180} format={value=>money(value,metrics?.metaCurrency||'ARS')} axisFormat={value=>compactMoney(value,amount=>money(amount,metrics?.metaCurrency||'ARS'),language)} name={chartText.spend} legend
+        average={showAverage?{label:t('Promedio por día'),format:value=>compactMoney(value,amount=>money(amount,metrics?.metaCurrency||'ARS'),language)}:undefined}
+        tipNote={point=>`${chartText.sold} ${money(Number(point.revenue)||0)}`}/>:<div className="p-empty">{t('La inversión aparecerá al sincronizar Meta Ads.')}</div>}</div>
       </div>
     </div>
     <div className="p-card p-reveal" style={{marginBottom:16}}><div className="p-cardHead"><div><span className="p-eyebrowS">{t('CANALES DE VENTA')}</span><h3>{t('Rendimiento por origen')}</h3></div><button type="button" className="p-btn p-small" onClick={()=>onNavigate('integraciones')}>{t('Administrar conexiones')} <ArrowRight className="p-i" aria-hidden="true"/></button></div>
@@ -299,7 +318,7 @@ function TodayLive({dashboard,onNavigate}:{dashboard:Dashboard|null;onNavigate:(
   </div>;
 }
 
-export function DecisionCenter({dashboard,products,costs,alerts,campaigns,alertSettings,canManage,onAlertSettings,onNavigate,query='days=30',days=30}:{query?:string;days?:number;dashboard:Dashboard|null;products:ProductAnalyticsRow[];costs:ProductCostRow[];alerts:BusinessAlert[];campaigns:CampaignProfitRow[];alertSettings:AlertSettings;canManage:boolean;onAlertSettings:(settings:AlertSettings)=>void;onNavigate:(section:string)=>void}) {
+export function DecisionCenter({dashboard,previous,products,costs,alerts,campaigns,alertSettings,canManage,onAlertSettings,onNavigate,query='days=30',days=30}:{query?:string;days?:number;dashboard:Dashboard|null;previous?:{totalOrders:number;totalRevenue:number}|null;products:ProductAnalyticsRow[];costs:ProductCostRow[];alerts:BusinessAlert[];campaigns:CampaignProfitRow[];alertSettings:AlertSettings;canManage:boolean;onAlertSettings:(settings:AlertSettings)=>void;onNavigate:(section:string)=>void}) {
   const money=useMoney();
   const metrics=dashboard?.metrics;
   const losingProducts=products.filter(row=>row.units_sold>0&&row.profit<0).sort((a,b)=>a.profit-b.profit);
@@ -321,13 +340,18 @@ export function DecisionCenter({dashboard,products,costs,alerts,campaigns,alertS
   // Solo las activas: sobre una campaña pausada ya no hay nada que hacer (igual que la alerta).
   const losingCampaigns=campaigns.filter(row=>row.verdict==='pierde'&&row.active);
   const bestCampaign=campaigns.filter(row=>row.verdict==='gana').sort((a,b)=>(b.profit||0)-(a.profit||0))[0];
+  // Sin campaña rentable entera: los anuncios que más dejaron (misma cuenta que las acciones de arriba).
+  const winnerAds=!bestCampaign&&creatives&&creatives.query===query?bestAds(creatives.ads,{margin:campaignMargins(dashboard).meta,averageTicket:dashboard?.channels?.find(row=>row.provider==='tiendanube')?.aov||null}):[];
+  const winnerCount=(topProduct?1:0)+(bestCampaign?1:0)+winnerAds.length;
   const tones={danger:['ALTA PRIORIDAD','r'],warning:['REVISAR','a'],info:['OPORTUNIDAD','b'],success:['TODO EN ORDEN','g']} as const;
   const pending=decisions.filter(item=>item.kind!=='success').length;
+  // Sin base en el período anterior no se avisan caídas de margen ni de ventas: una línea explica por qué.
+  const noBase=Boolean(metrics)&&comparisonBase(previous)==='no';
   return <>
     <div className="p-head"><div><div className="p-eyebrow">CENTRO DE DECISIONES</div><h1>Qué necesita <em>tu atención hoy</em></h1><p>Rentia cruza ventas, costos, inventario y publicidad para convertir los números en acciones. Todas las conclusiones usan datos reales del período seleccionado.</p></div><div className="p-actions"><div className={`p-scorePill ${pending?'':'p-ok'}`}><b>{pending}</b><span>{pending===1?'acción detectada':'acciones detectadas'}</span></div></div></div>
     <div className="p-grid p-g4" style={{marginBottom:16}}>{([['ROAS de equilibrio estimado',breakEvenRoas?`${breakEvenRoas.toFixed(2).replace('.',',')}x`:'—','Facturación / margen antes de publicidad'],['Campañas activas que pierden',campaigns.length?String(losingCampaigns.length):'—','Ganancia estimada negativa'],['Productos con pérdida',String(losingProducts.length),'Con ventas en el período'],['Alertas de stock',String(lowStock.length),`Hasta ${alertSettings.stockDays} días de inventario`]] as const).map(([label,value,detail],index)=><div className="p-card p-kpi p-reveal" style={{'--i':index} as React.CSSProperties} key={label}><small>{label}</small><b className="p-mono">{value}</b><span className="p-sub" style={{fontSize:11.5}}>{detail}</span></div>)}</div>
-    <div className="p-grid p-g2" style={{marginBottom:16}}>{decisions.map((item,index)=>{const [label,tone]=tones[item.kind];return <div className="p-action p-reveal" style={{'--i':index+4} as React.CSSProperties} key={`${item.title}-${index}`}><span className={`p-aic p-tone-${tone}`}>{item.icon}</span><div style={{flex:1}}><span className={`p-chip p-${tone}`} style={{marginBottom:8}}>{label}</span><b>{item.title}</b><p>{item.detail}</p><button type="button" className="p-btn p-small" onClick={()=>onNavigate(item.section)}>{item.action} <ArrowRight className="p-i" aria-hidden="true"/></button></div></div>;})}</div>
-    {(topProduct||bestCampaign)&&<div className="p-card p-reveal" style={{marginBottom:16}}><div className="p-cardHead"><div><span className="p-eyebrowS">LO QUE ESTÁ FUNCIONANDO</span><h3>Ganadores del período</h3></div><Trophy className="p-i" aria-hidden="true"/></div><div className="p-grid p-g2">{topProduct&&<div className="p-win"><small>Producto más rentable</small><b>{topProduct.product_name}</b><span className="p-sub">{money(topProduct.profit)} de ganancia antes de publicidad · {topProduct.margin.toFixed(1).replace('.',',')}% de margen</span></div>}{bestCampaign&&<div className="p-win"><small>Campaña que más ganancia deja</small><b>{bestCampaign.name}</b><span className="p-sub">{money(bestCampaign.profit||0)} estimados · ROAS {bestCampaign.roas.toFixed(2).replace('.',',')}x frente a un equilibrio de {(bestCampaign.breakEvenRoas||0).toFixed(2).replace('.',',')}x</span></div>}</div></div>}
+    <div className="p-grid p-g2" style={{marginBottom:16}}>{decisions.map((item,index)=>{const [label,tone]=tones[item.kind];return <div className="p-action p-reveal" style={{'--i':index+4} as React.CSSProperties} key={`${item.title}-${index}`}><span className={`p-aic p-tone-${tone}`}>{item.icon}</span><div style={{flex:1}}><span className={`p-chip p-${tone}`} style={{marginBottom:8}}>{label}</span><b>{item.title}</b><p>{item.detail}</p><button type="button" className="p-btn p-small" onClick={()=>onNavigate(item.section)}>{item.action} <ArrowRight className="p-i" aria-hidden="true"/></button></div></div>;})}{noBase&&<div className="p-note p-cmp-actionNote p-reveal"><Info aria-hidden="true"/><span>{alertsNoBaseNote(previous)}</span></div>}</div>
+    {winnerCount>0&&<div className="p-card p-reveal" style={{marginBottom:16}}><div className="p-cardHead"><div><span className="p-eyebrowS">LO QUE ESTÁ FUNCIONANDO</span><h3>Ganadores del período</h3>{winnerAds.length>0&&<span className="p-sub">Ninguna campaña entera dio ganancia en el período, así que te mostramos los anuncios que mejor anduvieron.</span>}</div><Trophy className="p-i" aria-hidden="true" style={{flex:'none'}}/></div><div className={`p-grid ${winnerCount>=3?'p-g3':winnerCount===2?'p-g2':''}`}>{winnerAds.map(ad=><div className="p-win" key={ad.adId}><small>Anuncio que más dejó</small><b title={ad.name}>{ad.name}</b><span className="p-sub">Dejó <b className="p-pos">{money(ad.profit||0,creatives?.currency||'ARS')}</b> de ganancia estimada después de publicidad</span></div>)}{topProduct&&<div className="p-win"><small>Producto más rentable</small><b>{topProduct.product_name}</b><span className="p-sub">{money(topProduct.profit)} de ganancia antes de publicidad · {topProduct.margin.toFixed(1).replace('.',',')}% de margen</span></div>}{bestCampaign&&<div className="p-win"><small>Campaña que más ganancia deja</small><b>{bestCampaign.name}</b><span className="p-sub">{money(bestCampaign.profit||0)} estimados · ROAS {bestCampaign.roas.toFixed(2).replace('.',',')}x frente a un equilibrio de {(bestCampaign.breakEvenRoas||0).toFixed(2).replace('.',',')}x</span></div>}</div></div>}
     <AlertSettingsCard key={JSON.stringify(alertSettings)} settings={alertSettings} canManage={canManage} onSaved={onAlertSettings}/>
     <div className="p-note p-reveal" style={{marginTop:16}}><b>Sobre las campañas:</b> la ganancia por campaña es una estimación con las ventas que atribuye cada plataforma y tu margen real. La ves en detalle en <button type="button" className="p-linkBtn" onClick={()=>onNavigate('publicidad')}>Publicidad → Ganancia por campaña</button>.</div>
   </>;

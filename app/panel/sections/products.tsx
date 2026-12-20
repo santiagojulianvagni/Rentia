@@ -4,9 +4,11 @@ import RpClamp from '../../../components/panel/rp-clamp';
 import { useState } from 'react';
 import { Search, Download } from 'lucide-react';
 import { inCategory } from '../../../lib/categories';
-import { CategorySummary, ProductAnalyticsRow, useMoney, downloadCsv, TermHelp, InventoryStatus, inventoryStatus, inventoryStatusLabel, EmptyData } from '../shared';
+import { CategorySummary, ProductAnalyticsRow, useMoney, downloadCsv, TermHelp, EmptyData } from '../shared';
+import ProductAdProfit from '../../../components/panel/product-ad-profit';
+import { productTotals, type CampaignAdInput } from '../../../lib/ad-allocation';
 
-export function ProductAnalyticsSection({rows,period,syncing,onSync}:{rows:ProductAnalyticsRow[];period:string;syncing:boolean;onSync:()=>void}) {
+export function ProductAnalyticsSection({rows,period,syncing,onSync,adSpend=null,campaigns=[],refundLoss=0}:{rows:ProductAnalyticsRow[];period:string;syncing:boolean;onSync:()=>void;adSpend?:number|null;campaigns?:CampaignAdInput[];refundLoss?:number}) {
   const money=useMoney();
   const [query,setQuery]=useState('');
   const [filter,setFilter]=useState<'todos'|'ganancia'|'perdida'|'sin_ventas'>('todos');
@@ -16,6 +18,8 @@ export function ProductAnalyticsSection({rows,period,syncing,onSync}:{rows:Produ
   const profit=rows.reduce((sum,row)=>sum+Number(row.profit||0),0);
   const units=rows.reduce((sum,row)=>sum+Number(row.units_sold||0),0);
   const margin=revenue?profit/revenue*100:0;
+  // Con la publicidad: las pérdidas por devoluciones se restan antes de publicidad, igual que en Órdenes.
+  const totals=productTotals(rows,adSpend||0,refundLoss),pct=(value:number)=>`${(value*100).toFixed(1).replace('.',',')} %`;
   const exportRows=()=>downloadCsv(
     `rentia-productos-${period.replace(' ','-')}.csv`,
     ['Producto','SKU','Unidades','Órdenes','Facturación','Costo producto','Envíos','Comisiones','Estado comisión','Impuestos','Costos adicionales','Costos totales','Ganancia','Margen'],
@@ -25,10 +29,14 @@ export function ProductAnalyticsSection({rows,period,syncing,onSync}:{rows:Produ
   return <>
     <div className="p-head"><div><div className="p-eyebrow">DATOS REALES</div><h1>Rentabilidad <em>por producto</em></h1><p>Resultados reales del período {period}, calculados por variante y SKU.</p></div></div>
     {rows.length?<>
-      <div className="p-grid p-g4" style={{marginBottom:16}}>{([['Facturación',money(revenue),''],['Ganancia antes de publicidad',money(profit),profit<0?'p-neg':'p-pos'],['Margen antes de publicidad',`${margin.toFixed(1).replace('.',',')}%`,''],['Unidades vendidas',units.toLocaleString('es-AR'),'']] as const).map(([label,value,tone],index)=><div className="p-card p-kpi p-reveal" style={{'--i':index} as React.CSSProperties} key={label}><small>{label}</small><b className={`p-mono ${tone}`}>{value}</b></div>)}</div>
+      {/* Con la publicidad del período: facturación, ganancia antes de publicidad, publicidad y ganancia final (antes de gastos fijos). */}
+      <div className="p-grid p-g4" style={{marginBottom:16}}>{(adSpend===null?[['Facturación',money(revenue),'',''],['Ganancia antes de publicidad',money(profit),profit<0?'p-neg':'p-pos',''],['Margen antes de publicidad',`${margin.toFixed(1).replace('.',',')}%`,'',''],['Unidades vendidas',units.toLocaleString('es-AR'),'','']]
+        :[['Facturación',money(revenue),'',`${units.toLocaleString('es-AR')} unidades`],['Ganancia antes de publicidad',money(totals.beforeAds),totals.beforeAds<0?'p-neg':'',totals.refunds>0?`margen ${pct(totals.margin)} · incluye ${money(-totals.refunds)} de devoluciones`:`margen ${pct(totals.margin)}`],['Publicidad del período',money(-adSpend),adSpend>0?'p-neg':'','todas las plataformas'],['Ganancia final',money(totals.final),totals.final<0?'p-neg':'',revenue?`margen final ${pct(totals.finalMargin)} · antes de gastos fijos`:'antes de gastos fijos']]).map(([label,value,tone,detail],index)=><div className={`p-card p-kpi p-reveal ${label==='Ganancia final'?(tone?'p-tone-r':'p-hero'):''}`} style={{'--i':index} as React.CSSProperties} key={label}><small>{label}</small><b className={`p-mono ${tone}`}>{value}</b>{detail&&<span className="p-sub" style={{fontSize:11.5}}>{detail}</span>}</div>)}</div>
+      {adSpend!==null&&<ProductAdProfit rows={rows} adSpend={adSpend} campaigns={campaigns} refundLoss={totals.refunds} money={value=>money(value)}/>}
       <CategorySummary rows={rows} money={value=>money(value)} selected={category} onSelect={setCategory}/>
+      {adSpend!==null&&<div className="p-cardHead" style={{marginTop:6}}><div><span className="p-eyebrowS">POR VARIANTE Y SKU</span><h3>Detalle antes de publicidad</h3></div></div>}
       <div className="p-toolbar"><label className="p-search"><Search className="p-i" aria-hidden="true"/><input value={query} onChange={event=>setQuery(event.target.value)} placeholder="Buscar producto o SKU" aria-label="Buscar producto o SKU"/></label><div className="p-tabs">{([['todos','Todos'],['ganancia','Con ganancia'],['perdida','Con pérdida'],['sin_ventas','Sin ventas']] as const).map(([id,label])=><button type="button" key={id} className={filter===id?'p-on':''} onClick={()=>setFilter(id)}>{label}</button>)}</div><button type="button" className="p-btn" style={{marginLeft:'auto'}} onClick={exportRows}><Download className="p-i" aria-hidden="true"/>Exportar CSV</button></div>
-      <div className="p-tableWrap p-fit p-reveal"><table><thead><tr><th>Producto / SKU <TermHelp term="SKU"/></th><th className="p-r">Unidades</th><th className="p-r">Facturación</th><th className="p-r">Costo unit.</th><th className="p-r">Comisiones <TermHelp term="Comisiones"/></th><th className="p-r">Costos totales</th><th className="p-r">Ganancia</th><th>Margen</th></tr></thead>
+      <div className="p-tableWrap p-fit p-reveal"><table><thead><tr><th>Producto / SKU <TermHelp term="SKU"/></th><th className="p-r">Unidades</th><th className="p-r">Facturación</th><th className="p-r">Costo unit.</th><th className="p-r">Comisiones <TermHelp term="Comisiones"/></th><th className="p-r">Costos totales</th><th className="p-r">Ganancia antes de publicidad</th><th>Margen</th></tr></thead>
         <tbody>{filtered.map(row=><tr key={row.variant_id}>
           <td><RpClamp text={row.product_name}/><br/><small className="p-sub">{row.sku||`Variante ${row.external_variant_id}`}</small>{row.units_sold>0&&<span className="p-keySm">Ganancia <b className={`p-mono ${row.profit<0?'p-neg':'p-pos'}`}>{money(row.profit,row.currency)}</b> · {row.margin.toFixed(1).replace('.',',')}%</span>}</td>
           <td className="p-r p-mono">{row.units_sold.toLocaleString('es-AR')}<br/><small className="p-sub">{row.orders.toLocaleString('es-AR')} {row.orders===1?'orden':'órdenes'}</small></td><td className="p-r p-mono">{money(row.revenue,row.currency)}</td>
@@ -43,35 +51,6 @@ export function ProductAnalyticsSection({rows,period,syncing,onSync}:{rows:Produ
   </>;
 }
 
-export function InventorySection({rows,period,syncing,onSync}:{rows:ProductAnalyticsRow[];period:string;syncing:boolean;onSync:()=>void}) {
-  const [query,setQuery]=useState('');
-  const [filter,setFilter]=useState<'todos'|'alertas'|'sin_stock'|'sin_movimiento'>('todos');
-  const withStatus=rows.map(row=>({...row,inventory_status:inventoryStatus(row)}));
-  const filtered=withStatus.filter(row=>`${row.product_name} ${row.sku||''}`.toLowerCase().includes(query.toLowerCase())&&(filter==='todos'||(filter==='alertas'&&['bajo','critico','sin_stock'].includes(row.inventory_status))||(filter==='sin_stock'&&row.inventory_status==='sin_stock')||(filter==='sin_movimiento'&&row.inventory_status==='sin_movimiento'))).sort((a,b)=>{const rank=(row:typeof a)=>row.stock===null?2:row.sales_per_day<=0?1:0;return rank(a)-rank(b)||(a.days_stock??Infinity)-(b.days_stock??Infinity)||a.product_name.localeCompare(b.product_name,'es');});
-  const tracked=withStatus.filter(row=>row.stock!==null);
-  const totalStock=tracked.reduce((sum,row)=>sum+Math.max(0,Number(row.stock||0)),0);
-  const alerts=withStatus.filter(row=>['bajo','critico','sin_stock'].includes(row.inventory_status)).length;
-  const outOfStock=withStatus.filter(row=>row.inventory_status==='sin_stock').length;
-  const exportRows=()=>downloadCsv(`rentia-inventario-${period.replace(' ','-')}.csv`,['Producto','SKU','Stock','Ventas período','Venta diaria','Días de stock','Estado'],filtered.map(row=>[row.product_name,row.sku||'',row.stock??'No controla',row.units_sold,row.sales_per_day.toFixed(2),row.days_stock===null?'':row.days_stock.toFixed(1),inventoryStatusLabel(row.inventory_status)]));
-  const statusTone=(status:InventoryStatus)=>status==='saludable'?'p-g':status==='bajo'?'p-a':status==='critico'||status==='sin_stock'?'p-r':'p-n';
-  const barColor=(status:InventoryStatus)=>status==='saludable'?'var(--green)':status==='bajo'?'var(--amber)':'var(--coral)';
-  return <>
-    <div className="p-head"><div><div className="p-eyebrow">DATOS REALES</div><h1>Inventario <em>multi-SKU</em></h1><p>Stock actual y velocidad calculada con las ventas del período {period}. Es una estimación: cambia si cambia la demanda.</p></div></div>
-    {rows.length?<>
-      <div className="p-grid p-g4" style={{marginBottom:16}}>{([['Unidades en stock',totalStock,'',''],[<>SKU con stock controlado <TermHelp term="SKU"/></>,tracked.length,'',withStatus.length>tracked.length?(withStatus.length-tracked.length===1?'1 SKU no controla stock en la tienda: no se cuenta acá':`${withStatus.length-tracked.length} SKU no controlan stock en la tienda: no se cuentan acá`):''],['Alertas de reposición',alerts,alerts?'p-tone-a':'',''],['Sin stock',outOfStock,outOfStock?'p-tone-r':'','']] as const).map(([label,value,tone,detail],index)=><div className={`p-card p-kpi p-reveal ${tone}`} style={{'--i':index} as React.CSSProperties} key={index}><small>{label}</small><b className="p-mono">{value.toLocaleString('es-AR')}</b>{detail&&<span className="p-sub" style={{fontSize:11.5}}>{detail}</span>}</div>)}</div>
-      <div className="p-toolbar"><label className="p-search"><Search className="p-i" aria-hidden="true"/><input value={query} onChange={event=>setQuery(event.target.value)} placeholder="Buscar producto o SKU" aria-label="Buscar producto o SKU"/></label><div className="p-tabs">{([['todos','Todos'],['alertas','Alertas'],['sin_stock','Sin stock'],['sin_movimiento','Sin movimiento']] as const).map(([id,label])=><button type="button" key={id} className={filter===id?'p-on':''} onClick={()=>setFilter(id)}>{label}</button>)}</div><button type="button" className="p-btn" style={{marginLeft:'auto'}} onClick={exportRows}><Download className="p-i" aria-hidden="true"/>Exportar CSV</button></div>
-      {/* p-fit: la tabla entra en 1280 px sin esconder la columna Estado. */}
-      <div className="p-tableWrap p-fit p-reveal"><table><thead><tr><th>Producto / SKU</th><th className="p-r">Stock</th><th className="p-r">Ventas</th><th className="p-r">Ritmo diario</th><th>Duración estimada</th><th>Estado</th></tr></thead>
-        <tbody>{filtered.map(row=><tr key={row.variant_id}>
-          <td><RpClamp text={row.product_name}/><br/><small className="p-sub">{row.sku||`Variante ${row.external_variant_id}`}</small></td>
-          <td className="p-r p-mono">{row.stock===null?'—':row.stock.toLocaleString('es-AR')}</td>
-          <td className="p-r p-mono">{row.units_sold.toLocaleString('es-AR')} u.</td>
-          <td className="p-r p-mono">{row.sales_per_day.toFixed(2).replace('.',',')} u./día</td>
-          <td><div className="p-mbar"><span style={{width:90}}><i style={{width:`${row.stock===null||row.sales_per_day<=0?0:Math.min(100,Math.max(0,(row.days_stock||0)/60*100))}%`,background:barColor(row.inventory_status)}}/></span>{row.stock===null?'No controla':row.sales_per_day<=0?'Sin ventas':(row.days_stock||0)>365?'Más de 1 año':`${Math.max(0,row.days_stock||0).toFixed(0)} días`}</div></td>
-          <td><span className={`p-chip ${statusTone(row.inventory_status)}`}>{inventoryStatusLabel(row.inventory_status)}</span></td>
-        </tr>)}{!filtered.length&&<tr><td colSpan={6} className="p-empty">No hay productos para este filtro.</td></tr>}</tbody>
-      </table></div>
-    </>:<EmptyData syncing={syncing} onSync={onSync}/>}
-  </>;
-}
+// Inventario: vive en components/panel/inventory.tsx (estados, plata en stock y pedido sugerido).
+export { InventorySection } from '../../../components/panel/inventory';
 

@@ -1,4 +1,5 @@
-import { createHash } from 'node:crypto';
+import { createHash, createHmac } from 'node:crypto';
+import { normalizePhone } from './abandoned-carts';
 
 // Datos de cliente y envío de una orden para la sección Clientes. Del cliente se guarda solo
 // un código anónimo (hash): alcanza para saber si volvió a comprar, sin nombre ni email.
@@ -32,6 +33,27 @@ export function customerKey(provider:string,identity:string) {
   return value?createHash('sha256').update(`${provider}:${value}`).digest('hex').slice(0,24):null;
 }
 
+// Códigos anónimos del email y del teléfono (los últimos 10 dígitos: área + número), para saber si
+// la persona de un carrito abandonado compró después. Se guardan separados por espacio.
+// Son un HMAC con una clave del servidor (sale de TOKEN_ENCRYPTION_KEY y no se guarda): con un hash
+// simple, quien leyera la base podría probar los 10^10 teléfonos posibles y recuperarlos. Sin esa
+// clave no se calculan (no se guarda nada que se pueda revertir).
+let contactSecret:{source:string;key:Buffer}|null=null;
+function contactHash(kind:string,value:string) {
+  const source=process.env.TOKEN_ENCRYPTION_KEY||'';
+  if(!source)return null;
+  if(contactSecret?.source!==source)contactSecret={source,key:createHash('sha256').update(`rentia-contact-keys:${source}`).digest()};
+  return createHmac('sha256',contactSecret.key).update(`${kind}:${value}`).digest('hex').slice(0,24);
+}
+export function contactKeys(email:string|null,phones:Array<string|null>) {
+  const keys=new Set<string>();
+  const add=(key:string|null)=>{if(key)keys.add(key);};
+  const mail=(email||'').trim().toLowerCase();
+  if(mail.includes('@'))add(contactHash('contact-email',mail));
+  for(const phone of phones){const digits=normalizePhone(phone);if(digits)add(contactHash('contact-phone',digits.slice(-10)));}
+  return keys.size?[...keys].join(' '):null;
+}
+
 export function tiendanubeOrderExtras(order:UnknownRecord) {
   const customer=record(order.customer);
   const address=record(order.shipping_address);
@@ -45,6 +67,7 @@ export function tiendanubeOrderExtras(order:UnknownRecord) {
     shippingMethod:optionName.trim()||(pickup?'Retiro en el local':null),
     storefront:text(order.storefront)||null,
     landingUtm:landingUtm(text(order.landing_url)),
+    contactKeys:contactKeys(text(order.contact_email)||text(customer.email)||null,[text(order.contact_phone)||null,text(customer.phone)||null,text(address.phone)||null]),
   };
 }
 

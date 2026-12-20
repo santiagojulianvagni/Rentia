@@ -13,6 +13,7 @@ import {dailyTrialNotifications} from '../../../../lib/notifications';
 import {weeklySummaryEmails} from '../../../../server/weekly-email';
 import {dailyMeliDispatchNotices} from '../../../../lib/meli-dispatch-notices';
 import {refreshMeliShippingRule} from '../../../../lib/meli-shipping-rule-sync';
+import {dailyMeliListingWatch} from '../../../../server/meli-listing-watch';
 import {activeInvoicingUsers,runInvoicing} from '../../../../server/arca-invoicing';
 import {dailyImportPaymentNotices} from '../../../../lib/import-payment-notices';
 import {rejectUnauthorizedCron} from '../../../../lib/cron-auth';
@@ -63,7 +64,10 @@ export async function POST(request:Request) {
   const invoicing=await activeInvoicingUsers().then(async users=>{const out=[];for(const userId of users){try{out.push({userId,ok:true,...await runInvoicing(userId)});}catch{out.push({userId,ok:false});}}return out;}).catch(()=>({error:'invoicing_failed'}));
   // Cupo de personas en Clerk de las tiendas que cambiaron de plan.
   const seats=await syncRecentSeatLimits().catch(()=>({error:'seat_sync_failed'}));
-  return NextResponse.json({ok:true,processed:results.length+shopify.length+mercadolibre.length+productAds.length,results,shopify,mercadolibre,productAds,billing,trials,weekly,dispatch,shippingRule,cleanup,seats,invoicing,importPayments});
+  // Tarifas de las publicaciones de Mercado Libre y aviso de "Avisame" (pasó a perder plata o cambió la tarifa).
+  // Va al final y con su propio tope de tiempo, así nunca deja sin hacer la facturación ni el cupo de Clerk.
+  const listingFees=mercadoLibreConfigured()?await dailyMeliListingWatch().catch(()=>({error:'listing_fees_failed'})):null;
+  return NextResponse.json({ok:true,processed:results.length+shopify.length+mercadolibre.length+productAds.length,results,shopify,mercadolibre,productAds,billing,trials,weekly,dispatch,shippingRule,listingFees,cleanup,seats,invoicing,importPayments});
 }
 
 // Vercel Cron Jobs call the path with GET.

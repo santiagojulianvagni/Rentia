@@ -5,6 +5,7 @@ import { ArrowUp, ChevronLeft, Lock, Megaphone, MessageSquare, Package, Plus, Tr
 import { argentinaDay } from '../../lib/local-date';
 import { loadDictionary, translateText } from '../../lib/ui-translate';
 import { Mascot } from './mascot';
+import '../../app/panel/area-cuenta.css';
 
 // "Preguntale a Renti": el chat con IA sobre los números de la tienda. Responde con los mismos
 // números del panel. Cada plan tiene un cupo de preguntas por día; si la IA todavía no está
@@ -67,10 +68,39 @@ function richText(text:string):ReactNode {
   return blocks;
 }
 
+// El botón flotante se achica a la carita de Renti cuando llegás al final de la pantalla (donde están
+// los botones de guardar) o cuando tiene un botón o un link justo debajo, para no taparlo.
+const FAB_CONTROLS='button,a[href],input,select,textarea,[role="button"],[role="radio"],[role="tab"]';
+function useFabCompact(active:boolean) {
+  const [compact,setCompact]=useState(false);
+  useEffect(()=>{
+    if(!active)return;
+    let frame=0;
+    const check=()=>{
+      frame=0;
+      const doc=document.documentElement,height=window.innerHeight,width=window.innerWidth;
+      if(width<=640){setCompact(false);return;}
+      const nearEnd=window.scrollY+height>=doc.scrollHeight-150;
+      // Zona que ocupa el botón grande (abajo a la derecha): si hay un control debajo, se achica.
+      // Se mira arriba, al medio y abajo del botón: un control tapado a medias también cuenta.
+      const rows=[height-22-6,height-22-24,height-22-42],points=[width-22-24,width-22-110,width-22-190];
+      const covered=rows.some(y=>points.some(x=>document.elementsFromPoint(x,y).some(element=>!element.closest('.p-askFab')&&Boolean(element.closest(FAB_CONTROLS)))));
+      setCompact(nearEnd||covered);
+    };
+    const schedule=()=>{if(!frame)frame=window.requestAnimationFrame(check);};
+    schedule();
+    window.addEventListener('scroll',schedule,{passive:true});window.addEventListener('resize',schedule);
+    const observer=new ResizeObserver(schedule);observer.observe(document.body);
+    return()=>{window.removeEventListener('scroll',schedule);window.removeEventListener('resize',schedule);observer.disconnect();if(frame)window.cancelAnimationFrame(frame);};
+  },[active]);
+  return compact;
+}
+
 // hidden: con el menú lateral del celular abierto, el botón no tapa el menú.
 export default function AskRentia({hidden=false}:{hidden?:boolean}) {
   const [status,setStatus]=useState<Status|null>(null);
   const [open,setOpen]=useState(false);
+  const compact=useFabCompact(!open&&!hidden);
   const [draft,setDraft]=useState('');
   const [busy,setBusy]=useState(false);
   const [messages,setMessages]=useState<Message[]>([]);
@@ -268,7 +298,7 @@ export default function AskRentia({hidden=false}:{hidden?:boolean}) {
   </section>;
 
   return <>
-    {!open&&!hidden&&<button type="button" className="p-askFab" onClick={()=>setOpen(true)} aria-label="Preguntale a Renti">
+    {!open&&!hidden&&<button type="button" className={`p-askFab ${compact?'p-cd-fabSmall':''}`} title={compact?'Preguntale a Renti':undefined} onClick={()=>setOpen(true)} aria-label="Preguntale a Renti">
       <Mascot pose="saluda" size={40}/><span className="p-askLabel">Preguntale a Renti</span>
     </button>}
     {open&&<>

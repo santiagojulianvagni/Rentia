@@ -5,7 +5,12 @@ import { SlidersHorizontal } from 'lucide-react';
 import { salesChannelLabel } from '../../../lib/sales-channels';
 import { roundParts } from '../../../lib/rounding';
 import { deductionBar, hasHeroPlot, heroRange } from '../../../lib/hero-chart-math';
+import { comparisonBase, noBaseReason, previousPeriodName, profitChange, relativeChange } from '../../../lib/period-compare';
+import { NoBasePill, useTouchScreen } from '../../../components/panel/compare-pill';
+import { argentinaToday, ONGOING_LABEL, ONGOING_NOTE } from '../../../lib/chart-series';
+import '../area-graficos.css';
 import { useMoney, type Dashboard, type TimelinePoint } from '../shared';
+import { TaxHeroChip } from '../../../components/panel/tax-notice';
 
 // Gráfico principal del dashboard (estilo glass): la ganancia real en grande, pestañas de período,
 // chips por canal y áreas apiladas por canal con degradado. Opción A: las áreas son la ganancia de
@@ -62,6 +67,8 @@ export default function HeroChart({dashboard,previousDashboard,days,periodLabel,
   const [optionsOpen,setOptionsOpen]=useState(false);
   const [now,setNow]=useState<Date|null>(null);
   useEffect(()=>{queueMicrotask(()=>setNow(new Date()));},[]);
+  // En el celular no hay mouse: la línea de abajo dice "tocá" (se decide después de montar).
+  const touch=useTouchScreen();
   const grain:Grain=grainChoice||(days>=180?'mes':days>45?'semana':'día');
   const format=(value:number)=>metric==='orders'?Math.round(value).toLocaleString('es-AR'):money(value);
 
@@ -128,7 +135,12 @@ export default function HeroChart({dashboard,previousDashboard,days,periodLabel,
     const bottom=layer?keys.map((_,index)=>[x(index),y(stacks[index][layer-1]||0)] as [number,number]):base;
     return {series,d:keys.length>1?area(top,bottom):''};
   });
-  const realPath=realValues.length>1?smooth(realValues.map((value,index)=>[x(index),y(value)])):'';
+  // Hoy todavía no terminó: si el último período (el día, la semana o el mes de hoy) da negativo, es porque ya
+  // carga los gastos fijos de todo el día mientras las ventas siguen entrando. Va punteado, sin rojo, "en curso".
+  const lastKey=keys[keys.length-1];
+  const live=view==='periodo'&&now&&realValues.length>1&&lastKey===bucketKey(argentinaToday(now.getTime()),grain)&&realValues[realValues.length-1]<0?realValues.length-1:-1;
+  const closedLoss=realValues.some((value,index)=>value<0&&index!==live);
+  const realPath=realValues.length>1?smooth((live>0?realValues.slice(0,live):realValues).map((value,index)=>[x(index),y(value)])):'';
   const plotted=hasHeroPlot(keys.length,layers.some(layer=>layer.d),realValues);
   const bar=hover!==null?deductionBar(realRows[hover]):null;
   const totals=groups.map(series=>({series,total:view==='hoy'?valueOf(series.points.get(keys[keys.length-1]),metric):keys.reduce((sum,key)=>sum+valueOf(series.points.get(key),metric),0)}));
@@ -138,7 +150,20 @@ export default function HeroChart({dashboard,previousDashboard,days,periodLabel,
   const todayTotal=totals.reduce((sum,row)=>sum+row.total,0);
   const big=view==='hoy'?todayTotal:metric==='profit'?Number(metrics?.profit||0):metric==='revenue'?Number(metrics?.totalRevenue||0):Number(metrics?.totalOrders||0);
   const before=metric==='profit'?Number(previous?.profit||0):metric==='revenue'?Number(previous?.totalRevenue||0):Number(previous?.totalOrders||0);
-  const delta=view==='periodo'&&before?((big-before)/Math.abs(before))*100:null;
+  // Misma regla que las tarjetas: con menos de 5 ventas en el período anterior no se compara. La ganancia,
+  // si alguno de los dos períodos dio pérdida (o el porcentaje es enorme), se compara en pesos.
+  const compareBase=comparisonBase(previous);
+  const change=view!=='periodo'?null:metric==='profit'?profitChange(big,previous?before:undefined,compareBase):relativeChange(big,previous?before:undefined,compareBase);
+  // "El período anterior (22 oct al 20 nov)": el globo de la pastilla nombra las fechas.
+  const previousName=previousPeriodName(previousDashboard?.period);
+  const previousSales=previous?`${Number(previous.totalOrders||0).toLocaleString('es-AR')} ${Number(previous.totalOrders||0)===1?'venta':'ventas'}`:'';
+  const deltaPill=!change?null:change.kind==='porcentaje'?<span className={`p-heroDelta ${change.value<0?'p-down':''}`}>{change.value<0?'▼':'▲'} {Math.abs(change.value).toFixed(1).replace('.',',')} %</span>
+    :change.kind==='pesos'&&Math.round(change.diff)!==0?<span className={`p-heroDelta ${change.diff<0?'p-down':''}`}>{change.diff<0?'▼':'▲'} {format(Math.abs(change.diff))}</span>
+    :change.kind==='sin-base'?<NoBasePill previous={previous} who={previousName}/>:null;
+  const deltaNote=view==='hoy'?'antes de publicidad · acumulado del día':!change||change.kind==='sin-anterior'?' '
+    :change.kind==='sin-base'?`${noBaseReason(previous).replace(/^./,char=>char.toLowerCase()).replace(/\.$/,'')} · ${touch?'tocá para ver por qué':'pasá el mouse para ver por qué'}`
+    :change.kind==='muy-grande'?'sin base de comparación con el período anterior'
+    :change.kind==='pesos'&&Math.round(change.diff)===0?`igual que el período anterior (${previousSales})`:`frente al período anterior (${previousSales})`;
   const tabs:[string,string,number|null][]=[['hoy','Hoy',null],['7','7 días',7],['30','30 días',30],['365','12 meses',365]];
   const activeTab=view==='hoy'?'hoy':String(days);
   const labelEvery=Math.max(1,Math.ceil(labels.length/7));
@@ -162,8 +187,8 @@ export default function HeroChart({dashboard,previousDashboard,days,periodLabel,
     <div className="p-heroHead">
       <div>
         <span className="p-heroLabel">{view==='hoy'?`${METRIC_LABEL[metric]==='Ganancia real'?'Ganancia':METRIC_LABEL[metric]} de hoy`:`${METRIC_LABEL[metric]} · ${periodLabel.toLowerCase()}`}</span>
-        <div className="p-heroValue"><b className="p-mono">{format(big)}</b>{delta!==null&&Number.isFinite(delta)&&Math.abs(delta)<=500&&<span className={`p-heroDelta ${delta<0?'p-down':''}`}>{delta<0?'▼':'▲'} {Math.abs(delta).toFixed(1).replace('.',',')} %</span>}</div>
-        <span className="p-sub">{view==='hoy'?'antes de publicidad · acumulado del día':delta!==null&&Math.abs(delta)>500?'sin base de comparación con el período anterior':delta!==null?'frente al período anterior':' '}</span>
+        <div className="p-heroValue"><b className={`p-mono ${Math.round(big)<0?'p-cmp-heroLoss':''}`}>{format(big)}</b>{deltaPill}{metric==='profit'&&view!=='hoy'&&dashboard?<TaxHeroChip setup={dashboard.taxSetup} profit={dashboard.metrics.profit} money={money}/>:null}</div>
+        <span className="p-sub">{deltaNote}</span>
       </div>
       <div className="p-heroTools">
         <div className="p-heroTabs" role="group" aria-label="Período del gráfico">{tabs.map(([id,label,value])=><button type="button" key={id} className={activeTab===id?'p-on':''} onClick={()=>{setHover(null);if(value===null){setView('hoy');return;}setView('periodo');if(value!==days)onPeriodChange?.(value);}}>{label}</button>)}</div>
@@ -183,12 +208,13 @@ export default function HeroChart({dashboard,previousDashboard,days,periodLabel,
     <div className="p-heroPlot" onMouseLeave={()=>setHover(null)}>
       {plotted?<svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" role="img" aria-label={`${METRIC_LABEL[metric]} por canal`}>
         <defs>{groups.map(series=><linearGradient key={series.key} id={`p-hero-${series.key}`} x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor={series.color} stopOpacity=".9"/><stop offset="1" stopColor={series.color} stopOpacity=".38"/></linearGradient>)}{min<0&&<clipPath id="p-hero-below"><rect x="0" y={zero} width={W} height={H-zero}/></clipPath>}</defs>
-        {min<0&&<rect x="0" y={zero} width={W} height={H-zero} fill="rgba(255,107,107,.06)"/>}
+        {min<0&&closedLoss&&<rect x="0" y={zero} width={W} height={H-zero} fill="rgba(255,107,107,.06)"/>}
         {[0.25,0.5,0.75].map(level=><line key={level} x1="0" x2={W} y1={H-level*(H-TOP)} y2={H-level*(H-TOP)} stroke="rgba(255,255,255,.07)"/>)}
         {layers.slice().reverse().map(({series,d})=><path key={series.key} d={d} fill={`url(#p-hero-${series.key})`} opacity={focus&&focus!==series.key?.18:1} style={{transition:'opacity .3s'}}/>)}
         {min<0&&<line x1="0" x2={W} y1={zero} y2={zero} stroke="rgba(255,255,255,.35)" strokeDasharray="4 4" vectorEffect="non-scaling-stroke"/>}
         {realPath&&<path d={realPath} fill="none" stroke="rgba(255,255,255,.85)" strokeWidth="2" strokeDasharray="1 0" vectorEffect="non-scaling-stroke"/>}
-        {realPath&&min<0&&<path d={realPath} fill="none" stroke={LOSS} strokeWidth="2.4" vectorEffect="non-scaling-stroke" clipPath="url(#p-hero-below)"/>}
+        {realPath&&min<0&&closedLoss&&<path d={realPath} fill="none" stroke={LOSS} strokeWidth="2.4" vectorEffect="non-scaling-stroke" clipPath="url(#p-hero-below)"/>}
+        {live>0&&<line x1={x(live-1)} y1={y(realValues[live-1])} x2={x(live)} y2={y(realValues[live])} stroke="rgba(255,255,255,.7)" strokeWidth="2" strokeDasharray="5 5" vectorEffect="non-scaling-stroke"/>}
         {hover!==null&&<line x1={x(hover)} x2={x(hover)} y1={TOP} y2={H} stroke="rgba(255,255,255,.35)" vectorEffect="non-scaling-stroke"/>}
         {/* Raya amarilla: lo que se llevan la publicidad y los gastos fijos, desde la línea hacia arriba. */}
         {hover!==null&&bar&&<line x1={x(hover)} x2={x(hover)} y1={y(bar.to)} y2={y(bar.from)} stroke="#F5C451" strokeWidth="3" vectorEffect="non-scaling-stroke"/>}
@@ -197,14 +223,15 @@ export default function HeroChart({dashboard,previousDashboard,days,periodLabel,
       {min<0&&plotted&&<span className="p-heroZero p-mono" style={{top:`${zero/H*100}%`}}>{money(0)}</span>}
       {/* El detalle se abre hacia el lado con más lugar: en el celular nunca se sale de la tarjeta. */}
       {hovered&&(()=>{const at=hover!/Math.max(1,keys.length-1)*100,account=hovered.account;return <div className={`p-heroTip ${account?'p-heroTipAccount':''}`} style={at>50?{right:`calc(${100-at}% + 8px)`}:{left:`calc(${at}% + 8px)`}}>
-        <b>{hovered.label}</b>
+        <b>{hovered.label}{hover===live?<span className="p-gc-liveTag">{ONGOING_LABEL[grain]}</span>:null}</b>
         {hovered.rows.map((row,index)=><span key={row.series.key}><i style={{background:row.series.color}}/>{row.series.label}<b className="p-mono">{account?money(account.channels[index]):format(row.value)}</b></span>)}
         {account&&<>
           {account.other!==0&&<span className="p-heroTipOther"><i/>Otros ajustes<b className="p-mono">{money(account.other)}</b></span>}
           <span className="p-heroTipSum">Antes de publicidad<b className="p-mono">{money(account.before)}</b></span>
           <span className="p-heroTipMinus">− Publicidad<b className="p-mono">{money(-account.ads)}</b></span>
           <span className="p-heroTipMinus">− Gastos fijos<b className="p-mono">{money(-account.fixed)}</b></span>
-          <span className={`p-heroTipReal ${account.result<0?'p-heroTipLoss':''}`}><i/>{account.result<0?grain==='mes'?'Pérdida del mes':'Pérdida':'Ganancia real'}<b className="p-mono">{money(account.result)}</b></span>
+          {hover===live?<><span className="p-heroTipReal p-gc-heroLive"><i/>Hasta ahora<b className="p-mono">{money(account.result)}</b></span><small className="p-gc-heroLiveNote">{ONGOING_NOTE}</small></>
+          :<span className={`p-heroTipReal ${account.result<0?'p-heroTipLoss':''}`}><i/>{account.result<0?grain==='mes'?'Pérdida del mes':'Pérdida':'Ganancia real'}<b className="p-mono">{money(account.result)}</b></span>}
         </>}
       </div>;})()}
     </div>

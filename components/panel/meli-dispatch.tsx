@@ -1,15 +1,16 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { PackageCheck, Medal, AlertTriangle, ArrowRight } from 'lucide-react';
+import { PackageCheck, Medal, AlertTriangle, ArrowRight, Check, ChevronDown } from 'lucide-react';
 import { argentinaTime, classifyDispatch, formatShipBy, type DispatchItem, type DispatchRow } from '../../lib/meli-dispatch';
-import { formatRate, metricHint, reputationAtRisk, reputationView, type ColorId, type StoredReputation } from '../../lib/meli-reputation';
+import { formatRate, metricHint, reputationAlert, reputationTips, reputationView, type ColorId, type HurtGroup, type StoredReputation } from '../../lib/meli-reputation';
+import '../../app/panel/area-operacion.css';
 
 // Despachos de Mercado Libre y reputación del vendedor. Los datos vienen de la base (los trae la
 // sincronización); el panel los vuelve a pedir cuando cambian los datos del resumen y recalcula
 // "atrasada" / "vence hoy" cada minuto con la hora actual.
 
-export type MeliOpsData={connected:boolean;dispatch:DispatchRow[];reputation:{site:string|null;data:StoredReputation|null;checkedAt:string}|null;shippingRuleChange?:{threshold:number;previous:number;changedAt:string}|null};
+export type MeliOpsData={connected:boolean;dispatch:DispatchRow[];reputation:{site:string|null;data:StoredReputation|null;checkedAt:string}|null;hurt?:HurtGroup[];shippingRuleChange?:{threshold:number;previous:number;changedAt:string}|null};
 
 export function useMeliOps(refreshKey:unknown) {
   const [data,setData]=useState<MeliOpsData|null>(null);
@@ -88,27 +89,86 @@ export function MeliReputationCard({reputation,now}:{reputation:NonNullable<Meli
 // Cantidad para el número del menú: atrasadas más las que vencen hoy.
 export const dispatchBadge=(ops:ReturnType<typeof useMeliOps>)=>ops.dispatch?ops.dispatch.overdue+ops.dispatch.today:0;
 
-// Aviso de una línea en el Dashboard: solo si hay algo urgente. Lleva a la sección Despachos.
+// Aviso de una línea en el Dashboard: despachos urgentes (lleva a Despachos) y, aparte, el aviso de
+// reputación (Rojo y Naranja siempre; los demás colores, solo si están por bajar).
 export function MeliDispatchBanner({ops,onNavigate}:{ops:ReturnType<typeof useMeliOps>;onNavigate:(section:string)=>void}) {
   const {data,dispatch}=ops;
   if(!data?.connected||!dispatch)return null;
-  const risk=reputationAtRisk(data.reputation?.data??null,data.reputation?.site??null);
-  if(!dispatch.overdue&&!dispatch.today&&!risk)return null;
-  const tone=dispatch.overdue?'is-overdue':dispatch.today?'is-today':'is-risk';
-  return <button type="button" className={`p-shipBanner p-reveal ${tone}`} onClick={()=>onNavigate('despachos')}>
-    <span className="p-shipBannerIcon" aria-hidden="true">{dispatch.overdue?<AlertTriangle className="p-i"/>:<PackageCheck className="p-i"/>}</span>
-    <span className="p-shipBannerText">
-      <b>
-        <span>Mercado Libre:</span>{' '}
-        {dispatch.overdue>0&&<span>{plural(dispatch.overdue,'1 venta atrasada','{n} ventas atrasadas')}</span>}
-        {dispatch.overdue>0&&dispatch.today>0&&<span> y </span>}
-        {dispatch.today>0&&<span>{plural(dispatch.today,'1 vence hoy','{n} vencen hoy')}</span>}
-        {!dispatch.overdue&&!dispatch.today&&<span>cuidá tu reputación</span>}
-      </b>
-      {risk&&<small>{risk}</small>}
-    </span>
-    <span className="p-shipBannerGo">Ver despachos <ArrowRight className="p-i" aria-hidden="true"/></span>
-  </button>;
+  const urgent=dispatch.overdue>0||dispatch.today>0;
+  return <>
+    {urgent&&<button type="button" className={`p-shipBanner p-reveal ${dispatch.overdue?'is-overdue':'is-today'}`} onClick={()=>onNavigate('despachos')}>
+      <span className="p-shipBannerIcon" aria-hidden="true">{dispatch.overdue?<AlertTriangle className="p-i"/>:<PackageCheck className="p-i"/>}</span>
+      <span className="p-shipBannerText">
+        <b>
+          <span>Mercado Libre:</span>{' '}
+          {dispatch.overdue>0&&<span>{plural(dispatch.overdue,'1 venta atrasada','{n} ventas atrasadas')}</span>}
+          {dispatch.overdue>0&&dispatch.today>0&&<span> y </span>}
+          {dispatch.today>0&&<span>{plural(dispatch.today,'1 vence hoy','{n} vencen hoy')}</span>}
+        </b>
+      </span>
+      <span className="p-shipBannerGo">Ver despachos <ArrowRight className="p-i" aria-hidden="true"/></span>
+    </button>}
+    <MeliReputationAlert ops={ops}/>
+  </>;
+}
+
+// Link a la venta en Mercado Libre (Argentina).
+const saleUrl=(orderId:string)=>`https://www.mercadolibre.com.ar/ventas/${encodeURIComponent(orderId)}/detalle`;
+const shortDate=(value:string)=>new Intl.DateTimeFormat('es-AR',{day:'numeric',month:'short',timeZone:'America/Argentina/Buenos_Aires'}).format(new Date(value));
+const pesos=(value:number)=>`$ ${Math.round(value).toLocaleString('es-AR')}`;
+const KIND:Record<HurtGroup['kind'],[string,string]>={claim:['Reclamo','p-r'],cancelled:['Cancelada','p-a'],refund:['Reembolso','p-a']};
+
+// Aviso de reputación: al tocarlo muestra cuánto falta para subir de color, qué ventas te bajaron
+// y qué hacer. En Despachos arranca abierto.
+export function MeliReputationAlert({ops,defaultOpen=false}:{ops:ReturnType<typeof useMeliOps>;defaultOpen?:boolean}) {
+  const [open,setOpen]=useState(defaultOpen);
+  const [done,setDone]=useState<Record<string,boolean>>({});
+  const reputation=ops.data?.reputation;
+  const alert=reputation?.data?reputationAlert(reputation.data,reputation.site):null;
+  if(!alert)return null;
+  const hurt=ops.data?.hurt||[];
+  const tips=reputationTips(alert,hurt);
+  const goals=alert.goals.filter(goal=>goal.state==='over'||goal.state==='ok');
+  const tone=alert.tone==='orange'?'is-orange':alert.tone==='risk'?'is-risk':'';
+  return <div className="p-op-repWrap p-reveal">
+    <button type="button" className={`p-op-banner ${tone}`} onClick={()=>setOpen(value=>!value)} aria-expanded={open}>
+      <span className="p-op-bannerIcon" aria-hidden="true">{alert.tone==='risk'?<PackageCheck/>:<AlertTriangle/>}</span>
+      <span className="p-op-bannerText"><b>{alert.title}</b><small>{alert.sub}</small></span>
+      <span className={`p-op-bannerGo ${open?'is-open':''}`}>{open?'Ocultar':'Qué hago'} <ChevronDown aria-hidden="true"/></span>
+    </button>
+    {open&&<div className="p-op-steps">
+      <div className="p-card">
+        <h4>{alert.tone==='red'?'Cuánto te falta para salir de Rojo':alert.tone==='orange'?'Cuánto te falta para subir a Amarillo':'Cómo vienen tus números'}</h4>
+        {goals.length?goals.map(goal=>{
+          const over=goal.state==='over';
+          const color=over?(goal.key==='claims'?'var(--coral)':'var(--amber)'):'var(--green)';
+          return <div className="p-op-goal" key={goal.key}>
+            <div className="p-op-goalRow"><span>{goal.label}</span>{over?<b className="p-neg">{goal.value??0} de {goal.base??'—'} ventas</b>:<b style={{color:'var(--green)'}}>Bien</b>}</div>
+            <div className="p-op-track"><i style={{width:`${Math.round(goal.progress*100)}%`,background:color}}/></div>
+            <small className="p-op-small">{over
+              ?goal.missing>0?<>Te faltan <b style={{color:'var(--text)'}}>unas {goal.missing} {goal.missing===1?'venta':'ventas'} sin {goal.key==='claims'?'reclamo':goal.key==='cancellations'?'cancelar':'demora'}</b> para bajar a {formatRate(goal.limit)}.</>:<>Máximo {formatRate(goal.limit)}.</>
+              :<>{formatRate(goal.rate)} de un máximo de {formatRate(goal.limit)}.</>}</small>
+          </div>;
+        }):<p className="p-op-small">Mercado Libre todavía no informó tus números.</p>}
+      </div>
+      <div className="p-card">
+        <h4>Qué ventas te bajaron</h4>
+        {hurt.length?hurt.map(group=><div className="p-op-cause" key={group.title}>
+          <span className={`p-chip ${KIND[group.kind][1]}`}>{KIND[group.kind][0]}</span>
+          <a href={saleUrl(group.lastOrderId)} target="_blank" rel="noopener noreferrer">{group.title}</a>
+          <small>{group.sales===1?`Venta del ${shortDate(group.lastDate)}`:`${group.sales} ventas`}{group.refunded?` · ${group.refunded===group.sales&&group.sales>1?`las ${group.sales} reembolsadas`:group.refunded===1&&group.sales===1?'reembolsada':`${group.refunded} reembolsadas`}`:''} · {pesos(group.amount)}{group.kind==='claim'&&group.reason?<> · «{group.reason}»</>:null}</small>
+        </div>):<p className="p-op-small">No encontramos ventas con reclamo o canceladas en el período que mide Mercado Libre.</p>}
+        <p className="p-op-why">Tocás cada una y te lleva a la venta en Mercado Libre. Son las ventas con reclamo, cancelación o reembolso del período que mide Mercado Libre.</p>
+      </div>
+      <div className="p-card">
+        <h4>Qué hacer ahora</h4>
+        <ul className="p-op-todo">{tips.map(tip=><li key={tip.title} className={done[tip.title]?'is-done':''}>
+          <button type="button" aria-label={done[tip.title]?'Marcar como pendiente':'Marcar como hecho'} onClick={()=>setDone(value=>({...value,[tip.title]:!value[tip.title]}))}>{done[tip.title]?<Check/>:null}</button>
+          <span>{tip.title}<small>{tip.detail}</small></span>
+        </li>)}</ul>
+      </div>
+    </div>}
+  </div>;
 }
 
 // Sección "Despachos" (menú Operación): lista completa y reputación.
@@ -118,9 +178,10 @@ export function MeliDispatchSection({ops,onNavigate}:{ops:ReturnType<typeof useM
     <div className="p-head"><div><div className="p-eyebrow">MERCADO LIBRE</div><h1>Despachos</h1><p>Las ventas de Mercado Libre que tenés que despachar, con la hora límite que da Mercado Libre para cada una, y cómo viene tu reputación.</p></div></div>
     {!data||!now?<div className="p-card p-empty">Cargando…</div>
     :!data.connected?<div className="p-card p-empty p-shipConnect"><p>Conectá Mercado Libre para ver tus despachos y tu reputación.</p><button type="button" className="p-btn p-primary" onClick={()=>onNavigate('integraciones')}>Conectar Mercado Libre</button></div>
-    :<div className={`p-meliOps ${data.reputation?.data?'is-two':''}`}>
+    :<><MeliReputationAlert ops={ops} defaultOpen/>
+    <div className={`p-meliOps ${data.reputation?.data?'is-two':''}`}>
       {dispatch&&<MeliDispatchCard items={dispatch.items} overdue={dispatch.overdue} today={dispatch.today} now={now}/>}
       {data.reputation?.data?<MeliReputationCard reputation={data.reputation} now={now}/>:null}
-    </div>}
+    </div></>}
   </>;
 }

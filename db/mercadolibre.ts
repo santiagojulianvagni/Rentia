@@ -3,6 +3,7 @@ import type {MercadoLibreNotice} from '../lib/mercadolibre';
 import type {MeliOrder} from '../lib/mercadolibre-data';
 import {allowedOrderIds,type SyncedProduct} from './database';
 import {ITEM_COST_JOINS,ITEM_COST_MISSING_SQL} from '../lib/commerce-queries';
+import {nextFeeRecord,type FeeObservation,type FeeRow} from '../lib/meli-listing-fees';
 
 
 // Single-use consumption is one statement, including expiry and tenant checks.
@@ -188,4 +189,73 @@ export async function meliItemsNearPrice(userId:string,price:number,each=3) {
     database().prepare(`${query}>=? AND MAX(price)<=? ORDER BY MAX(price) ASC LIMIT ?`).bind(userId,price,price*2,each).all<{id:string;price:number}>(),
   ]);
   return [...below.results,...above.results].map(row=>({id:String(row.id),price:Number(row.price)}));
+}
+// Ventas de Mercado Libre con reclamo, cancelación o reembolso desde una fecha: las que mueven la
+// reputación ("Qué ventas te bajaron"). Solo lee la base.
+export async function meliReputationSales(userId:string,since:string,limit=60) {
+  const rows=await database().prepare("SELECT o.external_order_id,o.order_number,o.status,o.payment_status,o.total,o.source_created_at,o.meli_post_sale_json,(SELECT oi.name FROM order_items oi WHERE oi.user_id=o.user_id AND oi.provider=o.provider AND oi.external_order_id=o.external_order_id ORDER BY oi.id LIMIT 1) AS item_name FROM orders o WHERE o.user_id=? AND o.provider='mercadolibre' AND o.source_created_at>=? AND ((o.status='cancelled' AND o.payment_status IN ('paid','refunded','partially_refunded','charged_back')) OR o.payment_status IN ('refunded','partially_refunded','charged_back') OR (CASE WHEN o.meli_post_sale_json IS NOT NULL AND jsonb_typeof(o.meli_post_sale_json::jsonb->'claims')='array' THEN jsonb_array_length(o.meli_post_sale_json::jsonb->'claims') ELSE 0 END)>0) ORDER BY o.source_created_at DESC LIMIT ?")
+    .bind(userId,since,limit).all<{external_order_id:string;order_number:string|null;status:string;payment_status:string;total:number;source_created_at:string;meli_post_sale_json:string|null;item_name:string|null}>();
+  return rows.results;
+}
+
+// Tarifas y "Avisame" de las publicaciones (tabla meli_listing_fees, ver lib/meli-listing-fees.ts).
+const FEE_COLUMNS='item_id,listing_type,category_id,price,fee_rate,fee_checked_at,previous_fee_rate,fee_changed_at,notify,last_state,state_at';
+export async function getMeliListingFees(userId:string) {
+  const rows=await database().prepare(`SELECT ${FEE_COLUMNS} FROM meli_listing_fees WHERE user_id=? ORDER BY item_id`).bind(userId).all<FeeRow>();
+  return rows.results.map(row=>({...row,notify:Boolean(row.notify)}));
+}
+// Guarda la tarifa que se vio recién; si Mercado Libre cambió el % para el mismo tipo y categoría,
+// queda anotado el anterior y la fecha del cambio. Devuelve si cambió.
+export async function saveMeliListingFee(userId:string,seen:FeeObservation,now=new Date().toISOString()) {
+  const prev=await database().prepare(`SELECT ${FEE_COLUMNS} FROM meli_listing_fees WHERE user_id=? AND item_id=?`).bind(userId,seen.item).first<FeeRow>();
+  const next=nextFeeRecord(prev||null,seen,now);
+  await database().prepare('INSERT INTO meli_listing_fees (user_id,item_id,listing_type,category_id,price,fee_rate,fee_checked_at,previous_fee_rate,fee_changed_at) VALUES (?,?,?,?,?,?,?,?,?) ON CONFLICT (user_id,item_id) DO UPDATE SET listing_type=excluded.listing_type,category_id=excluded.category_id,price=excluded.price,fee_rate=excluded.fee_rate,fee_checked_at=excluded.fee_checked_at,previous_fee_rate=excluded.previous_fee_rate,fee_changed_at=excluded.fee_changed_at')
+    .bind(userId,seen.item,next.listing_type,next.category_id,next.price,next.fee_rate,next.fee_checked_at,next.previous_fee_rate,next.fee_changed_at).run();
+  return next;
+}
+// "Avisame" de una publicación ('*' = todas).
+export async function setMeliListingNotify(userId:string,item:string,notify:boolean) {
+  await database().prepare('INSERT INTO meli_listing_fees (user_id,item_id,notify) VALUES (?,?,?) ON CONFLICT (user_id,item_id) DO UPDATE SET notify=excluded.notify').bind(userId,item,notify).run();
+}
+// De a 200 por consulta (la primera vez puede haber cientos de publicaciones).
+export async function saveMeliListingStates(userId:string,states:Array<{id:string;state:string}>,now=new Date().toISOString()) {
+  for(let start=0;start<states.length;start+=200){
+    const chunk=states.slice(start,start+200);
+    await database().prepare(`INSERT INTO meli_listing_fees (user_id,item_id,last_state,state_at) VALUES ${chunk.map(()=>'(?,?,?,?)').join(',')} ON CONFLICT (user_id,item_id) DO UPDATE SET last_state=excluded.last_state,state_at=excluded.state_at`).bind(...chunk.flatMap(item=>[userId,item.id,item.state,now])).run();
+  }
+}
+// Una publicación que no se pudo leer (no es de la cuenta, se borró, etc.): queda como revisada hoy, así no
+// vuelve a gastar el cupo diario de consultas todos los días. No toca la tarifa guardada.
+export async function markMeliListingChecked(userId:string,item:string,now=new Date().toISOString()) {
+  await database().prepare('INSERT INTO meli_listing_fees (user_id,item_id,fee_checked_at) VALUES (?,?,?) ON CONFLICT (user_id,item_id) DO UPDATE SET fee_checked_at=excluded.fee_checked_at').bind(userId,item,now).run();
+}
+// "Avisame" solo de publicaciones de la tienda: las sincronizadas o las que tuvieron ventas.
+export async function meliItemBelongsToUser(userId:string,item:string) {
+  const row=await database().prepare("SELECT 1 AS found FROM product_variants WHERE user_id=? AND provider='mercadolibre' AND (external_product_id=? OR external_variant_id=? OR external_variant_id LIKE ?) UNION ALL SELECT 1 FROM order_items WHERE user_id=? AND provider='mercadolibre' AND external_product_id=? LIMIT 1")
+    .bind(userId,item,item,`${item}:%`,userId,item).first<{found:number}>();
+  return Boolean(row);
+}
+export const MAX_MELI_LISTING_WATCHES=500;
+export async function countMeliListingWatches(userId:string) {
+  const row=await database().prepare('SELECT COUNT(*) AS total FROM meli_listing_fees WHERE user_id=? AND notify=1').bind(userId).first<{total:number|string}>();
+  return Number(row?.total||0);
+}
+// Tiendas con Mercado Libre para la revisión diaria de tarifas: primero las que hace más tiempo que no se
+// revisan (nunca, primero), así el tope de tiempo de cada día no deja siempre afuera a las mismas.
+export async function meliUsersForListingFees() {
+  const rows=await database().prepare("SELECT i.user_id FROM integrations i LEFT JOIN meli_listing_fees f ON f.user_id=i.user_id WHERE i.provider='mercadolibre' AND i.status IN ('authorized','connected') GROUP BY i.user_id ORDER BY MAX(f.fee_checked_at) NULLS FIRST,i.user_id").all<{user_id:string}>();
+  return rows.results.map(row=>String(row.user_id));
+}
+// Publicaciones a las que les toca revisar la tarifa: las que tienen "Avisame" y las más vendidas
+// desde una fecha, sin revisar desde staleBefore.
+export async function meliListingsToCheck(userId:string,since:string,staleBefore:string,limit=25) {
+  const rows=await database().prepare("SELECT x.item FROM (SELECT oi.external_product_id AS item,SUM(oi.quantity) AS units FROM order_items oi JOIN orders o ON o.user_id=oi.user_id AND o.provider=oi.provider AND o.external_order_id=oi.external_order_id WHERE oi.user_id=? AND oi.provider='mercadolibre' AND o.source_created_at>=? AND oi.external_product_id IS NOT NULL GROUP BY oi.external_product_id UNION ALL SELECT item_id,1000000000 FROM meli_listing_fees WHERE user_id=? AND notify=1 AND item_id<>'*') x LEFT JOIN meli_listing_fees f ON f.user_id=? AND f.item_id=x.item WHERE x.item ~ '^[A-Z]{3}[0-9]+$' AND (f.fee_checked_at IS NULL OR f.fee_checked_at<?) GROUP BY x.item ORDER BY MAX(x.units) DESC,x.item LIMIT ?")
+    .bind(userId,since,userId,userId,staleBefore,limit).all<{item:string}>();
+  return rows.results.map(row=>String(row.item));
+}
+// Tiendas con algún "Avisame" prendido y Mercado Libre conectado; primero las que hace más tiempo que no se
+// revisan (con tope de tiempo, las que no entran hoy van primeras mañana).
+export async function meliListingWatchUsers() {
+  const rows=await database().prepare("SELECT f.user_id FROM meli_listing_fees f WHERE f.notify=1 AND EXISTS (SELECT 1 FROM integrations i WHERE i.user_id=f.user_id AND i.provider='mercadolibre' AND i.status IN ('authorized','connected')) GROUP BY f.user_id ORDER BY (SELECT MAX(g.state_at) FROM meli_listing_fees g WHERE g.user_id=f.user_id) NULLS FIRST,f.user_id").all<{user_id:string}>();
+  return rows.results.map(row=>String(row.user_id));
 }
