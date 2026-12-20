@@ -1,4 +1,3 @@
-import { env } from '../../../../lib/env';
 import { NextResponse } from 'next/server';
 import { getStoreUsersForReconciliation, getTiendanubeUsersForReconciliation } from '../../../../db/database';
 import { reconcileShopify, shopifyConfigured } from '../../../../lib/shopify';
@@ -16,21 +15,12 @@ import {dailyMeliDispatchNotices} from '../../../../lib/meli-dispatch-notices';
 import {refreshMeliShippingRule} from '../../../../lib/meli-shipping-rule-sync';
 import {activeInvoicingUsers,runInvoicing} from '../../../../server/arca-invoicing';
 import {dailyImportPaymentNotices} from '../../../../lib/import-payment-notices';
-
-function secureEqual(left:string,right:string) {
-  if (left.length!==right.length) return false;
-  let difference=0;
-  for (let index=0;index<left.length;index++) difference|=left.charCodeAt(index)^right.charCodeAt(index);
-  return difference===0;
-}
+import {rejectUnauthorizedCron} from '../../../../lib/cron-auth';
 
 export async function POST(request:Request) {
-  // Vercel Cron sends CRON_SECRET as a Bearer token; RENTIA_CRON_SECRET is the older name.
-  const secret=env.CRON_SECRET||env.RENTIA_CRON_SECRET;
-  const authorization=request.headers.get('authorization')||'';
-  const supplied=authorization.startsWith('Bearer ')?authorization.slice(7):'';
-  if (!secret) return NextResponse.json({error:'cron_not_configured'},{status:503});
-  if (!supplied||!secureEqual(supplied,secret)) return NextResponse.json({error:'unauthorized'},{status:401});
+  // Vercel Cron sends CRON_SECRET as a Bearer token (lib/cron-auth.ts).
+  const rejected=rejectUnauthorizedCron(request);
+  if (rejected) return rejected;
   const staleBefore=new Date(Date.now()-20*60*1000).toISOString();
   const meliUsers=mercadoLibreConfigured()?await meliUsersForReconciliation(staleBefore,2):[];
   const meliWork=Promise.all(meliUsers.map(async userId=>{

@@ -70,7 +70,7 @@ export function ShopifyIntegration({canManage,onChanged,translate=(value:string)
   return <div className="p-card p-reveal p-integCard" style={style}><div className="p-integ"><img className="p-logo32 p-lg" src="/brands/shopify.svg" alt=""/>
     <div className="p-meta"><b>Shopify</b>{connection&&<span className="p-chip p-g">✓ {t('Conectada')}</span>}
       <p>{t('Ventas, productos y costos de tu tienda Shopify.')}</p>
-      {connection?<><small>{connection.shop} · {t('ventas nuevas al instante')}</small><ConnectionUpdatedAt value={status.sync?.last_completed_at}/></>:<small>{t('Solo lectura · no cambiamos nada en tu tienda')}</small>}
+      {connection?<><small>{connection.shop} · {t('ventas nuevas al instante')}</small><ConnectionUpdatedAt value={status.sync?.last_completed_at}/></>:<small>{t('Leemos tus ventas · no cambiamos productos, precios ni stock')}</small>}
       {!connection&&canManage&&<small className="p-sub">{t('Te llevamos a la tienda de apps de Shopify para instalar Rentia en tu tienda.')}</small>}
       {message&&<small aria-live="polite">{t(message)}</small>}
     </div>

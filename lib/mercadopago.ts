@@ -110,3 +110,10 @@ export async function getAuthorizedPayment(token:string,id:string) {
   const payment=(body.payment||{}) as Record<string,unknown>;
   return {id:String(body.id||id),preapprovalId:String(body.preapproval_id||''),amount:Number(body.transaction_amount||0),currency:String(body.currency_id||'ARS'),status:String(payment.status||body.status||''),date:String(body.debit_date||body.date_created||new Date().toISOString()),paymentId:payment.id?String(payment.id):null};
 }
+
+// Devolución de un pago (/v1/payments/{id}/refunds), a la misma tarjeta. Sin monto, devuelve todo.
+// La clave de idempotencia evita devolver dos veces si se repite el pedido.
+export async function refundPayment(token:string,paymentId:string,amount:number|null|undefined,idempotencyKey:string) {
+  const body=await request(`/v1/payments/${encodeURIComponent(paymentId)}/refunds`,{method:'POST',token,headers:{'x-idempotency-key':idempotencyKey},body:JSON.stringify(amount&&amount>0?{amount:Math.round(amount*100)/100}:{})});
+  return {id:String(body.id||''),status:String(body.status||''),amount:Number(body.amount||0)};
+}

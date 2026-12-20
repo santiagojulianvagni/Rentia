@@ -75,7 +75,7 @@ export default function Customers({query,period,money}:{query:string;period:stri
         <div className="p-card p-reveal"><div className="p-cardHead"><div><span className="p-eyebrowS">CÓMO RECIBEN</span><h3>Formas de envío</h3></div></div><BarList rows={data.shipping} money={money} empty="Todavía no hay datos de envío."/></div>
         <div className="p-card p-reveal"><div className="p-cardHead"><div><span className="p-eyebrowS">POR DÓNDE ENTRAN</span><h3>Canal de la tienda</h3></div></div><BarList rows={data.storefronts} money={money} empty="Todavía no hay datos de canal."/></div>
       </div>
-      <p className="p-sub" style={{marginTop:14}}>“Nuevo” es quien compró por primera vez en este período, dentro del historial importado (hasta 12 meses). Del cliente guardamos solo un código anónimo: nunca su nombre ni su email.</p>
+      <p className="p-sub" style={{marginTop:14}}>“Nuevo” es quien compró por primera vez en este período, dentro del historial importado (hasta 12 meses). Del cliente guardamos solo un código seudónimo: nunca su nombre ni su email.</p>
     </>}
   </>;
 }

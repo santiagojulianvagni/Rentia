@@ -2,12 +2,15 @@ import Anthropic from '@anthropic-ai/sdk';
 import { database } from '../db/client';
 import { getOrCreateSubscription, recordError } from '../db/database';
 import { argentinaDay } from '../lib/local-date';
-import { cleanHistory, costMicros, DAILY_QUESTIONS, MAX_QUESTION_CHARS, monthlyBudgetMicros, type HistoryTurn, type PlanKey, type Usage } from '../lib/assistant-limits';
+import { cleanHistory, costMicros, DAILY_QUESTIONS, MAX_HISTORY_TURNS, MAX_QUESTION_CHARS, monthlyBudgetMicros, type HistoryTurn, type PlanKey, type Usage } from '../lib/assistant-limits';
 import { isRentiaOwnerEmail } from '../lib/billing-checkout';
 import { render } from '../lib/email/templates';
 import { sendEmail } from '../lib/email/send';
 import type { RentiaUser } from '../lib/session';
-import { cachedSnapshot } from './assistant-snapshot';
+import { getAiEnabled, setAiEnabled } from '../db/assistant-settings';
+import { chatMessages, chatTitle, chatTopic, deleteChat, getChat, listChats, MAX_CHAT_MESSAGES, saveExchange, type ChatInfo, type ChatOwner } from '../db/assistant-chats';
+import { termsPersonKey } from '../lib/terms-acceptance';
+import { cachedSnapshot, forgetSnapshot } from './assistant-snapshot';
 import { canUseArea } from './team-permissions';
 
 // Renti con IA: responde preguntas sobre la tienda con sus números (los mismos del panel).
@@ -36,12 +39,28 @@ Cómo responder:
 
 export const LANGUAGE:Record<string,string>={es:'Respondé en español rioplatense.',en:'Answer in English (keep amounts in Argentine pesos).',pt:'Responda em português do Brasil (mantenha os valores em pesos argentinos).'};
 
-export type AssistantStatus={available:boolean;visible:boolean;limit:number;remaining:number};
+export type AssistantStatus={available:boolean;visible:boolean;limit:number;remaining:number;disabled?:true};
 export type Env=Record<string,string|undefined>;
 
 export const assistantConfigured=(env:Env=process.env)=>Boolean(env.ANTHROPIC_API_KEY);
 // Mientras RENTIA_AI_PUBLIC no esté en 1, Renti con IA solo funciona para los dueños de Rentia (para probarlo).
 export const openFor=(user:RentiaUser,env:Env)=>env.RENTIA_AI_PUBLIC==='1'||isRentiaOwnerEmail(user.email);
+
+// Interruptor por tienda (Configuración): apagado, no se manda nada a Anthropic.
+export const assistantEnabled=(storeUserId:string)=>getAiEnabled(storeUserId);
+
+// Lo prende o apaga solo el propietario o un administrador (aunque otro tenga "editar configuración"):
+// es el consentimiento de la tienda. Al apagarlo se borran los avisos guardados y el resumen en memoria.
+export async function setAssistantEnabled(user:RentiaUser,enabled:boolean):Promise<{ok:true;enabled:boolean}|{ok:false;error:'forbidden'}> {
+  if (user.role!=='owner'&&user.role!=='admin') return {ok:false,error:'forbidden'};
+  await setAiEnabled(user.id,enabled,user.email||user.clerkUserId||'');
+  if (!enabled) forgetSnapshot(user.id);
+  return {ok:true,enabled};
+}
+// Para la tarjeta de Configuración: offered = Renti existe para esta tienda (lanzamiento gradual).
+export async function assistantSwitch(user:RentiaUser,env:Env=process.env) {
+  return {offered:assistantConfigured(env)&&openFor(user,env),enabled:await assistantEnabled(user.id),canManage:user.role==='owner'||user.role==='admin'};
+}
 
 // Renti ve ventas, ganancia, productos y publicidad: solo para quien puede ver todo eso.
 export async function canUseAssistant(user:RentiaUser) {
@@ -72,8 +91,11 @@ export async function monthSpendMicros(month:string) {
 export async function assistantStatus(user:RentiaUser,env:Env=process.env,now=new Date()):Promise<AssistantStatus> {
   const allowed=await canUseAssistant(user);
   const owner=isRentiaOwnerEmail(user.email);
-  const available=allowed&&assistantConfigured(env)&&openFor(user,env);
+  const enabled=await assistantEnabled(user.id);
+  const available=allowed&&assistantConfigured(env)&&openFor(user,env)&&enabled;
   const limit=DAILY_QUESTIONS[await planKey(user.id,now.getTime())];
+  // Apagado en la tienda: el chat no aparece para nadie (ni el "próximamente").
+  if (!enabled) return {available:false,visible:false,limit,remaining:0,disabled:true};
   const remaining=available?Math.max(0,limit-await usedToday(user.id,today(now))):0;
   return {available,visible:available||(allowed&&owner),limit,remaining};
 }
@@ -108,8 +130,9 @@ export async function budgetReached(month:string,spent:number,budget:number,env:
   await sendEmail(to,{subject:`Renti con IA: se llegó al tope de ${usd(budget)} de ${month}`,...body},{idempotencyKey:`ai-budget-${month}`}).catch(()=>undefined);
 }
 
-export type AskInput={question:unknown;history?:unknown;lang?:unknown};
-export type AskResult={ok:true;answer:string;remaining:number;limit:number}|{ok:false;error:'not_available'|'forbidden'|'invalid_question'|'question_too_long'|'daily_limit'|'paused'|'failed'};
+// history ya no se usa: la conversación previa sale del chat guardado (chatId), nunca del navegador.
+export type AskInput={question:unknown;history?:unknown;lang?:unknown;chatId?:unknown;topic?:unknown};
+export type AskResult={ok:true;answer:string;remaining:number;limit:number;chatId:string|null;title:string|null;saved:boolean}|{ok:false;error:'not_available'|'disabled'|'forbidden'|'invalid_question'|'question_too_long'|'chat_not_found'|'chat_full'|'daily_limit'|'paused'|'failed'};
 type ClaudeCall=(input:{system:string;snapshot:string;languageNote:string;history:HistoryTurn[];question:string})=>Promise<{text:string;usage:Usage;refused:boolean}>;
 
 // La consulta a Claude. El resumen de la tienda va en el caché: preguntas seguidas lo reutilizan.
@@ -132,10 +155,20 @@ const callClaude:ClaudeCall=async({system,snapshot,languageNote,history,question
 export async function askAssistant(user:RentiaUser,input:AskInput,deps:{env?:Env;now?:Date;claude?:ClaudeCall;snapshot?:(userId:string)=>Promise<string>}={}):Promise<AskResult> {
   const env=deps.env??process.env,now=deps.now??new Date();
   if (!assistantConfigured(env)||!openFor(user,env)) return {ok:false,error:'not_available'};
+  // Antes del cupo, el resumen y Claude: apagado en la tienda, no se arma ni se manda nada.
+  if (!await assistantEnabled(user.id)) return {ok:false,error:'disabled'};
   if (!await canUseAssistant(user)) return {ok:false,error:'forbidden'};
   if (typeof input.question!=='string'||!input.question.trim()) return {ok:false,error:'invalid_question'};
   const question=input.question.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g,'').trim();
   if (question.length>MAX_QUESTION_CHARS) return {ok:false,error:'question_too_long'};
+  // Chat guardado: solo uno propio de esta tienda, y con lugar para la pregunta y la respuesta.
+  const owner=chatOwner(user);
+  let chat:ChatInfo|null=null;
+  if (input.chatId!==undefined&&input.chatId!==null) {
+    chat=await getChat(owner,String(input.chatId));
+    if (!chat) return {ok:false,error:'chat_not_found'};
+    if (chat.messages+2>MAX_CHAT_MESSAGES) return {ok:false,error:'chat_full'};
+  }
   const day=today(now),month=day.slice(0,7);
   const budget=monthlyBudgetMicros(env.RENTIA_AI_MONTHLY_BUDGET_USD);
   const spent=await monthSpendMicros(month);
@@ -146,14 +179,53 @@ export async function askAssistant(user:RentiaUser,input:AskInput,deps:{env?:Env
   try {
     const snapshot=await (deps.snapshot??cachedSnapshot)(user.id);
     const lang=typeof input.lang==='string'?input.lang.slice(0,2):'es';
-    const result=await (deps.claude??callClaude)({system:INSTRUCTIONS,snapshot,languageNote:LANGUAGE[lang]||LANGUAGE.es,history:cleanHistory(input.history),question});
+    // Los últimos mensajes del chat, leídos de la base (lo que mande el navegador no cuenta).
+    const previous=chat?await chatMessages(owner,chat.id,MAX_HISTORY_TURNS)??[]:[];
+    const history=cleanHistory(previous.map(message=>({role:message.role==='you'?'user':'assistant',text:message.text})));
+    const result=await (deps.claude??callClaude)({system:INSTRUCTIONS,snapshot,languageNote:LANGUAGE[lang]||LANGUAGE.es,history,question});
     await recordUsage(user.id,day,result.usage);
-    if (result.refused||!result.text) return {ok:true,answer:'Esa no te la puedo responder. Preguntame sobre las ventas, la ganancia, los productos o la publicidad de tu tienda.',remaining,limit};
-    return {ok:true,answer:result.text,remaining,limit};
+    const answer=result.refused||!result.text?'Esa no te la puedo responder. Preguntame sobre las ventas, la ganancia, los productos o la publicidad de tu tienda.':result.text;
+    // Se guardan juntas la pregunta y la respuesta; el chat nuevo nace recién acá, con la respuesta.
+    const title=chat?.title??chatTitle(question);
+    const saved=await saveExchange(owner,{chatId:chat?.id??null,title,topic:chat?chat.topic:chatTopic(input.topic),question,answer,now});
+    // saved:false = la respuesta llegó pero no quedó en el chat (se llenó, se borró o apagaron Renti
+    // mientras respondía): el panel lo avisa. La pregunta cuenta igual, porque se respondió.
+    return {ok:true,answer,remaining,limit,chatId:saved?.id??null,title:saved?title:null,saved:Boolean(saved)};
   } catch (error) {
     // Si falló, la pregunta no cuenta.
     await releaseQuestion(user.id,day).catch(()=>undefined);
     await recordError({source:'server',path:'/api/assistant',message:error instanceof Error?error.message:String(error)}).catch(()=>undefined);
     return {ok:false,error:'failed'};
   }
+}
+
+// Historial de chats: cada persona ve solo los suyos de la tienda en la que está (ni el propietario ve
+// los de su equipo). Con Renti apagado en la tienda, o sin permiso para usarlo, no hay lista ni lectura:
+// los chats quedan guardados hasta que se borran solos a los 90 días sin usarse (db/retention.ts) o
+// hasta que la persona los borra.
+export const chatOwner=(user:RentiaUser):ChatOwner=>({storeUserId:user.id,personKey:termsPersonKey(user)});
+
+async function chatAccess(user:RentiaUser,env:Env) {
+  if (!assistantConfigured(env)||!openFor(user,env)) return null;
+  if (!await assistantEnabled(user.id)||!await canUseAssistant(user)) return null;
+  return chatOwner(user);
+}
+
+export async function listAssistantChats(user:RentiaUser,env:Env=process.env) {
+  const owner=await chatAccess(user,env);
+  return {chats:owner?await listChats(owner):[]};
+}
+
+export async function readAssistantChat(user:RentiaUser,id:string,env:Env=process.env) {
+  const owner=await chatAccess(user,env);
+  const chat=owner?await getChat(owner,id):null;
+  if (!owner||!chat) return null;
+  const messages=await chatMessages(owner,chat.id)??[];
+  return {id:chat.id,title:chat.title,topic:chat.topic,updatedAt:chat.updatedAt,messages:messages.map(message=>({from:message.role,text:message.text,at:message.createdAt}))};
+}
+
+// Borrar no pide permisos, ni que Renti esté prendido o abierto a todos: cada persona puede borrar
+// siempre los suyos (y solo los suyos de esta tienda, como en el resto).
+export async function deleteAssistantChat(user:RentiaUser,id:string) {
+  return deleteChat(chatOwner(user),id);
 }

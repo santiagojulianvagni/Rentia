@@ -152,3 +152,7 @@ export async function cachedSnapshot(userId:string,ttlMs=10*60_000) {
   if (cache.size>500) cache.delete(cache.keys().next().value!);
   return text;
 }
+// Al apagar Renti en la tienda, el resumen no queda en memoria.
+export function forgetSnapshot(userId:string) {
+  cache.delete(userId);
+}

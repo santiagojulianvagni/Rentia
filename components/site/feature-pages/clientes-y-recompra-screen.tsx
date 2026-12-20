@@ -139,6 +139,6 @@ export default function CustomersDemo() {
       <p className="crBest"><Clock aria-hidden="true"/><span>El momento con más ventas: <b>domingos a las 21 h</b>. Buen horario para publicar o lanzar una promo.</span></p>
     </>}
 
-    <small className="pnNote">Vista ilustrativa con datos de ejemplo. Para medir la recompra, Rentia usa solo un código anónimo del cliente: nunca su nombre ni su mail.</small>
+    <small className="pnNote">Vista ilustrativa con datos de ejemplo. Para medir la recompra, Rentia usa solo un código seudónimo del cliente: nunca su nombre ni su mail.</small>
   </div>;
 }

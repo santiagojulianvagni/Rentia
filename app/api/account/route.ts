@@ -3,6 +3,7 @@ import { currentUser } from '@clerk/nextjs/server';
 import { z } from 'zod';
 import { getAccount, saveAccount } from '../../../db/database';
 import { HttpError, route } from '../../../server/http/route';
+import { termsStatusFor } from '../../../db/terms';
 
 // Mismos topes que al crear la tienda.
 const AccountBody=z.object({
@@ -12,7 +13,7 @@ const AccountBody=z.object({
 });
 
 // Con los permisos por área de quien entra: el panel muestra solo lo que puede ver.
-export const GET=route({},async({user})=>({user,permissions:await permissionsFor(user),account:await getAccount(user.id)}));
+export const GET=route({},async({user})=>({user,permissions:await permissionsFor(user),account:await getAccount(user.id),terms:await termsStatusFor(user)}));
 
 // El email de la cuenta es el del propietario: a esa dirección van los avisos y con ella se
 // reconecta la tienda. Solo el propietario lo puede cambiar, y solo por un email que tenga

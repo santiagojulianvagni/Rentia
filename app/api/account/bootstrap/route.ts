@@ -6,17 +6,18 @@ import { createStoreAccount } from '../../../../lib/store-account';
 import { welcomeEmail } from '../../../../lib/email/templates';
 import { TRIAL_DAYS } from '../../../../lib/plans';
 import { hitRateLimit } from '../../../../lib/rate-limit';
+import { recordTermsFromRequest } from '../../../../db/terms';
 
 // Onboarding calls this once or twice per sign-up; more than this in ten minutes is not a person.
 const BOOTSTRAP_LIMIT={limit:30,windowSeconds:600};
 
-type Details={store?:string;name?:string;phone?:string;profile:Record<string,unknown>};
+type Details={store?:string;name?:string;phone?:string;acceptTerms:boolean;profile:Record<string,unknown>};
 async function readDetails(request:Request):Promise<Details|null> {
   const body=await request.json().catch(()=>({})) as {store?:unknown;name?:unknown;phone?:unknown}|null;
   if (!body||typeof body!=='object'||Array.isArray(body)||[body.store,body.name,body.phone].some(value=>value!==undefined&&typeof value!=='string')) return null;
   const store=(body.store as string|undefined)?.trim(),name=(body.name as string|undefined)?.trim(),phone=body.phone as string|undefined;
   if ((store&&store.length>200)||(name&&name.length>200)||(phone&&phone.length>40)) return null;
-  return {store,name,phone,profile:body as Record<string,unknown>};
+  return {store,name,phone,acceptTerms:(body as {acceptTerms?:unknown}).acceptTerms===true,profile:body as Record<string,unknown>};
 }
 
 // A store whose identity link points to an organization that still exists in this Clerk
@@ -79,12 +80,15 @@ async function bootstrap(request:Request) {
   const legacyAccount=byEmail;
   const storeName=legacyAccount?.store_name || details.store;
   if (!storeName) return NextResponse.json({error:'store_required'},{status:409});
+  // Una tienda nueva se crea solo si la persona tildó que acepta los Términos y la Política de privacidad.
+  if (!legacyAccount&&!details.acceptTerms) return NextResponse.json({error:'terms_required'},{status:400});
   const ownerName=details.name || legacyAccount?.owner_name || [clerkUser.firstName,clerkUser.lastName].filter(Boolean).join(' ') || primaryEmail.split('@')[0];
   const phoneDigits=(details.phone||'').trim().replace(/^\+54/,'').replace(/\D/g,'');
   // Validate before creating the organization or persisting an account.
   if (phoneDigits&&(phoneDigits.length<6||phoneDigits.length>13)) return NextResponse.json({error:'invalid_phone'},{status:400});
   if (storeName.length>200||ownerName.length>200) return NextResponse.json({error:'invalid_details'},{status:400});
   const {storeUserId,organizationId}=await createStoreAccount({clerkUserId:userId,email:primaryEmail,storeName,ownerName,storeUserId:legacyAccount?.user_id,profile:details.profile,phoneDigits});
+  if (details.acceptTerms) await recordTermsFromRequest(request,{id:storeUserId,clerkUserId:userId},'onboarding');
 
   // Una tienda que ya existía (por ejemplo, al pasar el inicio de sesión a otra instancia de
   // Clerk) se reconecta por email con todos sus datos y no repite la elección de canales.

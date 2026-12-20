@@ -28,7 +28,7 @@ const ADS:{id:Ad;label:string;logo:string}[]=[
   {id:'google',label:'Google Ads',logo:'/brands/google-ads.png'},
   {id:'tiktok',label:'TikTok Ads',logo:'/brands/tiktok.png'},
 ];
-const RAIL:[Exclude<Step,'checking'|'install'>,string,string][]=[['store','Tu negocio','Rubro y tamaño'],['channels','Tus canales','Dónde vendés'],['connections','Conectá','Solo lectura, 1 minuto'],['done','Listo','Tu panel, armado']];
+const RAIL:[Exclude<Step,'checking'|'install'>,string,string][]=[['store','Tu negocio','Rubro y tamaño'],['channels','Tus canales','Dónde vendés'],['connections','Conectá','En 1 minuto'],['done','Listo','Tu panel, armado']];
 const formatCuit=(digits:string)=>digits.length>10?`${digits.slice(0,2)}-${digits.slice(2,10)}-${digits.slice(10)}`:digits;
 const conditionLabel=(id:string|null)=>TAX_CONDITIONS.find(([value])=>value===id)?.[1]||'';
 
@@ -37,6 +37,7 @@ function bootstrapProblem(reason:unknown) {
   if (!(reason instanceof OnboardingRequestError)) return null;
   if (reason.code==='store_already_linked') return 'Tu email ya es de una tienda en Rentia. Pedile a quien la administra que te invite, o escribinos a hola@rentiaapp.com.';
   if (reason.code==='too_many_requests') return 'Hiciste muchos intentos seguidos. Esperá unos minutos y volvé a intentarlo.';
+  if (reason.code==='terms_required') return 'Para seguir, aceptá los Términos y condiciones y la Política de privacidad.';
   return null;
 }
 
@@ -55,6 +56,7 @@ export default function Onboarding() {
   const [monthlyOrders,setMonthlyOrders]=useState('');
   const [taxCondition,setTaxCondition]=useState('');
   const [goal,setGoal]=useState('');
+  const [acceptTerms,setAcceptTerms]=useState(false);
   const [cuit,setCuit]=useState('');
   const [cuitState,setCuitState]=useState<CuitState>({status:'idle'});
   const cuitRequest=useRef(0);
@@ -191,7 +193,8 @@ export default function Onboarding() {
       if (!category||!monthlyOrders||!taxCondition) {setError('Elegí tu rubro, cuántas órdenes tenés por mes y tu condición fiscal.');return;}
       if (cuit&&!validCuitDigits(cuit)) {setError('Revisá el CUIT o dejalo vacío: tiene que tener 11 números válidos.');return;}
       if (phoneDigits&&(phoneDigits.length<6||phoneDigits.length>13)) {setError('Revisá el celular: ingresá entre 6 y 13 números, sin el código +54.');return;}
-      const data=await onboardingRequest<BootstrapResult>('/api/account/bootstrap',{name:name.trim(),store:store.trim(),phone:phoneDigits,category,categoryDetail:category==='otro'?categoryDetail.trim():undefined,monthlyOrders,taxCondition,goal:goal||undefined,cuit:cuit||undefined});
+      if (!acceptTerms) {setError('Para seguir, aceptá los Términos y condiciones y la Política de privacidad.');return;}
+      const data=await onboardingRequest<BootstrapResult>('/api/account/bootstrap',{name:name.trim(),store:store.trim(),phone:phoneDigits,category,categoryDetail:category==='otro'?categoryDetail.trim():undefined,monthlyOrders,taxCondition,goal:goal||undefined,cuit:cuit||undefined,acceptTerms:true});
       await activateStore(data);
       if (await finishInstall(data.needsChannels)) return;
       if (data.needsChannels) setStep('channels');
@@ -256,7 +259,7 @@ export default function Onboarding() {
   const connectList=[...CHANNELS.filter(item=>channels.includes(item.id)),...ADS.filter(item=>ads.includes(item.id)&&adsOpen[item.id]).map(item=>({...item,text:'Inversión y campañas'}))];
   const chips=[...CHANNELS.filter(item=>channels.includes(item.id)),...ADS.filter(item=>ads.includes(item.id)&&adsOpen[item.id])];
   const goalSection=goal==='publicidad'?'Publicidad':goal==='costos'?'Costos':goal==='planificar'?'Flujo de caja':'Ganancia real';
-  const renti=step==='store'?(firstName?`¡Hola, ${firstName}! Así se va armando tu panel mientras completás.`:'¡Hola! Así se va armando tu panel mientras completás.'):step==='channels'?'Juntamos todos tus canales en un solo número de ganancia.':step==='connections'?'Un clic por canal y listo. Solo leemos tus datos.':'¡Bienvenido a Rentia! Arrancá por los costos.';
+  const renti=step==='store'?(firstName?`¡Hola, ${firstName}! Así se va armando tu panel mientras completás.`:'¡Hola! Así se va armando tu panel mientras completás.'):step==='channels'?'Juntamos todos tus canales en un solo número de ganancia.':step==='connections'?'Un clic por canal y listo. No tocamos tus precios, stock ni campañas.':'¡Bienvenido a Rentia! Arrancá por los costos.';
 
   return <main className="nob">
     <aside className="nobRail">
@@ -267,7 +270,7 @@ export default function Onboarding() {
         {RAIL.map(([id,title,sub],index)=><li key={id} className={index<stepIndex?'done':index===stepIndex?'now':''} aria-current={index===stepIndex?'step':undefined}><i>{index<stepIndex?<Check aria-hidden="true"/>:index+2}</i><span><b>{title}</b><small>{sub}</small></span></li>)}
       </ol>
       <ul className="nobTrust">
-        <li><Lock aria-hidden="true"/>Solo lectura: nunca cambiamos nada en tus cuentas</li>
+        <li><Lock aria-hidden="true"/>Leemos tus datos: no cambiamos productos, precios, stock ni campañas</li>
         <li><ShieldCheck aria-hidden="true"/>Tus datos, cifrados y solo para tu tienda</li>
         <li><Zap aria-hidden="true"/>14 días gratis, sin tarjeta</li>
       </ul>
@@ -317,8 +320,9 @@ export default function Onboarding() {
             </fieldset>
             <label className="nobLabel" htmlFor="nob-phone">Celular <em className="nobOpt">opcional · solo para avisos importantes de tu cuenta</em></label>
             <div className="nobPhone"><span>+54</span><input id="nob-phone" value={phone} inputMode="tel" onChange={event=>setPhone(event.target.value)} placeholder="11 5555 5555" autoComplete="tel-national"/></div>
+            <label style={{display:'flex',alignItems:'flex-start',gap:10,marginTop:24,fontSize:14,lineHeight:1.5,color:'var(--text)',cursor:'pointer'}}><input type="checkbox" checked={acceptTerms} onChange={event=>setAcceptTerms(event.target.checked)} required style={{marginTop:3,width:16,height:16,accentColor:'var(--cyan)'}}/> <span>Leí y acepto los <a href="/terminos" target="_blank" rel="noopener noreferrer" style={{color:'var(--cyan)'}}>Términos y condiciones</a> y la <a href="/privacidad" target="_blank" rel="noopener noreferrer" style={{color:'var(--cyan)'}}>Política de privacidad</a>.</span></label>
             {error&&<p className="nobError" role="alert">{error}</p>}
-            <div className="nobFoot"><span/><button className="nobPrimary" disabled={saving}>{saving?'Creando tu espacio…':'Continuar'}<ArrowRight aria-hidden="true"/></button></div>
+            <div className="nobFoot"><span/><button className="nobPrimary" disabled={saving||!acceptTerms}>{saving?'Creando tu espacio…':'Continuar'}<ArrowRight aria-hidden="true"/></button></div>
           </form>}
 
           {step==='channels'&&<>
@@ -336,7 +340,7 @@ export default function Onboarding() {
           {step==='connections'&&<>
             <span className="nobTag">{`Paso 3 de ${RAIL.length}`}</span>
             <h1>Conectá y <em>miramos tus números</em></h1>
-            <p className="nobLead">Autorizás en la página oficial de cada plataforma y volvés a tu panel. Rentia solo lee: no crea, cambia ni borra nada.</p>
+            <p className="nobLead">Autorizás en la página oficial de cada plataforma y volvés a tu panel. Rentia lee tus datos; no cambia productos, precios, stock ni campañas.</p>
             <div className="nobConnect">{connectList.map(item=>{
               const soon=item.id==='mercadolibre'&&!meliAvailable;
               return <div key={item.id} className={`nobConn${soon?' soon':''}`}>

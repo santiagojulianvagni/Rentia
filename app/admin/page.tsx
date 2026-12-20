@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { RefundsSection } from './refunds';
 
 // Panel interno de Rentia: tiendas, planes sin cargo y lugares de equipo. La API solo responde a los dueños.
 type Row={user_id:string;email:string;owner_name:string|null;store_name:string|null;created_at:string;plan_id:string|null;status:string|null;provider:string|null;trial_ends_at:string|null;current_period_end:string|null;organization_id:string|null;channels:string|null;team_limit:number|null};
@@ -233,6 +234,8 @@ export default function AdminPage() {
         <button type="button" className="own-btn" onClick={event=>{event.stopPropagation();openStore(row);}}>Gestionar</button>
       </div>;})}
     </div>
+
+    <RefundsSection/>
 
     <section className="own-tools">
       <h2>Herramientas</h2>

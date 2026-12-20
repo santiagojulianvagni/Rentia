@@ -63,13 +63,13 @@ export async function handleTiendanubePrivacy(topic:PrivacyTopic,payload:unknown
     if(topic==='customers-redact'){
       result={orders:await redactCustomerOrders(owner.user_id,provider,keys,ids(body.orders_to_redact)),carts:await clearCartContacts(owner.user_id,provider,carts)};
     } else {
-      // Todo lo que Rentia tiene del comprador sale de Tiendanube, que ya se lo entrega a la tienda.
-      // Rentia solo agrega un código anónimo, la ciudad de envío y el contacto de carritos abandonados.
+      // Todo lo que Rentia tiene del comprador sale de la plataforma, que ya se lo entrega a la tienda.
+      // Rentia solo agrega un código seudónimo, la ciudad de envío y el contacto de carritos abandonados.
       externalId=text(record(body.data_request).id)||null;
       const counts=await countCustomerData(owner.user_id,provider,keys,ids(body.orders_requested),ids(body.checkouts_requested));
       result={...counts,cartContacts:carts.length};
       // La tienda es quien le responde al comprador: se le avisa por mail con lo que tiene Rentia.
-      await notify(owner.user_id,'customer_data_request',externalId||new Date().toISOString(),account=>customerDataRequestEmail({ownerName:account.owner_name,storeName:storeName(account),requestId:externalId,orders:counts.orders,carts:counts.carts,cartContacts:carts.length}));
+      await notify(owner.user_id,'customer_data_request',externalId||new Date().toISOString(),account=>customerDataRequestEmail({ownerName:account.owner_name,storeName:storeName(account),requestId:externalId,orders:counts.orders,carts:counts.carts,cartContacts:carts.length,provider}));
     }
   }
   await recordPrivacyRequest({provider:provider,storeId,userId:owner.user_id,kind,externalId,result});

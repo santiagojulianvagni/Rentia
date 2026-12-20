@@ -53,7 +53,7 @@ export const gananciaRealPage: FeaturePageData = {
     ['¿Las comisiones son las reales?', 'En Mercado Libre, sí: es el cargo que informa por cada venta. En Tiendanube con Pago Nube usamos el cargo que informa Tiendanube; si todavía no llegó y es un pago en una cuota, lo calculamos con la tarifa pública de tu plan y lo marcamos como estimado. En Shopify y en otros medios de pago, como transferencia, usamos la regla que cargues. Si falta la comisión de una venta, te lo marcamos.'],
     ['¿La ganancia de cada orden incluye la publicidad?', 'No. Se muestra antes de publicidad, porque un anuncio no se puede asignar a una sola venta. La publicidad y los gastos fijos se restan una vez del total del período, y ahí ves la ganancia neta.'],
     ['¿Qué pasa con las ventas sin cobrar o reembolsadas?', 'Las que todavía no se cobraron o se cancelaron no suman. Una venta reembolsada deja de contar como venta y queda "por conciliar"; en Mercado Libre podés confirmar si el cliente se quedó con el producto o si nunca se envió, y qué cargos te retuvieron, para registrar la pérdida.'],
-    ['¿Rentia cambia algo en mi tienda?', 'No. Rentia solo lee tus ventas y tus cuentas de publicidad: nunca cambia precios, stock ni campañas. Tampoco reemplaza a tu contador; es una lectura para decidir mejor.'],
+    ['¿Rentia cambia algo en mi tienda?', 'No cambia productos, precios, stock ni campañas: Rentia lee tus ventas y tus cuentas de publicidad. Tampoco reemplaza a tu contador; es una lectura para decidir mejor.'],
   ],
   more: ['estado-de-resultados', 'flujo-de-caja', 'productos'],
   close: { title: 'Dejá de mirar solo la facturación.', text: 'Conectá tu tienda y en minutos ves cuánto te queda de cada venta.' },

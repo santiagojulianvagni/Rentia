@@ -39,7 +39,7 @@ test('a new account is asked for its store, then gets exactly one organization',
   assert.equal(first.status,409);
   assert.equal((await first.json()).error,'store_required');
 
-  const created=await post({name:'Ana Pérez',store:'Casa Norte',phone:''});
+  const created=await post({name:'Ana Pérez',store:'Casa Norte',phone:'',acceptTerms:true});
   assert.equal(created.status,200);
   const body=await created.json();
   assert.equal(body.organizationId,'org_1');
@@ -125,7 +125,7 @@ test('F31: bootstrap rejects a malformed body before calling Clerk, and is throt
 test('F32: a new store organization is created with the trial seat limit',async()=>{
   const {driver}=await createTestDatabase();setDatabase(driver);
   globalThis.__clerk={userId:'user_seats',orgId:null,created:[]};
-  const created=await post({name:'Ana',store:'Casa Sur'});
+  const created=await post({name:'Ana',store:'Casa Sur',acceptTerms:true});
   assert.equal(created.status,200);
   assert.equal(globalThis.__clerk.limits.org_1,2);
 });
@@ -134,7 +134,7 @@ test('F32: a new store organization is created with the trial seat limit',async(
 test('the store setup keeps the typed category and a valid CUIT, which the invoicer then suggests',async()=>{
   const {pg,driver}=await createTestDatabase();setDatabase(driver);
   globalThis.__clerk={userId:'user_profile',orgId:null,created:[]};
-  const created=await post({name:'Ana',store:'Casa Mascota',category:'otro',categoryDetail:'Mascotas',monthlyOrders:'1000-5000',taxCondition:'responsable_inscripto',cuit:'30-71966908-1'});
+  const created=await post({name:'Ana',store:'Casa Mascota',category:'otro',categoryDetail:'Mascotas',monthlyOrders:'1000-5000',taxCondition:'responsable_inscripto',cuit:'30-71966908-1',acceptTerms:true});
   assert.equal(created.status,200);
   const row=(await pg.query('SELECT user_id,business_category,business_category_detail,monthly_orders,tax_condition,cuit FROM accounts')).rows[0];
   assert.deepEqual({...row,user_id:undefined},{user_id:undefined,business_category:'otro',business_category_detail:'Mascotas',monthly_orders:'1000-5000',tax_condition:'responsable_inscripto',cuit:'30719669081'});
@@ -144,7 +144,7 @@ test('the store setup keeps the typed category and a valid CUIT, which the invoi
   // Un CUIT con el dígito verificador mal no se guarda.
   const second=await createTestDatabase();setDatabase(second.driver);
   globalThis.__clerk={userId:'user_profile_2',orgId:null,created:[]};
-  const bad=await post({name:'Bea',store:'Otra',cuit:'30-71966908-2'});
+  const bad=await post({name:'Bea',store:'Otra',cuit:'30-71966908-2',acceptTerms:true});
   assert.equal(bad.status,200);
   const rows=(await second.pg.query('SELECT store_name,cuit FROM accounts')).rows;
   assert.deepEqual(rows.map(item=>({...item})),[{store_name:'Otra',cuit:null}]);

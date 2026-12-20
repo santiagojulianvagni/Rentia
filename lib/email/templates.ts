@@ -2,6 +2,8 @@
 // armado con tablas y estilos en línea, que es lo que respetan Gmail, Outlook y Apple Mail.
 // Cada plantilla devuelve asunto, HTML y texto plano.
 
+import { getPlan } from '../plans';
+
 export const APP_URL='https://www.rentiaapp.com';
 export type Email={subject:string;html:string;text:string};
 
@@ -59,6 +61,9 @@ ${layout.note?`<p style="margin:0;font-size:13px;line-height:1.55;color:${COLORS
 }
 
 const PLAN_URL=`${APP_URL}/panel?section=plan`;
+// Lo que incluye el plan Gratis, tomado de los planes para que el mail no quede desactualizado.
+const FREE=getPlan('free');
+const freePlanRows=():Array<[string,string]>=>[['Órdenes por mes',`Hasta ${FREE.orders}`],['Historial visible',FREE.history],['Usuarios',String(FREE.users)]];
 
 export function trialEndingEmail(input:{ownerName:string|null;storeName:string;daysLeft:number;trialEndsAt:string}):Email {
   const when=input.daysLeft<=1?'mañana':`en ${input.daysLeft} días`;
@@ -68,7 +73,7 @@ export function trialEndingEmail(input:{ownerName:string|null;storeName:string;d
     blocks:[
       {kind:'p',text:`La prueba gratis de ${input.storeName} termina el ${longDate(input.trialEndsAt)}. Para seguir viendo la ganancia real de tu tienda sin límites, elegí el plan que mejor te queda.`},
       {kind:'list',items:['Ganancia real de cada venta y producto','Publicidad, envíos y comisiones en un solo lugar','Alertas, cashflow y resumen semanal']},
-      {kind:'box',tone:'info',title:'Si no elegís un plan',text:'Pasás al plan Gratis: hasta 100 órdenes por mes y los últimos 12 meses de historial. No perdés ningún dato.'},
+      {kind:'box',tone:'info',title:'Si no elegís un plan',text:`Pasás al plan Gratis: hasta ${FREE.orders} órdenes por mes y los últimos ${FREE.historyMonths} meses de historial. No perdés ningún dato.`},
     ],
     cta:{label:'Elegir mi plan',url:PLAN_URL},
     note:'Pagás con Mercado Pago, en pesos, y te podés dar de baja cuando quieras desde la app.',
@@ -81,7 +86,7 @@ export function trialEndedEmail(input:{ownerName:string|null;storeName:string}):
     eyebrow:'Tu prueba gratis',title:'Terminó tu prueba gratis',greeting:hello(input.ownerName),
     blocks:[
       {kind:'p',text:`La prueba de ${input.storeName} terminó y tu cuenta pasó al plan Gratis. Tus datos están intactos.`},
-      {kind:'rows',rows:[['Órdenes por mes','Hasta 50'],['Historial visible','Últimos 12 meses'],['Usuarios','1']]},
+      {kind:'rows',rows:freePlanRows()},
       {kind:'p',text:'Cuando quieras volver a tener todo, elegís un plan y se activa en el momento.'},
     ],
     cta:{label:'Ver los planes',url:PLAN_URL},
@@ -120,13 +125,17 @@ export function paymentFailedEmail(input:{ownerName:string|null;storeName:string
   })};
 }
 
-export function subscriptionCanceledEmail(input:{ownerName:string|null;storeName:string;planName:string;until:string|null}):Email {
+// refund: devolución de la baja de un plan anual (los meses usados se cobran a precio mensual).
+export function subscriptionCanceledEmail(input:{ownerName:string|null;storeName:string;planName:string;until:string|null;refund?:{amount:number;currency:string;provider:string}|null}):Email {
+  const refund=input.refund&&input.refund.amount>0?input.refund:null;
+  const refundAmount=refund?(refund.currency==='USD'?`USD ${new Intl.NumberFormat('es-AR',{maximumFractionDigits:2}).format(refund.amount)}`:pesos(refund.amount)):'';
   return {subject:'Confirmamos tu baja de Rentia',...render({
     preheader:input.until?`No se te va a cobrar más. Tenés el plan ${input.planName} hasta el ${longDate(input.until)}.`:'No se te va a cobrar más.',
     eyebrow:'Baja confirmada',title:'Tu baja está confirmada',greeting:hello(input.ownerName),
     blocks:[
       {kind:'p',text:`Diste de baja el plan ${input.planName} de ${input.storeName}. No se te va a cobrar más.`},
       {kind:'box',tone:'ok',title:input.until?`Seguís con ${input.planName} hasta el ${longDate(input.until)}`:'Tus datos quedan guardados',text:'Después pasás al plan Gratis y tu información sigue disponible. Si cambiás de idea, volvés a elegir un plan cuando quieras.'},
+      ...(refund?[{kind:'box' as const,tone:'info' as const,title:`Te devolvemos ${refundAmount}`,text:refund.provider==='shopify'?'Es lo que no usaste del plan anual: los meses usados se cobran a precio mensual. La devolución la hacemos nosotros por Shopify dentro de los 10 días hábiles y te avisamos por mail.':'Es lo que no usaste del plan anual: los meses usados se cobran a precio mensual. Va a la misma tarjeta con la que pagaste: la hacemos dentro de los 10 días hábiles y después Mercado Pago tarda unos días en acreditarla.'}]:[]),
       {kind:'p',text:'Si te diste de baja dentro de los 10 días de tu primera contratación, podés pedir el reintegro total desde la página de baja del servicio.'},
     ],
     cta:{label:'Ver mi cuenta',url:PLAN_URL},
@@ -140,20 +149,24 @@ export function planExpiredEmail(input:{ownerName:string|null;storeName:string})
     eyebrow:'Tu plan',title:'Pasaste al plan Gratis',greeting:hello(input.ownerName),
     blocks:[
       {kind:'p',text:`El plan pago de ${input.storeName} terminó y la cuenta pasó al plan Gratis. No se borró ningún dato.`},
-      {kind:'rows',rows:[['Órdenes por mes','Hasta 50'],['Historial visible','Últimos 12 meses'],['Usuarios','1']]},
+      {kind:'rows',rows:freePlanRows()},
     ],
     cta:{label:'Volver a un plan',url:PLAN_URL},
   })};
 }
 
-export function customerDataRequestEmail(input:{ownerName:string|null;storeName:string;requestId:string|null;orders:number;carts:number;cartContacts:number}):Email {
-  return {subject:'Un comprador pidió sus datos (Tiendanube)',...render({
+// Lo manda Tiendanube o Shopify. Solo de Tiendanube se guarda el contacto de los carritos abandonados.
+export function customerDataRequestEmail(input:{ownerName:string|null;storeName:string;requestId:string|null;orders:number;carts:number;cartContacts:number;provider?:'tiendanube'|'shopify'}):Email {
+  const platform=input.provider==='shopify'?'Shopify':'Tiendanube';
+  const rows:Array<[string,string]>=[['Órdenes de ese comprador en Rentia',String(input.orders)],['Carritos abandonados pedidos',String(input.carts)]];
+  if(platform==='Tiendanube')rows.push(['Carritos con su contacto guardado',String(input.cartContacts)]);
+  return {subject:`Un comprador pidió sus datos (${platform})`,...render({
     preheader:'Te contamos qué datos de ese comprador tiene Rentia.',
     eyebrow:'Privacidad',title:'Un comprador pidió sus datos',greeting:hello(input.ownerName),
     blocks:[
-      {kind:'p',text:`Tiendanube nos avisó que un comprador de ${input.storeName} pidió conocer sus datos personales${input.requestId?` (pedido ${input.requestId})`:''}. Como responsable de la tienda, sos quien le responde.`},
-      {kind:'rows',rows:[['Órdenes de ese comprador en Rentia',String(input.orders)],['Carritos abandonados pedidos',String(input.carts)],['Carritos con su contacto guardado',String(input.cartContacts)]]},
-      {kind:'p',text:'Todo lo que Rentia guarda sale de tu Tiendanube. Además del detalle de esas órdenes, Rentia solo agrega un código anónimo de cliente, la ciudad de envío y, en los carritos, el contacto que dejó el comprador (se borra a los 90 días).'},
+      {kind:'p',text:`${platform} nos avisó que un comprador de ${input.storeName} pidió conocer sus datos personales${input.requestId?` (pedido ${input.requestId})`:''}. Como responsable de la tienda, sos quien le responde.`},
+      {kind:'rows',rows},
+      {kind:'p',text:platform==='Tiendanube'?'Todo lo que Rentia guarda sale de tu Tiendanube. Además del detalle de esas órdenes, Rentia solo agrega un código seudónimo de cliente, la ciudad de envío y, en los carritos, el contacto que dejó el comprador (se borra a los 90 días).':'Todo lo que Rentia guarda sale de tu Shopify. Además del detalle de esas órdenes, Rentia solo agrega un código seudónimo de cliente y la ciudad de envío.'},
     ],
     cta:{label:'Ver Clientes en Rentia',url:`${APP_URL}/panel?section=clientes`},
     note:'Si necesitás que te mandemos el detalle completo, respondé este mail.',
@@ -181,6 +194,21 @@ export function withdrawalInternalEmail(input:{code:string;name:string;email:str
       {kind:'rows',rows:[['Código',input.code],['Nombre',input.name],['Email',input.email],['Tienda',input.store||'—'],['Cuenta en Rentia',input.accountFound?'Sí, asociada':'No encontrada'],['Motivo',input.reason||'—']]},
       {kind:'box',tone:'warn',title:'Qué hacer',text:'Si la contratación tiene 10 días corridos o menos: dar de baja la suscripción, devolver el total en Mercado Pago y responderle al comprador con el código.'},
     ],
+  })};
+}
+
+// Aviso interno: una devolución espera la aprobación de un dueño en /admin.
+export function refundInternalEmail(input:{id:number;email:string;store:string|null;provider:string;reason:string;paid:number;refund:number;currency:string;monthsUsed:number|null}):Email {
+  const money=(value:number)=>input.currency==='USD'?`USD ${new Intl.NumberFormat('es-AR',{maximumFractionDigits:2}).format(value)}`:pesos(value);
+  const manual=input.provider==='shopify';
+  return {subject:`[Devolución] ${money(input.refund)} · ${input.email}`,...render({
+    preheader:'Hay una devolución para revisar en el panel de administración.',
+    eyebrow:'Interno',title:'Devolución para aprobar',greeting:input.reason==='withdrawal'?'Se resolvió un pedido del botón de arrepentimiento.':'Una tienda dio de baja su plan anual.',
+    blocks:[
+      {kind:'rows',rows:[['Devolución',`#${input.id}`],['Email',input.email],['Tienda',input.store||'—'],['Cobrado',money(input.paid)],['A devolver',money(input.refund)],...(input.monthsUsed?[['Meses usados',String(input.monthsUsed)] as [string,string]]:[])]},
+      {kind:'box',tone:'warn',title:'Qué hacer',text:manual?'Se paga por Shopify: hacé la devolución en Shopify Partners y marcala como devuelta a mano en /admin, dentro de los 10 días hábiles.':'Entrá a /admin, en Devoluciones, y aprobala dentro de los 10 días hábiles. Si Mercado Pago ya no la permite, devolvé a mano y marcala.'},
+    ],
+    cta:{label:'Abrir administración',url:`${APP_URL}/admin`},
   })};
 }
 

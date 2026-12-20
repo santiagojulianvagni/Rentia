@@ -1,6 +1,6 @@
-import { applyPlanChange, applyPreapprovalStatus, clearPendingPlanChange, findSubscriptionByPendingChange, findSubscriptionByPreapproval, getAccount, getIntegrationCredentials, getIntegrations, getOrCreateSubscription, recordError, SANDBOX_BLOCKING_CHANNELS, savePendingCheckout, savePendingPlanChange, type SubscriptionRecord } from '../db/database';
+import { applyPlanChange, applyPreapprovalStatus, cancelSubscription, clearPendingPlanChange, findSubscriptionByPendingChange, findSubscriptionByPreapproval, getAccount, getIntegrationCredentials, getIntegrations, getOrCreateSubscription, recordError, SANDBOX_BLOCKING_CHANNELS, savePendingCheckout, savePendingPlanChange, type SubscriptionRecord } from '../db/database';
 import { isBillingTester, paidPlanMatches } from './billing-checkout';
-import { subscriptionActiveEmail } from './email/templates';
+import { subscriptionActiveEmail, subscriptionCanceledEmail } from './email/templates';
 import { notify, storeName } from './notifications';
 import { getPlan, type RentiaPlan } from './plans';
 import { shopifyConfigured, shopifyCredentials, shopifyGraphql } from './shopify';
@@ -217,9 +217,18 @@ export async function cancelShopifyCharge(userId:string,chargeId:string) {
 }
 
 // Al desinstalar la app, Shopify cancela el cobro solo: se anota igual que una baja (el plan
-// sigue hasta el final del período ya pagado).
+// sigue hasta el final del período ya pagado). Con un plan anual es una baja anual como la del panel:
+// acceso hasta el final del mes en curso, devolución de los meses que quedan (a mano, por Shopify) y mail.
 export async function shopifyUninstalledBilling(userId:string) {
   const subscription=await getOrCreateSubscription(userId);
   if(subscription?.provider!=='shopify'||!subscription.provider_subscription_id||subscription.provider_status==='cancelled')return null;
-  return applyPreapprovalStatus(userId,{status:'cancelled',nextPaymentDate:null});
+  const {annualCancelInfo,createAnnualCancelRefund}=await import('./billing-refunds');
+  const annual=await annualCancelInfo(subscription).catch(()=>null);
+  const updated=await applyPreapprovalStatus(userId,{status:'cancelled',nextPaymentDate:null});
+  if(!annual||!(annual.refund>0))return updated;
+  const cancelled=await cancelSubscription(userId,'shopify-uninstall',{accessUntil:annual.accessUntil});
+  if(await createAnnualCancelRefund(userId,annual)) {
+    await notify(userId,'subscription_canceled',cancelled?.canceled_at||new Date().toISOString(),account=>subscriptionCanceledEmail({ownerName:account.owner_name,storeName:storeName(account),planName:getPlan(subscription.plan_id).name,until:cancelled?.current_period_end??annual.accessUntil,refund:{amount:annual.refund,currency:annual.currency,provider:annual.provider}})).catch(()=>undefined);
+  }
+  return cancelled;
 }

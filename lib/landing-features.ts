@@ -152,9 +152,9 @@ export const landingFeatures: LandingFeature[] = [
     description: 'Quiénes te compran, desde dónde, cómo pagan y reciben, y en qué días y horarios. Además, cuánto te compra cada cliente desde su primera compra, cuántos vuelven y cuánto podés invertir para conseguir uno nuevo.',
     benefits: ['Provincias, ciudades, medios de pago y de envío.', 'Recompra y valor de vida por mes de primera compra.', 'Cuánto podés invertir para conseguir un cliente nuevo.'],
     stepsTitle: 'Tus clientes, en datos.',
-    steps: [['Conectá tu tienda', 'Rentia lee tus ventas; del cliente guarda solo un código anónimo.'], ['Mirá quién compra', 'Desde dónde, cómo paga y cuándo.'], ['Medí la recompra', 'Cuántos vuelven y cuánto dejan con el tiempo.']],
+    steps: [['Conectá tu tienda', 'Rentia lee tus ventas; del cliente guarda solo un código seudónimo.'], ['Mirá quién compra', 'Desde dónde, cómo paga y cuándo.'], ['Medí la recompra', 'Cuántos vuelven y cuánto dejan con el tiempo.']],
     insight: 'Si tus clientes vuelven, podés pagar más por conseguirlos: el valor de vida te dice cuánto.',
-    questions: [['¿Guardan datos personales?', 'No guardamos nombre ni mail: solo un código anónimo para saber si alguien volvió a comprar.'], ['¿Desde cuándo cuenta?', 'Desde el historial que importamos al conectar, hasta 12 meses.'], ['¿Sirve para Mercado Libre?', 'Sí, con los datos que Mercado Libre informa.']],
+    questions: [['¿Guardan datos personales?', 'Para medir la recompra usamos un código seudónimo, sin nombre ni mail. El contacto de los carritos abandonados de Tiendanube se guarda cifrado y se borra a los 90 días.'], ['¿Desde cuándo cuenta?', 'Desde el historial que importamos al conectar, hasta 12 meses.'], ['¿Sirve para Mercado Libre?', 'Sí, con los datos que Mercado Libre informa.']],
     visual: { title: 'Clientes · últimos 90 días', badge: 'Recompra', rows: [['Clientes nuevos', '842', 'cyan'], ['Volvieron a comprar', '18 %', 'ok'], ['Valor de vida a 90 días', '$ 61.400'], ['Provincia que más compra', 'Buenos Aires · 46 %']], foot: ['Podés invertir por cliente nuevo', 'hasta $ 18.900', 'ok'] },
   },
   {

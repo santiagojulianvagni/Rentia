@@ -84,6 +84,7 @@ export default function Invitacion() {
           {error&&<p className="formError" role="alert">{error}</p>}
           {!checking&&!busy&&invitations.length>0&&<button className="invitationSwitch" onClick={()=>signOut({redirectUrl:returnUrl})}>No es mi cuenta · cambiar correo</button>}
         </div>}
+        <p className="authLegal">Al unirte vas a aceptar los <Link href="/terminos" target="_blank">Términos</Link> y la <Link href="/privacidad" target="_blank">Política de privacidad</Link>.</p>
       </div>
     </section>
   </main>;

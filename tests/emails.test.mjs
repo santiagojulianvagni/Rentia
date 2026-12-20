@@ -101,3 +101,16 @@ test('withdrawal requests are linked to the account by email and limited per con
   assert.equal((await database.createWithdrawalRequest({code:'ARR-2',name:'Otro',email:'otro@x.com',store:null,reason:null,ipHash:'h'})).userId,null);
   assert.equal(await database.countRecentWithdrawals('h',new Date(Date.now()-3600000).toISOString()),2);
 });
+
+test('the free plan rows follow the plans and the data request names the platform that sent it',async()=>{
+  const {getPlan}=await import('../lib/plans.ts');
+  const limit=`Hasta ${getPlan('free').orders}`;
+  for(const email of [templates.trialEndedEmail({ownerName:'Ana',storeName:'Casa'}),templates.planExpiredEmail({ownerName:'Ana',storeName:'Casa'})])
+    assert.ok(email.text.includes(limit)&&!email.text.includes('Hasta 50'),email.subject);
+  const tiendanube=templates.customerDataRequestEmail({ownerName:'Ana',storeName:'Casa',requestId:'456',orders:2,carts:1,cartContacts:1});
+  assert.match(tiendanube.subject,/\(Tiendanube\)/);assert.match(tiendanube.text,/Tiendanube nos avisó/);assert.match(tiendanube.text,/contacto guardado/);
+  const shopify=templates.customerDataRequestEmail({ownerName:'Ana',storeName:'Casa',requestId:'456',orders:2,carts:1,cartContacts:0,provider:'shopify'});
+  assert.match(shopify.subject,/\(Shopify\)/);assert.match(shopify.text,/Shopify nos avisó/);
+  assert.ok(!shopify.text.includes('Tiendanube')&&!shopify.text.includes('contacto guardado'),'a Shopify request never mentions Tiendanube or cart contacts');
+  assert.match(shopify.text,/código seudónimo/);
+});

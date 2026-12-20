@@ -73,7 +73,7 @@ export default function FeaturePage({ page }: { page: FeaturePageData }) {
       <h2>{page.close.title}</h2>
       <p>{page.close.text}</p>
       <div className="pnCtas"><Link className="button" href="/registro">Probar 14 días gratis <ArrowRight aria-hidden="true"/></Link><a className="pnGhost" href="mailto:hola@rentiaapp.com"><Mail aria-hidden="true"/>Escribinos</a></div>
-      <small><Lock aria-hidden="true"/>Sin tarjeta · Rentia solo lee tus datos</small>
+      <small><Lock aria-hidden="true"/>Sin tarjeta · Rentia no cambia tus precios, stock ni campañas</small>
     </section>
     <SiteFooter/>
   </main>;

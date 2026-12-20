@@ -233,10 +233,20 @@ export async function processShopifyWebhook(shop:string,topic:string,payload:Unk
   }
 }
 
+// Lo único que se guarda de un aviso: lo que lee el reintento (la tienda, el tema, el número de la
+// orden o del producto y el cobro de Rentia). Los datos del comprador que trae el aviso no se guardan.
+export function storedShopifyNotice(shop:string,topic:string,payload:UnknownRecord) {
+  const kept:UnknownRecord={};
+  if(payload.id!==undefined&&payload.id!==null)kept.id=payload.id;
+  const chargeId=record(payload.app_subscription).admin_graphql_api_id;
+  if(topic==='app_subscriptions/update'&&chargeId!==undefined&&chargeId!==null)kept.app_subscription={admin_graphql_api_id:chargeId};
+  return JSON.stringify({shop,topic,payload:kept});
+}
+
 export async function handleShopifyWebhook(rawBody:string,shop:string,topic:string,deliveryId:string|null) {
   const payload=record(JSON.parse(rawBody));
   const owner=await getIntegrationUser('shopify',shop);
-  const registration=await registerWebhookEvent({provider:'shopify',eventKey:`shopify:${deliveryId||crypto.randomUUID()}`,userId:owner?.user_id||null,storeId:shop,eventType:topic,resourceId:text(payload.id)||null,payloadJson:JSON.stringify({shop,topic,payload})});
+  const registration=await registerWebhookEvent({provider:'shopify',eventKey:`shopify:${deliveryId||crypto.randomUUID()}`,userId:owner?.user_id||null,storeId:shop,eventType:topic,resourceId:text(payload.id)||null,payloadJson:storedShopifyNotice(shop,topic,payload)});
   if(!registration.claimed)return {duplicate:true,topic};
   try {
     const result=await processShopifyWebhook(shop,topic,payload);
@@ -248,7 +258,7 @@ export async function handleShopifyWebhook(rawBody:string,shop:string,topic:stri
   }
 }
 
-async function retryFailedShopifyWebhooks(userId:string,limit=20) {
+export async function retryFailedShopifyWebhooks(userId:string,limit=20) {
   const queued=await getRetryableWebhookEvents('shopify',userId,limit);
   let recovered=0,failed=0;
   for(const queuedEvent of queued.results){

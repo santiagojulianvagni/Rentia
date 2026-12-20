@@ -56,9 +56,10 @@ test('questions use the daily quota of the plan, failures do not count and usage
   assert.deepEqual(status,{available:true,visible:true,limit:10,remaining:10});
 
   const first=await assistant.askAssistant(owner,{question:'¿Cuánto gané?',history:[{role:'user',text:'hola'},{role:'assistant',text:'¡Hola!'}],lang:'en'},deps);
-  assert.deepEqual(first,{ok:true,answer:'Ganaste **$ 10**.',remaining:9,limit:10});
+  assert.deepEqual({...first,chatId:typeof first.chatId},{ok:true,answer:'Ganaste **$ 10**.',remaining:9,limit:10,chatId:'string',title:'¿Cuánto gané?',saved:true});
   assert.equal(calls[0].snapshot,'# Tienda: Casa Norte');
-  assert.equal(calls[0].history.length,2);
+  // La conversación que manda el navegador no se usa: un chat nuevo va sin historia.
+  assert.equal(calls[0].history.length,0);
   assert.match(calls[0].languageNote,/English/);
   const row=(await pg.query("SELECT questions,cost_micros,cache_read_tokens FROM ai_usage WHERE user_id='a' AND day='2026-12-16'")).rows[0];
   assert.deepEqual({...row,cost_micros:Number(row.cost_micros),cache_read_tokens:Number(row.cache_read_tokens)},{questions:1,cost_micros:14_800,cache_read_tokens:4000});
@@ -172,4 +173,50 @@ test('daily alerts: free plan gets none, a second tab waits and a failure retrie
   assert.deepEqual(await alertsModule.dailyAlerts(owner,{lang:'en'},{...deps,claude:async()=>({alerts:alertsModule.cleanAlerts(sampleAlerts),usage})}),{visible:false});
   const later=await alertsModule.dailyAlerts(owner,{lang:'en'},{...deps,now:new Date('2026-12-16T15:40:00Z'),claude:async()=>({alerts:alertsModule.cleanAlerts(sampleAlerts),usage})});
   assert.equal(later.alerts.length,2);
+});
+
+test('with Renti turned off in the store nothing is built or sent, and stored alerts are not served',async()=>{
+  const pg=await setup('pro');
+  await pg.query(`INSERT INTO ai_daily_alerts (user_id,day,lang,status,alerts,created_at,updated_at) VALUES ('a','2026-12-16','es','ready',$1,'2026-12-16T12:00:00Z','2026-12-16T12:00:00Z')`,[JSON.stringify(sampleAlerts.alerts)]);
+  await pg.query("UPDATE accounts SET ai_enabled=false WHERE user_id='a'");
+  let called=0,built=0;
+  const deps={env:ENV,now:NOW,snapshot:async()=>{built++;return 'x';},claude:async()=>{called++;return {text:'ok',alerts:[],usage,refused:false};}};
+  assert.deepEqual(await assistant.askAssistant(owner,{question:'hola'},deps),{ok:false,error:'disabled'});
+  assert.deepEqual(await assistant.assistantStatus(owner,ENV,NOW),{available:false,visible:false,limit:50,remaining:0,disabled:true});
+  assert.deepEqual(await alertsModule.dailyAlerts(owner,{lang:'es'},deps),{visible:false});
+  assert.equal(called,0);assert.equal(built,0);
+  // No se reservó cupo.
+  assert.equal((await pg.query("SELECT count(*)::int AS n FROM ai_usage WHERE user_id='a'")).rows[0].n,0);
+});
+
+test('only the owner or an admin can turn Renti off; turning it off deletes stored alerts',async()=>{
+  const pg=await setup('pro');
+  await pg.query(`INSERT INTO ai_daily_alerts (user_id,day,lang,status,alerts,created_at,updated_at) VALUES ('a','2026-12-16','es','ready','[]','2026-12-16T12:00:00Z','2026-12-16T12:00:00Z'),('a','2026-12-15','en','ready','[]','2026-12-15T12:00:00Z','2026-12-15T12:00:00Z'),('otra','2026-12-16','es','ready','[]','2026-12-16T12:00:00Z','2026-12-16T12:00:00Z')`);
+  assert.deepEqual(await assistant.assistantSwitch(owner,ENV),{offered:true,enabled:true,canManage:true});
+  const member={...owner,role:'member',clerkUserId:'user_m',email:'m@example.invalid'};
+  assert.deepEqual(await assistant.setAssistantEnabled(member,false),{ok:false,error:'forbidden'});
+  assert.equal((await assistant.assistantSwitch(member,ENV)).canManage,false);
+  assert.equal(await assistant.assistantEnabled('a'),true);
+  const admin={...owner,role:'admin',clerkUserId:'user_x',email:'admin@example.invalid'};
+  assert.deepEqual(await assistant.setAssistantEnabled(admin,false),{ok:true,enabled:false});
+  const account=(await pg.query("SELECT ai_enabled,ai_updated_by,ai_updated_at FROM accounts WHERE user_id='a'")).rows[0];
+  assert.equal(account.ai_enabled,false);assert.equal(account.ai_updated_by,'admin@example.invalid');assert.ok(account.ai_updated_at);
+  assert.deepEqual((await pg.query("SELECT user_id FROM ai_daily_alerts ORDER BY user_id")).rows,[{user_id:'otra'}]);
+  // Se vuelve a prender y Renti responde otra vez.
+  assert.deepEqual(await assistant.setAssistantEnabled(owner,true),{ok:true,enabled:true});
+  assert.equal((await assistant.askAssistant(owner,{question:'hola'},{env:ENV,now:NOW,snapshot:async()=>'x',claude:async()=>({text:'ok',usage,refused:false})})).ok,true);
+  // Una tienda sin cuenta queda apagada.
+  assert.equal(await assistant.assistantEnabled('nadie'),false);
+});
+
+test('alerts that finish after Renti was turned off are not stored nor served',async()=>{
+  const pg=await setup('pro');
+  // Se apaga mientras Claude arma los avisos: no se guardan y no se muestran.
+  const deps={env:ENV,now:NOW,snapshot:async()=>'x',claude:async()=>{await assistant.setAssistantEnabled(owner,false);return {alerts:alertsModule.cleanAlerts(sampleAlerts),usage};}};
+  assert.deepEqual(await alertsModule.dailyAlerts(owner,{lang:'es'},deps),{visible:false});
+  assert.equal((await pg.query("SELECT count(*)::int AS n FROM ai_daily_alerts WHERE user_id='a'")).rows[0].n,0);
+  // Al prenderlo de nuevo el mismo día se arman de cero.
+  await assistant.setAssistantEnabled(owner,true);
+  const fresh=await alertsModule.dailyAlerts(owner,{lang:'es'},{...deps,claude:async()=>({alerts:alertsModule.cleanAlerts(sampleAlerts),usage})});
+  assert.equal(fresh.visible,true);assert.equal(fresh.alerts.length,2);
 });

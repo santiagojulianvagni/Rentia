@@ -51,7 +51,7 @@ export const despachosMercadoLibrePage: FeaturePageData = {
   faq: [
     ['¿Viene incluido en mi plan?', 'Sí. Despachos de Mercado Libre está en todos los planes, también en el Gratis. Los planes cambian según la cantidad de órdenes y de personas del equipo, no por funciones.'],
     ['¿Qué tengo que configurar?', 'Solo conectar tu cuenta de Mercado Libre. Los avisos llegan al mail de tu cuenta de Rentia.'],
-    ['¿Rentia despacha o imprime las etiquetas por mí?', 'No. Rentia solo lee tus ventas y envíos: te muestra qué despachar y para cuándo. La etiqueta y el despacho los seguís haciendo en Mercado Libre.'],
+    ['¿Rentia despacha o imprime las etiquetas por mí?', 'No. Rentia lee tus ventas y envíos: te muestra qué despachar y para cuándo. La etiqueta y el despacho los seguís haciendo en Mercado Libre.'],
     ['¿Aparecen las ventas de Full?', 'No, porque las despacha Mercado Libre desde su depósito y no tenés un plazo que cumplir.'],
     ['¿Cada cuánto se actualiza?', 'Con cada aviso que manda Mercado Libre y en una revisión diaria. En el panel, "atrasada" y "vence hoy" se recalculan cada minuto con la hora actual.'],
     ['¿Los límites de reputación sirven para cualquier país?', 'Los límites que usamos para decirte cuánto te queda son los de Mercado Libre Argentina. Tu color y tus números los vas a ver igual.'],

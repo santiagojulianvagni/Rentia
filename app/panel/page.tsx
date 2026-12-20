@@ -31,6 +31,8 @@ import { MeliDispatchSection, dispatchBadge, useMeliOps } from '../../components
 import { campaignMargins, campaignProfits, brandBreakEven, productBreakEvens } from '../../lib/campaign-profit';
 import dynamic from 'next/dynamic';
 import { confirmDialog } from '../../components/panel/rp-confirm';
+import TermsGate from '../../components/panel/terms-gate';
+import type { TermsStatus } from '../../lib/terms-acceptance';
 import { sectionSlug, sectionFromSlug, sectionLoading, RpRing, ProductCosts, MeliBilling, ShippingCommissionSettings, Cashflow, Imports, Invoicing, WeeklySummary, UtmTools, AbandonedCarts, LifetimeValue, Customers, SalesEvents, CampaignProfit, NavItem, overviewSections, operationSections, configurationSections, accountSections, sections, periodOptions, Integration, ProductAnalyticsRow, MetaAdsData, Dashboard, CostRule, SubscriptionData, OrderQuota, DisplayCurrency, DisplayLanguage, CustomDateRange, DashboardLayoutConfig, defaultDashboardLayout, ExchangeRates, PreferencesContext, locales, AccessContext, usePreferences, useT, useMoney, analyticsQuery, inclusiveRangeDays, previousDateRange, defaultDateRange, parseCost, automaticSyncLabel, ComingSoonSection } from './shared';
 import '../report-details.css';
 import '../order-review.css';
@@ -45,6 +47,7 @@ const LaunchSimulator=dynamic(()=>import('../../components/panel/launch-simulato
 const MeliPriceSimulator=dynamic(()=>import('../../components/panel/meli-price-simulator'),{loading:sectionLoading});
 const MetaCreatives=dynamic(()=>import('../../components/panel/meta-creatives'),{loading:sectionLoading});
 const AskRentia=dynamic(()=>import('../../components/panel/ask-rentia'));
+const RentiSettings=dynamic(()=>import('../../components/panel/renti-settings'));
 const IncomeStatement=dynamic(()=>import('../../components/panel/income-statement'),{loading:sectionLoading});
 const AchievementsPage=dynamic(()=>import('../../components/panel/achievements-page'),{loading:sectionLoading});
 const TeamSection=dynamic(()=>import('./sections/team').then(module=>module.TeamSection),{loading:sectionLoading});
@@ -106,6 +109,9 @@ function PanelApp() {
   const t=useT();
   const {currency,language,rates,rateSource,setCurrency,setLanguage}=usePreferences();
   const [store,setStore]=useState('Tu tienda');
+  const [terms,setTerms]=useState<TermsStatus|null>(null);
+  // Términos sin aceptar y obligatorios: el panel queda inerte detrás del aviso (sin foco, sin Ctrl K).
+  const termsBlocking=Boolean(terms?.mustAccept&&!terms.accepted);
   const [accessRole,setAccessRole]=useState<'owner'|'admin'|'member'|null>(null);
   const managementRef=useRef(false);
   // Permisos por área: el menú muestra solo lo que ve y "puede editar" depende de la sección abierta.
@@ -499,9 +505,10 @@ function PanelApp() {
     const accountReady=fetch('/api/account').then(async response=>{
       if (response.status===401) { window.location.href='/onboarding'; return; }
       if(!response.ok)throw new Error('account');
-      const data=await response.json() as {user?:{role:string};permissions?:Permissions;account?:{email?:string;store_name?:string}};
+      const data=await response.json() as {user?:{role:string};permissions?:Permissions;account?:{email?:string;store_name?:string};terms?:TermsStatus};
       if (!data.account||data.account.email?.endsWith('@rentia.invalid')) { window.location.href='/onboarding'; return; }
       setStore(data.account.store_name||'Tu tienda');
+      setTerms(data.terms??null);
       const role=data.user?.role;
       setAccessRole(role==='owner'||role==='admin'?role:'member');
       const granted=data.permissions??effectivePermissions(role==='owner'||role==='admin'?role:'member',null);
@@ -655,7 +662,7 @@ function PanelApp() {
   const paletteItems=[...visibleItems(sections).map(item=>({label:t(item.label),hint:accountSections.includes(item)?'cuenta':configurationSections.includes(item)?'configuración':operationSections.includes(item)?'operación':'resumen',run:()=>selectSection(item.id)})),
     ...(canManage?[{label:'Actualizar datos de Tiendanube',hint:'acción',run:()=>void runSync()},{label:'Personalizar dashboard',hint:'acción',run:()=>{selectSection('resumen');setDashboardEditorOpen(true);}}]:[])].filter(item=>item.label.toLowerCase().includes(paletteQuery.toLowerCase()));
 
-  return <AccessContext.Provider value={canManage}><div className="p-root p-glass" onKeyDown={event=>{if(event.key==='Escape'){closeMenus();setPaletteOpen(false);}}}><div className={`p-app ${sidebarCollapsed?'p-collapsed':''} ${mobileNavOpen?'p-navOpen':''}`}>
+  return <AccessContext.Provider value={canManage}><div className="p-root p-glass" onKeyDown={event=>{if(event.key==='Escape'){closeMenus();setPaletteOpen(false);}}}><div className={`p-app ${sidebarCollapsed?'p-collapsed':''} ${mobileNavOpen?'p-navOpen':''}`} inert={termsBlocking||undefined}>
     <aside className="p-side">
       <div className="p-sideTop"><a className="p-brand" href="/panel?section=resumen" title="Rentia"><img src="/favicon.svg" alt=""/><span className="p-brandName"><span>Rentia</span><small>{store}{planLabel?` · ${planLabel}`:''}</small></span></a><button type="button" className="p-iconBtn p-hideSm" onClick={toggleSidebar} aria-label={sidebarCollapsed?'Expandir menú':'Contraer menú'} title={sidebarCollapsed?'Expandir menú':'Contraer menú'}><PanelLeft className="p-i" aria-hidden="true"/></button><button type="button" className="p-iconBtn p-mobileClose" onClick={()=>setMobileNavOpen(false)} aria-label="Cerrar navegación"><X className="p-i" aria-hidden="true"/></button></div>
       <nav className="p-navScroll" aria-label="Navegación principal">{navGroups.map(([group,items,collapsible])=><div key={group}>{collapsible?<button type="button" className="p-navGroup p-navToggle" aria-expanded={settingsOpen} onClick={()=>{if(sidebarCollapsed){setSidebarCollapsed(false);window.localStorage.setItem('rentia-sidebar-collapsed','0');setSettingsOpen(true);}else setSettingsOpen(current=>!current);}}>{group}<ChevronDown aria-hidden="true"/></button>:<div className="p-navGroup">{group}</div>}<div className={`p-navList ${collapsible&&!settingsOpen?'p-closed':''}`}>{items.map(item=>{const Icon=item.icon;const count=navCount[item.id];return <button type="button" key={item.id} className={`p-navItem ${active===item.id?'p-on':''}`} onClick={()=>selectSection(item.id)} title={t(item.label)} aria-current={active===item.id?'page':undefined}><Icon className="p-i" aria-hidden="true" strokeWidth={1.9}/><span className="p-navLabel">{t(item.label)}</span>{item.badge?<span className="p-navBadge">{t(item.badge)}</span>:count?<span className="p-navCount">{count}</span>:null}</button>;})}</div></div>)}</nav>
@@ -740,14 +747,16 @@ function PanelApp() {
         <ShippingCommissionSettings shopify={Boolean(connectedSet?.has('shopify'))} shipping={shipping} shippingMode={shippingMode} fees={fees} taxes={taxes} pagoNubePlan={pagoNubePlan} detectedPlan={detectedPlan} pagoNubePayoutDays={pagoNubePayoutDays} connected={integrations.some(item=>item.provider==='tiendanube'&&item.status==='connected')} loaded={settingsLoaded} saving={savingSettings} message={settingsState}
           onShipping={value=>{setShipping(value);setSettingsState('')}} onShippingMode={value=>{setShippingMode(value);setSettingsState('')}} onFees={value=>{setFees(value);setSettingsState('')}} onTaxes={value=>{setTaxes(value);setSettingsState('')}} onPlan={value=>{setPagoNubePlan(value);setSettingsState('')}} onPayout={value=>{setPagoNubePayoutDays(value);setSettingsState('')}} onSubmit={saveSettings}/>
         <AdvancedCostRules rules={costRules} paymentMethods={dashboard?.paymentMethods||[]} onChanged={refreshCostConfiguration}/>
+        <RentiSettings/>
       </section>
       :<ComingSoonSection eyebrow="PRÓXIMAMENTE" title="Esta sección está en desarrollo" description="Seguimos construyendo el análisis multicanal de Rentia." action="Volver al resumen" onAction={()=>selectSection('resumen')}/>}
       </fieldset>
       </main>
     </div></div>
-    <AskRentia hidden={mobileNavOpen}/>
-    {canManage&&dashboardEditorOpen&&<DashboardEditor layout={dashboardLayout} saving={savingDashboard} message={dashboardPreferenceMessage} onClose={()=>setDashboardEditorOpen(false)} onSave={layout=>void saveDashboardPreferences(layout)} onPreview={setDashboardLayout}/>}
-    {paletteOpen&&<><button type="button" className="p-scrim p-open" onClick={()=>setPaletteOpen(false)} aria-label="Cerrar búsqueda"/><div className="p-palette p-open" role="dialog" aria-label="Buscar en Rentia"><label className="p-search"><Search className="p-i" aria-hidden="true"/><input autoFocus value={paletteQuery} onChange={event=>{setPaletteQuery(event.target.value);setPaletteIndex(0);}} onKeyDown={event=>{if(event.key==='ArrowDown'){event.preventDefault();setPaletteIndex(index=>Math.min(paletteItems.length-1,index+1));}if(event.key==='ArrowUp'){event.preventDefault();setPaletteIndex(index=>Math.max(0,index-1));}if(event.key==='Enter'&&paletteItems[paletteIndex]){setPaletteOpen(false);paletteItems[paletteIndex].run();}}} placeholder="Ir a una sección o acción…"/></label><div className="p-palList">{paletteItems.map((item,index)=><button type="button" key={item.label} className={index===paletteIndex?'p-sel':''} onMouseEnter={()=>setPaletteIndex(index)} onClick={()=>{setPaletteOpen(false);item.run();}}>{item.hint==='acción'?<Sparkles className="p-i" aria-hidden="true"/>:<ArrowRight className="p-i" aria-hidden="true"/>}{item.label}<small>{item.hint}</small></button>)}{!paletteItems.length&&<div className="p-empty">Sin resultados</div>}</div></div></>}
+    <AskRentia hidden={mobileNavOpen||termsBlocking}/>
+    {terms&&<TermsGate terms={terms} onChange={setTerms}/>}
+    {canManage&&dashboardEditorOpen&&!termsBlocking&&<DashboardEditor layout={dashboardLayout} saving={savingDashboard} message={dashboardPreferenceMessage} onClose={()=>setDashboardEditorOpen(false)} onSave={layout=>void saveDashboardPreferences(layout)} onPreview={setDashboardLayout}/>}
+    {paletteOpen&&!termsBlocking&&<><button type="button" className="p-scrim p-open" onClick={()=>setPaletteOpen(false)} aria-label="Cerrar búsqueda"/><div className="p-palette p-open" role="dialog" aria-label="Buscar en Rentia"><label className="p-search"><Search className="p-i" aria-hidden="true"/><input autoFocus value={paletteQuery} onChange={event=>{setPaletteQuery(event.target.value);setPaletteIndex(0);}} onKeyDown={event=>{if(event.key==='ArrowDown'){event.preventDefault();setPaletteIndex(index=>Math.min(paletteItems.length-1,index+1));}if(event.key==='ArrowUp'){event.preventDefault();setPaletteIndex(index=>Math.max(0,index-1));}if(event.key==='Enter'&&paletteItems[paletteIndex]){setPaletteOpen(false);paletteItems[paletteIndex].run();}}} placeholder="Ir a una sección o acción…"/></label><div className="p-palList">{paletteItems.map((item,index)=><button type="button" key={item.label} className={index===paletteIndex?'p-sel':''} onMouseEnter={()=>setPaletteIndex(index)} onClick={()=>{setPaletteOpen(false);item.run();}}>{item.hint==='acción'?<Sparkles className="p-i" aria-hidden="true"/>:<ArrowRight className="p-i" aria-hidden="true"/>}{item.label}<small>{item.hint}</small></button>)}{!paletteItems.length&&<div className="p-empty">Sin resultados</div>}</div></div></>}
   </div></AccessContext.Provider>;
 }
 

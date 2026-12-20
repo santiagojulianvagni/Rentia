@@ -1,6 +1,6 @@
 // Página "Clientes y recompra" con la plantilla nueva. Los números son ilustrativos; lo que dice de
 // Rentia está revisado contra el panel (components/panel/customers.tsx, components/panel/lifetime.tsx,
-// lib/customer-insights.ts y lib/lifetime.ts): del cliente se guarda solo un código anónimo, la
+// lib/customer-insights.ts y lib/lifetime.ts): del cliente se guarda solo un código seudónimo, la
 // recompra usa Tiendanube y Shopify, y el valor de vida es facturación (se pasa a ganancia con el margen).
 import type { ReactNode } from 'react';
 import { Clock } from 'lucide-react';
@@ -54,7 +54,7 @@ export const clientesYRecompraPage: FeaturePageData = {
   faq: [
     ['¿Viene incluido en mi plan?', 'Sí. Clientes y recompra está en todos los planes, también en el Gratis. Los planes cambian según la cantidad de órdenes y de personas del equipo, no por funciones.'],
     ['¿Qué tengo que configurar?', 'Conectar tu tienda: la recompra y el perfil de clientes salen de tus ventas. Para saber cuánto podés pagar por un cliente, además necesitás tus costos cargados (para el margen) y tu publicidad conectada.'],
-    ['¿Guardan el nombre o el mail de mis clientes?', 'Para clientes y recompra, no. De cada venta guardamos solo un código anónimo del cliente, que alcanza para saber si volvió a comprar. Los carritos abandonados son aparte: ahí el contacto se guarda cifrado para que puedas escribirle, y se borra a los 90 días.'],
+    ['¿Guardan el nombre o el mail de mis clientes?', 'Para clientes y recompra, no. De cada venta guardamos solo un código seudónimo del cliente, que alcanza para saber si volvió a comprar. Los carritos abandonados son aparte: ahí el contacto se guarda cifrado para que puedas escribirle, y se borra a los 90 días.'],
     ['¿Funciona con Mercado Libre y Shopify?', 'La recompra y el valor de vida salen de Tiendanube y Shopify. Mercado Libre no informa quién compra: esas ventas cuentan en medios de pago, cuotas y horarios, pero no en recompra. Shopify, por ahora, no informa provincia, ciudad ni cuotas: esos datos salen de Tiendanube (y las cuotas, también de Mercado Libre).'],
     ['¿Desde cuándo cuenta la recompra?', 'Desde el historial que importamos al conectar tu tienda, hasta 12 meses. La "primera compra" es la primera dentro de ese historial, así que el valor real de tus clientes más viejos puede ser mayor.'],
     ['¿El valor de vida es ganancia o facturación?', 'Es facturación: lo que te compró cada cliente en total. Para compararlo con lo que costó conseguirlo, Rentia lo multiplica por tu margen antes de publicidad.'],

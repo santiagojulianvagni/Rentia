@@ -1,6 +1,9 @@
 import { z } from 'zod';
 import { getIntegrations, applyPreapprovalStatus, cancelSubscription, savePendingPlanChange, listEmailLog, getOrderQuota, getOrderUsageLast30Days, getOrCreateSubscription, listSubscriptionPayments, recordError, savePendingCheckout, saveRequestedPlan } from '../../../db/database';
-import { billingTestMode, checkoutEnabledFor, planAmountArs, syncPreapproval } from '../../../lib/billing-checkout';
+import { billingTestMode, cancelPreapprovalQuietly, checkoutEnabledFor, planAmountArs, quotePlanChange, syncPreapproval } from '../../../lib/billing-checkout';
+import { annualCancelInfo, createAnnualCancelRefund } from '../../../lib/billing-refunds';
+import { clearScheduledPlanChange } from '../../../db/billing';
+import { longDate } from '../../../lib/email/templates';
 import { billingProviderFor, createShopifyCheckout, shopifyCheckoutAccess, syncShopifyCharge, type BillingProvider } from '../../../lib/shopify-billing';
 import { createPreapproval, mercadoPagoToken } from '../../../lib/mercadopago';
 import { publicOrigin } from '../../../lib/public-origin';
@@ -12,9 +15,11 @@ import { getPlan, plansFor, recommendedPlan, RENTIA_PLANS } from '../../../lib/p
 import { requireRecentVerification } from '../../../lib/reverification';
 import { canEditArea } from '../../../server/team-permissions';
 import { TERMS_VERSION } from '../../../lib/terms';
+import { recordTermsFromRequest } from '../../../db/terms';
 import { HttpError, route } from '../../../server/http/route';
 
-type Checkout={checkoutEnabled:boolean;testMode:boolean;payerEmail:string;payments:Awaited<ReturnType<typeof listSubscriptionPayments>>;billingProvider:BillingProvider};
+// annualRefund: plan anual con devolución disponible al darse de baja (aunque el débito ya no se renueve).
+type Checkout={checkoutEnabled:boolean;testMode:boolean;payerEmail:string;payments:Awaited<ReturnType<typeof listSubscriptionPayments>>;billingProvider:BillingProvider;annualRefund:boolean};
 function serialize(userId:string,subscription:NonNullable<Awaited<ReturnType<typeof getOrCreateSubscription>>>,orders:number,canManage:boolean,quota:Awaited<ReturnType<typeof getOrderQuota>>,checkout?:Checkout) {
   const currentPlan=getPlan(subscription.plan_id);
   const recommendation=recommendedPlan(orders);
@@ -30,6 +35,10 @@ function serialize(userId:string,subscription:NonNullable<Awaited<ReturnType<typ
       planId:subscription.plan_id,
       requestedPlanId:subscription.requested_plan_id,
       pendingPlanId:subscription.pending_plan_id??null,
+      // Bajada agendada: rige desde currentPeriodEnd.
+      scheduledPlanId:subscription.scheduled_plan_id??null,
+      scheduledBillingCycle:subscription.scheduled_billing_cycle??null,
+      scheduledAmount:subscription.scheduled_amount??null,
       status:subscription.status,
       billingCycle:subscription.billing_cycle,
       trialEndsAt:subscription.trial_ends_at,
@@ -51,7 +60,7 @@ function serialize(userId:string,subscription:NonNullable<Awaited<ReturnType<typ
     termsVersion:TERMS_VERSION,
     quota,
     canManage,
-    ...(checkout||{checkoutEnabled:false,testMode:false,payerEmail:'',payments:[],billingProvider:subscription.provider==='shopify'?'shopify':'mercadopago'}),
+    ...(checkout||{checkoutEnabled:false,testMode:false,payerEmail:'',payments:[],billingProvider:subscription.provider==='shopify'?'shopify':'mercadopago',annualRefund:false}),
   };
 }
 
@@ -70,11 +79,13 @@ async function billingProvider(userId:string) {
 async function checkoutInfo(user:{id:string;email:string}):Promise<Checkout> {
   const provider=await billingProvider(user.id);
   const payments=await listSubscriptionPayments(user.id);
+  const current=await getOrCreateSubscription(user.id);
+  const annualRefund=current?((await annualCancelInfo(current).catch(()=>null))?.refund??0)>0:false;
   if(provider==='shopify') {
     const access=await shopifyCheckoutAccess(user.id).catch(()=>({enabled:false,testMode:false}));
-    return {checkoutEnabled:access.enabled,testMode:access.testMode,payerEmail:user.email,payments,billingProvider:'shopify'};
+    return {checkoutEnabled:access.enabled,testMode:access.testMode,payerEmail:user.email,payments,billingProvider:'shopify',annualRefund};
   }
-  return {checkoutEnabled:checkoutEnabledFor(user.email),testMode:billingTestMode(),payerEmail:user.email,payments,billingProvider:'mercadopago'};
+  return {checkoutEnabled:checkoutEnabledFor(user.email),testMode:billingTestMode(),payerEmail:user.email,payments,billingProvider:'mercadopago',annualRefund};
 }
 
 // Plan pago en curso con ese proveedor (vigente, con un cobro atrasado o dado de baja hasta el fin del período).
@@ -92,7 +103,7 @@ export const GET=route({},async({user})=>{
   return {...serialize(user.id,subscription,orders,manages,await getOrderQuota(user.id),await checkoutInfo(user)),emails};
 });
 
-export const POST=route({access:'manager',body:PlanBody,invalidBody:'invalid_plan'},async({user,body})=>{
+export const POST=route({access:'manager',body:PlanBody,invalidBody:'invalid_plan'},async({user,body,request})=>{
   if (body.action==='checkout') {
     // Ir a Mercado Pago (o a Shopify) a aprobar el cobro. El plan se activa recién cuando lo confirman.
     const info=await checkoutInfo(user);
@@ -101,6 +112,8 @@ export const POST=route({access:'manager',body:PlanBody,invalidBody:'invalid_pla
     const cycle=body.billingCycle==='annual'?'annual':'monthly';
     if (!plan||plan.id==='free'||plan.id==='enterprise'||!plansFor(info.billingProvider).includes(plan)) throw new HttpError(400,'invalid_plan');
     if (body.acceptTerms!==true) throw new HttpError(400,'terms_required');
+    // Queda registrado quién aceptó, qué versión y cuándo (además de la versión en la suscripción).
+    await recordTermsFromRequest(request,user,'checkout');
     if (info.billingProvider==='shopify') {
       const current=await getOrCreateSubscription(user.id);
       if (!current) throw new HttpError(404,'account_not_found');
@@ -127,13 +140,19 @@ export const POST=route({access:'manager',body:PlanBody,invalidBody:'invalid_pla
     if (!change&&current.status==='active'&&current.provider_status==='authorized') throw new HttpError(409,'already_subscribed');
     const price=await planAmountArs(plan.id,cycle);
     if (!price) throw new HttpError(503,'exchange_rate_unavailable');
+    // Cambio de plan: una subida se cobra ya, con el crédito de lo que queda del período (solo el primer
+    // cobro); una bajada empieza a cobrarse al vencimiento y recién ahí cambia el plan.
+    const quote=change?await quotePlanChange(current,plan.id,cycle):null;
+    if (change&&!quote) throw new HttpError(503,'exchange_rate_unavailable');
+    const amount=quote?quote.firstCharge:price.amount;
+    const startDate=quote?quote.startsAt:null;
     const origin=publicOrigin();
     try {
-      const preapproval=await createPreapproval({token:mercadoPagoToken(),reason:`Rentia ${plan.name} · ${cycle==='annual'?'anual':'mensual'}`,userId:user.id,payerEmail,amount:price.amount,cycle,backUrl:`${origin}/panel?section=plan&mp=volver`,notificationUrl:`${origin}/api/webhooks/mercadopago`,startDate:change&&current.current_period_end&&Date.parse(current.current_period_end)>Date.now()?new Date(current.current_period_end).toISOString():null});
+      const preapproval=await createPreapproval({token:mercadoPagoToken(),reason:`Rentia ${plan.name} · ${cycle==='annual'?'anual':'mensual'}`,userId:user.id,payerEmail,amount,cycle,backUrl:`${origin}/panel?section=plan&mp=volver`,notificationUrl:`${origin}/api/webhooks/mercadopago`,startDate});
       if (!preapproval.id||!preapproval.initPoint) throw new Error('missing_init_point');
-      if (change) await savePendingPlanChange(user.id,{planId:plan.id,cycle,subscriptionId:preapproval.id,amount:price.amount,termsVersion:TERMS_VERSION});
+      if (change) await savePendingPlanChange(user.id,{planId:plan.id,cycle,subscriptionId:preapproval.id,amount,termsVersion:TERMS_VERSION,startsAt:startDate});
       else await savePendingCheckout(user.id,{planId:plan.id,cycle,preapprovalId:preapproval.id,amount:price.amount,termsVersion:TERMS_VERSION});
-      return {ok:true,initPoint:preapproval.initPoint,amount:price.amount,rate:price.rate};
+      return {ok:true,initPoint:preapproval.initPoint,amount,rate:price.rate,...(quote?{change:{kind:quote.kind,credit:quote.credit,price:quote.price,startsAt:quote.startsAt}}:{})};
     } catch (error) {
       if (error instanceof HttpError) throw error;
       const detail=error instanceof Error?error.message:String(error);
@@ -163,6 +182,36 @@ export const POST=route({access:'manager',body:PlanBody,invalidBody:'invalid_pla
     const message=subscription?.status==='active'?`¡Listo! Tu plan ${getPlan(subscription.plan_id).name} ya está activo.`:subscription?.provider_status==='pending'?'Mercado Pago todavía no confirmó el pago. Si ya lo hiciste, se activa solo en unos minutos.':'No se completó el pago en Mercado Pago.';
     return {...serialize(user.id,subscription!,orders,true,await getOrderQuota(user.id),await checkoutInfo(user)),message};
   }
+  if (body.action==='quote') {
+    // Lo que se va a cobrar o devolver, para mostrarlo antes de confirmar. No cambia nada.
+    const current=await getOrCreateSubscription(user.id);
+    if (!current) throw new HttpError(404,'account_not_found');
+    if (body.planId===undefined) {
+      const annual=await annualCancelInfo(current);
+      return {cancel:annual&&annual.refund>0?{refund:annual.refund,currency:annual.currency,provider:annual.provider,monthsUsed:annual.monthsUsed,accessUntil:annual.accessUntil}:null};
+    }
+    const plan=RENTIA_PLANS.find(item=>item.id===body.planId);
+    const cycle=body.billingCycle==='annual'?'annual':'monthly';
+    if (!plan||plan.id==='free'||plan.id==='enterprise') throw new HttpError(400,'invalid_plan');
+    if (!paidPeriod(current,'mercadopago')) return {change:null};
+    const quote=await quotePlanChange(current,plan.id,cycle);
+    if (!quote) throw new HttpError(503,'exchange_rate_unavailable');
+    return {change:{kind:quote.kind,price:quote.price,credit:quote.credit,firstCharge:quote.firstCharge,startsAt:quote.startsAt,cycle,currency:'ARS'}};
+  }
+  if (body.action==='undo_change') {
+    // Deshacer una bajada agendada: se cancela su débito en Mercado Pago. El débito del plan actual ya
+    // se había cancelado (Mercado Pago no permite reactivarlo): el plan sigue hasta el vencimiento.
+    const current=await getOrCreateSubscription(user.id);
+    if (!current?.scheduled_subscription_id) throw new HttpError(409,'no_scheduled_change');
+    try { await cancelProviderSubscription({user_id:user.id,provider:'mercadopago',provider_subscription_id:current.scheduled_subscription_id}); }
+    catch { throw new HttpError(502,'provider_cancel_failed'); }
+    await clearScheduledPlanChange(user.id,current.scheduled_subscription_id);
+    const subscription=await applyPreapprovalStatus(user.id,{status:'cancelled',nextPaymentDate:null});
+    const orders=await getOrderUsageLast30Days(user.id);
+    const name=getPlan(current.plan_id).name;
+    const until=current.current_period_end?` hasta el ${longDate(current.current_period_end)}`:' hasta el final del período pagado';
+    return {...serialize(user.id,subscription!,orders,true,await getOrderQuota(user.id),await checkoutInfo(user)),message:`Listo, cancelamos el cambio a ${getPlan(current.scheduled_plan_id).name}. Seguís con ${name}${until}. Para seguir con ${name} después, elegilo de nuevo acá.`};
+  }
   if (body.action==='cancel') {
     // Doble resguardo contra una baja sin querer: confirmación escrita y verificación de identidad reciente.
     if (body.confirmation!=='DAR DE BAJA') throw new HttpError(400,'confirmation_required');
@@ -171,21 +220,45 @@ export const POST=route({access:'manager',body:PlanBody,invalidBody:'invalid_pla
     const current=await getOrCreateSubscription(user.id);
     if (!current) throw new HttpError(404,'account_not_found');
     if (current.provider==='complimentary') throw new HttpError(409,'complimentary_plan');
+    // Plan anual vigente: se cobran los meses usados a precio mensual y el resto se devuelve
+    // (con aprobación de Rentia). El acceso sigue hasta el final del mes en curso del plan.
+    const annual=await annualCancelInfo(current);
+    const refunding=annual&&annual.refund>0?annual:null;
     if (current.status==='active'||current.status==='past_due') {
+      if (current.provider==='mercadopago') {
+        // Una bajada agendada se cobraría al vencimiento: se cancela primero. Un cambio que espera
+        // aprobación también (si falla, queda registrado y no frena la baja).
+        if (current.scheduled_subscription_id) {
+          try { await cancelProviderSubscription({user_id:user.id,provider:'mercadopago',provider_subscription_id:current.scheduled_subscription_id}); }
+          catch { throw new HttpError(502,'provider_cancel_failed'); }
+        }
+        await cancelPreapprovalQuietly(user.id,current.pending_subscription_id,'/api/subscription cancel');
+      }
       let cancelled=false;
-      try { cancelled=(await cancelProviderSubscription(current)).cancelled; }
-      catch { throw new HttpError(502,'provider_cancel_failed'); }
+      // El débito del plan actual ya está cancelado si había una bajada agendada.
+      if (current.provider==='mercadopago'&&current.provider_status==='cancelled') cancelled=true;
+      else {
+        try { cancelled=(await cancelProviderSubscription(current)).cancelled; }
+        catch { throw new HttpError(502,'provider_cancel_failed'); }
+      }
       // Mercado Pago ya canceló: se anota enseguida, sin esperar su aviso, así no se le vuelve a ajustar el precio.
       if (cancelled) await applyPreapprovalStatus(user.id,{status:'cancelled',nextPaymentDate:null});
     }
-    const subscription=await cancelSubscription(user.id,user.clerkUserId||user.email);
+    const subscription=await cancelSubscription(user.id,user.clerkUserId||user.email,{accessUntil:refunding?.accessUntil??null});
     if (!subscription) throw new HttpError(404,'account_not_found');
+    if (refunding) await createAnnualCancelRefund(user.id,refunding);
     if (current.status==='active'||current.status==='past_due') {
-      await notify(user.id,'subscription_canceled',subscription.canceled_at||new Date().toISOString(),account=>subscriptionCanceledEmail({ownerName:account.owner_name,storeName:storeName(account),planName:getPlan(current.plan_id).name,until:subscription.current_period_end??null}));
+      await notify(user.id,'subscription_canceled',subscription.canceled_at||new Date().toISOString(),account=>subscriptionCanceledEmail({ownerName:account.owner_name,storeName:storeName(account),planName:getPlan(current.plan_id).name,until:subscription.current_period_end??null,refund:refunding?{amount:refunding.refund,currency:refunding.currency,provider:refunding.provider}:null}));
     }
     const orders=await getOrderUsageLast30Days(user.id);
-    const message=current.status==='active'||current.status==='past_due'
-      ?`Listo, te diste de baja. No se te va a cobrar más y seguís con ${getPlan(current.plan_id).name} hasta el final del período pagado.`
+    const planName=getPlan(current.plan_id).name;
+    const refundText=refunding?(refunding.currency==='USD'?`USD ${new Intl.NumberFormat('es-AR',{maximumFractionDigits:2}).format(refunding.refund)}`:`$ ${new Intl.NumberFormat('es-AR',{maximumFractionDigits:0}).format(refunding.refund)}`):'';
+    const message=refunding
+      ?(refunding.provider==='shopify'
+        ?`Listo, te diste de baja. Seguís con ${planName} hasta el ${longDate(refunding.accessUntil)} y te devolvemos ${refundText} por Shopify dentro de los 10 días hábiles.`
+        :`Listo, te diste de baja. Seguís con ${planName} hasta el ${longDate(refunding.accessUntil)} y te devolvemos ${refundText} a la misma tarjeta dentro de los 10 días hábiles.`)
+      :current.status==='active'||current.status==='past_due'
+      ?`Listo, te diste de baja. No se te va a cobrar más y seguís con ${planName} hasta el final del período pagado.`
       :'Listo, quitamos el plan que habías elegido. No se realizó ni se realizará ningún cobro.';
     return {...serialize(user.id,subscription,orders,true,await getOrderQuota(user.id),await checkoutInfo(user)),message};
   }
@@ -193,6 +266,7 @@ export const POST=route({access:'manager',body:PlanBody,invalidBody:'invalid_pla
   const billingCycle=body.billingCycle==='annual'?'annual':'monthly';
   if (!plan||plan.id==='free'||!plansFor(await billingProvider(user.id)).includes(plan)) throw new HttpError(400,'invalid_plan');
   if (body.acceptTerms!==true) throw new HttpError(400,'terms_required');
+  await recordTermsFromRequest(request,user,'plan_choice');
   // Guardar una preferencia es solo para quien todavía no paga. Con un plan pago en curso o un pago
   // esperando aprobación, cambiar de plan pasa siempre por el checkout (y se activa lo que se paga).
   const current=await getOrCreateSubscription(user.id);

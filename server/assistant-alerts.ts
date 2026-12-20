@@ -4,7 +4,7 @@ import { recordError } from '../db/database';
 import { argentinaDay } from '../lib/local-date';
 import { monthlyBudgetMicros, type Usage } from '../lib/assistant-limits';
 import type { RentiaUser } from '../lib/session';
-import { ASSISTANT_MODEL, assistantConfigured, budgetReached, canUseAssistant, LANGUAGE, monthSpendMicros, openFor, planKey, recordUsage, type Env } from './assistant';
+import { ASSISTANT_MODEL, assistantConfigured, assistantEnabled, budgetReached, canUseAssistant, LANGUAGE, monthSpendMicros, openFor, planKey, recordUsage, type Env } from './assistant';
 import { cachedSnapshot } from './assistant-snapshot';
 
 // "Renti te avisa": una vez por día, la IA lee el resumen de la tienda y elige las 3 cosas más
@@ -104,7 +104,8 @@ const parseAlerts=(value:unknown)=>cleanAlerts({alerts:typeof value==='string'?J
 
 export async function dailyAlerts(user:RentiaUser,input:{lang?:unknown},deps:{env?:Env;now?:Date;claude?:AlertsCall;snapshot?:(userId:string)=>Promise<string>}={}):Promise<DailyAlertsResult> {
   const env=deps.env??process.env,now=deps.now??new Date();
-  if (!assistantConfigured(env)||!openFor(user,env)||!await canUseAssistant(user)) return {visible:false};
+  // Antes de claim(): apagado en la tienda, tampoco se muestran los avisos ya guardados.
+  if (!assistantConfigured(env)||!openFor(user,env)||!await assistantEnabled(user.id)||!await canUseAssistant(user)) return {visible:false};
   if (await planKey(user.id,now.getTime())==='free') return {visible:false};
   const lang=typeof input.lang==='string'&&input.lang.slice(0,2) in LANGUAGE?input.lang.slice(0,2):'es';
   const day=argentinaDay(now.toISOString());
@@ -114,7 +115,11 @@ export async function dailyAlerts(user:RentiaUser,input:{lang?:unknown},deps:{en
     if (taken.row?.status==='pending') return {visible:true,pending:true};
     return {visible:false};
   }
-  const finish=async(status:'ready'|'failed',alerts:DailyAlert[]|null)=>database().prepare('UPDATE ai_daily_alerts SET status=?,alerts=?,updated_at=? WHERE user_id=? AND day=? AND lang=?').bind(status,alerts?JSON.stringify(alerts):null,now.toISOString(),user.id,day,lang).run();
+  // Si Renti se apagó mientras se generaban, no se guardan: se borra la fila (en el mismo pedido).
+  const finish=async(status:'ready'|'failed',alerts:DailyAlert[]|null)=>{
+    await database().prepare('UPDATE ai_daily_alerts SET status=?,alerts=?,updated_at=? WHERE user_id=? AND day=? AND lang=? AND EXISTS (SELECT 1 FROM accounts WHERE accounts.user_id=ai_daily_alerts.user_id AND accounts.ai_enabled)').bind(status,alerts?JSON.stringify(alerts):null,now.toISOString(),user.id,day,lang).run();
+    await database().prepare('DELETE FROM ai_daily_alerts WHERE user_id=? AND NOT EXISTS (SELECT 1 FROM accounts WHERE accounts.user_id=? AND accounts.ai_enabled)').bind(user.id,user.id).run();
+  };
   const budget=monthlyBudgetMicros(env.RENTIA_AI_MONTHLY_BUDGET_USD),spent=await monthSpendMicros(day.slice(0,7));
   if (spent>=budget) { await budgetReached(day.slice(0,7),spent,budget,env); await finish('failed',null); return {visible:false}; }
   try {
@@ -122,6 +127,7 @@ export async function dailyAlerts(user:RentiaUser,input:{lang?:unknown},deps:{en
     const result=await (deps.claude??callClaude)({snapshot,languageNote:LANGUAGE[lang]});
     await recordUsage(user.id,day,result.usage);
     await finish('ready',result.alerts);
+    if (!await assistantEnabled(user.id)) return {visible:false};
     return {visible:true,pending:false,day,alerts:result.alerts};
   } catch (error) {
     await finish('failed',null).catch(()=>undefined);

@@ -55,7 +55,7 @@ export const resumenSemanalYAlertasPage: FeaturePageData = {
     ['¿Qué alertas hay?', 'Campañas activas que pierden plata, productos que pierden, SKU sin costo, margen bajo o en caída, ventas en caída, stock que se termina, despachos de Mercado Libre atrasados o que vencen hoy, cambios en el envío gratis de Mercado Libre, pagos de importaciones, una conexión que falló y, desde la segunda semana del mes, si a este ritmo no cubrís tus gastos fijos.'],
     ['¿Me llegan todas las alertas por mail?', 'No. Por mail llegan el resumen de los lunes, si lo activás, los despachos de Mercado Libre y los pagos de importaciones. Las demás alertas las ves en la campana del panel. El resumen lo apagás cuando quieras.'],
     ['¿Le llega a mi equipo?', 'Los mails llegan a la casilla del propietario de la cuenta. Las alertas de la campana las ve el equipo en el panel, y cada persona las marca como vistas u ocultas por su cuenta. Si la situación cambia, vuelven a aparecer.'],
-    ['¿Rentia hace algo solo cuando salta una alerta?', 'No. Rentia solo lee tus datos: te avisa y te lleva a la sección para mirarlo, pero la decisión es tuya. Nunca pausa campañas ni cambia precios o stock.'],
+    ['¿Rentia hace algo solo cuando salta una alerta?', 'No. Rentia te avisa y te lleva a la sección para mirarlo, pero la decisión es tuya. Nunca pausa campañas ni cambia precios o stock.'],
   ],
   more: ['publicidad', 'inventario', 'despachos-mercado-libre'],
   close: { title: 'Que tus números te avisen a vos.', text: 'Conectá tu tienda, elegí tus límites y empezá cada semana sabiendo qué revisar.' },

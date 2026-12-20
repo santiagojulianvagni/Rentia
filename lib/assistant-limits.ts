@@ -27,7 +27,8 @@ export function monthlyBudgetMicros(value:string|undefined) {
 }
 
 export type HistoryTurn={role:'user'|'assistant';text:string};
-// La conversación que manda el navegador: solo texto, alternando, recortada y sin turnos vacíos.
+// Los últimos mensajes del chat guardado (se leen de la base, no del navegador): solo texto, alternando,
+// recortados y sin turnos vacíos.
 export function cleanHistory(value:unknown):HistoryTurn[] {
   if (!Array.isArray(value)) return [];
   const turns:HistoryTurn[]=[];

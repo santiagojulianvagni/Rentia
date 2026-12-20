@@ -50,7 +50,7 @@ export const productosPage: FeaturePageData = {
     ['¿Qué pasa si no cargué el costo de un producto?', 'Lo marcamos como "falta el costo" y su ganancia queda provisoria, a la vista. Nunca lo escondemos en el total.'],
     ['¿Puedo ver variantes, como talle o color?', 'Sí. Cada variante tiene su SKU, su costo y sus ventas.'],
     ['¿La ganancia por producto incluye la publicidad?', 'No: se muestra antes de publicidad, porque un anuncio no siempre se puede asignar a un solo producto. Para eso cada producto tiene su ROAS de equilibrio: cuánto tiene que vender por cada peso de publicidad para no perder plata.'],
-    ['¿Mis datos están seguros?', 'Rentia solo lee tus datos: nunca cambia precios, stock ni campañas. Las conexiones van cifradas y cada tienda ve solo lo suyo.'],
+    ['¿Mis datos están seguros?', 'Rentia lee tus datos; no cambia productos, precios, stock ni campañas. Las conexiones van cifradas y cada tienda ve solo lo suyo.'],
   ],
   more: ['inventario', 'publicidad', 'simulador-de-precio'],
   close: { title: 'Dejá de adivinar qué producto te conviene.', text: 'Conectá tu tienda y en minutos ves la ganancia real de cada producto.' },
