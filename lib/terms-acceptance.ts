@@ -4,7 +4,8 @@ import { argentinaDay } from './local-date';
 // Desde qué día rige la versión vigente de los Términos y la Política de privacidad (día argentino,
 // AAAA-MM-DD). Con un cambio importante se avisa con 30 días: quien aceptó una versión anterior
 // puede posponer la aceptación hasta esta fecha; después, tiene que aceptar para seguir.
-export const TERMS_EFFECTIVE_AT='2027-01-19';
+// La versión 2026-12-19 rige desde el 20/12/2026 (sin clientes todavía, no hizo falta el aviso de 30 días).
+export const TERMS_EFFECTIVE_AT='2026-12-20';
 
 export type TermsSource='onboarding'|'panel'|'checkout'|'plan_choice';
 export type TermsStatus={version:string;effectiveAt:string;accepted:boolean;mustAccept:boolean;previouslyAccepted:boolean};
