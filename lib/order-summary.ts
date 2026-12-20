@@ -10,7 +10,9 @@ export async function summarizeOrders(source:AsyncIterable<AnalyticsOrder>,setti
   const fixedTotal=calculateFixedAdditionalCosts(paidTotals.revenue,days,rules,periodEnd);
   const totals={orders:0,revenue:0,productCost:0,shipping:0,commissions:0,taxes:0,additional:0,refundLoss:0,fixed:fixedTotal};
   const channels=new Map<string,SalesChannelTotals>();
-  const timeline=new Map<string,{date:string;orders:number;storeRevenue:number;externalRevenue:number;profit:number;adSpend:number;operatingCosts:number}>();
+  // adsDeducted y fixedCosts: la publicidad y los gastos fijos que ya se restaron de profit ese día (el gráfico principal
+  // los usa para mostrar la cuenta: antes de publicidad − publicidad − gastos fijos = ganancia real).
+  const timeline=new Map<string,{date:string;orders:number;storeRevenue:number;externalRevenue:number;profit:number;adSpend:number;operatingCosts:number;adsDeducted?:number;fixedCosts?:number}>();
   const channelTimelines=new Map<string,typeof timeline>();
   const postSaleOrders:Array<{provider:string;externalOrderId:string;date:string;total:number;currency:string;refundAmount:number|null;state:string}>=[];
   let openClaims=0,refundOrders=0,refundPending=0,claimsUnchecked=0;
@@ -65,7 +67,7 @@ export async function summarizeOrders(source:AsyncIterable<AnalyticsOrder>,setti
     for(let index=0;index<days;index++){
       const date=argentinaDay(new Date(start+index*dayMs).toISOString());
       const point=timeline.get(date)||{date,orders:0,storeRevenue:0,externalRevenue:0,profit:0,adSpend:0,operatingCosts:0};
-      point.profit-=perDay;point.operatingCosts+=perDay;timeline.set(date,point);
+      point.profit-=perDay;point.operatingCosts+=perDay;point.fixedCosts=(point.fixedCosts||0)+perDay;timeline.set(date,point);
     }
   }
   const dimension=(key:keyof typeof dimensions)=>({complete:dimensions[key].complete,total:totals.orders,missing:totals.orders-dimensions[key].complete,percent:totals.orders?Math.round(dimensions[key].complete/totals.orders*100):0});

@@ -62,23 +62,23 @@ export async function dashboardPayload(userId:string,url:URL) {
   }
   for(const row of meta.daily) {
     const date=String(row.date),point=timelineMap.get(date)||{date,orders:0,storeRevenue:0,externalRevenue:0,profit:0,adSpend:0,operatingCosts:0};
-    point.adSpend+=Number(row.spend||0);if(adSpendComparable)point.profit-=Number(row.spend||0);timelineMap.set(date,point);
+    point.adSpend+=Number(row.spend||0);if(adSpendComparable){point.profit-=Number(row.spend||0);point.adsDeducted=(point.adsDeducted||0)+Number(row.spend||0);}timelineMap.set(date,point);
   }
   const totalRevenue=revenue+externalRevenue,totalOrders=paidOrders+externalOrders,netRevenue=revenue-shipping-commissions-taxes;
   for(const row of meliAds.daily) {
     if(!meliAdsComparable)continue;
-    const date=row.date,point=timelineMap.get(date)||{date,orders:0,storeRevenue:0,externalRevenue:0,profit:0,adSpend:0,operatingCosts:0};point.adSpend+=row.spend;point.profit-=row.spend;timelineMap.set(date,point);
+    const date=row.date,point=timelineMap.get(date)||{date,orders:0,storeRevenue:0,externalRevenue:0,profit:0,adSpend:0,operatingCosts:0};point.adSpend+=row.spend;point.profit-=row.spend;point.adsDeducted=(point.adsDeducted||0)+row.spend;timelineMap.set(date,point);
     const series=summary.channelTimelines.mercadolibre||(summary.channelTimelines.mercadolibre=[]),channelPoint=series.find(p=>p.date===date);
     if(channelPoint){channelPoint.adSpend+=row.spend;channelPoint.profit-=row.spend;}else series.push({date,orders:0,storeRevenue:0,externalRevenue:0,profit:-row.spend,adSpend:row.spend,operatingCosts:0});
   }
   summary.channelTimelines.mercadolibre?.sort((a,b)=>a.date.localeCompare(b.date));
   for(const row of tiktok.daily) {
     if(!tiktokAdsComparable)continue;
-    const point=timelineMap.get(row.date)||{date:row.date,orders:0,storeRevenue:0,externalRevenue:0,profit:0,adSpend:0,operatingCosts:0};point.adSpend+=row.spend;point.profit-=row.spend;timelineMap.set(row.date,point);
+    const point=timelineMap.get(row.date)||{date:row.date,orders:0,storeRevenue:0,externalRevenue:0,profit:0,adSpend:0,operatingCosts:0};point.adSpend+=row.spend;point.profit-=row.spend;point.adsDeducted=(point.adsDeducted||0)+row.spend;timelineMap.set(row.date,point);
   }
   for(const row of google.daily) {
     if(!googleAdsComparable)continue;
-    const point=timelineMap.get(row.date)||{date:row.date,orders:0,storeRevenue:0,externalRevenue:0,profit:0,adSpend:0,operatingCosts:0};point.adSpend+=row.spend;point.profit-=row.spend;timelineMap.set(row.date,point);
+    const point=timelineMap.get(row.date)||{date:row.date,orders:0,storeRevenue:0,externalRevenue:0,profit:0,adSpend:0,operatingCosts:0};point.adSpend+=row.spend;point.profit-=row.spend;point.adsDeducted=(point.adsDeducted||0)+row.spend;timelineMap.set(row.date,point);
   }
   const localLabels=new Map(locals.channels.map(channel=>[channel.provider,channel.label]));
   const channels=[...salesChannels([...summary.channels,...locals.channels],integrations.results).map(row=>localLabels.has(row.provider)?{...row,label:localLabels.get(row.provider)!}:row).map(row=>row.provider==='mercadolibre'?{...row,profitBeforeAds:row.profit,profit:row.profit===null?null:row.profit-(meliAdsComparable?meliAdSpend:0),adSpend:meliAdsComparable?meliAdSpend:undefined,adsCoverage:meliAdsComparable&&meliAds.coverage.complete}:row),{provider:'external',label:'Facturación externa',orders:externalOrders,revenue:externalRevenue,netRevenue:externalRevenue,profit:null,aov:externalOrders?externalRevenue/externalOrders:0,costCoverage:false}];

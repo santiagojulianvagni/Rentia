@@ -161,3 +161,65 @@ test('new panel texts have English and Portuguese translations',async()=>{
   }
   assert.equal(translateText(en,'Gana bien por encima de tu equilibrio: ROAS 2,4x contra 1,6x. Dejó $ 1.000 de ganancia estimada en los últimos 7 días.'),'Well above your break-even: ROAS 2.4x vs 1.6x. It left $ 1.000 of estimated profit in the last 7 days.');
 });
+
+test('the daily timeline carries the fixed costs it subtracts, so the main chart can show the whole account',async()=>{
+  async function* source(orders){for(const order of orders)yield order;}
+  const order=(id,day,total)=>({provider:'tiendanube',external_order_id:id,source_created_at:`2026-12-${day}T15:00:00Z`,payment_status:'paid',status:'open',total,product_cost:total*.4,item_count:1,missing_product_costs:0,payment_method:'transferencia',source_shipping_cost:100,currency:'ARS'});
+  const orders=[order('1','10',1000),order('2','10',2500),order('3','12',4000)];
+  const rules=[{id:1,category:'additional',name:'Alquiler',match_value:null,calculation:'fixed_monthly',amount:31000,percentage:0,starts_at:null,ends_at:null,enabled:1}];
+  const summary=await summarizeOrders(source(orders),costSettings({commission_percent:3,tax_percent:3}),rules,30,{orders:3,revenue:7500},true,new Date('2026-12-15T03:00:00Z'));
+  assert.equal(summary.quality.completeOrders,3);
+  const beforeAds=new Map();
+  for(const point of Object.values(summary.channelTimelines).flat())beforeAds.set(point.date,(beforeAds.get(point.date)||0)+point.profit);
+  const points=[...summary.timeline.values()];
+  assert.equal(points.length,30,'los gastos fijos se reparten en todos los días del período');
+  for(const point of points)assert.ok(Math.abs(point.profit+(point.adsDeducted||0)+(point.fixedCosts||0)-(beforeAds.get(point.date)||0))<1e-6,point.date);
+  assert.ok(Math.abs(points.reduce((sum,point)=>sum+(point.fixedCosts||0),0)-summary.totals.fixed)<1e-6);
+  assert.ok(summary.totals.fixed>0);
+});
+
+test('the new main chart texts have English and Portuguese translations',async()=>{
+  const {readFile}=await import('node:fs/promises');
+  const {buildDictionary,translateText}=await import('../lib/ui-translate.ts');
+  const en=buildDictionary('en',JSON.parse(await readFile(new URL('../lib/i18n/ui-en.json',import.meta.url),'utf8')));
+  const pt=buildDictionary('pt',JSON.parse(await readFile(new URL('../lib/i18n/ui-pt.json',import.meta.url),'utf8')));
+  for(const source of ['Antes de publicidad','− Publicidad','− Gastos fijos','Ganancia real','Pérdida','Pérdida del mes','Otros ajustes','Color: lo que dejan las ventas antes de publicidad y gastos fijos','Línea: lo que te queda (ganancia real)']){
+    assert.ok(translateText(en,source),`${source} en inglés`);
+    assert.ok(translateText(pt,source),`${source} en portugués`);
+  }
+  assert.equal(translateText(en,'− Publicidad'),'− Advertising');
+});
+
+test('main chart: the yellow bar measures exactly advertising plus fixed costs, from the line up',async()=>{
+  const {deductionBar,heroRange}=await import('../lib/hero-chart-math.ts');
+  // Canal con más devoluciones que ganancia: los colores se cortan en $ 0, pero la raya mide la cuenta del detalle.
+  const refunds={profit:-1200,ads:500,fixed:300};
+  assert.deepEqual(deductionBar(refunds),{from:-1200,to:-400});
+  // Ventas sin costos cargados y sin publicidad ni gastos fijos: no se resta nada, no hay raya.
+  assert.equal(deductionBar({profit:8000,ads:0,fixed:0}),null);
+  assert.equal(deductionBar(undefined),null);
+  const normal={profit:3000,ads:1500,fixed:500};
+  const bar=deductionBar(normal);
+  assert.equal(bar.to-bar.from,normal.ads+normal.fixed);
+  assert.equal(bar.to,normal.profit+normal.ads+normal.fixed,'termina en "antes de publicidad"');
+  // La escala deja lugar para "antes de publicidad" aunque los colores queden más abajo.
+  const {max,min}=heroRange([4000,1000],[normal,{profit:9000,ads:2000,fixed:1000}]);
+  assert.ok(max>=12000);
+  assert.equal(min,0);
+  assert.deepEqual(heroRange([],[]),{min:0,max:1.1});
+  const losses=heroRange([0,0],[refunds,{profit:-500,ads:0,fixed:500}]);
+  assert.ok(losses.min<=-1200&&losses.max>losses.min);
+});
+
+test('main chart: a period with only losses still draws the line instead of the empty message',async()=>{
+  const {hasHeroPlot}=await import('../lib/hero-chart-math.ts');
+  assert.equal(hasHeroPlot(30,false,Array(30).fill(-1000)),true,'solo gastos fijos o publicidad: se ve la pérdida');
+  assert.equal(hasHeroPlot(30,false,Array(30).fill(0)),false);
+  assert.equal(hasHeroPlot(30,false,[]),false,'facturación u órdenes sin ventas');
+  assert.equal(hasHeroPlot(1,true,[-1000]),false,'un solo punto no alcanza para una curva');
+  assert.equal(hasHeroPlot(30,true,[]),true);
+  const {readFile}=await import('node:fs/promises');
+  const chart=await readFile(new URL('../app/panel/sections/hero-chart.tsx',import.meta.url),'utf8');
+  assert.match(chart,/\{plotted\?<svg/);
+  assert.match(chart,/min<0&&plotted&&<span className="p-heroZero/,'la marca de $ 0 solo aparece con el gráfico');
+});

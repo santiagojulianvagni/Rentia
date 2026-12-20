@@ -219,6 +219,21 @@
 .p-root.p-glass .p-heroTip span i{width:8px;height:8px;border-radius:50%;flex-shrink:0}
 .p-root.p-glass .p-heroTip span b{margin-left:auto;color:#fff;padding-left:12px;white-space:nowrap;flex-shrink:0}
 .p-root.p-glass .p-heroTipReal{border-top:1px solid rgba(255,255,255,.1);padding-top:5px;margin-top:2px}
+/* Leyenda (color = antes de publicidad, línea = ganancia real), línea de $ 0 y la cuenta del período en el detalle. */
+.p-root.p-glass .p-heroLegend{display:flex;flex-wrap:wrap;gap:6px 16px;margin-left:auto;font-size:12px;color:#8fa1b0}
+.p-root.p-glass .p-heroLegend>span{display:inline-flex;align-items:center;gap:7px}
+.p-root.p-glass .p-heroLegendArea{width:14px;height:10px;border-radius:3px;background:linear-gradient(#4f8cff,#ffd23f);flex-shrink:0}
+.p-root.p-glass .p-heroLegendLine{width:16px;height:2px;border-radius:2px;background:rgba(255,255,255,.9);flex-shrink:0}
+.p-root.p-glass .p-heroZero{position:absolute;left:4px;transform:translateY(-120%);font-size:10.5px;color:#8fa1b0;pointer-events:none}
+.p-root.p-glass .p-heroTip.p-heroTipAccount{z-index:5;min-width:min(250px,calc(100% - 16px))}
+.p-root.p-glass .p-heroTip .p-heroTipOther i{background:rgba(255,255,255,.35)}
+.p-root.p-glass .p-heroTip .p-heroTipSum{margin-top:2px;padding-top:5px;border-top:1px solid rgba(255,255,255,.12);color:#fff}
+.p-root.p-glass .p-heroTip .p-heroTipMinus{color:#c3d0da}
+.p-root.p-glass .p-heroTip .p-heroTipMinus b{color:#ffb3b3}
+.p-root.p-glass .p-heroTipAccount .p-heroTipReal{font-weight:600;color:#fff}
+.p-root.p-glass .p-heroTipAccount .p-heroTipReal i{width:16px;height:2px;border-radius:2px;background:#fff}
+.p-root.p-glass .p-heroTipAccount .p-heroTipReal b{color:#2fe0c0}
+.p-root.p-glass .p-heroTipAccount .p-heroTipLoss i{background:#ff6b6b}.p-root.p-glass .p-heroTipAccount .p-heroTipLoss b{color:#ff6b6b}
 .p-root.p-glass .p-heroAxis{position:relative;height:16px;font-size:11px;color:#6f8291;margin-top:-6px}
 .p-root.p-glass .p-heroAxis span{position:absolute;top:0;white-space:nowrap}
 @media (max-width:560px){
@@ -226,7 +241,8 @@
   .p-root.p-glass .p-heroTabs{flex:1;justify-content:space-between}
   .p-root.p-glass .p-heroTabs button{padding:6px 8px;font-size:12px}
   .p-root.p-glass .p-heroPlot{height:200px}
-  .p-root.p-glass .p-heroNote{margin-left:0}
+  .p-root.p-glass .p-heroNote,.p-root.p-glass .p-heroLegend{margin-left:0}
+  .p-root.p-glass .p-heroTip.p-heroTipAccount{gap:3px;padding:8px 10px}
   .p-root.p-glass .p-heroOptions{right:0;min-width:230px}
 }
 @media (prefers-reduced-motion:reduce){.p-root.p-glass .p-heroPlot svg path,.p-root.p-glass .p-heroOptions{animation:none}}

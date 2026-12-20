@@ -22,6 +22,13 @@ test('the landing demo dashboard adds up: revenue minus every cost is the profit
   assert.equal(sum(timeline,point=>point.storeRevenue),m.revenue);
   assert.equal(sum(timeline,point=>point.orders),m.orders);
   assert.ok(Math.abs(sum(timeline,point=>point.profit)-m.profit)<1);
+  // Cada día: ganancia real + publicidad descontada + gastos fijos = ganancia de los canales antes de publicidad.
+  for(const point of timeline){
+    const channels=Object.values(demo.dashboard.channelTimelines).flat().filter(row=>row.date===point.date);
+    assert.ok(Math.abs(point.profit+point.adsDeducted+point.fixedCosts-sum(channels,row=>row.profit+row.adSpend))<1e-6,point.date);
+  }
+  assert.ok(Math.abs(sum(timeline,point=>point.adsDeducted)-m.totalAdSpend)<1e-6);
+  assert.ok(Math.abs(sum(timeline,point=>point.fixedCosts)-m.fixedCosts)<1);
   const stores=demo.dashboard.channels.filter(row=>row.provider!=='external');
   assert.equal(sum(stores,row=>row.revenue),m.revenue);
   assert.equal(sum(stores,row=>row.orders),m.orders);

@@ -173,7 +173,7 @@ function summarize(start:string,end:string,now:Date) {
     const dayFixed=MONTHLY_FIXED/daysInMonth(day)*dayShare;
     fixed+=dayFixed;
     const operating=(row:Totals)=>row.productCost+row.shipping+row.commissions+row.taxes+row.additional;
-    timeline.push({date:day,orders:dayTotals.orders,storeRevenue:dayTotals.revenue,externalRevenue:0,profit:dayTotals.profit-refund-adSpend-dayFixed,adSpend,operatingCosts:operating(dayTotals)});
+    timeline.push({date:day,orders:dayTotals.orders,storeRevenue:dayTotals.revenue,externalRevenue:0,profit:dayTotals.profit-refund-adSpend-dayFixed,adSpend,operatingCosts:operating(dayTotals),adsDeducted:adSpend,fixedCosts:dayFixed});
     for(const channel of CHANNELS){const row=dayChannel.get(channel)!;const productAds=channel==='mercadolibre'?ads.meli.spend:0;channelTimelines[channel].push({date:day,orders:row.orders,storeRevenue:row.revenue,externalRevenue:0,profit:row.profit-(channel==='tiendanube'?refund:0)-productAds,adSpend:productAds,operatingCosts:operating(row)});}
     metaTimeline.push({date:day,orders:0,storeRevenue:0,externalRevenue:0,profit:0,adSpend:ads.meta.spend,operatingCosts:0});
     googleTimeline.push({date:day,orders:0,storeRevenue:ads.google.value,externalRevenue:0,profit:0,adSpend:ads.google.spend,operatingCosts:0});
