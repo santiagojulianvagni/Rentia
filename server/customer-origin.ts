@@ -1,0 +1,64 @@
+import { analyticsWindow, getAccount, getCostRules, getGoogleAdsData, getOrCreateSubscription, getSettings, getTiktokAdsData } from '../db/database';
+import { getOriginSettings, getPaidTotals, getPriorCustomerKeys, iterateOriginOrders } from '../db/customer-origin';
+import { listManualAdSpend } from '../db/ad-spend';
+import { countedMetaAds } from './counted-ads';
+import { countPlatformAds } from '../lib/counted-ads';
+import { spreadManualAds } from '../lib/manual-ads';
+import { allocateOrderCosts, costSettings, orderCosts } from '../lib/order-calculations';
+import { calculateVariableAdditionalCosts, type CostRule } from '../lib/cost-engine';
+import { customerOrigins, originReport, windowStartDay, type AdChannel, type OriginOrder } from '../lib/customer-origin';
+import { argentinaDay, argentinaDayStart } from '../lib/local-date';
+import { billingEnforced } from '../lib/billing';
+import { historyEntitlement, historyStartDate } from '../lib/plans';
+
+const DAY=24*60*60*1000;
+type ChannelSpend={spend:number;platform:number;manual:number;connected:boolean;missingDays:number};
+
+// Lo invertido en cada plataforma entre dos días (Argentina), en la moneda de la tienda: las mismas cuentas
+// y el mismo dólar que descuenta el Dashboard, más lo cargado a mano para ese canal.
+export async function adSpendBetween(userId:string,startDay:string,endDay:string,storeCurrency:string):Promise<Record<AdChannel,ChannelSpend>> {
+  const empty=():ChannelSpend=>({spend:0,platform:0,manual:0,connected:false,missingDays:0});
+  if(startDay>endDay)return {meta:empty(),google:empty(),tiktok:empty()};
+  const range={start:startDay,end:endDay},window=analyticsWindow(1,0,range);
+  const [tiktok,google,entries]=await Promise.all([getTiktokAdsData(userId,1,0,range),getGoogleAdsData(userId,1,0,range),listManualAdSpend(userId,startDay.slice(0,7),endDay.slice(0,7))]);
+  const counted=await countedMetaAds(userId,window.sinceDate,window.untilDate,storeCurrency,[tiktok.selected?.currency,google.selected?.currency]);
+  const platform=(selected:{currency?:string|null}|null|undefined,daily:Array<{date:string;spend:number}>)=>countPlatformAds({currency:selected?.currency,daily:selected?daily.map(row=>({date:row.date,spend:row.spend})):[],storeCurrency,points:counted.rates.points,kind:counted.rates.kind,today:counted.today});
+  const manual=(channel:AdChannel)=>spreadManualAds({entries:entries.filter(entry=>entry.channel===channel),since:window.sinceDate,until:window.untilDate,today:counted.today,storeCurrency,points:counted.rates.points,kind:counted.rates.kind});
+  const build=(connected:boolean,fromPlatform:{spend:number;missingDays:number},channel:AdChannel):ChannelSpend=>{const hand=manual(channel);return {spend:fromPlatform.spend+hand.spend,platform:fromPlatform.spend,manual:hand.spend,connected,missingDays:fromPlatform.missingDays+hand.missingDays};};
+  return {
+    meta:build(counted.accounts.length>0,{spend:counted.spend,missingDays:counted.missingDays},'meta'),
+    google:build(Boolean(google.selected),platform(google.selected,google.daily),'google'),
+    tiktok:build(Boolean(tiktok.selected),platform(tiktok.selected,tiktok.daily),'tiktok'),
+  };
+}
+
+// Valor por origen de los clientes nuevos de los últimos N meses (lo guardado por la tienda, o months si
+// se pide otro plazo sin guardarlo). Con el cobro activo, no mira antes del historial visible del plan.
+export async function customerOriginPayload(userId:string,monthsOverride?:number,now=new Date()) {
+  const settings=await getOriginSettings(userId);
+  const months=monthsOverride??settings.windowMonths;
+  const today=argentinaDay(now.toISOString());
+  let startDay=windowStartDay(today,months),historyFrom:string|null=null;
+  if(billingEnforced()){
+    const {months:visible}=historyEntitlement(await getOrCreateSubscription(userId));
+    if(visible!==null){const first=historyStartDate(visible,now);if(first>startDay){startDay=first;historyFrom=first;}}
+  }
+  const since=argentinaDayStart(startDay),until=now.toISOString();
+  const [store,rules,prior,paid,account]=await Promise.all([getSettings(userId),getCostRules(userId),getPriorCustomerKeys(userId,since),getPaidTotals(userId,since,until),getAccount(userId)]);
+  const cost=costSettings(store as Record<string,unknown>|null),ruleList=rules.results as unknown as CostRule[];
+  // Gastos variables (por venta o % de la facturación) repartidos como en el Dashboard; los fijos no.
+  const days=Math.max(1,Math.round((now.getTime()-Date.parse(since))/DAY));
+  const additionalTotal=calculateVariableAdditionalCosts(paid.revenue,days,ruleList,now);
+  const orders:OriginOrder[]=[];
+  for await(const raw of iterateOriginOrders(userId,since,until)){
+    const order=allocateOrderCosts(orderCosts(raw,cost,ruleList),paid.revenue,paid.orders,additionalTotal);
+    orders.push({provider:String(raw.provider),storefront:raw.storefront?String(raw.storefront):null,landingUtm:raw.landing_utm?String(raw.landing_utm):null,syncedAt:raw.synced_at?String(raw.synced_at):null,customerKey:raw.customer_key?String(raw.customer_key):null,createdAt:String(raw.source_created_at),total:Number(raw.total||0),profit:order.profit,costsMissing:!(Number(raw.item_count)>0&&Number(raw.missing_product_costs)===0)});
+  }
+  const data=customerOrigins({orders,priorCustomers:prior,windowStart:since,now:until,sourceMap:settings.sourceMap});
+  const storeCurrency=String(account?.currency||'ARS').toUpperCase();
+  const spend=await adSpendBetween(userId,data.costSince,today,storeCurrency);
+  const report=originReport(data,{meta:spend.meta.spend,google:spend.google.spend,tiktok:spend.tiktok.spend},{meta:spend.meta.connected,google:spend.google.connected,tiktok:spend.tiktok.connected});
+  return {settings:{windowMonths:settings.windowMonths,sourceMap:settings.sourceMap},months,historyFrom,storeCurrency,spend,...report};
+}
+
+export type CustomerOriginPayload=Awaited<ReturnType<typeof customerOriginPayload>>;

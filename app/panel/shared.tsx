@@ -5,7 +5,7 @@ import type { MeliPostSale } from '../../lib/meli-post-sale';
 import type { PanelChannel } from '../../lib/panel-channels';
 import { type ProductAdsData } from '../../components/product-ads';
 import { createContext, useContext, useEffect, useId, useMemo, useRef, useState } from 'react';
-import { Receipt, Ship, Tag, PackageCheck, Repeat, CalendarHeart, ShoppingBasket, Store, CalendarRange, Wallet, ArrowLeftRight, BadgeDollarSign, Boxes, CreditCard, FileChartColumn, LayoutDashboard, Megaphone, PackageSearch, PlugZap, ShieldCheck, ShoppingCart, SlidersHorizontal, Sparkles, Trophy, FileSpreadsheet, Calculator, UsersRound, X, type LucideIcon } from 'lucide-react';
+import { Receipt, Ship, Tag, PackageCheck, Repeat, CalendarHeart, ShoppingBasket, Store, CalendarRange, Wallet, ArrowLeftRight, BadgeDollarSign, Boxes, CreditCard, FileChartColumn, LayoutDashboard, Megaphone, PackageSearch, PlugZap, ShieldCheck, ShoppingCart, SlidersHorizontal, Sparkles, Trophy, FileSpreadsheet, Calculator, UsersRound, X, HandCoins, Percent, Gauge, Signpost, type LucideIcon } from 'lucide-react';
 import type { ProductCostRow } from '../../components/product-costs';
 import ThemedSelect from '../../components/themed-select';
 import HelpPopover from '../../components/term-help';
@@ -44,7 +44,10 @@ export const overviewSections:NavItem[]=[
   {id:'semanal',label:'Resumen semanal',icon:CalendarRange},
   {id:'eventos',label:'Eventos',icon:CalendarHeart},
   {id:'cashflow',label:'Cashflow',icon:Wallet},
+  {id:'mercado-pago',label:'Mercado Pago',icon:HandCoins},
   {id:'resultados',label:'Estado de resultados',icon:FileSpreadsheet},
+  {id:'medios-de-pago',label:'Medios de pago',icon:Percent},
+  {id:'monotributo',label:'Monotributo',icon:Gauge},
   {id:'simulador',label:'Simulador de lanzamiento',icon:Calculator},
   {id:'precio-meli',label:'Simulador de precio',icon:Tag,channels:['mercadolibre']},
   {id:'acciones',label:'Acciones',icon:Sparkles},
@@ -61,6 +64,7 @@ export const operationSections:NavItem[]=[
   {id:'importaciones',label:'Importaciones',icon:Ship},
   {id:'clientes',label:'Clientes',icon:UsersRound},
   {id:'lifetime',label:'Lifetime Value',icon:Repeat},
+  {id:'origen',label:'Valor por origen',icon:Signpost,channels:['tiendanube','shopify']},
   {id:'publicidad',label:'Publicidad',icon:Megaphone,channels:['meta','mercadolibre','tiktok','google_ads']},
 ];
 export const configurationSections:NavItem[]=[

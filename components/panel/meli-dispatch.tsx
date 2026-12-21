@@ -3,14 +3,16 @@
 import { useEffect, useState } from 'react';
 import { PackageCheck, Medal, AlertTriangle, ArrowRight, Check, ChevronDown } from 'lucide-react';
 import { argentinaTime, classifyDispatch, formatShipBy, type DispatchItem, type DispatchRow } from '../../lib/meli-dispatch';
-import { formatRate, metricHint, reputationAlert, reputationTips, reputationView, type ColorId, type HurtGroup, type StoredReputation } from '../../lib/meli-reputation';
+import { formatRate, metricHint, reputationAlert, reputationTips, reputationView, type ColorId, type HurtGroup, type ReputationAlert, type StoredReputation } from '../../lib/meli-reputation';
+import { nextReputationDismissal, readReputationDismissal, reputationDismissKey, reputationLine, reputationNoticeState, reputationSnapshot, type ReputationDismissal } from '../../lib/meli-reputation-dismiss';
 import '../../app/panel/area-operacion.css';
+import '../../app/panel/area-aj-reputacion.css';
 
 // Despachos de Mercado Libre y reputación del vendedor. Los datos vienen de la base (los trae la
 // sincronización); el panel los vuelve a pedir cuando cambian los datos del resumen y recalcula
 // "atrasada" / "vence hoy" cada minuto con la hora actual.
 
-export type MeliOpsData={connected:boolean;dispatch:DispatchRow[];reputation:{site:string|null;data:StoredReputation|null;checkedAt:string}|null;hurt?:HurtGroup[];shippingRuleChange?:{threshold:number;previous:number;changedAt:string}|null};
+export type MeliOpsData={connected:boolean;dispatch:DispatchRow[];reputation:{site:string|null;sellerId?:string|null;data:StoredReputation|null;checkedAt:string}|null;hurt?:HurtGroup[];shippingRuleChange?:{threshold:number;previous:number;changedAt:string}|null};
 
 export function useMeliOps(refreshKey:unknown) {
   const [data,setData]=useState<MeliOpsData|null>(null);
@@ -90,7 +92,7 @@ export function MeliReputationCard({reputation,now}:{reputation:NonNullable<Meli
 export const dispatchBadge=(ops:ReturnType<typeof useMeliOps>)=>ops.dispatch?ops.dispatch.overdue+ops.dispatch.today:0;
 
 // Aviso de una línea en el Dashboard: despachos urgentes (lleva a Despachos) y, aparte, el aviso de
-// reputación (Rojo y Naranja siempre; los demás colores, solo si están por bajar).
+// reputación (Rojo y Naranja siempre; los demás colores, solo si están por bajar), que se puede cerrar.
 export function MeliDispatchBanner({ops,onNavigate}:{ops:ReturnType<typeof useMeliOps>;onNavigate:(section:string)=>void}) {
   const {data,dispatch}=ops;
   if(!data?.connected||!dispatch)return null;
@@ -108,7 +110,7 @@ export function MeliDispatchBanner({ops,onNavigate}:{ops:ReturnType<typeof useMe
       </span>
       <span className="p-shipBannerGo">Ver despachos <ArrowRight className="p-i" aria-hidden="true"/></span>
     </button>}
-    <MeliReputationAlert ops={ops}/>
+    <MeliReputationLine ops={ops} onNavigate={onNavigate}/>
   </>;
 }
 
@@ -122,13 +124,9 @@ const KIND:Record<HurtGroup['kind'],[string,string]>={claim:['Reclamo','p-r'],ca
 // y qué hacer. En Despachos arranca abierto.
 export function MeliReputationAlert({ops,defaultOpen=false}:{ops:ReturnType<typeof useMeliOps>;defaultOpen?:boolean}) {
   const [open,setOpen]=useState(defaultOpen);
-  const [done,setDone]=useState<Record<string,boolean>>({});
   const reputation=ops.data?.reputation;
   const alert=reputation?.data?reputationAlert(reputation.data,reputation.site):null;
   if(!alert)return null;
-  const hurt=ops.data?.hurt||[];
-  const tips=reputationTips(alert,hurt);
-  const goals=alert.goals.filter(goal=>goal.state==='over'||goal.state==='ok');
   const tone=alert.tone==='orange'?'is-orange':alert.tone==='risk'?'is-risk':'';
   return <div className="p-op-repWrap p-reveal">
     <button type="button" className={`p-op-banner ${tone}`} onClick={()=>setOpen(value=>!value)} aria-expanded={open}>
@@ -136,7 +134,101 @@ export function MeliReputationAlert({ops,defaultOpen=false}:{ops:ReturnType<type
       <span className="p-op-bannerText"><b>{alert.title}</b><small>{alert.sub}</small></span>
       <span className={`p-op-bannerGo ${open?'is-open':''}`}>{open?'Ocultar':'Qué hago'} <ChevronDown aria-hidden="true"/></span>
     </button>
-    {open&&<div className="p-op-steps">
+    {open&&<ReputationSteps alert={alert} hurt={ops.data?.hurt||[]}/>}
+  </div>;
+}
+
+// Evento para que el aviso del Dashboard y el puntito rojo de "Mercado Libre" se enteren juntos.
+const REP_EVENT='rentia-meli-rep-hidden';
+const REP_ANCHOR='p-ajrep-notice';
+
+// Si el aviso de reputación del Dashboard está cerrado. Se guarda en este navegador, por tienda,
+// con cómo estaba la reputación al cerrarlo: vuelve solo si empeora.
+export function useReputationNotice(ops:ReturnType<typeof useMeliOps>) {
+  const reputation=ops.data?.reputation;
+  const key=reputationDismissKey(reputation?.sellerId);
+  // Lo guardado, junto con la clave con la que se leyó: la clave cambia cuando llegan los datos de
+  // Mercado Libre (trae la cuenta) y lo leído con la clave anterior no sirve.
+  const [stored,setStored]=useState<{key:string;value:ReputationDismissal|null}|undefined>(undefined);
+  useEffect(()=>{
+    const read=()=>{let value:ReputationDismissal|null=null;try{value=readReputationDismissal(window.localStorage.getItem(key));}catch{/* sin almacenamiento */}setStored({key,value});};
+    queueMicrotask(read);
+    window.addEventListener(REP_EVENT,read);window.addEventListener('storage',read);
+    return ()=>{window.removeEventListener(REP_EVENT,read);window.removeEventListener('storage',read);};
+  },[key]);
+  // undefined = todavía no se leyó lo guardado para esta tienda (no se muestra nada para no parpadear).
+  const dismissal=stored&&stored.key===key?stored.value:undefined;
+  const alert=reputation?.data?reputationAlert(reputation.data,reputation.site):null;
+  const snapshot=alert&&reputation?.data?reputationSnapshot(reputation.data,reputation.site):null;
+  const state=snapshot&&dismissal!==undefined?reputationNoticeState(dismissal,snapshot):null;
+  const write=(value:ReputationDismissal|null)=>{
+    try{if(value)window.localStorage.setItem(key,JSON.stringify(value));else window.localStorage.removeItem(key);}catch{/* sin almacenamiento: queda así hasta recargar */}
+  };
+  const save=(value:ReputationDismissal|null)=>{write(value);setStored({key,value});window.dispatchEvent(new Event(REP_EVENT));};
+  // Con los datos de hoy ya cargados: si la reputación se recuperó se borra lo guardado, y si mejoró
+  // con el aviso cerrado se guarda lo de hoy (ver nextReputationDismissal).
+  const next=reputation?.data&&dismissal!==undefined?nextReputationDismissal(dismissal,snapshot):undefined;
+  const nextJson=next===undefined?undefined:JSON.stringify(next);
+  useEffect(()=>{
+    if(nextJson===undefined)return;
+    try{if(nextJson==='null')window.localStorage.removeItem(key);else window.localStorage.setItem(key,nextJson);}catch{/* sin almacenamiento */}
+    window.dispatchEvent(new Event(REP_EVENT));
+  },[key,nextJson]);
+  return {
+    alert:state?alert:null,hidden:Boolean(state?.hidden),worse:Boolean(state?.worse),
+    dismiss:()=>{if(snapshot)save({...snapshot,at:new Date().toISOString()});},
+    reopen:()=>{save(null);window.setTimeout(()=>document.getElementById(REP_ANCHOR)?.scrollIntoView({behavior:'smooth',block:'center'}),60);},
+  };
+}
+
+// Aviso de reputación del Dashboard: una línea con lo importante, "Qué hago" abre el detalle y la X
+// lo oculta (queda el puntito rojo al lado de Mercado Libre).
+export function MeliReputationLine({ops,onNavigate}:{ops:ReturnType<typeof useMeliOps>;onNavigate?:(section:string)=>void}) {
+  const [open,setOpen]=useState(false);
+  const notice=useReputationNotice(ops);
+  const {alert}=notice;
+  if(!alert||notice.hidden)return null;
+  const line=reputationLine(alert);
+  const tone=alert.tone==='orange'?'is-orange':alert.tone==='risk'?'is-risk':'';
+  return <div className="p-ajrep-wrap p-reveal" id={REP_ANCHOR}>
+    <div className={`p-ajrep ${tone}`}>
+      <div className="p-ajrep-line">
+        <span className="p-ajrep-icon" aria-hidden="true"><AlertTriangle/></span>
+        <span className="p-ajrep-text">
+          <b>{line.label}</b>
+          {notice.worse?<span className="p-chip p-r">Empeoró</span>:null}
+          <span className="p-ajrep-detail">{line.parts.length?line.parts.map(part=><span key={part.key}> · {part.noun} <b>{part.rate}</b><span className="p-ajrep-max"> (máx {part.max})</span></span>):<> · {line.text}</>}</span>
+        </span>
+        <button type="button" className="p-ajrep-link" onClick={()=>setOpen(value=>!value)} aria-expanded={open}>Qué hago {open?'▴':'▾'}</button>
+        <button type="button" className="p-ajrep-x" aria-label="Ocultar el aviso" title="Ocultar el aviso" onClick={()=>{setOpen(false);notice.dismiss();}}>×</button>
+      </div>
+      {open&&(alert.next||onNavigate)?<div className="p-ajrep-more">
+        {alert.next?<span>{alert.next}</span>:null}
+        {onNavigate?<button type="button" className="p-ajrep-link" onClick={()=>onNavigate('despachos')}>Ver las ventas con reclamo en Despachos ›</button>:null}
+      </div>:null}
+    </div>
+    {open&&<ReputationSteps alert={alert} hurt={ops.data?.hurt||[]}/>}
+  </div>;
+}
+
+// Puntito rojo al lado de "Mercado Libre" cuando el aviso está cerrado: al tocarlo vuelve a aparecer.
+export function MeliReputationDot({ops}:{ops:ReturnType<typeof useMeliOps>}) {
+  const notice=useReputationNotice(ops);
+  if(!notice.alert||!notice.hidden)return null;
+  const label=reputationLine(notice.alert).label;
+  const tone=notice.alert.tone==='orange'?'is-orange':notice.alert.tone==='risk'?'is-risk':'';
+  return <button type="button" className={`p-ajrep-dotBtn ${tone}`} onClick={notice.reopen} aria-label={`Mercado Libre: ${label.charAt(0).toLowerCase()}${label.slice(1)}. Tocá para ver el aviso`}>
+    <i className="p-ajrep-dot" aria-hidden="true"/>
+    <span className="p-ajrep-tip" aria-hidden="true">{label} · tocá para ver</span>
+  </button>;
+}
+
+// Detalle del aviso: cuánto falta para subir de color, qué ventas la bajaron y qué hacer.
+function ReputationSteps({alert,hurt}:{alert:ReputationAlert;hurt:HurtGroup[]}) {
+  const [done,setDone]=useState<Record<string,boolean>>({});
+  const tips=reputationTips(alert,hurt);
+  const goals=alert.goals.filter(goal=>goal.state==='over'||goal.state==='ok');
+  return <div className="p-op-steps">
       <div className="p-card">
         <h4>{alert.tone==='red'?'Cuánto te falta para salir de Rojo':alert.tone==='orange'?'Cuánto te falta para subir a Amarillo':'Cómo vienen tus números'}</h4>
         {goals.length?goals.map(goal=>{
@@ -167,8 +259,7 @@ export function MeliReputationAlert({ops,defaultOpen=false}:{ops:ReturnType<type
           <span>{tip.title}<small>{tip.detail}</small></span>
         </li>)}</ul>
       </div>
-    </div>}
-  </div>;
+    </div>;
 }
 
 // Sección "Despachos" (menú Operación): lista completa y reputación.

@@ -148,7 +148,8 @@ export function salesToLimit(value:number|null,base:number|null,limit:number|nul
 }
 
 export type ReputationGoal={key:MetricKey;label:string;value:number|null;rate:number|null;base:number|null;limit:number;state:'over'|'ok'|'not_counted'|'unknown';missing:number;progress:number;period:string|null};
-export type ReputationAlert={tone:'red'|'orange'|'risk';color:ColorId;target:ColorId|null;title:string;sub:string;goals:ReputationGoal[]};
+// next: la frase de cuántas ventas faltan para subir de color (Rojo y Naranja), si se puede calcular.
+export type ReputationAlert={tone:'red'|'orange'|'risk';color:ColorId;target:ColorId|null;title:string;sub:string;goals:ReputationGoal[];next?:string|null};
 
 // Aviso del Dashboard y de Despachos. Rojo y Naranja avisan siempre (cuánto falta para subir un
 // color); los demás colores, solo si están por bajar (reputationAtRisk). Verde claro no tiene
@@ -176,7 +177,8 @@ export function reputationAlert(stored:StoredReputation|null,site:string|null):R
     const start=over.length===1?`Tenés los ${NOUNS[over[0].key][1]} pasados del límite: ${formatRate(over[0].rate)} (máximo ${pct(over[0].limit)}).`:`Tenés ${over.length} cosas pasadas del límite: ${detail}.`;
     const needed=over[0].missing;
     const names=over.map(goal=>NOUNS[goal.key][1]),without=names.length<2?names.join(''):`${names.slice(0,-1).join(', ')} ni ${names[names.length-1]}`;
-    return {tone:effective,color:effective,target,title,sub:needed>0?`${start} Con unas ${needed} ${needed===1?'venta':'ventas'} sin ${without} subís a ${COLOR_LABELS[target]}.`:start,goals};
+    const next=needed>0?`Con unas ${needed} ${needed===1?'venta':'ventas'} sin ${without} subís a ${COLOR_LABELS[target]}.`:null;
+    return {tone:effective,color:effective,target,title,sub:next?`${start} ${next}`:start,goals,next};
   }
   const risk=reputationAtRisk(stored,site);
   if(effective==='light_green') {

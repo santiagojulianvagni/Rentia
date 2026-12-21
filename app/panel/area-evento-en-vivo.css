@@ -1,0 +1,100 @@
+/* Modo evento en vivo (Eventos y entrada del Dashboard). Todo con el prefijo p-ev-. */
+.p-root .p-ev-live{margin-bottom:16px;border-color:rgba(255,102,120,.38)}
+.p-root .p-ev-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.p-root .p-ev-spacer{flex:1}
+.p-root .p-ev-dot{display:inline-flex;align-items:center;gap:7px;padding:4px 10px;border-radius:99px;background:rgba(255,102,120,.14);color:#ff8c99;font-size:11.5px;font-weight:800;letter-spacing:.08em;white-space:nowrap}
+.p-root .p-ev-dot i{width:8px;height:8px;border-radius:50%;background:var(--coral);animation:p-ev-blink 1.2s ease-in-out infinite}
+.p-root .p-ev-dot.p-ev-soon{background:rgba(33,212,194,.12);color:var(--cyan)}
+.p-root .p-ev-dot.p-ev-soon i{background:var(--cyan);animation:none}
+@keyframes p-ev-blink{50%{opacity:.25}}
+@media (prefers-reduced-motion:reduce){.p-root .p-ev-dot i{animation:none}}
+.p-root .p-ev-title{margin:0;font-size:19px;letter-spacing:-.02em}
+.p-root .p-ev-dim{color:var(--dim);font-size:12px}
+.p-root .p-ev-muted{color:var(--muted);font-size:12.5px}
+.p-root .p-ev-big{font-size:34px;font-weight:650;letter-spacing:-.04em;line-height:1.1;font-variant-numeric:tabular-nums}
+.p-root .p-ev-green{color:var(--green)}
+.p-root .p-ev-amber{color:var(--amber)}
+.p-root .p-ev-red{color:#ff8c99}
+.p-root .p-ev-cyan{color:var(--cyan)}
+.p-root .p-ev-strong{color:var(--text)}
+
+/* Meta */
+.p-root .p-ev-goal{position:relative;height:16px;margin:12px 0 6px;border-radius:99px;background:rgba(255,255,255,.07);overflow:hidden}
+.p-root .p-ev-goal i{position:absolute;left:0;top:0;bottom:0;border-radius:99px;background:linear-gradient(90deg,var(--cyan),var(--green));transition:width .4s var(--ease)}
+.p-root .p-ev-goal u{position:absolute;top:0;bottom:0;border-radius:0 99px 99px 0;background:repeating-linear-gradient(135deg,rgba(33,212,194,.28) 0 6px,rgba(33,212,194,.1) 6px 12px);text-decoration:none;transition:all .4s var(--ease)}
+.p-root .p-ev-goal s{position:absolute;top:0;bottom:0;width:2px;background:rgba(255,255,255,.7);text-decoration:none}
+
+/* Tarjetas chicas */
+.p-root .p-ev-minis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-top:16px}
+.p-root .p-ev-mini{padding:14px 16px;border:1px solid var(--line);border-radius:14px;background:rgba(255,255,255,.035)}
+.p-root .p-ev-mini small{display:block;color:var(--muted);font-size:12px;font-weight:600}
+.p-root .p-ev-mini b{display:block;margin:6px 0 2px;font-size:22px;font-weight:620;letter-spacing:-.03em;font-variant-numeric:tabular-nums}
+.p-root .p-ev-mini span{color:var(--dim);font-size:12px}
+
+.p-root .p-ev-split{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:14px;margin-top:16px}
+.p-root .p-ev-stack{display:grid;gap:14px;align-content:start}
+.p-root .p-ev-split>*,.p-root .p-ev-minis>*{min-width:0}
+
+/* Gráfico por hora */
+.p-root .p-ev-chartScroll{margin-top:8px;overflow-x:auto}
+.p-root .p-ev-chart{position:relative}
+.p-root .p-ev-chart svg{display:block;width:100%;height:auto;overflow:visible}
+.p-root .p-ev-tip{position:absolute;z-index:5;padding:9px 11px;border:1px solid var(--line2);border-radius:10px;background:#0d1a2a;box-shadow:0 14px 34px rgba(0,0,0,.5);font-size:12px;white-space:nowrap;pointer-events:none;transform:translate(-50%,-100%)}
+.p-root .p-ev-tip b{display:block;margin-bottom:2px}
+.p-root .p-ev-legend{display:flex;gap:14px;flex-wrap:wrap;margin-top:6px;color:var(--muted);font-size:12px}
+.p-root .p-ev-legend i{display:inline-block;width:10px;height:10px;margin-right:6px;border-radius:3px;vertical-align:-1px}
+.p-root .p-ev-legend i.p-ev-dash{height:0;border-top:2px dashed var(--amber);border-radius:0;vertical-align:3px}
+.p-root .p-ev-days{display:inline-flex;margin-top:10px}
+
+/* Ritmo de la publicidad */
+.p-root .p-ev-pace{position:relative;height:12px;margin:10px 0 6px;border-radius:99px;background:rgba(255,255,255,.07)}
+.p-root .p-ev-pace i{position:absolute;left:0;top:0;bottom:0;max-width:100%;border-radius:99px;background:var(--blue);transition:width .4s var(--ease)}
+.p-root .p-ev-pace i.p-ev-over{background:var(--coral)}
+.p-root .p-ev-pace s{position:absolute;top:-4px;bottom:-4px;width:2px;background:#fff;text-decoration:none;transition:left .4s var(--ease)}
+
+/* Avisos */
+.p-root .p-ev-alert{display:flex;gap:12px;align-items:flex-start;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:rgba(255,255,255,.03);font-size:13px}
+.p-root .p-ev-alert p{margin:2px 0 0;color:var(--muted);font-size:12.5px}
+.p-root .p-ev-alert ul{margin:6px 0 0;padding-left:18px;color:var(--muted);font-size:12.5px}
+.p-root .p-ev-alertRed{border-color:rgba(255,102,120,.45);background:rgba(255,102,120,.07)}
+.p-root .p-ev-alertAmber{border-color:rgba(245,196,81,.4);background:rgba(245,196,81,.06)}
+.p-root .p-ev-alertGreen{border-color:rgba(50,213,131,.38);background:rgba(50,213,131,.06)}
+
+/* Lo más vendido */
+.p-root .p-ev-top{display:grid;gap:8px;margin:10px 0 0;padding:0;list-style:none}
+.p-root .p-ev-top li{display:grid;grid-template-columns:22px minmax(0,1fr) auto;gap:10px;align-items:center;font-size:13px}
+.p-root .p-ev-top li>em{color:var(--dim);font-style:normal;font-weight:800;font-size:12px}
+.p-root .p-ev-top li>span{min-width:0}
+.p-root .p-ev-top li>span b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
+.p-root .p-ev-top li>span i{display:block;height:5px;margin-top:5px;border-radius:99px;background:linear-gradient(90deg,var(--cyan),var(--blue))}
+.p-root .p-ev-top li>strong{font-variant-numeric:tabular-nums;font-weight:650;text-align:right}
+.p-root .p-ev-top li>strong small{display:block;color:var(--dim);font-size:11.5px;font-weight:500}
+
+.p-root .p-ev-how{margin-top:14px}
+.p-root .p-ev-how summary{cursor:pointer;color:var(--muted);font-size:12.5px;font-weight:700}
+.p-root .p-ev-how ul{margin:8px 0 0;padding-left:18px;color:var(--muted);font-size:12.5px;line-height:1.55}
+
+/* Formulario: meta y presupuesto */
+.p-root .p-ev-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:12px}
+.p-root .p-ev-fields .p-input input{flex:1;min-width:0;border:0;outline:0;background:none;color:var(--text);font:inherit}
+.p-root .p-ev-preset small{margin-left:6px;color:var(--dim);font-size:11px;font-weight:500}
+.p-root .p-ev-detailHead{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+
+/* Entrada del Dashboard */
+.p-root .p-ev-banner{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-bottom:16px;padding:14px 18px;border:1px solid rgba(255,102,120,.38);border-radius:16px;background:linear-gradient(90deg,rgba(255,102,120,.1),rgba(15,27,43,.7) 60%)}
+.p-root .p-ev-banner.p-ev-bannerSoon{border-color:rgba(33,212,194,.35);background:linear-gradient(90deg,rgba(33,212,194,.09),rgba(15,27,43,.7) 60%)}
+.p-root .p-ev-banner>div{flex:1;min-width:220px}
+.p-root .p-ev-banner p{margin:2px 0 0;color:var(--muted);font-size:12.5px}
+
+@media (max-width:1100px){.p-root .p-ev-minis{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:900px){.p-root .p-ev-split{grid-template-columns:1fr}}
+@media (max-width:640px){
+  .p-root .p-ev-big{font-size:28px}
+  .p-root .p-ev-fields{grid-template-columns:1fr}
+  .p-root .p-ev-mini{padding:12px}
+  .p-root .p-ev-mini b{font-size:19px}
+  .p-root .p-ev-chart{min-width:600px}
+}
+/* Eventos en el celular: la tabla y la lista no ensanchan la página (se desplazan dentro de su caja). */
+.p-root .p-eventLayout>*{min-width:0}
+.p-root .p-ev-days button:disabled{opacity:.4;cursor:default}

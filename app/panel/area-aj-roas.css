@@ -1,0 +1,25 @@
+/* Dashboard: franja finita de publicidad (para no perder plata, tu ROAS y lo que te queda por pedido). Prefijo p-ajroas-. */
+.p-root .p-ajroas{display:grid;gap:8px;margin:0 0 16px;min-width:0}
+.p-root .p-ajroas-strip{display:flex;align-items:center;flex-wrap:wrap;gap:16px;min-height:46px;padding:6px 14px;border:1px solid var(--line);border-radius:12px;background:linear-gradient(170deg,var(--surface),var(--surface2));font-size:13px}
+.p-root .p-ajroas-item{display:inline-flex;align-items:baseline;gap:7px;white-space:nowrap}
+.p-root .p-ajroas-item small{color:var(--muted);font-size:12px}
+.p-root .p-ajroas-item b{font-size:15px;font-variant-numeric:tabular-nums}
+.p-root .p-ajroas-item .p-chip{align-self:center}
+.p-root .p-ajroas-cyan{color:var(--cyan)}
+.p-root .p-ajroas-sep{width:1px;height:20px;background:var(--line2)}
+.p-root .p-ajroas-meter{position:relative;width:110px;height:8px;flex:none;border-radius:99px;background:rgba(255,255,255,.08)}
+.p-root .p-ajroas-meter i{position:absolute;left:0;top:0;bottom:0;border-radius:99px;background:linear-gradient(90deg,#ff6678,#f5c451)}
+.p-root .p-ajroas-meter.p-ajroas-rentable i{background:linear-gradient(90deg,#f5c451,#32d583)}
+.p-root .p-ajroas-meter.p-ajroas-pierde i{background:#ff6678}
+.p-root .p-ajroas-meter s{position:absolute;top:-4px;bottom:-4px;width:2px;margin-left:-1px;background:#fff;text-decoration:none}
+.p-root .p-ajroas-spacer{flex:1}
+.p-root .p-ajroas-link{border:0;background:none;padding:0;color:var(--cyan);font-size:12.5px;font-weight:700;cursor:pointer;white-space:nowrap}
+.p-root .p-ajroas-link:hover{text-decoration:underline}
+.p-root .p-ajroas-more{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:rgba(255,255,255,.025);font-size:12.5px;color:#c8d6e2}
+.p-root .p-ajroas-more b{display:block;color:var(--text);font-size:13px;margin-bottom:2px}
+.p-root .p-ajroas-more>.p-ajroas-link{grid-column:1 / -1;justify-self:start}
+@media (max-width:900px){
+  .p-root .p-ajroas-strip{gap:8px 14px}
+  .p-root .p-ajroas-sep,.p-root .p-ajroas-meter{display:none}
+  .p-root .p-ajroas-more{grid-template-columns:1fr}
+}

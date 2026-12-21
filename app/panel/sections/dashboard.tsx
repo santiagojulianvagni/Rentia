@@ -12,7 +12,7 @@ import RentiAlerts from '../../../components/panel/renti-alerts';
 import MonthGoal from '../../../components/panel/month-goal';
 import { BreakEvenStrip } from '../../../components/panel/ad-breakeven';
 import { TaxDashboardNotice } from '../../../components/panel/tax-notice';
-import { MeliDispatchBanner, type useMeliOps } from '../../../components/panel/meli-dispatch';
+import { MeliDispatchBanner, MeliReputationDot, type useMeliOps } from '../../../components/panel/meli-dispatch';
 import type { ProductCostRow } from '../../../components/product-costs';
 import type { ShareContent } from '../../../components/panel/share-card';
 import { type AlertSettings, type BusinessAlert } from '../../../lib/alerts';
@@ -257,7 +257,7 @@ export function DashboardOverview({connected,dashboard,previousDashboard,days,st
     {dashboardSections(layout.sections,connected??null,channel=>Number(channelFor(dashboard,channel)?.orders||0)>0).map(section=>{const channel=section.channel||'custom';const logo=logoFor(channel);return <section className={`p-mSection ch-${channel} ${dropTarget?.sectionId===section.id&&dropTarget.index===section.metrics.length?'p-dropSection':''}`} key={section.id}
       onDragOver={event=>{if(!arranging||!draggedCard)return;event.preventDefault();setDropTarget({sectionId:section.id,index:section.metrics.length});}}
       onDrop={event=>{if(!arranging)return;event.preventDefault();moveDashboardCard(section.id,section.metrics.length);setDraggedCard(null);setDropTarget(null);}}>
-      <div className="p-mHead"><div><span className="p-chIcon">{logo?<img src={logo} alt=""/>:'◇'}</span><span><h3>{section.title}</h3><small>{sectionDetail(section)}</small></span></div><span className="p-sub">{section.metrics.length} métricas</span></div>
+      <div className="p-mHead"><div><span className="p-chIcon">{logo?<img src={logo} alt=""/>:'◇'}</span><span><h3>{section.title}{channel==='mercadolibre'&&meliOps?<MeliReputationDot ops={meliOps}/>:null}</h3><small>{sectionDetail(section)}</small></span></div><span className="p-sub">{section.metrics.length} métricas</span></div>
       {(channel==='mercadolibre'||channel==='tiendanube'||channel==='shopify')&&channelFor(dashboard,channel)?.orders===0&&!arranging?<div className="p-empty" style={{padding:'14px 0'}}>{t(`No hubo ventas de ${STORE_CHANNEL_LABELS[channel]} en este período.`)}</div>:<div className={`p-grid p-g4 p-mGrid p-n${Math.min(section.metrics.length,9)}`}>{section.metrics.map((metricKey,index)=>metricCard(metricKey,section.id,index,channel,cardOrder++))}{!section.metrics.length&&<div className="p-empty" style={{gridColumn:'1/-1'}}>Arrastrá o agregá métricas a esta sección.</div>}</div>}
     </section>;})}
     <div className="p-grid p-g2" style={{marginBottom:16}}>

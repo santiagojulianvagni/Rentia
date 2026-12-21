@@ -3,6 +3,7 @@ import type { CostRule } from './cost-engine';
 import { costSettings, orderCosts } from './order-calculations';
 import { argentinaDay } from './local-date';
 import { receivableKind } from './receivable-kind';
+import { getMercadoPagoReceivables } from '../db/mercadopago';
 
 // Plata por cobrar de ventas ya hechas, estimada con lo que Rentia sabe de cada orden:
 // - Pago Nube: se libera a los días de acreditación configurados (1, 7 o 14) desde la venta,
@@ -14,13 +15,15 @@ import { receivableKind } from './receivable-kind';
 export type ReceivableDay={date:string;amount:number;orders:number};
 // otherOrders: solo transferencia, efectivo u otros procesadores. Las de Pago Nube sin plazo
 // configurado y las de Mercado Pago van aparte, para no decir que se cobraron "con otros medios".
-export type Receivables={pagoNube:ReceivableDay[];payoutDays:number|null;mercadolibre:{amount:number;orders:number};otherOrders:number;pagoNubeUnscheduled?:number;mercadoPagoOrders?:number};
+export type Receivables={pagoNube:ReceivableDay[];payoutDays:number|null;mercadolibre:{amount:number;orders:number};otherOrders:number;pagoNubeUnscheduled?:number;mercadoPagoOrders?:number;mercadoPago?:MercadoPagoReceivables|null};
+// Con Mercado Pago conectado (y la opción prendida): lo que libera cada día, leído de Mercado Pago.
+export type MercadoPagoReceivables={days:ReceivableDay[];amount:number;updatedAt:string};
 
 const DAY=24*60*60*1000;
 const IN_TRANSIT=new Set(['pending','handling','ready_to_ship','shipped']);
 
 export async function getReceivables(userId:string,today:string):Promise<Receivables> {
-  const [settingsRow,rules]=await Promise.all([getSettings(userId),getCostRules(userId)]);
+  const [settingsRow,rules,mercadoPago]=await Promise.all([getSettings(userId),getCostRules(userId),getMercadoPagoReceivables(userId,today).catch(()=>null)]);
   const settings=costSettings(settingsRow as Record<string,unknown>|null);
   const payoutDays=settings.pago_nube_payout_days??null;
   const todayTime=Date.parse(`${today}T00:00:00Z`);
@@ -50,5 +53,5 @@ export async function getReceivables(userId:string,today:string):Promise<Receiva
     else if(kind==='mercadopago')mercadoPagoOrders++;
     else otherOrders++;
   }
-  return {pagoNube:[...byDate.values()].sort((a,b)=>a.date.localeCompare(b.date)),payoutDays,mercadolibre:meli,otherOrders,pagoNubeUnscheduled,mercadoPagoOrders};
+  return {pagoNube:[...byDate.values()].sort((a,b)=>a.date.localeCompare(b.date)),payoutDays,mercadolibre:meli,otherOrders,pagoNubeUnscheduled,mercadoPagoOrders,mercadoPago};
 }

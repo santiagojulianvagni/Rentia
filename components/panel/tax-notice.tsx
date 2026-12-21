@@ -1,10 +1,10 @@
 'use client';
 
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import dynamic from 'next/dynamic';
 import { X } from 'lucide-react';
-import { profitWithTaxRate, taxNoticeVisible, type TaxSetupView } from '../../lib/tax-setup';
+import { cleanQuickTaxText, parseQuickTaxPercent, profitWithTaxRate, QUICK_TAX_PRESETS, quickTaxCompare, quickTaxText, taxNoticeVisible, type TaxSetupView } from '../../lib/tax-setup';
 import '../../app/panel/area-impuestos.css';
 
 // Avisos de impuestos en 0 % (Dashboard, Calidad de datos, simuladores, Estado de resultados y resumen
@@ -124,32 +124,76 @@ export function TaxConfirmedLine({setup,money,onReset}:{setup:Pick<TaxSetupView,
   </div>;
 }
 
-function Bars({before,after,rate,money}:{before:number;after:number;rate:number;money:Money}) {
-  if(before<=0)return null;
-  return <div className="p-tax-cmp">
-    <div className="p-tax-cmpRow"><span>Lo que muestra hoy</span><div className="p-tax-cmpTrack"><i style={{width:'100%',background:'var(--cyan)'}}/></div><b>{money(before)}</b></div>
-    <div className="p-tax-cmpRow"><span>Con {pctShort(rate)} de Ingresos Brutos</span><div className="p-tax-cmpTrack"><i style={{width:`${Math.max(0,Math.min(100,after/before*100))}%`,background:after<0?'#ff8c99':'var(--amber)'}}/></div><b className={after<0?'p-neg':undefined}>{money(after)}</b></div>
-  </div>;
-}
-
-// Dashboard: el aviso completo, con el % de ejemplo editable y lo que cambia la ganancia del período.
+// Dashboard: el aviso completo. Se escribe el % (o se mueve la barrita, o se toca uno rápido), la
+// comparación cambia mientras se escribe y «Guardar 3,5 % como mi impuesto» lo deja cargado.
+const SLIDER_MAX=8;
+const periodLead=(periodText:string)=>periodText==='de hoy'?'Hoy':periodText.replace(/^de /,'En ');
 export function TaxDashboardNotice({setup,profit,periodText,money}:{setup:TaxSetupView|null|undefined;profit:number;periodText:string;money:Money}) {
   const [rate,setRate]=useTaxExample();
-  const [text,setText]=useState('');
-  const [done,setDone]=useState<'zero'|'snooze'|null>(null);
-  // Recién confirmado: la línea verde se ve hasta que se vuelva a pedir el aviso; cerrado: no se ve más.
-  if(done==='zero')return <TaxConfirmedLine setup={{status:'zero',percent:0}} money={money} onReset={()=>setDone(null)}/>;
-  if(done==='snooze'||!setup||!taxNoticeVisible(setup))return null;
-  const after=profitWithTaxRate(profit,setup.base,setup.current,rate),tax=setup.base*rate/100;
-  const shown=text&&parsePercent(text)===rate?text:String(rate).replace('.',',');
-  return <div className="p-tax-warn p-reveal" role="status">
-    <div className="p-tax-warnIcon" aria-hidden="true">%</div>
-    <div className="p-tax-warnBody">
-      <b>Tus impuestos están en 0 %</b>
-      <p>Si pagás <span className="p-tax-pctIn"><input value={shown} inputMode="decimal" aria-label="Porcentaje de impuestos de ejemplo" onChange={event=>{setText(event.target.value);const value=parsePercent(event.target.value);if(value>0&&value<=30)setRate(value);}}/>%</span> de Ingresos Brutos, tu ganancia {periodText} pasa de <strong>{money(profit)}</strong> a <strong>~{money(after)}</strong> (se van {money(tax)} en impuestos).</p>
-      <Bars before={profit} after={after} rate={rate} money={money}/>
+  const [text,setText]=useState<string|null>(null);
+  const [busy,setBusy]=useState<'percent'|'confirm_zero'|'snooze'|null>(null);
+  const [error,setError]=useState('');
+  const [done,setDone]=useState<{kind:'zero'|'snooze'}|{kind:'saved';percent:number}|null>(null);
+  // Recién confirmado o guardado: la línea verde se ve hasta que se vuelva a pedir el aviso; cerrado: no se ve más.
+  if(done?.kind==='zero')return <TaxConfirmedLine setup={{status:'zero',percent:0}} money={money} onReset={()=>setDone(null)}/>;
+  if(done?.kind==='saved')return <TaxConfirmedLine setup={{status:'loaded',percent:done.percent}} money={money}/>;
+  if(done?.kind==='snooze'||!setup||!taxNoticeVisible(setup))return null;
+  const shown=text??quickTaxText(rate),percent=parseQuickTaxPercent(shown);
+  const {tax,after,losing,afterWidth}=quickTaxCompare(profit,setup.base,setup.current,percent);
+  const slider=Math.min(SLIDER_MAX,percent);
+  const write=(next:string)=>{setText(next);setError('');const value=parseQuickTaxPercent(next);if(value>0)setRate(value);};
+  const pick=(value:number)=>write(quickTaxText(Math.round(value*100)/100));
+  async function run(action:'percent'|'confirm_zero'|'snooze') {
+    if(busy||(action==='percent'&&percent<=0))return;
+    setBusy(action);setError('');
+    const result=await postTaxAction(action==='percent'?{action,percent}:{action});
+    setBusy(null);
+    if(!result.ok){setError(result.message);return;}
+    if(action==='percent'){const saved=Number(result.data?.percent)||percent;setDone({kind:'saved',percent:saved});announceTaxChange(saved);return;}
+    setDone({kind:action==='snooze'?'snooze':'zero'});
+    announceTaxChange(action==='confirm_zero'?0:undefined);
+  }
+  return <div className="p-tax-nBox p-reveal" role="status">
+    <div className="p-tax-nHead">
+      <span className="p-tax-nIcon" aria-hidden="true">%</span>
+      <div><b>Tus impuestos están en 0 %</b><span>Por eso tu ganancia puede verse más alta de lo que es. Probá con lo que pagás y mirá la diferencia.</span></div>
+      <button type="button" className="p-tax-nClose" disabled={Boolean(busy)} onClick={()=>void run('snooze')} title="Cerrar este aviso por 30 días" aria-label="Cerrar este aviso por 30 días"><span className="p-tax-nCloseTxt">Cerrar por 30 días</span><span aria-hidden="true" className="p-tax-nX">×</span></button>
     </div>
-    <TaxActions money={money} snooze onDone={setDone}/>
+    <div className="p-tax-nBody">
+      <div className="p-tax-nIn">
+        <label htmlFor="p-tax-nPct">¿Cuánto pagás de Ingresos Brutos?</label>
+        <div className="p-tax-nFieldRow">
+          <div className="p-input p-tax-nField">
+            <input id="p-tax-nPct" inputMode="decimal" autoComplete="off" value={shown} aria-label="Porcentaje de Ingresos Brutos" onChange={event=>write(cleanQuickTaxText(event.target.value))} onBlur={()=>setText(quickTaxText(percent))}/>
+            <span aria-hidden="true">%</span>
+          </div>
+          <input className="p-tax-nRange" type="range" min={0} max={SLIDER_MAX} step={0.1} value={slider} aria-label="Mover el porcentaje" style={{'--fill':`${slider/SLIDER_MAX*100}%`} as CSSProperties} onChange={event=>pick(Number(event.target.value))}/>
+        </div>
+        <div className="p-tax-nPresets">
+          {QUICK_TAX_PRESETS.map(value=><button key={value} type="button" className={Math.abs(value-percent)<0.001?'p-tax-nOn':undefined} aria-pressed={Math.abs(value-percent)<0.001} onClick={()=>pick(value)}>{pctShort(value)}</button>)}
+        </div>
+        <small>Lo encontrás en tu constancia de Ingresos Brutos, o preguntale a tu contador.</small>
+      </div>
+      <div className="p-tax-nCmp">
+        <div>
+          <div className="p-tax-nRow"><span>Lo que muestra hoy (sin impuestos)</span><b>{money(profit)}</b></div>
+          <div className="p-tax-nBar"><i style={{width:profit>0?'100%':'0%',background:'rgba(255,255,255,.28)'}}/></div>
+        </div>
+        <div>
+          <div className="p-tax-nRow"><span>Con {pctShort(percent)} de Ingresos Brutos</span><b className={losing?'p-tax-nRed':'p-tax-nCyan'}>{money(after)}</b></div>
+          <div className="p-tax-nBar"><i style={{width:`${afterWidth}%`,background:'var(--cyan)'}}/></div>
+        </div>
+        <div className="p-tax-nLoss" aria-live="polite">
+          {percent>0?<>{periodLead(periodText)} se van <b>{money(tax)}</b> en Ingresos Brutos{losing?': con ese % estarías perdiendo plata.':'.'}</>:<>Con 0 % no cambia nada: escribí el % que pagás.</>}
+        </div>
+      </div>
+    </div>
+    <div className="p-tax-nActions">
+      <button type="button" className="p-btn p-primary" disabled={percent<=0||Boolean(busy)} onClick={()=>void run('percent')}>{busy==='percent'?'Guardando…':`Guardar ${pctShort(percent)} como mi impuesto`}</button>
+      <button type="button" className="p-btn" onClick={()=>openTaxGuide(money)}>Cargar todos mis impuestos</button>
+      <TaxTip text="Elegilo si sos monotributista (pagás una cuota fija por mes) o si ya cargaste Ingresos Brutos como gasto fijo. Se guarda y el aviso deja de aparecer."><button type="button" className="p-btn p-ghost" disabled={Boolean(busy)} onClick={()=>void run('confirm_zero')}>No pago impuestos por venta</button></TaxTip>
+      {error&&<span className="p-tax-error" role="alert">{error}</span>}
+    </div>
   </div>;
 }
 

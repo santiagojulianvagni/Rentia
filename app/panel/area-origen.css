@@ -1,0 +1,76 @@
+/* Valor por origen (Clientes): tarjetas por origen, curva de ganancia acumulada y tabla. Prefijo p-org-. */
+.p-root .p-org-window{display:flex;flex-direction:column;align-items:flex-end;gap:6px}
+.p-root .p-org-window small{color:var(--dim);font-size:11.5px;font-weight:700}
+.p-root .p-org-green{color:var(--green)}
+.p-root .p-org-amber{color:var(--amber)}
+.p-root .p-org-red{color:#ff8c99}
+.p-root .p-org-dim{color:var(--dim);font-weight:600}
+.p-root .p-org-dot{display:inline-block;width:10px;height:10px;flex:0 0 10px;margin-right:8px;border-radius:50%;vertical-align:middle}
+
+/* Cobertura: de cuántas ventas sabemos el origen */
+.p-root .p-org-cover{margin-bottom:16px}
+.p-root .p-org-bar{display:flex;height:12px;margin:6px 0 10px;border-radius:99px;background:#13233a;overflow:hidden}
+.p-root .p-org-bar i{display:block;height:100%}
+.p-root .p-org-legend{display:flex;flex-wrap:wrap;gap:6px 18px;margin:0;padding:0;list-style:none;color:var(--muted);font-size:12.5px}
+.p-root .p-org-legend li{display:flex;align-items:center}
+.p-root .p-org-legend b{margin-left:6px;color:var(--text);font-family:var(--font-geist-mono),ui-monospace,monospace}
+.p-root .p-org-facts{display:grid;gap:6px;margin-top:12px}
+.p-root .p-org-facts p{margin:0;color:var(--muted);font-size:12.5px;line-height:1.5}
+.p-root .p-org-facts b{color:var(--text)}
+.p-root .p-org-warn{padding:8px 10px;border:1px solid rgba(245,196,81,.35);border-radius:10px;background:rgba(245,196,81,.06)}
+.p-root .p-org-link{padding:0;border:0;background:none;color:var(--cyan);font:inherit;font-weight:700;text-decoration:underline;cursor:pointer}
+
+/* Tarjetas por origen */
+.p-root .p-org-cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin-bottom:16px}
+.p-root .p-org-card{width:100%;padding:16px;border:1px solid var(--line);border-radius:16px;background:rgba(255,255,255,.035);color:inherit;text-align:left;cursor:pointer;transition:border-color .2s,background .2s}
+.p-root .p-org-card:hover{border-color:var(--line2)}
+.p-root .p-org-card.p-org-on{border-color:rgba(33,212,194,.55);background:rgba(33,212,194,.07)}
+.p-root .p-org-card h4{display:flex;align-items:center;margin:0 0 10px;font-size:14px}
+.p-root .p-org-kvs{display:grid;gap:6px;font-size:12.5px}
+.p-root .p-org-kvs div{display:flex;justify-content:space-between;gap:8px}
+.p-root .p-org-kvs span{color:var(--muted)}
+.p-root .p-org-kvs b{text-align:right}
+
+/* Curva */
+.p-root .p-org-chart{position:relative}
+.p-root .p-org-chart svg{display:block;width:100%;height:auto;overflow:visible}
+.p-root .p-org-grid{stroke:rgba(255,255,255,.07)}
+.p-root .p-org-axis{fill:#7890a5;font-size:11px}
+.p-root .p-org-cac{stroke:#ff6678;stroke-dasharray:5 5;stroke-width:1.5}
+.p-root .p-org-cacText{fill:#ff8c99;font-size:11px;font-weight:700}
+.p-root .p-org-cursor{stroke:rgba(255,255,255,.25)}
+.p-root .p-org-tip{position:absolute;z-index:5;padding:9px 11px;border:1px solid var(--line2);border-radius:10px;background:#0d1a2a;box-shadow:0 14px 34px rgba(0,0,0,.5);font-size:12px;white-space:nowrap;pointer-events:none;transform:translate(-50%,calc(-100% - 10px))}
+.p-root .p-org-tip b{display:block;margin-bottom:2px}
+.p-root .p-org-tip i{color:var(--dim);font-style:normal}
+.p-root .p-org-fine{margin:10px 0 0;color:var(--dim);font-size:11.5px}
+
+/* Tabla */
+.p-root .p-org-table{width:100%;border-collapse:collapse;font-size:12.5px}
+.p-root .p-org-table th{padding:8px 10px;border-bottom:1px solid var(--line2);color:var(--dim);font-size:11px;font-weight:800;letter-spacing:.05em;text-align:left;text-transform:uppercase;white-space:nowrap}
+.p-root .p-org-table th.p-r,.p-root .p-org-table td.p-r{text-align:right}
+.p-root .p-org-table td{padding:9px 10px;border-bottom:1px solid var(--line);white-space:nowrap}
+.p-root .p-org-table tbody tr{cursor:pointer}
+.p-root .p-org-table tbody tr:hover td{background:rgba(255,255,255,.025)}
+.p-root .p-org-rowOn td{background:rgba(33,212,194,.06)}
+.p-root .p-org-n{color:var(--dim);font-size:10.5px}
+
+/* Mapeo de utm_source */
+.p-root .p-org-sources{display:grid;gap:8px;margin:0 0 12px;padding:0;list-style:none}
+.p-root .p-org-sources li{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(200px,260px);align-items:center;gap:12px;padding:8px 10px;border:1px solid var(--line);border-radius:12px;background:var(--surface2)}
+.p-root .p-org-sources code{overflow:hidden;color:var(--text);font-size:12.5px;text-overflow:ellipsis;white-space:nowrap}
+.p-root .p-org-actions{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+
+/* Cómo calculamos */
+.p-root .p-org-how summary{cursor:pointer;color:var(--text);font-weight:700}
+.p-root .p-org-how ul{display:grid;gap:8px;margin:12px 0 0;padding-left:18px;color:var(--muted);font-size:12.5px;line-height:1.5}
+.p-root .p-org-how b{color:var(--text)}
+
+@media (max-width:980px){
+  .p-root .p-org-cards{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media (max-width:640px){
+  .p-root .p-org-cards{grid-template-columns:1fr}
+  .p-root .p-org-window{align-items:flex-start}
+  .p-root .p-org-sources li{grid-template-columns:minmax(0,1fr) auto}
+  .p-root .p-org-sources li>:last-child{grid-column:1/-1}
+}

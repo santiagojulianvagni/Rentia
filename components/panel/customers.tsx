@@ -2,10 +2,10 @@
 
 import { useEffect, useState, type CSSProperties } from 'react';
 import type { customerInsights, Share } from '../../lib/customer-insights';
+import { CustomerMap, WhenTheyBuy } from './customer-when-where';
 
 type Insights=ReturnType<typeof customerInsights>;
 const pct=(value:number)=>`${Math.round(value*100)}%`;
-const HOURS=Array.from({length:24},(_,hour)=>hour);
 
 function BarList({rows,money,empty}:{rows:Share[];money:(value:number)=>string;empty:string}) {
   if(!rows.length)return <div className="p-empty">{empty}</div>;
@@ -15,17 +15,6 @@ function BarList({rows,money,empty}:{rows:Share[];money:(value:number)=>string;e
     <div className="p-barTrack"><i style={{width:`${max?row.orders/max*100:0}%`}}/></div>
     <small className="p-sub">{row.orders.toLocaleString('es-AR')} {row.orders===1?'orden':'órdenes'} · {money(row.revenue)}</small>
   </li>)}</ul>;
-}
-
-function Heatmap({data}:{data:Insights}) {
-  const max=Math.max(1,...data.heat.flat().map(cell=>cell.orders));
-  return <div className="p-heatWrap"><div className="p-heat" role="table" aria-label="Órdenes por día y hora">
-    <span/>{HOURS.map(hour=><span key={hour} className="p-heatHour">{hour}</span>)}
-    {data.heat.map((hours,day)=><div className="p-heatRow" role="row" key={day}>
-      <span className="p-heatDay" role="rowheader">{data.days[day].name.slice(0,3)}</span>
-      {hours.map((cell,hour)=><i key={hour} role="cell" title={`${data.days[day].name} ${hour}:00 a ${hour}:59 · ${cell.orders} ${cell.orders===1?'orden':'órdenes'}`} style={{'--a':cell.orders?.12+cell.orders/max*.88:0} as CSSProperties}/>)}
-    </div>)}
-  </div></div>;
 }
 
 // Perfil de clientes del período: nuevos y recurrentes, de dónde son, cómo pagan y reciben y cuándo compran.
@@ -58,15 +47,9 @@ export default function Customers({query,period,money}:{query:string;period:stri
         <div className="p-card p-kpi p-reveal" style={{'--i':3} as CSSProperties}><small>Gasto por cliente</small><b className="p-mono">{c!.total?money(c!.revenuePerCustomer):'—'}</b><span className="p-sub">{c!.ordersPerCustomer?`${c!.ordersPerCustomer.toFixed(2).replace('.',',')} compras por cliente`:'—'}</span></div>
       </div>
 
-      <div className="p-card p-reveal" style={{marginBottom:16}}>
-        <div className="p-cardHead"><div><span className="p-eyebrowS">CUÁNDO COMPRAN</span><h3>Días y horarios</h3><span className="p-sub">{data.best?`El momento con más ventas: ${data.best.day.toLowerCase()}s a las ${data.best.hour} h. Buen horario para publicar o lanzar una promo.`:''} Hora de Argentina.</span></div></div>
-        <Heatmap data={data}/>
-      </div>
+      <WhenTheyBuy days={data.days.map(day=>day.orders)} hours={data.hours.map(hour=>hour.orders)} orders={data.totals.orders} period={period}/>
+      {data.geo&&<CustomerMap geo={data.geo} money={money}/>}
 
-      <div className="p-grid p-g2" style={{marginBottom:16}}>
-        <div className="p-card p-reveal"><div className="p-cardHead"><div><span className="p-eyebrowS">DESDE DÓNDE</span><h3>Provincias</h3></div></div><BarList rows={data.provinces} money={money} empty="Todavía no hay datos de provincia."/></div>
-        <div className="p-card p-reveal"><div className="p-cardHead"><div><span className="p-eyebrowS">DESDE DÓNDE</span><h3>Ciudades</h3></div></div><BarList rows={data.cities} money={money} empty="Todavía no hay datos de ciudad."/></div>
-      </div>
       <div className="p-grid p-g2" style={{marginBottom:16}}>
         <div className="p-card p-reveal"><div className="p-cardHead"><div><span className="p-eyebrowS">CÓMO PAGAN</span><h3>Medios de pago</h3></div></div><BarList rows={data.payments} money={money} empty="Sin datos de pago."/></div>
         <div className="p-card p-reveal"><div className="p-cardHead"><div><span className="p-eyebrowS">CÓMO PAGAN</span><h3>Cuotas</h3></div></div><BarList rows={data.installments} money={money} empty="Sin datos de cuotas."/></div>

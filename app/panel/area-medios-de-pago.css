@@ -1,0 +1,59 @@
+/* Medios de pago: costo de cada forma de cobro y cada plan de cuotas, y la prueba del descuento por transferencia. Clases p-mdp-. */
+.p-root .p-mdp-stack{display:grid;grid-template-columns:minmax(0,1fr);gap:14px}
+.p-root .p-mdp-stack>*,.p-root .p-mdp-split>*{min-width:0}
+.p-root .p-mdp-split{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:14px;align-items:start}
+.p-root .p-mdp-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.p-root .p-mdp-spacer{flex:1}
+.p-root .p-mdp-muted{color:var(--muted)}
+.p-root .p-mdp-dim{color:var(--dim);font-size:12px}
+.p-root .p-mdp-green{color:var(--green)}
+.p-root .p-mdp-red{color:#ff8c99}
+.p-root .p-mdp-missing{color:var(--amber);font-size:12px;font-weight:700}
+/* Tabla */
+.p-root .p-mdp-tableWrap{overflow-x:auto;margin:0 -4px;padding:0 4px}
+.p-root .p-mdp-table{width:100%;border-collapse:collapse;font-size:13px}
+.p-root .p-mdp-table th{position:static;padding:8px 10px;border-bottom:1px solid var(--line2);background:none;color:var(--dim);font-size:11px;font-weight:800;letter-spacing:.06em;text-align:right;text-transform:uppercase}
+.p-root .p-mdp-table th:first-child,.p-root .p-mdp-table td:first-child{text-align:left}
+.p-root .p-mdp-table td{padding:10px;border-bottom:1px solid rgba(255,255,255,.06);text-align:right;vertical-align:top;font-variant-numeric:tabular-nums}
+.p-root .p-mdp-table td:first-child{min-width:220px;white-space:normal}
+.p-root .p-mdp-table tbody tr:hover{background:rgba(255,255,255,.03)}
+.p-root .p-mdp-table tfoot td{border-bottom:0;font-weight:700}
+.p-root .p-mdp-cellNote{display:block;margin-top:2px;color:var(--dim);font-size:11px;font-weight:500}
+.p-root .p-mdp-bar{display:flex;height:8px;margin-top:6px;border-radius:99px;overflow:hidden;background:rgba(255,255,255,.06)}
+.p-root .p-mdp-bar i{display:block;height:100%}
+.p-root .p-mdp-legend{display:flex;gap:16px;flex-wrap:wrap;margin-top:10px;color:var(--muted);font-size:12px}
+.p-root .p-mdp-legend i{display:inline-block;width:10px;height:10px;margin-right:6px;border-radius:3px;vertical-align:-1px}
+.p-root .p-mdp-rules{margin-top:12px;color:var(--muted);font-size:12.5px}
+.p-root .p-mdp-rules summary{cursor:pointer;color:var(--cyan);font-weight:700}
+.p-root .p-mdp-rules ul{margin:8px 0 0;padding-left:18px;display:grid;gap:4px}
+/* Prueba del descuento */
+.p-root .p-mdp-range{width:100%;accent-color:#21d4c2}
+.p-root .p-mdp-pctInput{width:96px;height:36px;gap:4px}
+.p-root .p-mdp-pctInput input{width:100%;text-align:right}
+.p-root .p-mdp-mini{padding:14px 16px;border:1px solid var(--line);border-radius:14px;background:rgba(255,255,255,.035)}
+.p-root .p-mdp-mini small{display:block;color:var(--muted);font-size:12px;font-weight:600}
+.p-root .p-mdp-mini b{display:block;margin:6px 0 2px;font-size:22px;font-weight:620;letter-spacing:-.03em}
+.p-root .p-mdp-mini span{color:var(--dim);font-size:12px}
+.p-root .p-mdp-breakEven{margin:12px 0 0;font-size:13px;color:#c8d6e2}
+.p-root .p-mdp-breakEven b{color:var(--cyan)}
+/* Avisos */
+.p-root .p-mdp-alert{display:flex;gap:12px;align-items:flex-start;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:rgba(255,255,255,.03);font-size:13px}
+.p-root .p-mdp-alertRed{border-color:rgba(255,102,120,.45);background:rgba(255,102,120,.07)}
+.p-root .p-mdp-alertAmber{border-color:rgba(245,196,81,.4);background:rgba(245,196,81,.06)}
+.p-root .p-mdp-alertGreen{border-color:rgba(50,213,131,.38);background:rgba(50,213,131,.06)}
+.p-root .p-mdp-alert p{margin:2px 0 0;color:var(--muted);font-size:12.5px}
+.p-root .p-mdp-link{margin-top:6px;padding:0;border:0;background:none;color:var(--cyan);font:inherit;font-size:12.5px;font-weight:700;cursor:pointer}
+@media (max-width:900px){
+  .p-root .p-mdp-split{grid-template-columns:minmax(0,1fr)}
+  .p-root .p-mdp-table{font-size:12px}
+  .p-root .p-mdp-table td:first-child{min-width:170px}
+}
+/* Celular: cada fila es una tarjeta con sus datos en dos columnas */
+@media (max-width:640px){
+  .p-root .p-mdp-table thead{display:none}
+  .p-root .p-mdp-table tr{display:grid;grid-template-columns:1fr 1fr;gap:8px 14px;padding:12px 0;border-bottom:1px solid rgba(255,255,255,.08)}
+  .p-root .p-mdp-table td,.p-root .p-mdp-table td:first-child{display:block;min-width:0;padding:0;border:0;text-align:left;white-space:normal}
+  .p-root .p-mdp-table td:first-child{grid-column:1/-1}
+  .p-root .p-mdp-table td[data-label]::before{content:attr(data-label);display:block;margin-bottom:2px;color:var(--dim);font-size:10.5px;font-weight:800;letter-spacing:.06em;text-transform:uppercase}
+  .p-root .p-mdp-table tfoot tr{border-bottom:0}
+}

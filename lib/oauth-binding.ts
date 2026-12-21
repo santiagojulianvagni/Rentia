@@ -10,7 +10,7 @@ import { canEditArea } from '../server/team-permissions';
 // puede administrar la cuenta. Así nadie puede mandar su link de permiso a otra persona para
 // quedarse con la tienda o las campañas de ella.
 
-export type OAuthProvider='tiendanube'|'meta'|'google_ads'|'tiktok';
+export type OAuthProvider='tiendanube'|'meta'|'google_ads'|'tiktok'|'mercadopago';
 export const OAUTH_BINDING_SECONDS=10*60;
 const COOKIE_PREFIX='__Host-rentia_oauth_';
 

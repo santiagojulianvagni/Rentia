@@ -228,3 +228,50 @@ test('guided setup «Solo desde hoy» keeps past sales and past fixed costs as t
     assert.deepEqual((await rules()).map(rule=>rule.name),['Alquiler'],'los gastos de la carga guiada se van; el alquiler queda');
   } finally {setDatabase(null);await pg.close();}
 });
+
+test('dashboard notice: the % box takes Argentine decimals, keeps 0 to 30 and the bars follow it',()=>{
+  assert.equal(tax.parseQuickTaxPercent('3,5'),3.5);assert.equal(tax.parseQuickTaxPercent('3.5'),3.5);
+  assert.equal(tax.parseQuickTaxPercent(' 4,75 %'),4.75);assert.equal(tax.parseQuickTaxPercent(''),0);
+  assert.equal(tax.parseQuickTaxPercent('45'),30,'más de 30 queda en 30');assert.equal(tax.parseQuickTaxPercent('-3'),3,'el signo no se toma');
+  assert.equal(tax.cleanQuickTaxText('3.5'),'3,5');assert.equal(tax.cleanQuickTaxText('3,5,7'),'3,57');
+  assert.equal(tax.cleanQuickTaxText('3,555'),'3,55');assert.equal(tax.cleanQuickTaxText('abc2x'),'2');
+  assert.equal(tax.cleanQuickTaxText('45'),'30');assert.equal(tax.cleanQuickTaxText('30,5'),'30');
+  assert.equal(tax.cleanQuickTaxText(',5'),'0,5');assert.equal(tax.cleanQuickTaxText('07'),'7');assert.equal(tax.cleanQuickTaxText('3,'),'3,');
+  assert.equal(tax.quickTaxText(3.5),'3,5');assert.equal(tax.quickTaxText(1.25),'1,25');assert.equal(tax.quickTaxText(4),'4');
+  assert.deepEqual(tax.QUICK_TAX_PRESETS,[1.5,3,3.5,4,5]);
+  // $ 170.801 de ganancia sobre $ 3.220.400 cobrados: con 3,5 % se van $ 112.714 y quedan $ 58.087 (34 % de la barra).
+  const cmp=tax.quickTaxCompare(170801,3220400,0,3.5);
+  assert.equal(Math.round(cmp.tax),112714);assert.equal(Math.round(cmp.after),58087);assert.equal(cmp.losing,false);assert.equal(Math.round(cmp.afterWidth),34);
+  const loss=tax.quickTaxCompare(50000,3220400,0,5);
+  assert.equal(loss.losing,true);assert.equal(loss.afterWidth,0);
+  assert.equal(tax.quickTaxCompare(-1000,10000,0,3).afterWidth,0,'sin ganancia la barra no se dibuja');
+  assert.equal(tax.quickTaxCompare(1000,10000,0,0).after,1000);
+});
+
+test('settings API: «Guardar 3,5 % como mi impuesto» saves the % only while taxes are at 0',async()=>{
+  const {pg,driver}=await createTestDatabase();setDatabase(driver);
+  try {
+    await pg.query("INSERT INTO accounts (user_id,email,owner_name,store_name,trial_started_at,created_at,updated_at) VALUES ('store-tax','t@example.invalid','Owner','Store','2026-10-01','2026-10-01','2026-10-01')");
+    // Sin configuración guardada no hay dónde guardarlo.
+    let response=await endpoint.POST(request('POST',{action:'percent',percent:3.5}));
+    assert.equal(response.status,409);assert.equal((await response.json()).error,'settings_required');
+    await pg.query("INSERT INTO store_settings (user_id,tax_percent,onboarding_complete,updated_at,tax_history,tax_notice_snoozed_until) VALUES ('store-tax',0,1,'2026-10-01','[{\"until\":\"2026-11-01T03:00:00.000Z\",\"percent\":2}]','2027-01-01T00:00:00.000Z')");
+    // Fuera de rango o en 0: no se guarda nada.
+    for(const percent of [0,-1,31,'abc'])assert.equal((await endpoint.POST(request('POST',{action:'percent',percent}))).status,400,`percent ${percent}`);
+    assert.equal(Number((await database.getSettings('store-tax')).tax_percent),0);
+
+    response=await endpoint.POST(request('POST',{action:'percent',percent:'3.5'}));
+    assert.equal(response.status,200);assert.equal((await response.json()).percent,3.5);
+    let settings=await database.getSettings('store-tax');
+    close(Number(settings.tax_percent),3.5);assert.equal(settings.tax_history,null,'vale para todo el historial');
+    assert.ok(settings.tax_zero_confirmed_at);assert.equal(settings.tax_notice_snoozed_until,null);
+    const view=(await (await endpoint.GET(request('GET'))).json()).taxes;
+    assert.equal(view.status,'loaded');assert.equal(view.percent,3.5);
+    close(calculateOrderCosts({provider:'tiendanube',total:1000,source_created_at:'2026-10-15T12:00:00Z'},costSettings(settings),[]).taxes,35);
+
+    // Con un % ya cargado (otra pestaña o la carga guiada) no se pisa.
+    response=await endpoint.POST(request('POST',{action:'percent',percent:5}));
+    assert.equal(response.status,409);assert.equal((await response.json()).error,'taxes_not_zero');
+    settings=await database.getSettings('store-tax');close(Number(settings.tax_percent),3.5);
+  } finally {setDatabase(null);await pg.close();}
+});

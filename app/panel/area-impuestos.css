@@ -18,18 +18,49 @@
 .p-root .p-tax-error{flex-basis:100%;color:#ff8c99;font-size:12.5px}
 .p-root .p-tax-ok{display:flex;align-items:center;gap:10px;padding:10px 14px;margin:0 0 16px;border:1px solid rgba(50,213,131,.3);border-radius:14px;background:rgba(50,213,131,.06);color:#bfeed4;font-size:13px}
 .p-root .p-tax-ok button{margin-left:auto;border:0;background:none;color:var(--muted);font-size:12.5px;text-decoration:underline;white-space:nowrap}
-.p-root .p-tax-pctIn{display:inline-flex;align-items:center;gap:4px;height:28px;padding:0 8px;margin:0 2px;border:1px solid rgba(245,196,81,.5);border-radius:8px;background:rgba(4,11,20,.5);vertical-align:middle;color:#fff;font-weight:800}
-.p-root .p-tax-pctIn input{width:42px;border:0;outline:0;background:none;color:#fff;font-weight:800;text-align:right}
 .p-root .p-tax-compact{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:10px 14px;margin:0 0 16px;border:1px solid rgba(245,196,81,.35);border-radius:14px;background:rgba(245,196,81,.06);color:#e7d7a6;font-size:13px}
 .p-root .p-tax-compact>span{flex:1;min-width:240px}
 .p-root .p-tax-compact b{color:#fff}
 
-/* Comparación con barras */
-.p-root .p-tax-cmp{display:grid;gap:8px;margin-top:14px}
-.p-root .p-tax-cmpRow{display:grid;grid-template-columns:200px minmax(0,1fr) 120px;gap:12px;align-items:center;font-size:12.5px;color:var(--muted)}
-.p-root .p-tax-cmpRow b{text-align:right;color:var(--text);font-family:var(--font-geist-mono),ui-monospace,monospace}
-.p-root .p-tax-cmpTrack{height:12px;border-radius:99px;background:#13233a;overflow:hidden}
-.p-root .p-tax-cmpTrack i{display:block;height:100%;border-radius:99px;transition:width .5s}
+/* Aviso del Dashboard: casilla grande con el %, barrita, % rápidos y la comparación al lado. */
+.p-root .p-tax-nBox{margin:0 0 16px;padding:18px 20px;border:1px solid rgba(245,196,81,.32);border-radius:18px;background:linear-gradient(170deg,rgba(245,196,81,.06),rgba(15,27,43,.7))}
+.p-root .p-tax-nHead{display:flex;gap:12px;align-items:flex-start}
+.p-root .p-tax-nHead>div{flex:1;min-width:0}
+.p-root .p-tax-nHead b{display:block;font-size:15px}
+.p-root .p-tax-nHead>div>span{color:var(--muted);font-size:12.5px}
+.p-root .p-tax-nIcon{display:grid;place-items:center;width:40px;height:40px;flex:none;border-radius:11px;background:rgba(245,196,81,.15);color:var(--amber);font-size:18px;font-weight:800}
+.p-root .p-tax-nClose{display:inline-flex;align-items:center;gap:4px;border:0;background:none;color:var(--dim);font-size:12px;font-weight:700;cursor:pointer;white-space:nowrap}
+.p-root .p-tax-nClose:hover{color:var(--text)}
+.p-root .p-tax-nClose:disabled{opacity:.6;cursor:default}
+.p-root .p-tax-nX{font-size:18px;line-height:1}
+.p-root .p-tax-nBody{display:grid;grid-template-columns:300px minmax(0,1fr);gap:26px;margin:16px 0 16px 52px}
+.p-root .p-tax-nIn label{display:block;margin-bottom:8px;font-size:12.5px;font-weight:700;color:#d9e3ec}
+.p-root .p-tax-nFieldRow{display:flex;align-items:center;gap:14px}
+.p-root .p-input.p-tax-nField{flex:none;gap:0;width:130px;height:44px;background:#0a1626}
+.p-root .p-input.p-tax-nField input{width:100%;font-size:20px;font-weight:700;text-align:right;font-variant-numeric:tabular-nums}
+.p-root .p-input.p-tax-nField span{margin-left:6px;color:var(--muted);font-size:18px;font-weight:700}
+.p-root input[type=range].p-tax-nRange{flex:1;min-width:0}
+.p-root .p-tax-nPresets{display:flex;gap:6px;margin-top:10px;flex-wrap:wrap}
+.p-root .p-tax-nPresets button{height:26px;padding:0 9px;border:1px solid var(--line2);border-radius:99px;background:none;color:var(--muted);font-size:11.5px;font-weight:700;cursor:pointer}
+.p-root .p-tax-nPresets button.p-tax-nOn{border-color:var(--cyan);color:var(--cyan);background:rgba(33,212,194,.08)}
+.p-root .p-tax-nIn small{display:block;margin-top:10px;color:var(--dim);font-size:11.5px}
+.p-root .p-tax-nCmp{display:grid;gap:12px;align-content:start}
+.p-root .p-tax-nRow{display:flex;align-items:baseline;justify-content:space-between;gap:10px;margin-bottom:5px;font-size:12.5px;color:var(--muted)}
+.p-root .p-tax-nRow b{color:var(--text);font-size:15px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.p-root .p-tax-nRow b.p-tax-nCyan{color:var(--cyan)}
+.p-root .p-tax-nRow b.p-tax-nRed{color:#ff8c99}
+.p-root .p-tax-nBar{height:10px;border-radius:99px;background:rgba(255,255,255,.07);overflow:hidden}
+.p-root .p-tax-nBar i{display:block;height:100%;border-radius:99px;transition:width .35s var(--ease)}
+.p-root .p-tax-nLoss{padding:9px 12px;border-radius:10px;background:rgba(255,102,120,.08);color:#ffc1c9;font-size:12.5px}
+.p-root .p-tax-nLoss b{color:#fff}
+.p-root .p-tax-nActions{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-left:52px;padding-top:14px;border-top:1px solid rgba(255,255,255,.07)}
+@media (max-width:900px){
+  .p-root .p-tax-nCloseTxt{display:none}
+  .p-root .p-tax-nBody{grid-template-columns:1fr;margin-left:0;gap:18px}
+  .p-root .p-tax-nActions{margin-left:0}
+  .p-root .p-tax-nActions>.p-btn,.p-root .p-tax-nActions>.p-tax-tipWrap{flex:1 1 auto}
+  .p-root .p-tax-nActions .p-tax-tipWrap>.p-btn{width:100%}
+}
 
 /* Calidad de datos */
 .p-root .p-tax-minus{display:inline-flex;align-items:center;gap:6px;margin-top:8px;padding:4px 10px;border-radius:10px;background:rgba(245,196,81,.12);color:var(--amber);font-size:12px;font-weight:700}
@@ -97,6 +128,4 @@
 }
 @media (max-width:700px){
   .p-root .p-tax-opts,.p-root .p-tax-opts.p-tax-two,.p-root .p-tax-fields{grid-template-columns:1fr}
-  .p-root .p-tax-cmpRow{grid-template-columns:1fr 90px}
-  .p-root .p-tax-cmpTrack{grid-column:1/-1;grid-row:2}
 }

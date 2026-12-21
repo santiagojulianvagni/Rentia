@@ -1,6 +1,6 @@
 import { database, type Statement } from './client';
 import { argentinaDay, argentinaDayStart } from '../lib/local-date';
-import { guidedTaxPlan, parseSavedTaxSetup, parseTaxHistory, taxHistoryAfterChange, taxStatus, TAX_SNOOZE_DAYS, type GuidedTaxInput } from '../lib/tax-setup';
+import { guidedTaxPlan, parseSavedTaxSetup, parseTaxHistory, QUICK_TAX_MAX, taxHistoryAfterChange, taxStatus, TAX_SNOOZE_DAYS, type GuidedTaxInput } from '../lib/tax-setup';
 
 // Impuestos de la tienda: confirmar «No pago impuestos por venta», cerrar el aviso por 30 días y guardar
 // la carga guiada. El % por venta se guarda en store_settings.tax_percent (el que usa lib/cost-engine.ts);
@@ -59,6 +59,18 @@ export async function snoozeTaxNotice(userId:string,now=new Date()) {
   const until=new Date(now.getTime()+TAX_SNOOZE_DAYS*DAY).toISOString();
   const row=await database().prepare('UPDATE store_settings SET tax_notice_snoozed_until=?,updated_at=? WHERE user_id=? RETURNING user_id').bind(until,now.toISOString(),userId).first();
   return row?until:null;
+}
+
+// «Guardar 3,5 % como mi impuesto» (aviso del Dashboard): el % que escribió la tienda, a todo el historial.
+// Solo con el % en 0: si ya hay uno cargado (otra pestaña, Configuración o la carga guiada), no se pisa.
+// Los gastos fijos de la carga guiada y sus respuestas guardadas quedan como estaban.
+export async function saveQuickTaxPercent(userId:string,percent:number,now=new Date()):Promise<{percent:number}|'settings_required'|'taxes_not_zero'> {
+  const value=Math.round(Math.min(QUICK_TAX_MAX,Math.max(0,percent))*10000)/10000,stamp=now.toISOString();
+  const row=await database().prepare('UPDATE store_settings SET tax_percent=?,tax_history=NULL,tax_zero_confirmed_at=?,tax_notice_snoozed_until=NULL,updated_at=? WHERE user_id=? AND tax_percent=0 RETURNING user_id')
+    .bind(value,stamp,stamp,userId).first();
+  if(row)return {percent:value};
+  const exists=await database().prepare('SELECT user_id FROM store_settings WHERE user_id=?').bind(userId).first();
+  return exists?'taxes_not_zero':'settings_required';
 }
 
 // Carga guiada. «A todo mi historial»: el % vale para todas las ventas y los gastos fijos desde siempre.

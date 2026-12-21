@@ -7,6 +7,7 @@ export type CustomerOrder={
 };
 import { countProvinces } from './provinces';
 import {paymentMethodLabel} from './payment-methods';
+import { customerGeo } from './customer-geo';
 
 export type Share={name:string;orders:number;revenue:number;share:number};
 
@@ -93,5 +94,7 @@ export function customerInsights(orders:CustomerOrder[],periodStart:string) {
     storefronts:ranked(orders.filter(order=>order.provider==='tiendanube'),order=>order.storefront?STOREFRONT_LABELS[order.storefront]||order.storefront:null,6),
     heat,days,hours,
     best:orders.length?{day:bestDay.name,hour:bestHour.hour}:null,
+    // Todas las provincias y ciudades (sin cortar en "Otros"), para el mapa.
+    geo:customerGeo(orders),
   };
 }

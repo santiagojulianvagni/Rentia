@@ -7,6 +7,7 @@ import CashAccounts from './cash-accounts';
 import { importOutflows, type ImportRecord } from '../../lib/imports';
 import { plannedOutflows, type PlannedPayment } from '../../lib/planned-payments';
 import '../../app/panel/area-cashflow.css';
+import MercadoPagoReceivableRows from './mercado-pago-receivables';
 
 const monthLabel=new Intl.DateTimeFormat('es-AR',{month:'long',year:'numeric',timeZone:'UTC'});
 const dayLabel=new Intl.DateTimeFormat('es-AR',{day:'numeric',month:'long',timeZone:'UTC'});
@@ -218,7 +219,7 @@ export default function Cashflow({data,error,rules,money,onNavigate,canManage=fa
   const importPayments=useMemo(()=>data?importOutflows(imports,usdRate,data.today):[],[imports,usdRate,data]);
   const plannedPayments=useMemo(()=>data?plannedOutflows(planned,data.today):[],[planned,data]);
   // Misma cuenta que la proyección: mismo ritmo, mismo margen y la misma publicidad por día.
-  const schedule=useMemo(()=>data&&view?weeklySchedule({today:data.today,receivables:data.receivables||{pagoNube:[],mercadolibre:{amount:0}},rules,dailySales:view.result.pace,marginBeforeAds:view.result.marginBeforeAds,dailyAds:view.result.dailyAds,openingBalance:balance!==null&&Number.isFinite(balance)?balance:null,importPayments,plannedPayments,goodsRate:view.goodsRate,closeMonth:view.result.profitSoFar!==null?{month:data.month,profitSoFar:view.result.profitSoFar,fixed:view.result.fixed}:null}):[],[data,view,rules,balance,importPayments,plannedPayments]);
+  const schedule=useMemo(()=>data&&view?weeklySchedule({today:data.today,receivables:data.receivables?{...data.receivables,pagoNube:[...data.receivables.pagoNube,...(data.receivables.mercadoPago?.days||[])]}:{pagoNube:[],mercadolibre:{amount:0}},rules,dailySales:view.result.pace,marginBeforeAds:view.result.marginBeforeAds,dailyAds:view.result.dailyAds,openingBalance:balance!==null&&Number.isFinite(balance)?balance:null,importPayments,plannedPayments,goodsRate:view.goodsRate,closeMonth:view.result.profitSoFar!==null?{month:data.month,profitSoFar:view.result.profitSoFar,fixed:view.result.fixed}:null}):[],[data,view,rules,balance,importPayments,plannedPayments]);
   const hasImports=schedule.some(week=>week.imports>0);
   const hasPlanned=schedule.some(week=>week.planned>0);
   const hasStockCovered=schedule.some(week=>Math.round(week.stockCovered)>0);
@@ -230,6 +231,8 @@ export default function Cashflow({data,error,rules,money,onNavigate,canManage=fa
   const name=monthLabel.format(asDate(`${month}-01`)),monthName=name.split(' ')[0];
   const receivables=data?.receivables;
   const pendingPagoNube=(receivables?.pagoNube||[]).reduce((sum,item)=>sum+item.amount,0);
+  // Mercado Pago conectado: lo que libera desde mañana (sin las ventas de Mercado Libre).
+  const pendingMercadoPago=receivables?.mercadoPago?.amount||0;
   return <>
     <div className="p-head"><div><div className="p-eyebrow">CASHFLOW · {name.toUpperCase()}</div><h1>¿Cómo vas a <em>terminar el mes?</em></h1><p>Cuánto tenés que vender para cubrir tus gastos fijos, qué plata está por entrar y cómo cerrarías {monthName} si seguís al ritmo de los últimos 14 días.</p></div></div>
     {error?<div className="p-empty" role="alert">No pudimos cargar el mes. Probá de nuevo en unos minutos.</div>
@@ -284,11 +287,13 @@ export default function Cashflow({data,error,rules,money,onNavigate,canManage=fa
           {(receivables?.pagoNube||[]).slice(0,5).map(item=><li key={item.date}><span>Pago Nube · {weekdayDate.format(asDate(item.date))}</span><small className="p-sub">{item.orders} {item.orders===1?'venta':'ventas'}</small><b className="p-mono">{money(item.amount)}</b></li>)}
           {(receivables?.pagoNube.length||0)>5&&<li><span className="p-sub">Y {receivables!.pagoNube.length-5} días más</span><b className="p-mono">{money(receivables!.pagoNube.slice(5).reduce((sum,item)=>sum+item.amount,0))}</b></li>}
           {receivables&&receivables.mercadolibre.orders>0&&<li><span>Mercado Libre · al entregar</span><small className="p-sub">{receivables.mercadolibre.orders} en camino</small><b className="p-mono">{money(receivables.mercadolibre.amount)}</b></li>}
-          {receivables&&(pendingPagoNube>0||receivables.mercadolibre.amount>0)?<li><span><b>Total por cobrar</b></span><b className="p-mono">{money(pendingPagoNube+receivables.mercadolibre.amount)}</b></li>:<li><span className="p-sub" style={{whiteSpace:'normal'}}>No hay cobros pendientes de Pago Nube ni ventas de Mercado Libre en camino.</span></li>}
+          <MercadoPagoReceivableRows receivables={receivables?.mercadoPago} money={money}/>
+          {receivables&&(pendingPagoNube>0||receivables.mercadolibre.amount>0||pendingMercadoPago>0)?<li><span><b>Total por cobrar</b></span><b className="p-mono">{money(pendingPagoNube+receivables.mercadolibre.amount+pendingMercadoPago)}</b></li>:<li><span className="p-sub" style={{whiteSpace:'normal'}}>No hay cobros pendientes de Pago Nube ni ventas de Mercado Libre en camino.</span></li>}
         </ul>
         {receivables&&!receivables.payoutDays&&<p className="p-sub" style={{margin:'10px 0 0'}}>{(receivables.pagoNubeUnscheduled||0)>0?`${receivables.pagoNubeUnscheduled===1?'1 venta reciente con Pago Nube todavía no tiene':`${receivables.pagoNubeUnscheduled} ventas recientes con Pago Nube todavía no tienen`} fecha de cobro. `:''}Para estimar los cobros de Pago Nube, configurá el plazo de acreditación en <button type="button" className="p-linkBtn" onClick={()=>onNavigate('configuracion')}>Envíos y comisiones</button>.</p>}
         {receivables&&receivables.otherOrders>0&&<p className="p-sub" style={{margin:'10px 0 0'}}>{receivables.otherOrders} {receivables.otherOrders===1?'venta reciente se cobró':'ventas recientes se cobraron'} con otros medios (transferencia, efectivo u otros procesadores): no conocemos su fecha.</p>}
-        {receivables&&(receivables.mercadoPagoOrders||0)>0&&<p className="p-sub" style={{margin:'10px 0 0'}}>{receivables.mercadoPagoOrders===1?'1 venta reciente se cobró con Mercado Pago: la acredita Mercado Pago según tu plazo ahí, así que no la sumamos acá.':`${receivables.mercadoPagoOrders} ventas recientes se cobraron con Mercado Pago: las acredita Mercado Pago según tu plazo ahí, así que no las sumamos acá.`}</p>}
+        {receivables&&!receivables.mercadoPago&&(receivables.mercadoPagoOrders||0)>0&&<p className="p-sub" style={{margin:'10px 0 0'}}>{receivables.mercadoPagoOrders===1?'1 venta reciente se cobró con Mercado Pago: la acredita Mercado Pago según tu plazo ahí, así que no la sumamos acá.':`${receivables.mercadoPagoOrders} ventas recientes se cobraron con Mercado Pago: las acredita Mercado Pago según tu plazo ahí, así que no las sumamos acá.`} <button type="button" className="p-linkBtn" onClick={()=>onNavigate('mercado-pago')}>Ver Mercado Pago</button></p>}
+        {receivables?.mercadoPago&&<p className="p-sub" style={{margin:'10px 0 0'}}>Lo de Mercado Pago sale de tu cuenta de Mercado Pago (sin las ventas de Mercado Libre, que se cuentan al entregarse). <button type="button" className="p-linkBtn" onClick={()=>onNavigate('mercado-pago')}>Ver el detalle</button></p>}
       </div>
       <CashAccounts money={money} canManage={canManage} usdRate={usdRate} onTotal={onAccountsTotal}/>
       <div className="p-card p-reveal" style={{marginBottom:16}}>

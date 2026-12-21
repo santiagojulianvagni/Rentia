@@ -3,7 +3,7 @@
 import { OrderItemCost, MeliOrderReview, RefundAdjustmentEditor } from '../../../components/order-review';
 import { salesChannelLabel, orderReturnNeedsReview, orderCounting } from '../../../lib/sales-channels';
 import { FormEvent, useContext, useEffect, useRef, useState } from 'react';
-import { Receipt, RefreshCw, Search, Download, X } from 'lucide-react';
+import { Receipt, RefreshCw, Search, Download, X, TriangleAlert } from 'lucide-react';
 import OrderPagination, { orderPageWindow } from '../../../components/order-pagination';
 import { OrderRow, Dashboard, CustomDateRange, AccessContext, useMoney, analyticsQuery, date, parseCost, sourceLabel, EmptyData } from '../shared';
 import { orderAdShare, type OrderSplit } from '../../../lib/ad-allocation';
@@ -13,6 +13,8 @@ import '../area-publicidad.css';
 import { paymentMethodLabel } from '../../../lib/payment-methods';
 import { itemNames, unitsLabel } from '../../../lib/plain-labels';
 import '../area-cuenta.css';
+import { orderSummary, orderDataFlag } from '../../../lib/order-row-view';
+import '../area-aj-ordenes.css';
 
 export function OrdersSection({orders:recentOrders,days,range,refreshKey,period,syncing,onSync,onRefresh,expandedOrder,setExpandedOrder}:{orders:OrderRow[];days:number;range:CustomDateRange|null;refreshKey:Dashboard|null;period:string;syncing:boolean;onSync:()=>void;onRefresh:()=>Promise<unknown>;expandedOrder:string|null;setExpandedOrder:(value:string|null)=>void}) {
   const canManage=useContext(AccessContext);
@@ -122,41 +124,63 @@ export function OrdersSection({orders:recentOrders,days,range,refreshKey,period,
   const [split,setSplit]=useState<OrderSplit>('igual');
   const periodMetrics=refreshKey?.metrics,adTotal=periodMetrics?.totalAdSpend??0,paidOrders=periodMetrics?.orders??0,paidRevenue=periodMetrics?.revenue??0;
   const adsFor=(order:OrderRow)=>periodMetrics&&orderCounting(order)==='counted'?orderAdShare(split,adTotal,paidOrders,paidRevenue,Number(order.total||0)):null;
-  const finalTotal=periodMetrics?periodMetrics.profitBeforeAds-adTotal:0;
+  // Arriba, la cuenta en tres cajitas: antes de publicidad − publicidad = te quedó (y cuánto da por venta).
+  const summary=periodMetrics?orderSummary({profitBeforeAds:periodMetrics.profitBeforeAds,adSpend:adTotal,orders:paidOrders}):null;
+  // El "?" del control de reparto: se cierra al tocar afuera o con Escape.
+  const [splitHelp,setSplitHelp]=useState(false);
+  const splitHelpRef=useRef<HTMLSpanElement>(null);
+  useEffect(()=>{
+    if(!splitHelp)return;
+    const outside=(event:PointerEvent)=>{if(!splitHelpRef.current?.contains(event.target as Node))setSplitHelp(false);};
+    const escape=(event:KeyboardEvent)=>{if(event.key==='Escape')setSplitHelp(false);};
+    document.addEventListener('pointerdown',outside);document.addEventListener('keydown',escape);
+    return()=>{document.removeEventListener('pointerdown',outside);document.removeEventListener('keydown',escape);};
+  },[splitHelp]);
   const refundResult=(order:OrderRow)=>{const view=refundView(order);return view.loss===null?<span className="p-chip p-a">En revisión</span>:view.loss===0?<span className="p-sub">{money(0,order.currency)}</span>:<span className="p-neg">{money(-view.loss,order.currency)}</span>;};
   return <>
     <div className="p-head"><div><div className="p-eyebrow">DATOS REALES</div><h1>Órdenes</h1><p>Buscá, exportá y abrí cualquier venta para ver exactamente cómo llega Rentia a la ganancia real.</p></div>{canManage&&<div className="p-actions"><button type="button" className={`p-btn ${syncing?'p-spin':''}`} onClick={onSync} disabled={syncing}><RefreshCw className="p-i" aria-hidden="true"/>{syncing?'Actualizando…':'Actualizar'}</button></div>}</div>
     {(total>0||query||recentOrders.length||loading||loadError)?<>
+      {summary&&<div className="p-ajord-tiles">
+        <div className="p-ajord-tile"><small>Ganancia antes de publicidad</small><b className={summary.before<0?'p-ajord-red':''}>{money(summary.before)}</b><span><strong>{money(summary.beforeEach)}</strong>{` por venta · ${summary.sales.toLocaleString('es-AR')} ${summary.sales===1?'venta cobrada':'ventas cobradas'}`}</span></div>
+        <div className="p-ajord-op" aria-hidden="true">−</div>
+        <div className="p-ajord-tile"><small>Publicidad</small><b className={summary.ads>0?'p-ajord-red':''}>{money(summary.ads>0?-summary.ads:0)}</b><span><strong>{money(summary.adsEach>0?-summary.adsEach:0)}</strong> por venta, en promedio</span></div>
+        <div className="p-ajord-op" aria-hidden="true">=</div>
+        <div className="p-ajord-tile p-ajord-tileFinal"><small>Te quedó</small><b className={summary.kept<0?'p-ajord-red':'p-ajord-cyan'}>{money(summary.kept)}</b><span><strong>{money(summary.keptEach)}</strong> por venta · antes de gastos fijos</span></div>
+      </div>}
       <div className="p-toolbar"><label className="p-search"><Search className="p-i" aria-hidden="true"/><input value={query} onChange={event=>setQuery(event.target.value)} placeholder="Buscar por orden o medio de pago" aria-label="Buscar por orden o medio de pago"/></label><span className="p-sub" title="La lista incluye órdenes anuladas, pendientes de pago y reembolsadas. El tablero cuenta solo las ventas cobradas, por eso el número puede ser menor allá.">{total.toLocaleString('es-AR')} {total===1?'orden':'órdenes'} · incluye anuladas, pendientes de pago y reembolsos</span><button type="button" className="p-btn" style={{marginLeft:'auto'}} onClick={exportOrders} disabled={loading||Boolean(loadError)}><Download className="p-i" aria-hidden="true"/>Exportar CSV</button></div>
-      {periodMetrics&&paidOrders>0&&<><div className="p-pg-summary">
-        <span>{paidOrders.toLocaleString('es-AR')} {paidOrders===1?'venta cobrada':'ventas cobradas'}</span>
-        <span>Ganancia antes de publicidad<b className="p-mono">{money(periodMetrics.profitBeforeAds)}</b></span>
-        <span className="p-pg-term"><span className="p-pg-eq">−</span><span>Publicidad<b className="p-mono p-neg">{money(-adTotal)}</b> <small className="p-pg-sub">({money(adTotal/paidOrders)} por venta)</small></span></span>
-        <span className="p-pg-term"><span className="p-pg-eq">=</span><span>Te quedó<b className={`p-mono ${finalTotal<0?'p-neg':'p-pos'}`}>{money(finalTotal)}</b> <small className="p-pg-sub">({money(finalTotal/paidOrders)} por venta{periodMetrics.fixedCosts?' · antes de gastos fijos':''})</small></span></span>
-      </div>
-      {adTotal>0&&<div className="p-pg-splitRow"><span className="p-pg-sub">Repartir la publicidad:</span><div className="p-seg"><button type="button" className={split==='igual'?'p-on':''} onClick={()=>setSplit('igual')}>Igual en cada venta</button><button type="button" className={split==='proporcional'?'p-on':''} onClick={()=>setSplit('proporcional')}>Según lo que vale cada venta</button></div></div>}</>}
+      {summary&&adTotal>0&&<div className="p-ajord-bar">
+        <span>Publicidad de cada venta:</span>
+        <div className="p-ajord-seg" role="group" aria-label="Publicidad de cada venta"><button type="button" aria-pressed={split==='igual'} className={split==='igual'?'p-on':''} onClick={()=>setSplit('igual')}>Igual para todas</button><button type="button" aria-pressed={split==='proporcional'} className={split==='proporcional'?'p-on':''} onClick={()=>setSplit('proporcional')}>Según el precio</button></div>
+        <span className="p-ajord-help" ref={splitHelpRef}><button type="button" className={`p-ajord-q ${splitHelp?'p-on':''}`} onClick={()=>setSplitHelp(open=>!open)} aria-label="Qué es esto" aria-expanded={splitHelp}>?</button>{splitHelp&&<span className="p-ajord-pop" role="tooltip">
+          No sabemos qué anuncio trajo cada venta, así que repartimos lo que gastaste en publicidad.<br/>
+          <b>Igual para todas:</b>{` cada venta carga ${money(summary.adsEach)}.`}<br/>
+          <b>Según el precio:</b> una venta más cara carga más publicidad que una barata.<br/>
+          El total es el mismo: solo cambia cómo se reparte.
+        </span>}</span>
+      </div>}
       <div ref={tableStart}><OrderPagination total={total} page={current} onChange={next=>changePage(next)} position="top"/></div>
-      {loading?<div className="p-empty" role="status">Cargando órdenes…</div>:loadError?<div className="p-empty" role="alert">{loadError} <button type="button" className="p-btn p-small" onClick={()=>setReload(value=>value+1)}>Reintentar</button></div>:<div className={`p-tableWrap p-fit p-reveal ${updating?'p-updating':''}`} aria-busy={updating}><table>
-        <thead><tr><th>Orden / fecha</th><th>Pago</th><th className="p-r">Venta</th><th className="p-r">Costos</th>
-          <th className="p-r"><PgTip label="Ganancia antes de publicidad" title="Antes de publicidad">Lo que te deja la venta después de producto, envío, comisiones e impuestos. Todavía no resta la publicidad.</PgTip></th>
-          <th className="p-r p-pg-newCol"><PgTip label="Publicidad por venta (promedio)" title="Cómo la calculamos">{split==='igual'?`Toda la publicidad del período (${money(adTotal)}) dividida por las ${paidOrders.toLocaleString('es-AR')} ventas cobradas.`:`La publicidad del período se reparte según lo que vale cada venta: ${paidRevenue>0?(adTotal/paidRevenue*100).toFixed(1).replace('.',','):'0'} % de cada venta.`} Es un promedio: no sabemos qué anuncio trajo cada venta.</PgTip></th>
-          <th className="p-r p-pg-newCol">Ganancia final</th><th>Datos</th></tr></thead>
-        <tbody>{visibleOrders.map(order=>{const key=orderKey(order);const review=orderReturnNeedsReview(order);const [stateLabel,stateTone]=orderState(order);return <tr key={key} className={`p-click ${expandedOrder===key?'p-openRow':''}`} onClick={()=>setExpandedOrder(expandedOrder===key?null:key)} onKeyDown={event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();setExpandedOrder(expandedOrder===key?null:key);}}} tabIndex={0} aria-expanded={expandedOrder===key} aria-label={`Ver detalle de la orden ${order.order_number||order.external_order_id}`}>
+      {loading?<div className="p-empty" role="status">Cargando órdenes…</div>:loadError?<div className="p-empty" role="alert">{loadError} <button type="button" className="p-btn p-small" onClick={()=>setReload(value=>value+1)}>Reintentar</button></div>:<div className={`p-tableWrap p-fit p-reveal ${updating?'p-updating':''}`} aria-busy={updating}><table className="p-ajord-table">
+        {/* La publicidad ya no tiene columna propia (era el mismo número en todas las filas): va como línea gris
+            debajo de la ganancia final. En el celular cada fila se ve como una tarjeta (ver area-aj-ordenes.css). */}
+        <thead><tr><th>Orden</th><th>Pago</th><th className="p-r">Venta</th><th className="p-r">Costos</th>
+          <th className="p-r"><PgTip label="Antes de publicidad" title="Antes de publicidad">Lo que te deja la venta después de producto, envío, comisiones e impuestos. Todavía no resta la publicidad.</PgTip></th>
+          <th className="p-r">Ganancia final</th></tr></thead>
+        <tbody>{visibleOrders.map(order=>{const key=orderKey(order);const review=orderReturnNeedsReview(order);const excluded=notCounted(order);const flag=excluded||review?null:orderDataFlag(order);return <tr key={key} className={`p-click ${expandedOrder===key?'p-openRow':''}${excluded?' p-ajord-void':''}`} onClick={()=>setExpandedOrder(expandedOrder===key?null:key)} onKeyDown={event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();setExpandedOrder(expandedOrder===key?null:key);}}} tabIndex={0} aria-expanded={expandedOrder===key} aria-label={`Ver detalle de la orden ${order.order_number||order.external_order_id}`}>
           {/* Origen y fecha van en la misma celda que la orden, así la tabla entra en pantallas de 1280 px. */}
-          <td><span className="p-chan" title={salesChannelLabel(order.provider)}>{order.provider==='mercadolibre'||order.provider==='tiendanube'||order.provider==='shopify'?<img src={order.provider==='mercadolibre'?'/brands/mercado-libre-icon.png':order.provider==='shopify'?'/brands/shopify.svg':'/brands/tiendanube-icon.png'} alt={salesChannelLabel(order.provider)}/>:null}<b>#{order.order_number||order.external_order_id}</b><small className="p-cd-orderDate"><span className="p-cd-dot">· </span>{date(order.source_created_at)}</small></span>{order.items.length>0&&<span className="p-cd-items" title={itemNames(order.items)}>{itemNames(order.items)}</span>}<small className="p-sub p-cd-itemsMeta">{[unitsLabel(order.items),order.provider!=='mercadolibre'&&order.provider!=='tiendanube'&&order.provider!=='shopify'?salesChannelLabel(order.provider):''].filter(Boolean).join(' · ')}</small>{!notCounted(order)&&(review?(view=><span className="p-keySm">Resultado {view.loss===null?<span className="p-chip p-a">En revisión</span>:<b className={`p-mono ${view.loss>0?'p-neg':'p-sub'}`}>{money(view.loss>0?-view.loss:0,order.currency)}</b>}</span>)(refundView(order)):(ads=>{const final=ads===null?null:order.profit-ads,value=final??order.profit;return <span className="p-keySm">{final===null?'Antes de publicidad':'Ganancia final'} <b className={`p-mono ${value<0?'p-neg':'p-pos'}`}>{money(value,order.currency)}</b></span>;})(adsFor(order)))}</td>
-          <td><span className={`p-chip ${paymentTone(order)}`}>{review?'Devuelta':paymentLabel(order.payment_status)}</span>{order.payment_method&&<><br/><small className="p-sub">{paymentMethodLabel(order.payment_method)}</small></>}</td>
-          <td className="p-r p-mono">{review?<><s className="p-sub">{money(order.total,order.currency)}</s><br/><small className="p-sub p-pg-note">no suma a lo vendido</small></>:notCounted(order)?(unpaid(order)?<span className="p-sub" title="Todavía no se cobró: no suma a la facturación">{money(order.total,order.currency)}</span>:<s className="p-sub" title="No se concretó: no suma a la facturación">{money(order.total,order.currency)}</s>):money(order.total,order.currency)}</td>
-          {notCounted(order)?<><td className="p-r p-mono p-sub">—</td><td className="p-r"><small className="p-sub">No cuenta</small></td><td className="p-r p-mono p-sub p-pg-newCol">—</td><td className="p-r p-mono p-sub p-pg-newCol">—</td></>:review?<>
-          <td className="p-r p-mono">{order.refund_loss==null?<span className="p-sub p-pg-note">Por conciliar</span>:order.refund_loss>0?money(order.refund_loss,order.currency):<span className="p-sub">{money(0,order.currency)}</span>}</td>
-          <td className="p-r p-mono">{refundResult(order)}</td>
-          <td className="p-r p-mono p-sub p-pg-newCol">—</td>
-          <td className="p-r p-mono p-pg-newCol p-pg-final">{refundResult(order)}</td></>:(ads=>{const final=ads===null?null:order.profit-ads;return <>
-          <td className="p-r p-mono">{money(costsOf(order),order.currency)}</td>
-          <td className={`p-r p-mono ${order.profit<0?'p-neg':''}`}>{money(order.profit,order.currency)}</td>
-          <td className={`p-r p-mono p-pg-newCol ${ads?'p-neg':'p-sub'}`}>{ads===null?'—':money(-ads,order.currency)}</td>
-          <td className={`p-r p-mono p-pg-newCol p-pg-final ${final===null?'':final<0?'p-neg':'p-pos'}`}>{final===null?'—':money(final,order.currency)}</td></>;})(adsFor(order))}
-          <td>{notCounted(order)?(unpaid(order)?<span className="p-chip p-a">Pendiente de pago</span>:<span className="p-chip p-n">No se concretó</span>):<span className={`p-chip ${stateTone}${review?' p-pg-refundChip':''}`}>{stateLabel}</span>}</td>
-        </tr>;})}{!orders.length&&<tr><td colSpan={8} className="p-empty">No encontramos órdenes con esa búsqueda.</td></tr>}</tbody>
+          <td className="p-ajord-id"><span className="p-chan" title={salesChannelLabel(order.provider)}>{order.provider==='mercadolibre'||order.provider==='tiendanube'||order.provider==='shopify'?<img src={order.provider==='mercadolibre'?'/brands/mercado-libre-icon.png':order.provider==='shopify'?'/brands/shopify.svg':'/brands/tiendanube-icon.png'} alt={salesChannelLabel(order.provider)}/>:null}<b>#{order.order_number||order.external_order_id}</b><small className="p-cd-orderDate"><span className="p-cd-dot">· </span>{date(order.source_created_at)}</small></span>{order.items.length>0&&<span className="p-cd-items" title={itemNames(order.items)}>{itemNames(order.items)}</span>}<small className="p-sub p-cd-itemsMeta">{[unitsLabel(order.items),order.provider!=='mercadolibre'&&order.provider!=='tiendanube'&&order.provider!=='shopify'?salesChannelLabel(order.provider):''].filter(Boolean).join(' · ')}</small>{flag&&<span className={`p-ajord-flag${flag.tone==='p-r'?' p-ajord-flagR':''}`}><TriangleAlert aria-hidden="true"/>{flag.label}</span>}</td>
+          <td className="p-ajord-payCell"><div className="p-ajord-pay"><span className={`p-chip ${paymentTone(order)}`}>{review?'Devuelta':paymentLabel(order.payment_status)}</span>{order.payment_method&&<small className="p-sub">{paymentMethodLabel(order.payment_method)}</small>}</div></td>
+          <td className="p-r p-ajord-cell"><span className="p-ajord-lbl">Venta</span><span className="p-ajord-val">{review?<><s className="p-sub">{money(order.total,order.currency)}</s><small className="p-ajord-sub">no suma a lo vendido</small></>:excluded?(unpaid(order)?<span className="p-sub" title="Todavía no se cobró: no suma a la facturación">{money(order.total,order.currency)}</span>:<s className="p-sub" title="No se concretó: no suma a la facturación">{money(order.total,order.currency)}</s>):money(order.total,order.currency)}</span></td>
+          {excluded?<>
+          <td className="p-r p-ajord-cell"><span className="p-ajord-lbl">Costos</span><span className="p-ajord-val p-sub">–</span></td>
+          <td className="p-r p-ajord-cell"><span className="p-ajord-lbl">Antes de publicidad</span><span className="p-ajord-val p-sub">–</span></td>
+          <td className="p-r p-ajord-final"><span className="p-ajord-lbl">Ganancia final</span><span className="p-ajord-val"><b className="p-ajord-no">No cuenta</b><small className="p-ajord-sub">{unpaid(order)?'Todavía no se cobró':'La venta no se concretó'}</small></span></td></>:review?(view=><>
+          <td className="p-r p-ajord-cell"><span className="p-ajord-lbl">Costos</span><span className="p-ajord-val">{order.refund_loss==null?<span className="p-sub">Por conciliar</span>:order.refund_loss>0?money(-order.refund_loss,order.currency):<span className="p-sub">{money(0,order.currency)}</span>}</span></td>
+          <td className="p-r p-ajord-cell"><span className="p-ajord-lbl">Antes de publicidad</span><span className="p-ajord-val">{refundResult(order)}</span></td>
+          <td className="p-r p-ajord-final"><span className="p-ajord-lbl">Ganancia final</span><span className="p-ajord-val">{refundResult(order)}<small className="p-ajord-sub">{view.label}</small></span></td></>)(refundView(order)):(ads=>{const final=ads===null?null:order.profit-ads,costs=costsOf(order);return <>
+          <td className="p-r p-ajord-cell"><span className="p-ajord-lbl">Costos</span><span className="p-ajord-val">{money(costs>0?-costs:0,order.currency)}</span></td>
+          <td className="p-r p-ajord-cell"><span className="p-ajord-lbl">Antes de publicidad</span><span className={`p-ajord-val ${order.profit<0?'p-ajord-red':''}`}>{money(order.profit,order.currency)}</span></td>
+          <td className="p-r p-ajord-final"><span className="p-ajord-lbl">Ganancia final</span><span className="p-ajord-val">{final===null?<b className="p-sub">—</b>:<b className={final<0?'p-ajord-red':'p-ajord-green'}>{money(final,order.currency)}</b>}{ads?<small className="p-ajord-sub">{`${money(-ads,order.currency)} de publicidad`}</small>:null}</span></td></>;})(adsFor(order))}
+        </tr>;})}{!orders.length&&<tr><td colSpan={6} className="p-empty">No encontramos órdenes con esa búsqueda.</td></tr>}</tbody>
       </table></div>}
       <OrderPagination total={total} page={current} onChange={next=>changePage(next,true)} position="bottom"/>
     </>:<EmptyData syncing={syncing} onSync={onSync}/>}

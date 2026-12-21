@@ -1,0 +1,38 @@
+/* Aviso de reputación de Mercado Libre en el Dashboard: una línea, "Qué hago" y X para ocultarlo.
+   Cerrado, queda un puntito rojo al lado de "Mercado Libre". */
+.p-root .p-ajrep-wrap{margin:0 0 16px}
+.p-root .p-ajrep-wrap .p-op-steps{margin-top:12px}
+.p-root .p-ajrep{--ajrep-c:255,102,120;--ajrep-ink:#ff8c99;--ajrep-strong:#ffb0ba;border:1px solid rgba(var(--ajrep-c),.38);border-radius:12px;background:rgba(var(--ajrep-c),.06);overflow:hidden}
+.p-root .p-ajrep.is-orange{--ajrep-c:255,150,80;--ajrep-ink:#ffb27a;--ajrep-strong:#ffc49c}
+.p-root .p-ajrep.is-risk{--ajrep-c:245,196,81;--ajrep-ink:var(--amber);--ajrep-strong:#f8d98d}
+.p-root .p-ajrep-line{display:flex;align-items:center;gap:10px;min-height:42px;padding:6px 8px 6px 12px}
+.p-root .p-ajrep-icon{display:grid;place-items:center;width:24px;height:24px;flex:none;border-radius:7px;background:rgba(var(--ajrep-c),.18);color:var(--ajrep-ink)}
+.p-root .p-ajrep-icon svg{width:14px;height:14px}
+.p-root .p-ajrep-text{flex:1;min-width:0;font-size:13px;line-height:1.45;color:#d9e3ec}
+.p-root .p-ajrep-text>b{color:var(--ajrep-strong)}
+.p-root .p-ajrep-text .p-chip{margin-left:6px;vertical-align:1px}
+.p-root .p-ajrep-detail{color:var(--muted)}
+.p-root .p-ajrep-detail b{color:var(--text)}
+.p-root .p-ajrep-link{border:0;background:none;padding:0;color:var(--cyan);font:inherit;font-size:12.5px;font-weight:700;cursor:pointer;white-space:nowrap}
+.p-root .p-ajrep-link:hover{text-decoration:underline}
+.p-root .p-ajrep-x{display:inline-grid;place-items:center;width:26px;height:26px;flex:none;padding:0;border:0;border-radius:8px;background:none;color:var(--dim);font-size:18px;line-height:1;cursor:pointer}
+.p-root .p-ajrep-x:hover{background:rgba(255,255,255,.07);color:var(--text)}
+.p-root .p-ajrep-more{display:grid;gap:6px;justify-items:start;padding:10px 14px 12px 46px;border-top:1px solid rgba(var(--ajrep-c),.2);font-size:12.5px;color:#c8d6e2}
+
+/* Puntito al lado de "Mercado Libre" (aviso cerrado): el cartelito sale al pasar el mouse. */
+.p-root .p-ajrep-dotBtn{--ajrep-c:255,102,120;position:relative;display:inline-grid;place-items:center;width:20px;height:20px;margin:0 0 0 6px;padding:0;border:0;border-radius:50%;background:none;vertical-align:2px;cursor:pointer}
+.p-root .p-ajrep-dotBtn.is-orange{--ajrep-c:255,150,80}
+.p-root .p-ajrep-dotBtn.is-risk{--ajrep-c:245,196,81}
+.p-root .p-ajrep-dot{width:8px;height:8px;border-radius:50%;background:rgb(var(--ajrep-c));box-shadow:0 0 0 3px rgba(var(--ajrep-c),.22);animation:p-ajrep-pulse 1.6s ease-in-out infinite}
+@keyframes p-ajrep-pulse{50%{box-shadow:0 0 0 6px rgba(var(--ajrep-c),.06)}}
+.p-root .p-ajrep-tip{position:absolute;top:calc(100% + 8px);left:50%;transform:translateX(-50%);z-index:6;padding:7px 10px;border:1px solid rgba(var(--ajrep-c),.45);border-radius:9px;background:#1d1220;color:#ffc1c9;font-size:11.5px;font-weight:700;line-height:1.2;white-space:nowrap;pointer-events:none;opacity:0;visibility:hidden;transition:opacity .15s}
+.p-root .p-ajrep-dotBtn.is-orange .p-ajrep-tip{background:#22170f;color:#ffd0ad}
+.p-root .p-ajrep-dotBtn.is-risk .p-ajrep-tip{background:#211c0f;color:#f8e0a4}
+.p-root .p-ajrep-tip::before{content:"";position:absolute;top:-5px;left:50%;width:8px;height:8px;transform:translateX(-50%) rotate(45deg);border-left:1px solid rgba(var(--ajrep-c),.45);border-top:1px solid rgba(var(--ajrep-c),.45);background:inherit}
+.p-root .p-ajrep-dotBtn:hover .p-ajrep-tip,.p-root .p-ajrep-dotBtn:focus-visible .p-ajrep-tip{opacity:1;visibility:visible}
+@media (prefers-reduced-motion:reduce){.p-root .p-ajrep-dot{animation:none}}
+
+@media (max-width:900px){
+  .p-root .p-ajrep-max{display:none}
+  .p-root .p-ajrep-more{padding-left:14px}
+}

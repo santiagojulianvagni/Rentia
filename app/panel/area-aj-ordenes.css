@@ -1,0 +1,75 @@
+/* Órdenes (ajuste 4): la cuenta de arriba en tres cajitas, el control chico para repartir la publicidad con su
+   "?", la tabla sin la columna de publicidad (va como línea gris bajo la ganancia final) y, en el celular, cada
+   orden como una tarjeta. Todo con el prefijo p-ajord-. */
+.p-root .p-ajord-red{color:#ff8c99}
+.p-root .p-ajord-green{color:var(--green)}
+.p-root .p-ajord-cyan{color:var(--cyan)}
+
+/* Antes de publicidad − Publicidad = Te quedó */
+.p-root .p-ajord-tiles{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr) auto minmax(0,1fr);gap:10px;align-items:stretch;margin:0 0 14px}
+.p-root .p-ajord-tile{min-width:0;padding:14px 16px;border:1px solid var(--line);border-radius:14px;background:rgba(255,255,255,.035)}
+.p-root .p-ajord-tile small{display:block;color:var(--muted);font-size:12px;font-weight:600}
+.p-root .p-ajord-tile b{display:block;margin:6px 0 2px;font-size:22px;font-weight:620;letter-spacing:-.03em;font-variant-numeric:tabular-nums}
+.p-root .p-ajord-tile span{color:var(--dim);font-size:12px}
+.p-root .p-ajord-tile span strong{color:#d9e3ec;font-weight:700;font-variant-numeric:tabular-nums}
+.p-root .p-ajord-tileFinal{border-color:rgba(33,212,194,.45);background:rgba(33,212,194,.06)}
+.p-root .p-ajord-op{display:grid;place-items:center;color:var(--dim);font-size:22px;font-weight:700}
+
+/* Publicidad de cada venta: Igual para todas | Según el precio  (?) */
+.p-root .p-ajord-bar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:0 0 12px;color:var(--muted);font-size:12.5px}
+.p-root .p-ajord-seg{display:inline-flex;padding:2px;border:1px solid var(--line);border-radius:9px;background:var(--surface2)}
+.p-root .p-ajord-seg button{height:26px;padding:0 9px;border:0;border-radius:7px;background:none;color:var(--muted);font-size:12px;font-weight:700;cursor:pointer}
+.p-root .p-ajord-seg button.p-on{background:var(--raise);color:var(--text);box-shadow:inset 0 0 0 1px var(--line2)}
+.p-root .p-ajord-help{position:relative;display:inline-flex}
+.p-root .p-ajord-q{display:inline-grid;place-items:center;width:20px;height:20px;padding:0;border:1px solid var(--line2);border-radius:50%;background:none;color:var(--muted);font-size:11.5px;font-weight:800;cursor:pointer}
+.p-root .p-ajord-q:hover,.p-root .p-ajord-q.p-on{border-color:var(--cyan);color:var(--cyan)}
+.p-root .p-ajord-pop{position:absolute;top:calc(100% + 8px);left:-10px;z-index:6;width:310px;padding:11px 13px;border:1px solid var(--line2);border-radius:11px;background:#0d1a2a;box-shadow:0 14px 34px rgba(0,0,0,.5);color:#c8d6e2;font-size:12.5px;font-weight:500;line-height:1.5}
+.p-root .p-ajord-pop b{color:var(--text)}
+
+/* Tabla */
+.p-root .p-ajord-table td{vertical-align:middle}
+.p-root .p-ajord-table td.p-r,.p-root .p-ajord-table th.p-r{font-variant-numeric:tabular-nums}
+.p-root .p-ajord-lbl{display:none}
+.p-root .p-ajord-val{display:inline-block}
+.p-root .p-ajord-pay{display:flex;flex-direction:column;align-items:flex-start;gap:3px}
+.p-root .p-ajord-pay small{font-size:12px}
+.p-root .p-ajord-final b{font-size:14.5px;font-weight:700}
+.p-root .p-ajord-sub{display:block;margin-top:1px;color:var(--dim);font-size:11.5px;font-weight:500}
+.p-root .p-ajord-no{color:var(--dim)}
+.p-root tr.p-ajord-void>td{opacity:.55}
+.p-root tr.p-ajord-void s{color:var(--dim)}
+.p-root .p-ajord-flag{display:inline-flex;align-items:center;gap:4px;margin-top:4px;color:var(--amber);font-size:11.5px;font-weight:700}
+.p-root .p-ajord-flag svg{width:13px;height:13px;flex:none}
+.p-root .p-ajord-flag.p-ajord-flagR{color:#ff8c99}
+.p-root .p-ajord-id .p-ajord-flag{display:flex;width:max-content}
+
+@media (max-width:900px){
+  .p-root .p-ajord-tiles{grid-template-columns:1fr;gap:8px}
+  .p-root .p-ajord-op{display:none}
+  .p-root .p-ajord-tile b{font-size:20px}
+  /* Cada orden es una tarjeta: orden y pago arriba; venta, costos y antes de publicidad en renglones;
+     la ganancia final abajo, separada por una línea punteada. */
+  .p-root .p-tableWrap .p-ajord-table{display:block;width:100%;min-width:0}
+  .p-root .p-tableWrap .p-ajord-table thead{display:none}
+  .p-root .p-tableWrap .p-ajord-table tbody{display:block}
+  .p-root .p-tableWrap .p-ajord-table tr{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:5px 12px;padding:12px 14px;border-bottom:1px solid #142638}
+  .p-root .p-tableWrap .p-ajord-table tr:last-child{border-bottom:0}
+  .p-root .p-tableWrap .p-ajord-table td{display:block;min-width:0;padding:0;border:0;white-space:normal;text-align:left}
+  .p-root .p-tableWrap .p-ajord-table td[colspan]{grid-column:1/-1;padding:18px 0}
+  .p-root .p-tableWrap .p-ajord-table td.p-ajord-id{grid-column:1;grid-row:1}
+  .p-root .p-tableWrap .p-ajord-table td.p-ajord-payCell{grid-column:2;grid-row:1}
+  .p-root .p-ajord-pay{align-items:flex-end;text-align:right}
+  .p-root .p-tableWrap .p-ajord-table td.p-ajord-cell{grid-column:1/-1;display:flex;justify-content:space-between;align-items:baseline;gap:12px;font-size:12.5px}
+  .p-root .p-tableWrap .p-ajord-table td.p-ajord-final{grid-column:1/-1;display:flex;justify-content:space-between;align-items:baseline;gap:12px;margin-top:2px;padding-top:7px;border-top:1px dashed rgba(255,255,255,.08)}
+  .p-root .p-ajord-lbl{display:inline;color:var(--dim);font-size:12.5px;font-weight:500;white-space:nowrap}
+  .p-root .p-ajord-val{text-align:right}
+  .p-root .p-ajord-table .p-chan:has(>.p-cd-orderDate){flex-wrap:wrap;row-gap:0}
+  .p-root .p-ajord-table .p-cd-orderDate{flex-basis:auto;margin-left:2px}
+  .p-root .p-ajord-table .p-chan:has(>img)>.p-cd-orderDate{margin-left:2px}
+  .p-root .p-ajord-table .p-cd-dot{display:inline}
+  .p-root .p-ajord-table .p-cd-items{width:auto;max-width:100%}
+  .p-root .p-ajord-pop{width:260px}
+}
+@media (max-width:420px){
+  .p-root .p-ajord-pop{left:auto;right:-10px}
+}

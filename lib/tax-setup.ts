@@ -64,6 +64,28 @@ export function weeklyTaxNote(setup:TaxSetupView|null|undefined,profit:number,no
   return {rate,profitWith:profitWithTaxRate(profit,setup!.base,setup!.current,rate)};
 }
 
+// Aviso del Dashboard: el % que la tienda escribe («3,5») y guarda con un clic. Va de 0 a 30 %.
+export const QUICK_TAX_MAX=30;
+export const QUICK_TAX_PRESETS=[1.5,3,3.5,4,5];
+export function parseQuickTaxPercent(text:string) {
+  const value=Number(String(text).replace(/[^\d,.]/g,'').replace(',','.'));
+  return Number.isFinite(value)?Math.min(QUICK_TAX_MAX,Math.max(0,value)):0;
+}
+// Lo que se ve en la casilla mientras se escribe: solo números y una coma (el punto pasa a coma), hasta
+// dos decimales; si se pasa de 30 queda en 30.
+export function cleanQuickTaxText(text:string) {
+  const [whole='',...rest]=String(text).replace(/[^\d,.]/g,'').replace(/\./g,',').split(',');
+  const digits=whole.replace(/^0+(?=\d)/,'').slice(0,2);
+  const clean=rest.length?`${digits||'0'},${rest.join('').slice(0,2)}`:digits;
+  return Number(clean.replace(',','.'))>QUICK_TAX_MAX?String(QUICK_TAX_MAX):clean;
+}
+export const quickTaxText=(value:number)=>value.toLocaleString('es-AR',{maximumFractionDigits:2,useGrouping:false});
+// Las dos barras del aviso: lo que muestra hoy (llena) y cuánto queda con el % escrito (en % del ancho).
+export function quickTaxCompare(profit:number,base:number,currentTaxes:number,percent:number) {
+  const tax=base*Math.max(0,percent)/100,after=profitWithTaxRate(profit,base,currentTaxes,percent);
+  return {tax,after,losing:after<0,afterWidth:profit>0?Math.max(0,Math.min(100,after/profit*100)):0};
+}
+
 // Ganancia si el % por venta fuera otro: se devuelven los impuestos que ya se restaron en la base y se
 // resta el nuevo %. Sirve para el aviso («con 3,5 % de Ingresos Brutos…») y para la carga guiada.
 export function profitWithTaxRate(profit:number,base:number,currentTaxes:number,percent:number) {

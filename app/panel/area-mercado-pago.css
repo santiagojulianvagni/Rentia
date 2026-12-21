@@ -1,0 +1,47 @@
+/* Mercado Pago de la tienda: plata disponible, a liberar por día y comisiones. Todo con el prefijo p-mp-. */
+
+.p-root .p-mp-bar{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:0 0 16px}
+.p-root .p-mp-spacer{flex:1}
+.p-root .p-mp-dim{color:var(--dim);font-size:12px}
+.p-root .p-mp-amber{color:var(--amber)}
+.p-root .p-mp-split{display:grid;grid-template-columns:1.35fr 1fr;gap:14px;margin-bottom:16px}
+.p-root .p-mp-split>.p-card{min-width:0}
+
+/* Plata que se libera cada día */
+.p-root .p-mp-release{display:grid;grid-template-columns:96px 1fr 120px;gap:10px;align-items:center;padding:7px 0;font-size:12.5px}
+.p-root .p-mp-release span{color:var(--muted)}
+.p-root .p-mp-release b{text-align:right}
+.p-root .p-mp-releaseBar{height:10px;min-width:4px;border-radius:99px;background:linear-gradient(90deg,#3b8cff,#21d4c2)}
+.p-root .p-mp-sectionLabel{margin:14px 0 2px;color:var(--dim);font-size:12px}
+.p-root .p-mp-kvs .p-kv span{min-width:0}
+.p-root .p-mp-kvs .p-kv>b{flex-shrink:0;white-space:nowrap}
+.p-root .p-mp-kvs .p-kv small{color:var(--dim);font-size:11.5px;font-weight:500}
+
+/* Antes de conectar */
+.p-root .p-mp-empty{padding:26px;border:1px dashed var(--line2);border-radius:14px;text-align:center;color:var(--muted);font-size:13px}
+.p-root .p-mp-empty h3{margin:0 0 6px;color:var(--text)}
+.p-root .p-mp-empty p{margin:0 0 14px;line-height:1.5}
+.p-root .p-mp-btn{display:inline-flex;align-items:center;gap:8px;height:40px;padding:0 16px;border:0;border-radius:11px;background:#00b1ea;color:#fff;font-weight:800;font-size:13.5px;text-decoration:none;cursor:pointer}
+.p-root .p-mp-btn:hover{filter:brightness(1.08)}
+.p-root .p-mp-btn[aria-disabled="true"]{opacity:.55;pointer-events:none}
+.p-root .p-mp-logo{display:grid;place-items:center;width:48px;height:48px;flex:0 0 48px;border-radius:12px;background:#00b1ea;color:#fff}
+.p-root .p-mp-logo svg{width:24px;height:24px}
+
+/* Avisos */
+.p-root .p-mp-alert{display:flex;gap:12px;align-items:flex-start;margin-top:12px;padding:12px 14px;border:1px solid rgba(245,196,81,.4);border-radius:12px;background:rgba(245,196,81,.06);font-size:13px}
+.p-root .p-mp-alert p{margin:2px 0 0;color:var(--muted);font-size:12.5px;line-height:1.5}
+
+/* Cómo se calcula cada número */
+.p-root .p-mp-rules{margin:0 0 16px;padding:12px 16px;border:1px solid var(--line);border-radius:14px;background:rgba(255,255,255,.02);font-size:12.5px;color:var(--muted)}
+.p-root .p-mp-rules summary{cursor:pointer;color:var(--text);font-weight:700}
+.p-root .p-mp-rules ul{margin:10px 0 0;padding-left:18px;line-height:1.55}
+.p-root .p-mp-rules li+li{margin-top:4px}
+
+@media (max-width:900px){
+  .p-root .p-mp-kpis.p-g4{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+  .p-root .p-mp-split{grid-template-columns:1fr}
+  .p-root .p-mp-release{grid-template-columns:78px 1fr 96px}
+}
+@media (max-width:560px){
+  .p-root .p-mp-kpis.p-g4{grid-template-columns:1fr!important}
+}

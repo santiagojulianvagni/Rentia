@@ -9,10 +9,10 @@ export type AreaId = typeof AREA_IDS[number];
 export type Permissions = Record<AreaId, Access>;
 
 export const AREA_LABELS: Record<AreaId, { label: string; sections: string }> = {
-  ventas: { label: 'Ventas y clientes', sections: 'Dashboard, órdenes, clientes, carritos y eventos' },
+  ventas: { label: 'Ventas y clientes', sections: 'Dashboard, órdenes, clientes, valor por origen, carritos y eventos' },
   publicidad: { label: 'Publicidad y creativos', sections: 'Campañas, creativos, UTMs y simulador de lanzamiento' },
   productos: { label: 'Productos y stock', sections: 'Productos, inventario, importaciones y despachos' },
-  finanzas: { label: 'Finanzas y caja', sections: 'Cashflow, estado de resultados, costos y plata disponible' },
+  finanzas: { label: 'Finanzas y caja', sections: 'Cashflow, estado de resultados, costos, medios de pago, Mercado Pago y monotributo' },
   facturacion: { label: 'Facturación ARCA', sections: 'Facturas, notas de crédito y datos fiscales' },
   configuracion: { label: 'Conexiones y configuración', sections: 'Integraciones, envíos y comisiones, cotización y plan' },
   equipo: { label: 'Equipo', sections: 'Invitar personas y cambiar sus accesos' },
@@ -52,10 +52,10 @@ export function effectivePermissions(role: TeamRole, custom: Permissions | null)
 
 // Sección del panel → área.
 const SECTION_AREAS: Record<string, AreaId> = {
-  resumen: 'ventas', semanal: 'ventas', eventos: 'ventas', ordenes: 'ventas', carritos: 'ventas', clientes: 'ventas', lifetime: 'ventas', acciones: 'ventas', calidad: 'ventas', informes: 'ventas', logros: 'ventas',
+  resumen: 'ventas', semanal: 'ventas', eventos: 'ventas', ordenes: 'ventas', carritos: 'ventas', clientes: 'ventas', lifetime: 'ventas', origen: 'ventas', acciones: 'ventas', calidad: 'ventas', informes: 'ventas', logros: 'ventas',
   publicidad: 'publicidad', simulador: 'publicidad',
   productos: 'productos', inventario: 'productos', importaciones: 'productos', despachos: 'productos', 'precio-meli': 'productos',
-  cashflow: 'finanzas', resultados: 'finanzas', costos: 'finanzas', facturacion: 'finanzas', moneda: 'finanzas', 'cargos-meli': 'finanzas',
+  cashflow: 'finanzas', 'mercado-pago': 'finanzas', resultados: 'finanzas', 'medios-de-pago': 'finanzas', costos: 'finanzas', facturacion: 'finanzas', moneda: 'finanzas', 'cargos-meli': 'finanzas', monotributo: 'finanzas',
   facturas: 'facturacion',
   integraciones: 'configuracion', configuracion: 'configuracion', plan: 'configuracion',
   equipo: 'equipo',
@@ -68,7 +68,7 @@ const API_AREAS: Array<[string, AreaId]> = [
   ['/api/sync/tiendanube', 'ventas'], ['/api/sync/shopify', 'ventas'], ['/api/sync/mercadolibre', 'ventas'],
   ['/api/ads', 'publicidad'], ['/api/sync/meta', 'publicidad'], ['/api/sync/google', 'publicidad'], ['/api/sync/tiktok', 'publicidad'],
   ['/api/products', 'productos'], ['/api/imports', 'productos'], ['/api/mercadolibre/price', 'productos'], ['/api/mercadolibre/shipments', 'productos'],
-  ['/api/cashflow', 'finanzas'], ['/api/finance', 'finanzas'], ['/api/costs', 'finanzas'], ['/api/mercadolibre/billing', 'finanzas'], ['/api/sales', 'finanzas'],
+  ['/api/cashflow', 'finanzas'], ['/api/mercadopago', 'finanzas'], ['/api/finance', 'finanzas'], ['/api/costs', 'finanzas'], ['/api/mercadolibre/billing', 'finanzas'], ['/api/sales', 'finanzas'],
   ['/api/invoicing', 'facturacion'],
   ['/api/integrations', 'configuracion'], ['/api/settings', 'configuracion'], ['/api/subscription', 'configuracion'],
   ['/api/team', 'equipo'],

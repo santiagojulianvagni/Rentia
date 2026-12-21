@@ -14,6 +14,7 @@ import {weeklySummaryEmails} from '../../../../server/weekly-email';
 import {dailyMeliDispatchNotices} from '../../../../lib/meli-dispatch-notices';
 import {refreshMeliShippingRule} from '../../../../lib/meli-shipping-rule-sync';
 import {dailyMeliListingWatch} from '../../../../server/meli-listing-watch';
+import {dailyMercadoPagoRefresh} from '../../../../server/mercadopago-sync';
 import {activeInvoicingUsers,runInvoicing} from '../../../../server/arca-invoicing';
 import {dailyImportPaymentNotices} from '../../../../lib/import-payment-notices';
 import {rejectUnauthorizedCron} from '../../../../lib/cron-auth';
@@ -67,7 +68,9 @@ export async function POST(request:Request) {
   // Tarifas de las publicaciones de Mercado Libre y aviso de "Avisame" (pasó a perder plata o cambió la tarifa).
   // Va al final y con su propio tope de tiempo, así nunca deja sin hacer la facturación ni el cupo de Clerk.
   const listingFees=mercadoLibreConfigured()?await dailyMeliListingWatch().catch(()=>({error:'listing_fees_failed'})):null;
-  return NextResponse.json({ok:true,processed:results.length+shopify.length+mercadolibre.length+productAds.length,results,shopify,mercadolibre,productAds,billing,trials,weekly,dispatch,shippingRule,listingFees,cleanup,seats,invoicing,importPayments});
+  // Mercado Pago de las tiendas: renueva permisos que vencen pronto y actualiza la plata a liberar (tope de 30 s).
+  const mercadoPago=await dailyMercadoPagoRefresh().catch(()=>({error:'mercadopago_failed'}));
+  return NextResponse.json({ok:true,processed:results.length+shopify.length+mercadolibre.length+productAds.length,results,shopify,mercadolibre,productAds,billing,trials,weekly,dispatch,shippingRule,listingFees,mercadoPago,cleanup,seats,invoicing,importPayments});
 }
 
 // Vercel Cron Jobs call the path with GET.

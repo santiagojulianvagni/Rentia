@@ -23,5 +23,5 @@ export const GET=route({headers},async({user})=>{
     const postSale=readMeliPostSale(row.meli_post_sale_json);
     return {orderId:String(row.external_order_id),number:row.order_number,title:row.item_name,date:String(row.source_created_at),total:Number(row.total||0),claims:postSale?.claims.length||0,reasons:postSale?.claims.map(claim=>claim.reason??null)||[],cancelled:row.status==='cancelled',refunded:['refunded','partially_refunded','charged_back'].includes(row.payment_status)};
   })).slice(0,6):[];
-  return Response.json({connected:true,dispatch:toDispatchRows(rows),reputation:current?{site:current.site_id,data:stored,checkedAt:current.checked_at}:null,hurt,shippingRuleChange},{headers});
+  return Response.json({connected:true,dispatch:toDispatchRows(rows),reputation:current?{site:current.site_id,sellerId:String(current.seller_id),data:stored,checkedAt:current.checked_at}:null,hurt,shippingRuleChange},{headers});
 });

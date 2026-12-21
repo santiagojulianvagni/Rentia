@@ -1,15 +1,22 @@
 'use client';
 
-import { FormEvent, useEffect, useMemo, useState } from 'react';
-import { CalendarClock, CalendarHeart, CalendarPlus, CalendarRange, Lightbulb, Scale, Trash2, TrendingUp } from 'lucide-react';
+import { FormEvent, useEffect, useMemo, useRef, useState } from 'react';
+import { CalendarClock, CalendarHeart, CalendarPlus, CalendarRange, Lightbulb, Pencil, Scale, Trash2, TrendingUp } from 'lucide-react';
 import RpDate from './rp-date';
 import { confirmDialog } from './rp-confirm';
+import EventLive, { EventUpcoming, EventWrapUp } from './event-live';
+import { parseCost } from '../../lib/amount-input';
 import { EVENT_MAX_DAYS, EVENT_NAME_SUGGESTIONS, compareEvent, eventWindows, rangeDays, validEventDates, type EventMetrics, type EventRow } from '../../lib/sales-events';
+import { EVENT_PRESETS, argentinaClock, editionKey, eventClock, eventForBanner, presetDates, type LiveEvent, type PresetKey } from '../../lib/sales-event-live';
 
-type SalesEvent={id:number;name:string;start:string;end:string};
+type SalesEvent=LiveEvent;
+// Nombres sugeridos que no son del calendario (los del calendario traen fechas).
+const OTHER_NAMES=EVENT_NAME_SUGGESTIONS.filter(item=>!EVENT_PRESETS.some(preset=>editionKey(preset.name)===editionKey(item)));
+const amountText=(value:number|null)=>value?new Intl.NumberFormat('es-AR',{maximumFractionDigits:2}).format(value):'';
+// Vacío = sin meta. Lo que no se puede leer o no es positivo da NaN (se pide revisar).
+const readAmount=(text:string)=>{if(!text.trim())return null;const value=parseCost(text);return Number.isFinite(value)&&value>0?value:NaN;};
 type Loaded={event:EventMetrics;baseline:EventMetrics;after:EventMetrics|null};
 
-const todayInArgentina=()=>new Intl.DateTimeFormat('en-CA',{timeZone:'America/Argentina/Buenos_Aires',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
 const shortDate=new Intl.DateTimeFormat('es-AR',{day:'numeric',month:'short',year:'numeric',timeZone:'UTC'});
 const dateLabel=(value:string)=>shortDate.format(new Date(`${value}T12:00:00Z`));
 const rangeLabel=(start:string,end:string)=>start===end?dateLabel(start):`${dateLabel(start)} al ${dateLabel(end)}`;
@@ -39,16 +46,25 @@ function Change({row}:{row:EventRow}) {
 
 // Eventos comerciales: cada uno se compara contra días normales y contra la semana siguiente.
 export default function SalesEvents({money,canManage}:{money:(value:number)=>string;canManage:boolean}) {
-  const [today]=useState(()=>todayInArgentina());
+  // Hora actual, renovada cada minuto: un evento pasa solo de próximo a en vivo y de en vivo a terminado.
+  const [now,setNow]=useState(()=>Date.now());
+  useEffect(()=>{const timer=window.setInterval(()=>setNow(Date.now()),60_000);return ()=>window.clearInterval(timer);},[]);
+  // El día argentino sale de esa hora: a las 0 h el evento que empieza carga su comparación sin recargar la página.
+  const today=argentinaClock(now).day;
   const [events,setEvents]=useState<SalesEvent[]|null>(null);
   const [listError,setListError]=useState(false);
   const [selected,setSelected]=useState<number|null>(null);
   const [loaded,setLoaded]=useState<Loaded|null>(null);
   const [loadError,setLoadError]=useState(false);
   const [creating,setCreating]=useState(false);
+  const [editingId,setEditingId]=useState<number|null>(null);
   const [name,setName]=useState('');
   const [start,setStart]=useState('');
   const [end,setEnd]=useState('');
+  const [goalText,setGoalText]=useState('');
+  const [budgetText,setBudgetText]=useState('');
+  const [preset,setPreset]=useState<PresetKey|null>(null);
+  const formRef=useRef<HTMLFormElement>(null);
   const [saving,setSaving]=useState(false);
   const [message,setMessage]=useState('');
 
@@ -56,7 +72,8 @@ export default function SalesEvents({money,canManage}:{money:(value:number)=>str
     fetch('/api/events',{cache:'no-store'}).then(async response=>{
       if(!response.ok)throw new Error();
       const data=await response.json() as {events:SalesEvent[]};
-      setEvents(data.events);setSelected(current=>current??data.events[0]?.id??null);
+      // Arranca en el evento en curso o en el próximo de esta semana; si no hay, en el último.
+      setEvents(data.events);setSelected(current=>current??eventForBanner(data.events,Date.now())?.event.id??data.events[0]?.id??null);
       if(!data.events.length)setCreating(true);
     }).catch(()=>setListError(true));
   },[]);
@@ -65,7 +82,8 @@ export default function SalesEvents({money,canManage}:{money:(value:number)=>str
   const windows=useMemo(()=>event?eventWindows(event.start,event.end,today):null,[event,today]);
 
   useEffect(()=>{
-    if(!windows)return;
+    // Un evento que todavía no empezó no tiene números para comparar.
+    if(!windows||windows.event.start>today)return;
     let cancelled=false;
     void Promise.resolve().then(()=>{if(!cancelled){setLoaded(null);setLoadError(false);}});
     Promise.all([metricsFor(windows.event.start,windows.event.end),metricsFor(windows.baseline.start,windows.baseline.end),windows.after?metricsFor(windows.after.start,windows.after.end):Promise.resolve(null)])
@@ -75,23 +93,37 @@ export default function SalesEvents({money,canManage}:{money:(value:number)=>str
         setLoaded({event:eventMetrics,baseline,after});
       }).catch(()=>{if(!cancelled)setLoadError(true);});
     return ()=>{cancelled=true;};
-  },[windows]);
+  },[windows,today]);
 
   const result=useMemo(()=>loaded&&windows?compareEvent({event:loaded.event,baseline:loaded.baseline,after:loaded.after,eventDays:windows.event.days,money}):null,[loaded,windows,money]);
+
+  function openForm(item:SalesEvent|null) {
+    setEditingId(item?.id??null);setName(item?.name||'');setStart(item?.start||'');setEnd(item?.end||'');
+    setGoalText(amountText(item?.goal??null));setBudgetText(amountText(item?.budget??null));setPreset(null);setMessage('');setCreating(true);
+    window.setTimeout(()=>formRef.current?.scrollIntoView({behavior:'smooth',block:'start'}),0);
+  }
+  function closeForm() {setCreating(false);setEditingId(null);setName('');setStart('');setEnd('');setGoalText('');setBudgetText('');setPreset(null);setMessage('');}
+  function pickPreset(key:PresetKey) {
+    const dates=presetDates(key,today);
+    setPreset(key);setName(dates.name);setStart(dates.start);setEnd(dates.end);
+  }
 
   async function create(submit:FormEvent) {
     submit.preventDefault();
     if(!canManage||saving)return;
     if(!name.trim()){setMessage('Poné un nombre para el evento.');return;}
     if(!validEventDates(start,end)){setMessage(`Elegí las fechas de inicio y fin (hasta ${EVENT_MAX_DAYS} días).`);return;}
+    const goal=readAmount(goalText),budget=readAmount(budgetText);
+    if(Number.isNaN(goal)){setMessage('Revisá la meta de ventas: escribila como 4.500.000, o dejala vacía.');return;}
+    if(Number.isNaN(budget)){setMessage('Revisá el presupuesto de publicidad: escribilo como 650.000, o dejalo vacío.');return;}
     setSaving(true);setMessage('');
     try {
-      const response=await fetch('/api/events',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({name:name.trim(),start,end})});
+      const response=await fetch('/api/events',{method:editingId?'PATCH':'POST',headers:{'content-type':'application/json'},body:JSON.stringify({...(editingId?{id:editingId}:{}),name:name.trim(),start,end,goal,budget})});
       const data=await response.json() as {event?:SalesEvent;error?:string};
       if(!response.ok||!data.event)throw new Error(data.error);
-      const created=data.event;
-      setEvents(current=>[created,...(current||[])].sort((a,b)=>b.start.localeCompare(a.start)));
-      setSelected(created.id);setCreating(false);setName('');setStart('');setEnd('');
+      const saved=data.event;
+      setEvents(current=>[saved,...(current||[]).filter(item=>item.id!==saved.id)].sort((a,b)=>b.start.localeCompare(a.start)));
+      setSelected(saved.id);closeForm();
     } catch(error) {
       setMessage(error instanceof Error&&error.message==='too_many_events'?'Llegaste a 100 eventos: borrá alguno viejo para sumar otro.':'No pudimos guardar el evento. Intentá de nuevo.');
     } finally {setSaving(false);}
@@ -103,13 +135,16 @@ export default function SalesEvents({money,canManage}:{money:(value:number)=>str
     const response=await fetch('/api/events',{method:'DELETE',headers:{'content-type':'application/json'},body:JSON.stringify({id:item.id})}).catch(()=>null);
     if(!response?.ok){setMessage('No pudimos borrar el evento. Intentá de nuevo.');return;}
     const rest=(events||[]).filter(entry=>entry.id!==item.id);
-    setEvents(rest);setSelected(rest[0]?.id??null);if(!rest.length)setCreating(true);
+    setEvents(rest);setSelected(rest[0]?.id??null);if(!rest.length)openForm(null);else if(editingId===item.id)closeForm();
   }
 
+  const status=event?eventClock(event.start,event.end,now).status:null;
   const verdictTone=result?{good:'p-tone-g',warn:'p-warning',bad:'p-tone-r',neutral:''}[result.verdict.tone]:'';
   return <>
     <div className="p-head"><div><div className="p-eyebrow">VENTAS · FECHAS ESPECIALES</div><h1>Eventos</h1><p>¿El Hot Sale, el Cyber Monday o tu promo te dejaron más plata, o solo vendiste más con descuentos? Acá lo ves.</p></div>
-      {canManage&&!creating&&<div className="p-actions"><button type="button" className="p-btn p-primary" onClick={()=>{setCreating(true);setMessage('');}}>Nuevo evento</button></div>}</div>
+      {canManage&&!creating&&<div className="p-actions"><button type="button" className="p-btn p-primary" onClick={()=>openForm(null)}>Nuevo evento</button></div>}</div>
+
+    {event&&status==='live'&&<EventLive key={`${event.id}-${event.goal}-${event.budget}-${event.start}-${event.end}`} event={event} money={money} canManage={canManage} onEdit={()=>openForm(event)}/>}
 
     <details className="p-card p-reveal p-eventHow" open={!events||!events.length}>
       <summary><span className="p-eventHowIcon"><Lightbulb aria-hidden="true"/></span><span><b>Cómo funciona</b><small className="p-sub">Un ejemplo con números, en 4 pasos</small></span></summary>
@@ -140,17 +175,23 @@ export default function SalesEvents({money,canManage}:{money:(value:number)=>str
     </details>
     {listError&&<div className="p-notice p-warning" role="alert"><div><b>No pudimos cargar tus eventos</b><p>Recargá la página para intentar de nuevo.</p></div></div>}
 
-    {creating&&canManage&&<form className="p-card p-reveal p-eventForm" onSubmit={create}>
-      <div className="p-cardHead"><div><span className="p-eyebrowS">NUEVO EVENTO</span><h3>¿Qué fecha querés analizar?</h3><span className="p-sub">Elegí un nombre y los días que duró. Puede ser un evento que ya pasó.</span></div></div>
-      <div className="p-simChips" style={{marginBottom:12}}>{EVENT_NAME_SUGGESTIONS.map(item=><button type="button" key={item} className={name===item?'p-on':undefined} onClick={()=>setName(item)}>{item}</button>)}</div>
+    {creating&&canManage&&<form ref={formRef} className="p-card p-reveal p-eventForm" onSubmit={create}>
+      <div className="p-cardHead"><div><span className="p-eyebrowS">{editingId?'EDITAR EVENTO':'NUEVO EVENTO'}</span><h3>{editingId?'Fechas, meta y presupuesto':'¿Qué fecha querés analizar?'}</h3><span className="p-sub">Elegí un nombre y los días (de 0 a 24 h, hora de Argentina). Puede ser un evento que ya pasó o uno que viene.</span></div></div>
+      <div className="p-simChips" style={{marginBottom:8}}>{EVENT_PRESETS.map(item=><button type="button" key={item.key} className={`p-ev-preset${preset===item.key?' p-on':''}`} onClick={()=>pickPreset(item.key)} title={item.hint}>{item.name}<small>{item.hint}</small></button>)}</div>
+      <div className="p-simChips" style={{marginBottom:12}}>{OTHER_NAMES.map(item=><button type="button" key={item} className={name===item?'p-on':undefined} onClick={()=>{setName(item);setPreset(null);}}>{item}</button>)}</div>
+      {preset&&<p className="p-sub" style={{margin:'0 0 12px'}}>Fechas estimadas según el calendario de cada año{preset==='blackfriday'?'':' (la CACE las confirma unos meses antes)'}: revisalas antes de guardar.</p>}
       <div className="p-eventFields">
         <div className="p-field"><label htmlFor="event-name">Nombre</label><div className="p-input"><input id="event-name" value={name} maxLength={80} onChange={change=>setName(change.target.value)} placeholder="Hot Sale 2026"/></div></div>
         <div className="p-field"><label>Desde</label><span className="p-input"><RpDate value={start} max={end||undefined} onChange={change=>setStart(change.target.value)} aria-label="Fecha de inicio del evento"/></span></div>
         <div className="p-field"><label>Hasta</label><span className="p-input"><RpDate value={end} min={start||undefined} onChange={change=>setEnd(change.target.value)} aria-label="Fecha de fin del evento"/></span></div>
       </div>
+      <div className="p-ev-fields">
+        <div className="p-field"><label htmlFor="event-goal">Meta de ventas (opcional)</label><div className="p-input"><span aria-hidden="true">$</span><input id="event-goal" inputMode="decimal" value={goalText} onChange={change=>setGoalText(change.target.value)} placeholder="4.500.000"/></div><small className="p-sub">Lo que querés vender en todo el evento. Sirve para ver en vivo si vas bien.</small></div>
+        <div className="p-field"><label htmlFor="event-budget">Presupuesto de publicidad (opcional)</label><div className="p-input"><span aria-hidden="true">$</span><input id="event-budget" inputMode="decimal" value={budgetText} onChange={change=>setBudgetText(change.target.value)} placeholder="650.000"/></div><small className="p-sub">Lo que pensás gastar en anuncios en todo el evento, sumando todas las plataformas.</small></div>
+      </div>
       <div style={{display:'flex',alignItems:'center',gap:12,marginTop:14,flexWrap:'wrap'}}>
-        <button type="submit" className="p-btn p-primary" disabled={saving}>{saving?'Guardando…':'Guardar y comparar'}</button>
-        {events&&events.length>0&&<button type="button" className="p-btn" onClick={()=>{setCreating(false);setMessage('');}}>Cancelar</button>}
+        <button type="submit" className="p-btn p-primary" disabled={saving}>{saving?'Guardando…':editingId?'Guardar cambios':'Guardar evento'}</button>
+        {events&&events.length>0&&<button type="button" className="p-btn" onClick={closeForm}>Cancelar</button>}
         {start&&end&&validEventDates(start,end)&&<span className="p-sub">{rangeDays(start,end)} {rangeDays(start,end)===1?'día':'días'}</span>}
         {message&&<span className="p-sub" role="status">{message}</span>}
       </div>
@@ -167,11 +208,13 @@ export default function SalesEvents({money,canManage}:{money:(value:number)=>str
 
       <div className="p-eventDetail">
         {event&&windows&&<>
-          {!windows.finished&&event.start<=today&&<div className="p-note" style={{marginBottom:12}}>El evento está en curso: los números se actualizan a medida que entran las ventas.</div>}
-          {event.start>today&&<div className="p-note" style={{marginBottom:12}}>El evento todavía no empezó. Cuando arranque, vas a ver acá la comparación.</div>}
-          {loadError&&<div className="p-notice p-warning" role="alert"><div><b>No pudimos calcular este evento</b><p>Recargá la página para intentar de nuevo.</p></div></div>}
-          {!loadError&&!result&&<div className="p-card p-loading" aria-busy="true"><span className="p-sub">Calculando el evento…</span></div>}
-          {result&&<>
+          {canManage&&status==='finished'&&<div className="p-ev-detailHead"><span className="p-ev-spacer"/><button type="button" className="p-btn p-small" onClick={()=>openForm(event)}><Pencil className="p-i" aria-hidden="true"/>Editar fechas, meta y presupuesto</button></div>}
+          {status==='live'&&<div className="p-note" style={{marginBottom:12}}>El evento está en curso: arriba lo ves en vivo. Acá, la comparación de lo que va del evento contra días normales.</div>}
+          {status==='upcoming'&&<EventUpcoming event={event} money={money} canManage={canManage} onEdit={()=>openForm(event)}/>}
+          {status==='finished'&&<EventWrapUp key={event.id} event={event} events={events} money={money}/>}
+          {loadError&&status!=='upcoming'&&<div className="p-notice p-warning" role="alert"><div><b>No pudimos calcular este evento</b><p>Recargá la página para intentar de nuevo.</p></div></div>}
+          {status!=='upcoming'&&!loadError&&!result&&<div className="p-card p-loading" aria-busy="true"><span className="p-sub">Calculando el evento…</span></div>}
+          {result&&status!=='upcoming'&&<>
             <div className={`p-card p-kpi p-reveal p-eventVerdict ${verdictTone}`}><small>{event.name} · {rangeLabel(event.start,event.end)}</small><b>{result.verdict.title}</b><span className="p-sub">{result.verdict.text}</span></div>
             <div className="p-tableWrap p-reveal" style={{marginTop:16}}><table>
               <thead><tr><th>Métrica</th><th className="p-r">Evento</th><th className="p-r">{windows.event.days===1?'Un día normal':`${windows.event.days} días normales`}</th><th className="p-r">Diferencia</th></tr></thead>

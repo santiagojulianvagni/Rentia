@@ -3,7 +3,9 @@
 import { useState, type ReactNode } from 'react';
 import { Info } from 'lucide-react';
 import { breakEvenRoas, perOrder, roasForTarget, roasVerdict, type RoasVerdict } from '../../lib/ad-allocation';
+import { breakEvenStrip, roasSentence } from '../../lib/breakeven-strip';
 import '../../app/panel/area-publicidad.css';
+import '../../app/panel/area-aj-roas.css';
 
 // ROAS mínimo para no perder plata y ganancia por pedido, con la publicidad de todas las plataformas.
 export type BreakEvenMetrics={revenue:number;orders:number;profitBeforeAds:number;totalAdSpend?:number;fixedCosts?:number};
@@ -65,16 +67,32 @@ export function ProfitPerOrderCard({metrics,money,period}:{metrics:BreakEvenMetr
   </div>;
 }
 
-// Versión corta para el Dashboard.
+// Versión corta para el Dashboard: una franja finita con los tres números y una rayita que muestra qué tan cerca
+// está tu ROAS del mínimo. "Ver detalle" abre la explicación ahí mismo; desde ahí se llega a Publicidad (onOpen).
 export function BreakEvenStrip({metrics,money,onOpen}:{metrics:BreakEvenMetrics;money:(value:number)=>string;onOpen:()=>void}) {
-  const min=breakEvenRoas(metrics.revenue,metrics.profitBeforeAds),ads=metrics.totalAdSpend||0;
-  const numbers=perOrder({revenue:metrics.revenue,orders:metrics.orders,profitBeforeAds:metrics.profitBeforeAds,adSpend:ads});
-  if(min===null||!numbers||!(ads>0))return null;
-  const roas=metrics.revenue/ads,[label,tone]=verdictChip[roasVerdict(roas,min)];
-  return <div className="p-card p-pg-strip p-reveal">
-    <div><small>Para no perder plata</small><b className="p-mono">{ratio(min)}</b><small>ROAS mínimo</small></div>
-    <div><small>Tu ROAS</small><b className="p-mono">{ratio(roas)}</b><span className={`p-chip ${tone}`}>{label}</span></div>
-    <div><small>Ganancia por pedido</small><b className={`p-mono ${numbers.profit<0?'p-neg':'p-pos'}`}>{money(numbers.profit)}</b><small>después de publicidad</small></div>
-    <button type="button" className="p-btn p-small" style={{marginLeft:'auto'}} onClick={onOpen}>Ver detalle</button>
+  const [more,setMore]=useState(false);
+  const data=breakEvenStrip({revenue:metrics.revenue,orders:metrics.orders,profitBeforeAds:metrics.profitBeforeAds,adSpend:metrics.totalAdSpend||0});
+  if(!data)return null;
+  const {min,roas,verdict,profit,meter}=data,[label,tone]=verdictChip[verdict];
+  return <div className="p-ajroas p-reveal">
+    <div className="p-ajroas-strip">
+      <span className="p-eyebrowS">PUBLICIDAD</span>
+      <span className="p-ajroas-item"><small>Para no perder plata</small><b>{ratio(min)}</b></span>
+      <span className="p-ajroas-sep" aria-hidden="true"/>
+      <span className="p-ajroas-item"><small>Tu ROAS</small><b>{ratio(roas)}</b><span className={`p-chip ${tone}`}>{label}</span></span>
+      <span className={`p-ajroas-meter p-ajroas-${verdict}`} role="img" title="La raya blanca es el mínimo para no perder plata" aria-label={`Tu ROAS ${ratio(roas)}, mínimo ${ratio(min)}`}>
+        <i style={{width:`${meter.fill}%`}}/><s style={{left:`${meter.mark}%`}}/>
+      </span>
+      <span className="p-ajroas-sep" aria-hidden="true"/>
+      <span className="p-ajroas-item"><small>Te queda por pedido</small><b className={profit<0?'p-neg':'p-ajroas-cyan'}>{money(profit)}</b></span>
+      <span className="p-ajroas-spacer"/>
+      <button type="button" className="p-ajroas-link" aria-expanded={more} onClick={()=>setMore(!more)}>{more?'Ocultar detalle ▴':'Ver detalle ›'}</button>
+    </div>
+    {more&&<div className="p-ajroas-more">
+      <div><b>Para no perder plata: {ratio(min)}</b>Por cada {'$\u00a01'} de publicidad tenés que vender {pesos(min)}. Menos que eso, la venta no paga su anuncio.</div>
+      <div><b>Tu ROAS: {ratio(roas)}</b>Hoy cada {'$\u00a01'} de publicidad trae {pesos(roas)} de ventas. {roasSentence(roas,min)}</div>
+      <div><b>Te queda por pedido: {money(profit)}</b>Lo que te deja cada venta después de pagar productos, envíos, comisiones y publicidad.{metrics.fixedCosts?' Todavía sin restar los gastos fijos.':''}</div>
+      <button type="button" className="p-ajroas-link" onClick={onOpen}>Ver la cuenta completa en Publicidad ›</button>
+    </div>}
   </div>;
 }
