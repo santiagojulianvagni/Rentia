@@ -22,6 +22,8 @@ type Props={
   officialRate?:OfficialRate|null;
   checkoutEnabled?:boolean;
   shopifyBilling?:boolean;
+  // Cuenta sin tienda conectada: el plan se elige después de conectarla (no se reserva ni se cobra nada).
+  needsStore?:boolean;
   currentBillingCycle?:string;
   changing?:boolean;
 };
@@ -33,7 +35,7 @@ export const rateDate=(value:string|null)=>value?new Intl.DateTimeFormat('es-AR'
 const formatNumber=(value:number)=>new Intl.NumberFormat('es-AR',{minimumFractionDigits:Number.isInteger(value)?0:2,maximumFractionDigits:2}).format(value);
 const capacity=(plan:RentiaPlan)=>plan.orders===null?'Más de 10.000':`Hasta ${formatNumber(plan.orders)}`;
 
-export default function PlanConfigurator({plans,initialPlanId='growth',recommendedPlanId,usage,annual,onAnnualChange,onChoose,currentPlanId,requestedPlanId,requestedBillingCycle,savingPlanId,canManage=true,publicPricing=false,officialRate=null,checkoutEnabled=false,shopifyBilling=false,currentBillingCycle,changing=false}:Props) {
+export default function PlanConfigurator({plans,initialPlanId='growth',recommendedPlanId,usage,annual,onAnnualChange,onChoose,currentPlanId,requestedPlanId,requestedBillingCycle,savingPlanId,canManage=true,publicPricing=false,officialRate=null,needsStore=false,checkoutEnabled=false,shopifyBilling=false,currentBillingCycle,changing=false}:Props) {
   const initialIndex=Math.max(0,plans.findIndex(plan=>plan.id===initialPlanId));
   const [sliderPosition,setSliderPosition]=useState(initialIndex);
   const [dragging,setDragging]=useState(false);
@@ -60,7 +62,7 @@ export default function PlanConfigurator({plans,initialPlanId='growth',recommend
   const current=currentPlanId===plan.id&&(!changing||!currentBillingCycle||currentBillingCycle===(annual?'annual':'monthly'));
   const recommended=recommendedPlanId===plan.id;
   const locked=!canManage||Boolean(savingPlanId)||saved||current||plan.id==='free';
-  const actionLabel=savingPlanId===plan.id?'Guardando…':saved?'Preferencia guardada':current?'Tu plan actual':plan.id==='free'?'Disponible sin cargo':plan.id==='enterprise'?'Registrar interés':changing&&checkoutEnabled?`Cambiar a ${plan.name}`:checkoutEnabled?`Suscribirme a ${plan.name}`:`Reservar ${plan.name}`;
+  const actionLabel=needsStore&&plan.id!=='free'&&!current?'Conectá tu tienda para elegirlo':savingPlanId===plan.id?'Guardando…':saved?'Preferencia guardada':current?'Tu plan actual':plan.id==='free'?'Disponible sin cargo':plan.id==='enterprise'?'Registrar interés':changing&&checkoutEnabled?`Cambiar a ${plan.name}`:checkoutEnabled?`Suscribirme a ${plan.name}`:`Reservar ${plan.name}`;
 
   return <div className="p-planBuilder">
     <div className="p-card p-reveal" style={{marginBottom:16}}>
@@ -85,8 +87,8 @@ export default function PlanConfigurator({plans,initialPlanId='growth',recommend
           <small className="p-sub" style={{display:'block',margin:'8px 0'}}>El cupo incluye al propietario. Cada invitación pendiente reserva un lugar hasta que se acepta, vence o se cancela.</small>
           <b style={{fontSize:13}}>Todo claro, desde el primer día.</b>
           <ul className="p-incl">{['Dashboard de ventas y rentabilidad','Costos de productos, envíos y comisiones','Órdenes, productos e inventario',publicPricing?'Conexiones disponibles: Tiendanube, Mercado Libre y Meta Ads':'Conexiones disponibles: Tiendanube, Shopify, Mercado Libre y Meta Ads','Informes y comparación entre períodos'].map(item=><li key={item}><Check aria-hidden="true"/>{item}</li>)}<li><Check aria-hidden="true"/>Soporte {plan.support.toLowerCase()}</li></ul>
-          {publicPricing?<a className="p-btn p-primary" style={{width:'100%'}} href={`/registro?plan=${plan.id}&billing=${annual?'annual':'monthly'}`}>{plan.id==='free'?'Empezar gratis':plan.id==='enterprise'?'Consultar por Enterprise':'Probar 14 días'}<ArrowRight size={17} aria-hidden="true"/></a>:<button type="button" className="p-btn p-primary" style={{width:'100%'}} disabled={locked} onClick={()=>onChoose?.(plan.id)}>{actionLabel}{!locked&&<ArrowRight size={17} aria-hidden="true"/>}</button>}
-          <p className="p-sub" style={{fontSize:12,margin:'8px 0 0',display:'flex',gap:6,alignItems:'center'}}><ShieldCheck size={14} aria-hidden="true"/>{publicPricing?'14 días de prueba. No pedimos tarjeta.':!canManage?'Solo un administrador puede guardar el plan.':saved?'Esta preferencia no generó ningún cobro.':current?'La simulación no modifica tu suscripción.':'Solo guardamos tu preferencia. No se cobra todavía.'}</p>
+          {publicPricing?<a className="p-btn p-primary" style={{width:'100%'}} href={`/registro?plan=${plan.id}&billing=${annual?'annual':'monthly'}`}>{plan.id==='free'?'Empezar gratis':plan.id==='enterprise'?'Consultar por Enterprise':'Probar 14 días'}<ArrowRight size={17} aria-hidden="true"/></a>:<button type="button" className="p-btn p-primary" style={{width:'100%'}} disabled={locked} onClick={()=>needsStore&&plan.id!=='free'&&!current?window.location.assign('/panel?section=integraciones'):onChoose?.(plan.id)}>{actionLabel}{!locked&&<ArrowRight size={17} aria-hidden="true"/>}</button>}
+          <p className="p-sub" style={{fontSize:12,margin:'8px 0 0',display:'flex',gap:6,alignItems:'center'}}><ShieldCheck size={14} aria-hidden="true"/>{publicPricing?'14 días de prueba. No pedimos tarjeta.':!canManage?'Solo un administrador puede guardar el plan.':needsStore?'Usás Rentia con la prueba gratis hasta que conectes tu tienda.':saved?'Esta preferencia no generó ningún cobro.':current?'La simulación no modifica tu suscripción.':'Solo guardamos tu preferencia. No se cobra todavía.'}</p>
         </div>
       </div>
       <p className="p-sub" style={{fontSize:12,margin:'14px 0 0',display:'flex',gap:6}}><HelpCircle size={15} aria-hidden="true"/>Todos los planes importan hasta 12 meses por canal, según los datos disponibles. El historial guardado se conserva y sigue creciendo. Cambian las órdenes, el equipo y el soporte.</p>
