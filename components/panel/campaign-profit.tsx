@@ -4,6 +4,7 @@ import { campaignTotals, LIMIT_ABOVE, LIMIT_BELOW, type CampaignProfitRow } from
 import { BreakEvenCard, ProfitPerOrderCard, type BreakEvenMetrics } from './ad-breakeven';
 import { splitCampaignNames } from '../../lib/plain-labels';
 import '../../app/panel/area-cuenta.css';
+import CardTable from './card-table';
 
 const verdictChip:Record<CampaignProfitRow['verdict'],[string,string]>={gana:['Rentable','p-g'],limite:['Al límite','p-a'],pierde:['Pierde plata','p-r'],'sin-margen':['Falta margen','p-n']};
 const ratio=(value:number|null)=>value===null?'—':`${value.toFixed(2).replace('.',',')}x`;
@@ -74,7 +75,7 @@ export default function CampaignProfit({rows,money,metaMargin,meliMargin,metaCom
     {(!metaComparable&&metaConnected)||(!meliComparable&&meliConnected)||(!tiktokComparable&&tiktokConnected)||(!googleComparable&&googleConnected)?<div className="p-note">Una cuenta publicitaria está en otra moneda que tu tienda: sus campañas se muestran pero sin comparar contra el margen.</div>:null}
     {!anyAds?<div className="p-card p-soon"><div><h2>Conectá tu publicidad</h2><p className="p-sub">Con Meta Ads o Mercado Libre Product Ads vas a ver qué campañas dejan ganancia y cuáles la pierden.</p><button type="button" className="p-btn p-primary" onClick={()=>onNavigate('integraciones')}>Ir a integraciones</button></div></div>
     :!rows.length?<div className="p-empty">No hay campañas con inversión en este período.</div>
-    :<div className="p-tableWrap p-fit p-reveal">{names.prefix&&<div className="p-cd-groupHead">Campañas de {names.prefix} · pasá el mouse para ver el nombre completo</div>}<table>
+    :<CardTable className="p-fit p-reveal">{names.prefix&&<div className="p-cd-groupHead">Campañas de {names.prefix}<span className="p-soloMouse"> · pasá el mouse para ver el nombre completo</span></div>}<table>
       <thead><tr><th>Campaña</th><th className="p-r">Presupuesto</th><th className="p-r">Inversión</th><th className="p-r">Ventas atribuidas</th><th className="p-r">ROAS</th><th className="p-r">Equilibrio</th><th className="p-r">Ganancia estimada</th><th>Estado</th></tr></thead>
       <tbody>{rows.map(row=>{const [label,tone]=verdictChip[row.verdict];return <tr key={row.key}>
         <td><span className="p-chan"><img src={channelLogo[row.channel]} alt=""/><span className="p-campaignName p-cd-campaign" title={row.name}><b>{nameOf.get(row.key)?.name||row.name}</b><small className="p-sub">{[nameOf.get(row.key)?.tail,channelLabel[row.channel]].filter(Boolean).join(' · ')}{row.active?'':' · pausada'}</small>{row.profit!==null&&<span className="p-keySm">Ganancia <b className={`p-mono ${row.profit<0?'p-neg':'p-pos'}`}>{money(row.profit)}</b></span>}</span></span></td>
@@ -86,7 +87,7 @@ export default function CampaignProfit({rows,money,metaMargin,meliMargin,metaCom
         <td className={`p-r p-mono ${row.profit===null?'':row.profit<0?'p-neg':'p-pos'}`}>{row.profit===null?'—':money(row.profit)}</td>
         <td><span className={`p-chip ${tone}`}>{label}</span></td>
       </tr>;})}</tbody>
-    </table></div>}
+    </table></CardTable>}
     <div className="p-note p-reveal" style={{marginTop:16}}><b>Cómo se calcula:</b> ventas que la plataforma atribuye a la campaña × tu margen antes de publicidad − inversión. El margen es el de toda la tienda; en Mercado Libre Product Ads, el de tus ventas en Mercado Libre. El <b>equilibrio</b> es el ROAS mínimo para no perder plata: el mismo número de «Para no perder plata». <b>Rentable</b>: ROAS al menos 15 % arriba del equilibrio. <b>Al límite</b>: entre un 5 % abajo y un 15 % arriba. Es una estimación: las órdenes todavía no traen la campaña que las generó.</div>
   </>;
 }

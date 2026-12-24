@@ -8,6 +8,7 @@ import { importOutflows, type ImportRecord } from '../../lib/imports';
 import { plannedOutflows, type PlannedPayment } from '../../lib/planned-payments';
 import '../../app/panel/area-cashflow.css';
 import MercadoPagoReceivableRows from './mercado-pago-receivables';
+import CardTable from './card-table';
 
 const monthLabel=new Intl.DateTimeFormat('es-AR',{month:'long',year:'numeric',timeZone:'UTC'});
 const dayLabel=new Intl.DateTimeFormat('es-AR',{day:'numeric',month:'long',timeZone:'UTC'});
@@ -75,7 +76,7 @@ function ProfitChart({actual,projected,totalDays,monthName,money}:{actual:number
       {elapsed>3&&<text x={x(1)} y={H-8} textAnchor="middle" fill="#7890a5" fontSize="11">1</text>}
       {totalDays-elapsed>3&&<text x={x(totalDays)} y={H-8} textAnchor="middle" fill="#7890a5" fontSize="11">{totalDays}</text>}
       <circle cx={x(totalDays)} cy={y(close)} r="4.5" fill={projected.length?ahead:close<0?'#ff6678':'#21d4c2'}/>
-      <text x={x(totalDays)-8} y={y(close)+closeLabelShift} textAnchor="end" fill={projected.length?ahead:close<0?'#ff6678':'#21d4c2'} fontSize="12" fontWeight="700">Cierre: {money(close)}</text>
+      <text x={x(totalDays)-8} y={y(close)+closeLabelShift} textAnchor="end" fill={projected.length?ahead:close<0?'#ff6678':'#21d4c2'} fontSize="12" fontWeight="700" stroke="#0b1828" strokeWidth="5" strokeLinejoin="round" paintOrder="stroke">Cierre: {money(close)}</text>
       {hover!==null&&<circle cx={x(hover)} cy={y(all[hover-1])} r="5" fill={hover<=elapsed?'#21d4c2':ahead} stroke="#07111f" strokeWidth="2"/>}
       {all.map((_,index)=><rect key={index} x={x(index+1)-slot/2} y={P.t} width={slot} height={H-P.t-P.b} fill="transparent" onMouseEnter={()=>setHover(index+1)}/>)}
     </svg>
@@ -270,7 +271,7 @@ export default function Cashflow({data,error,rules,money,onNavigate,canManage=fa
       </div>
       <OrdersNeeded r={r} money={money}/>
       {view.profitPath&&close!==null&&r.profitSoFar!==null&&<div className="p-grid p-g2" style={{marginBottom:16}}>
-        <div className="p-card p-reveal"><div className="p-cardHead"><div><span className="p-eyebrowS">CÓMO SALE EL NÚMERO</span><h3>Tu ganancia de {monthName}, día por día</h3><span className="p-sub">Línea llena: lo que ganaste. Punteada: lo que viene si seguís igual. Pasá el mouse por el gráfico.</span></div></div>
+        <div className="p-card p-reveal"><div className="p-cardHead"><div><span className="p-eyebrowS">CÓMO SALE EL NÚMERO</span><h3>Tu ganancia de {monthName}, día por día</h3><span className="p-sub">Línea llena: lo que ganaste. Punteada: lo que viene si seguís igual.<span className="p-soloMouse"> Pasá el mouse por el gráfico.</span><span className="p-soloTouch"> Tocá el gráfico para ver cada día.</span></span></div></div>
           <ProfitChart actual={view.profitPath.actual} projected={view.profitPath.projected} totalDays={r.totalDays} monthName={monthName} money={money}/></div>
         <div className="p-card p-reveal"><div className="p-cardHead"><div><span className="p-eyebrowS">LA CUENTA</span><h3>De dónde salen los {money(close)}</h3><span className="p-sub">Una sola cuenta para arriba, el calendario y el simulador.</span></div></div>
           <ul className="p-weekList p-cf-list p-cf-stack">
@@ -299,7 +300,7 @@ export default function Cashflow({data,error,rules,money,onNavigate,canManage=fa
       <div className="p-card p-reveal" style={{marginBottom:16}}>
         <div className="p-cardHead"><div><span className="p-eyebrowS">PRÓXIMAS SEMANAS</span><h3>Calendario de plata</h3><span className="p-sub">Entradas y salidas estimadas, semana por semana.{showProfit?` Las semanas que faltan de ${monthName} terminan en el mismo número de arriba.`:''}</span>{showProfit&&<><br/><span className="p-cf-same">Misma cuenta que arriba</span></>}</div>
           {accountsTotal!==null?<div className="p-balanceField"><span>Saldo de hoy · de tus cuentas</span><b className="p-mono">{money(accountsTotal)}</b></div>:<label className="p-balanceField"><span>Saldo de hoy · opcional</span><span className="p-input"><span>$</span><input value={balanceText} onChange={event=>saveBalance(event.target.value)} inputMode="decimal" placeholder="0" aria-label="Saldo disponible hoy"/></span></label>}</div>
-        <div className="p-tableWrap"><table className="p-cashTable">
+        <CardTable><table className="p-cashTable">
           <thead><tr><th>Semana</th><th className="p-r">Cobros</th><th className="p-r" title="Lo que te dejan las ventas nuevas al ritmo actual, después de sus costos (no la facturación)">Margen de ventas nuevas</th><th className="p-r">Gastos fijos</th><th className="p-r">Publicidad</th>{hasImports&&<th className="p-r">Importaciones</th>}{hasPlanned&&<th className="p-r" title="Pagos que anotaste, como un pedido de stock desde Inventario">Pagos anotados</th>}<th className="p-r">Neto</th>{balance!==null&&<th className="p-r">Saldo</th>}{showProfit&&<th className="p-r" title={`Lo que llevás ganado en ${monthName} al final de cada semana`}>Ganancia del mes</th>}</tr></thead>
           <tbody>
             {showProfit&&r.profitSoFar!==null&&<tr className="p-cf-today">
@@ -320,7 +321,7 @@ export default function Cashflow({data,error,rules,money,onNavigate,canManage=fa
             {balance!==null&&<td className={`p-r p-mono ${(week.balance||0)<0?'p-neg':''}`}><b>{money(week.balance||0)}</b></td>}
             {showProfit&&<td className={`p-r p-mono ${week.monthProfit!==null&&week.monthProfit<0?'p-neg':''}`}>{week.monthProfit===null?'—':<b style={{color:week.end===`${month}-${String(r.totalDays).padStart(2,'0')}`&&week.monthProfit>=0?'var(--amber)':undefined}}>{money(week.monthProfit)}</b>}</td>}
           </tr>)}</tbody>
-        </table></div>
+        </table></CardTable>
         <p className="p-sub" style={{margin:'10px 0 0'}}>{weeksLose?`Las semanas que faltan restan porque al ritmo de hoy la publicidad y los gastos fijos se llevan más de lo que dejan las ventas.${close!==null&&close>=0?' Lo ganado en la primera parte del mes alcanza para cerrar en positivo.':''} `:''}Margen de ventas nuevas: lo que te dejan las ventas al ritmo actual, suponiendo que reponés la mercadería que vendés. Los gastos sin día de pago se reparten parejo en el mes.{showProfit?' La ganancia del mes cuenta los gastos fijos día por día, aunque se paguen en otra fecha, y no suma los cobros de ventas que ya hiciste (ya están en lo ganado).':''}{hasImports?' Los pagos pendientes de importaciones salen en su fecha (los vencidos, en la primera semana).':''}{hasPlanned?' Los pagos anotados también salen en su fecha (los vencidos, en la primera semana).':''}{hasStockCovered?' Un pedido de stock anotado es la reposición de esa mercadería: mientras se vende, no la descontamos otra vez del margen de ventas nuevas (lo marcamos como «ya pagado»).':''}{accountsTotal===null?' El saldo escrito a mano queda guardado solo en este navegador.':''}</p>
         {planned.length>0&&<div className="p-cf-planned">
           <b>Pagos anotados</b><span className="p-sub">Los anotaste desde Inventario. Cuando los pagues, quitalos de acá.</span>

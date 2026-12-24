@@ -5,6 +5,7 @@ import { Geist, Geist_Mono } from 'next/font/google';
 import ErrorReporter from '../components/error-reporter';
 import Script from 'next/script';
 import './globals.css';
+import './celular-publico.css';
 
 const geistSans = Geist({
   variable: '--font-geist-sans',

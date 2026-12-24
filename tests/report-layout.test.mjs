@@ -16,7 +16,7 @@ function declaration(selector,property){
 test('wide tables shrink their grid ancestors and scroll locally',()=>{
   assert.equal(declaration('.p-root .p-grid>*','min-width'),'0');
   assert.equal(declaration('.p-root .p-tableWrap','overflow'),'auto');
-  assert.equal((markup.match(/className="p-tableWrap" role="region"/g)||[]).length,2);
+  assert.equal((markup.match(/<CardTable role="region"/g)||[]).length,2);
   assert.equal((markup.match(/tabIndex=\{0\}/g)||[]).length,2);
 });
 test('pagination has a horizontal, wrapping button group',()=>{

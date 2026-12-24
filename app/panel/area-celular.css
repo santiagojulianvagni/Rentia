@@ -1,0 +1,100 @@
+/* Rentia en el celular. Se carga al final (después de rp-glass.css) y repite .p-root para ganarles a las
+   reglas de cada área, que se cargan con su componente en cualquier orden. */
+
+/* Textos que dependen de si hay mouse o dedo. */
+.p-root .p-soloTouch{display:none}
+@media (hover:none){.p-root .p-soloMouse{display:none}.p-root .p-soloTouch{display:inline}}
+
+/* Estado de resultados: en la compu el porcentaje tiene su columna; en el celular va debajo del nombre. */
+.p-root .p-statement .p-stShare{display:none}
+
+/* "Ver todo" de las tarjetas: solo en el celular (la tabla de la compu muestra todas las filas). */
+.p-root .p-cardsMore{display:none}
+
+@media (max-width:760px){
+  /* Con menos de 16 px, el iPhone agranda la pantalla sola al tocar un campo. */
+  .p-root.p-root input:not([type=checkbox]):not([type=radio]):not([type=range]),.p-root.p-root select,.p-root.p-root textarea{font-size:16px!important}
+  .p-root.p-root input::placeholder{text-overflow:ellipsis}
+
+  /* Tablas anchas (components/panel/card-table.tsx): cada fila es una tarjeta, con el nombre del dato a la izquierda. */
+  .p-root.p-root .p-cards{overflow:visible}
+  .p-root.p-root .p-cards table,.p-root.p-root .p-cards tbody{display:block;width:100%;min-width:0!important}
+  .p-root.p-root .p-cards thead{display:none}
+  .p-root.p-root .p-cards tr{display:block;padding:14px;border-bottom:1px solid var(--line)}
+  .p-root.p-root .p-cards tr:last-child{border-bottom:0}
+  .p-root.p-root .p-cards td{display:flow-root;width:auto;min-width:0;max-width:none;padding:4px 0;border:0;font-size:13px;line-height:1.4;text-align:right;white-space:normal}
+  .p-root.p-root .p-cards td::before{content:attr(data-label);float:left;max-width:58%;margin-right:12px;color:var(--dim);font-family:var(--font-geist-sans),sans-serif;font-size:12.5px;font-weight:500;text-align:left}
+  .p-root.p-root .p-cards td:empty{display:none}
+  .p-root.p-root .p-cards:not(.p-cardsAll) tbody tr:nth-child(n+11){display:none}
+  .p-root.p-root .p-cards .p-cardsMore{display:flex;width:calc(100% - 28px);min-height:44px;margin:14px;justify-content:center}
+  /* La primera celda es el título de la tarjeta. */
+  .p-root.p-root .p-cards td:first-child{padding:0 0 6px;font-size:14px;text-align:left}
+  .p-root.p-root .p-cards td:first-child::before,.p-root.p-root .p-cards td[colspan]::before{content:none}
+  .p-root.p-root .p-cards td[colspan]{padding:18px 0;text-align:center}
+  .p-root.p-root .p-cards td>small.p-sub,.p-root.p-root .p-cards td>br+small.p-sub{max-width:100%;white-space:normal;overflow:visible;text-align:inherit}
+  .p-root.p-root .p-cards .p-keySm{display:none}
+  .p-root.p-root .p-cards .p-mbar{justify-content:flex-end}
+  .p-root.p-root .p-cards .p-chan{max-width:100%;align-items:flex-start}
+  .p-root.p-root .p-cards .p-slotGhost{display:none}
+  .p-root.p-root .p-cards .p-campaignName,.p-root.p-root .p-cards .p-pg-prodName{display:block;min-width:0;max-width:none;overflow:visible;white-space:normal}
+  .p-root.p-root .p-cards .p-campaignName b{display:block;max-width:none;overflow:visible;white-space:normal;overflow-wrap:anywhere;-webkit-line-clamp:none}
+
+  /* Nombres largos: enteros, en los renglones que hagan falta (sin "Ver más"). */
+  .p-root.p-root .p-clampWrap{max-width:100%;width:auto}
+  .p-root.p-root .p-clamp{overflow:visible;white-space:normal;overflow-wrap:anywhere}
+  .p-root.p-root .p-clampMore{display:none}
+
+  /* Estado de resultados: concepto y los dos meses, sin deslizar. */
+  .p-root.p-root .p-statement{min-width:0;font-size:12.5px}
+  .p-root.p-root .p-statement .p-stPct{display:none}
+  .p-root.p-root .p-statement .p-stShare{display:block;margin-top:2px;color:var(--dim);font-size:11.5px;font-weight:500}
+  .p-root.p-root .p-statement th,.p-root.p-root .p-statement td{padding:10px 6px}
+  .p-root.p-root .p-statement th{white-space:normal;font-size:10.5px;vertical-align:bottom}
+  .p-root.p-root .p-statement th:first-child,.p-root.p-root .p-statement td:first-child{position:static;padding-left:12px;white-space:normal;background:none;box-shadow:none}
+  .p-root.p-root .p-statement th:first-child{background:#0b1828}
+  .p-root.p-root .p-statement tr.p-st-cost td:first-child{padding-left:20px}
+  .p-root.p-root .p-statement th:last-child,.p-root.p-root .p-statement td:last-child{padding-right:12px}
+  .p-root.p-root .p-statement tr.p-st-total td{font-size:13px}
+
+  /* Tablas que sí se deslizan (clientes por mes, comparación de planes): la primera columna queda a la vista. */
+  .p-root.p-root .p-fijaPrimera tr>:first-child{position:sticky;left:0;z-index:1;background:#0b1626;box-shadow:6px 0 10px -8px rgba(0,0,0,.6)}
+
+  /* Carritos: la lista nunca es más ancha que la pantalla, así WhatsApp y email quedan a mano. */
+  .p-root.p-root .p-op-cartGrid,.p-root.p-root .p-op-hoy,.p-root.p-root .p-op-steps,.p-root.p-root .p-op-invGrid,.p-root.p-root .p-op-detailIn{grid-template-columns:minmax(0,1fr)}
+  .p-root.p-root .p-op-iconBtn{width:42px;height:42px}
+  .p-root.p-root .p-op-iconBtn svg{width:18px;height:18px}
+
+  /* La ayuda de "Tasa de abandono" se abre dentro de su tarjeta. */
+  .p-root.p-root .p-op-hint{position:static}
+  .p-root.p-root .p-op-hint>span{top:44px;right:8px;bottom:auto;left:8px;width:auto;transform:none}
+
+  /* Monotributo: la tabla de categorías entra entera. */
+  .p-root.p-root .p-mono-table table{font-size:12.5px}
+  .p-root.p-root .p-mono-table th,.p-root.p-root .p-mono-table td{padding:8px 6px;white-space:normal}
+
+  /* Dashboard: la cantidad de métricas quedaba suelta en otro renglón; los números ya están a la vista. */
+  .p-root.p-root .p-mHead>.p-sub:last-child{display:none}
+
+  /* Simulador de lanzamiento: la misma separación entre todos los campos. */
+  .p-root.p-root .p-simGrid .p-field{align-content:start;margin:16px 0 0!important}
+  .p-root.p-root .p-simTwo{gap:0}
+
+  /* Resumen semanal y tarjetas de números: nombres y avisos completos. */
+  .p-root.p-root .p-weekList li>span:first-child,.p-root.p-root .p-kpiLabel{overflow:visible;white-space:normal}
+  .p-root.p-root .p-cmp-weekAlerts li{flex-wrap:wrap}
+  .p-root.p-root .p-cmp-weekAlerts li>span:first-child{flex:1 1 100%}
+  .p-root.p-root .p-crCamp{overflow:visible;white-space:normal}
+
+  /* Botones chicos: mismo tamaño a la vista, más lugar para el dedo. */
+  .p-root.p-root .p-linkBtn,.p-root.p-root .p-org-link,.p-root.p-root .p-fxGuideBtn,.p-root.p-root .p-ajord-q,.p-root.p-root .p-iconBtn.p-sm,.p-root.p-root .p-switch{position:relative}
+  .p-root.p-root .p-linkBtn::after,.p-root.p-root .p-org-link::after,.p-root.p-root .p-fxGuideBtn::after,.p-root.p-root .p-ajord-q::after,.p-root.p-root .p-iconBtn.p-sm::after,.p-root.p-root .p-switch::before{content:"";position:absolute;inset:-11px -8px}
+  .p-root.p-root .p-ajord-seg button,.p-root.p-root .p-ajcl-seg button,.p-root.p-root .p-seg button{height:auto;min-height:36px}
+  .p-root.p-root .p-input .p-selectTrigger,.p-root.p-root .p-content select{min-height:40px}
+}
+
+/* Renti se corre mientras bajás y vuelve cuando subís, para no tapar números ni botones. */
+@media (max-width:640px){
+  .p-root.p-root .p-askFab{transition:transform .25s ease,opacity .25s ease}
+  .p-root.p-root .p-askFab.p-askAway{transform:translateY(90px);opacity:0;pointer-events:none}
+}
+@media (prefers-reduced-motion:reduce){.p-root.p-root .p-askFab{transition:none}}

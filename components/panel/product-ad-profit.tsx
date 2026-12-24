@@ -4,6 +4,7 @@ import { useMemo, useState } from 'react';
 import { allocateProductAds, groupProducts, productAdRows, type CampaignAdInput, type ProductAdRow, type ProductSplit } from '../../lib/ad-allocation';
 import { PgTip, ratio, verdictChip } from './ad-breakeven';
 import '../../app/panel/area-publicidad.css';
+import CardTable from './card-table';
 
 type VariantRow=Parameters<typeof groupProducts>[0][number];
 type Filter='todos'|'dejan'|'nocubren'|'sinpub';
@@ -35,12 +36,12 @@ export default function ProductAdProfit({rows,adSpend,campaigns,money,refundLoss
       <div className="p-seg"><button type="button" className={split==='campanas'?'p-on':''} onClick={()=>setSplit('campanas')}>Según el nombre de la campaña</button><button type="button" className={split==='ventas'?'p-on':''} onClick={()=>setSplit('ventas')}>Según lo que vende cada uno</button></div>
     </div>
     <p className="p-pg-sub" style={{margin:'0 0 10px'}}>{rule}{allocation.unassigned>0?` Quedan ${money(allocation.unassigned)} sin repartir porque no hubo ventas.`:''}{bySales&&storeRoas!==null?` Así, todos los productos tienen el mismo ROAS que la tienda (${ratio(storeRoas)}): lo que cambia es el mínimo de cada uno.`:''}</p>
-    <div className="p-tableWrap p-fit p-pg-prodTable"><table>
+    <CardTable className="p-fit p-pg-prodTable"><table>
       <thead><tr><th>Producto</th><th className="p-r">Unidades</th><th className="p-r">Facturación</th><th className="p-r">Ganancia antes de publicidad</th>
-        <th className="p-r p-pg-newCol"><PgTip label="Publicidad" title="De dónde sale">{rule} Es un reparto: no sabemos qué anuncio trajo cada venta.</PgTip></th>
+        <th className="p-r p-pg-newCol" data-label="Publicidad"><PgTip label="Publicidad" title="De dónde sale">{rule} Es un reparto: no sabemos qué anuncio trajo cada venta.</PgTip></th>
         <th className="p-r p-pg-newCol">Ganancia final</th>
-        <th className="p-r p-pg-newCol"><PgTip label="ROAS mínimo para no perder" title="ROAS mínimo">Cuánto tiene que vender cada $ 1 de publicidad de este producto para no perder plata. Sale de su margen: cuanto más margen, más bajo.</PgTip></th>
-        <th className="p-r p-pg-newCol">{bySales?<PgTip label="Margen final" title="Margen final">De cada $ 100 que vendió el producto, cuánto queda después de su parte de la publicidad.</PgTip>:'Tu ROAS'}</th><th>Estado</th></tr></thead>
+        <th className="p-r p-pg-newCol" data-label="ROAS mínimo para no perder"><PgTip label="ROAS mínimo para no perder" title="ROAS mínimo">Cuánto tiene que vender cada $ 1 de publicidad de este producto para no perder plata. Sale de su margen: cuanto más margen, más bajo.</PgTip></th>
+        <th className="p-r p-pg-newCol" data-label={bySales?'Margen final':'Tu ROAS'}>{bySales?<PgTip label="Margen final" title="Margen final">De cada $ 100 que vendió el producto, cuánto queda después de su parte de la publicidad.</PgTip>:'Tu ROAS'}</th><th>Estado</th></tr></thead>
       <tbody>{shown.map(row=>{const [label,tone]=stateChip(row);return <tr key={row.key}>
         <td><b className="p-pg-prodName" title={row.name}>{row.name}</b><br/><small className="p-sub p-pg-prodSub">margen antes de publicidad {pct(row.margin)}</small><span className="p-keySm">Ganancia final <b className={`p-mono ${row.final<0?'p-neg':'p-pos'}`}>{money(row.final)}</b> <span className={`p-chip ${tone}`}>{label}</span></span></td>
         <td className="p-r p-mono">{row.units.toLocaleString('es-AR')}{row.variantsSold===1&&row.orders>0?<><br/><small className="p-sub">{row.orders.toLocaleString('es-AR')} {row.orders===1?'orden':'órdenes'}</small></>:null}</td>
@@ -52,6 +53,6 @@ export default function ProductAdProfit({rows,adSpend,campaigns,money,refundLoss
         <td className={`p-r p-mono p-pg-newCol ${bySales&&row.revenue>0&&row.final<0?'p-neg':''}`}>{bySales?(row.revenue>0?pct(row.final/row.revenue):'—'):ratio(row.roas)}</td>
         <td><span className={`p-chip ${tone}`}>{label}</span></td>
       </tr>;})}{!shown.length&&<tr><td colSpan={9} className="p-empty">Ningún producto en este grupo.</td></tr>}</tbody>
-    </table>{refundLoss>0&&<p className="p-pg-sub" style={{margin:0,padding:'10px 14px 0'}}>Pérdidas por devoluciones del período: <b className="p-mono p-neg">− {money(refundLoss)}</b>. No se reparten por producto: se restan del total, igual que en Órdenes.</p>}{hidden>0&&<p className="p-pg-sub" style={{margin:0,padding:'10px 14px'}}>{showIdle?`Mostrando ${hidden} ${hidden===1?'producto':'productos'} sin ventas en el período.`:`${hidden} ${hidden===1?'producto':'productos'} sin ventas en el período, ocultos.`} <button type="button" className="p-linkBtn" onClick={()=>setShowIdle(value=>!value)}>{showIdle?'Ocultarlos':'Mostrarlos'}</button></p>}</div>
+    </table>{refundLoss>0&&<p className="p-pg-sub" style={{margin:0,padding:'10px 14px 0'}}>Pérdidas por devoluciones del período: <b className="p-mono p-neg">− {money(refundLoss)}</b>. No se reparten por producto: se restan del total, igual que en Órdenes.</p>}{hidden>0&&<p className="p-pg-sub" style={{margin:0,padding:'10px 14px'}}>{showIdle?`Mostrando ${hidden} ${hidden===1?'producto':'productos'} sin ventas en el período.`:`${hidden} ${hidden===1?'producto':'productos'} sin ventas en el período, ocultos.`} <button type="button" className="p-linkBtn" onClick={()=>setShowIdle(value=>!value)}>{showIdle?'Ocultarlos':'Mostrarlos'}</button></p>}</CardTable>
   </div>;
 }

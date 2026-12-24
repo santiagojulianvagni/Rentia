@@ -96,11 +96,31 @@ function useFabCompact(active:boolean) {
   return compact;
 }
 
+// En el celular el botón se corre mientras bajás leyendo y vuelve apenas subís, para no tapar números ni botones.
+function useFabAway(active:boolean) {
+  const [away,setAway]=useState(false);
+  useEffect(()=>{
+    if(!active)return;
+    let last=window.scrollY;
+    const onScroll=()=>{
+      const now=Math.max(0,window.scrollY);
+      if(window.innerWidth>640||now<40){last=now;setAway(false);return;}
+      // Movimientos mínimos del dedo no cuentan.
+      if(Math.abs(now-last)<10)return;
+      setAway(now>last);last=now;
+    };
+    window.addEventListener('scroll',onScroll,{passive:true});window.addEventListener('resize',onScroll);
+    return()=>{window.removeEventListener('scroll',onScroll);window.removeEventListener('resize',onScroll);};
+  },[active]);
+  return away;
+}
+
 // hidden: con el menú lateral del celular abierto, el botón no tapa el menú.
 export default function AskRentia({hidden=false}:{hidden?:boolean}) {
   const [status,setStatus]=useState<Status|null>(null);
   const [open,setOpen]=useState(false);
   const compact=useFabCompact(!open&&!hidden);
+  const away=useFabAway(!open&&!hidden);
   const [draft,setDraft]=useState('');
   const [busy,setBusy]=useState(false);
   const [messages,setMessages]=useState<Message[]>([]);
@@ -298,7 +318,7 @@ export default function AskRentia({hidden=false}:{hidden?:boolean}) {
   </section>;
 
   return <>
-    {!open&&!hidden&&<button type="button" className={`p-askFab ${compact?'p-cd-fabSmall':''}`} title={compact?'Preguntale a Renti':undefined} onClick={()=>setOpen(true)} aria-label="Preguntale a Renti">
+    {!open&&!hidden&&<button type="button" className={`p-askFab ${compact?'p-cd-fabSmall':''} ${away?'p-askAway':''}`} title={compact?'Preguntale a Renti':undefined} onClick={()=>setOpen(true)} aria-label="Preguntale a Renti">
       <Mascot pose="saluda" size={40}/><span className="p-askLabel">Preguntale a Renti</span>
     </button>}
     {open&&<>

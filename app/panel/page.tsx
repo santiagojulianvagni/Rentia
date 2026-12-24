@@ -43,6 +43,7 @@ import './panel-v2.css';
 import './rp.css';
 import './rp-extra.css';
 import './rp-glass.css';
+import './area-celular.css';
 
 // Cada sección del panel se carga recién cuando se abre.
 const SubscriptionSection=dynamic(()=>import('./sections/subscription').then(module=>module.SubscriptionSection),{loading:sectionLoading});

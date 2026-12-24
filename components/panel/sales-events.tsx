@@ -8,6 +8,7 @@ import EventLive, { EventUpcoming, EventWrapUp } from './event-live';
 import { parseCost } from '../../lib/amount-input';
 import { EVENT_MAX_DAYS, EVENT_NAME_SUGGESTIONS, compareEvent, eventWindows, rangeDays, validEventDates, type EventMetrics, type EventRow } from '../../lib/sales-events';
 import { EVENT_PRESETS, argentinaClock, editionKey, eventClock, eventForBanner, presetDates, type LiveEvent, type PresetKey } from '../../lib/sales-event-live';
+import CardTable from './card-table';
 
 type SalesEvent=LiveEvent;
 // Nombres sugeridos que no son del calendario (los del calendario traen fechas).
@@ -216,10 +217,10 @@ export default function SalesEvents({money,canManage}:{money:(value:number)=>str
           {status!=='upcoming'&&!loadError&&!result&&<div className="p-card p-loading" aria-busy="true"><span className="p-sub">Calculando el evento…</span></div>}
           {result&&status!=='upcoming'&&<>
             <div className={`p-card p-kpi p-reveal p-eventVerdict ${verdictTone}`}><small>{event.name} · {rangeLabel(event.start,event.end)}</small><b>{result.verdict.title}</b><span className="p-sub">{result.verdict.text}</span></div>
-            <div className="p-tableWrap p-reveal" style={{marginTop:16}}><table>
+            <CardTable className="p-reveal" style={{marginTop:16}}><table>
               <thead><tr><th>Métrica</th><th className="p-r">Evento</th><th className="p-r">{windows.event.days===1?'Un día normal':`${windows.event.days} días normales`}</th><th className="p-r">Diferencia</th></tr></thead>
               <tbody>{result.rows.map(row=><tr key={row.key}><td>{row.label}</td><td className="p-r p-mono">{value(row,money)}</td><td className="p-r p-mono">{normalValue(row,money)}</td><td className="p-r"><Change row={row}/></td></tr>)}</tbody>
-            </table></div>
+            </table></CardTable>
             {(result.after||result.notes.length>0)&&<div className="p-card p-reveal" style={{marginTop:16}}>
               <div className="p-cardHead"><div><span className="p-eyebrowS">PARA EL PRÓXIMO</span><h3>Qué mirar</h3></div></div>
               <ul className="p-weekList">

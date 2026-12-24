@@ -5,6 +5,7 @@ import RpSelect from './rp-select';
 import { MAPPABLE_ORIGINS, MIN_SAMPLE, ORIGIN_INFO, WINDOW_MONTHS, type MappableOrigin, type SourceMap } from '../../lib/customer-origin';
 import type { CustomerOriginPayload } from '../../server/customer-origin';
 import '../../app/panel/area-origen.css';
+import CardTable from './card-table';
 
 // Valor por origen: cuánto te deja un cliente según por dónde llegó la primera vez, cuánto costó
 // conseguirlo y en cuánto tiempo se recupera. Los números salen de /api/insights/origin (lib/customer-origin.ts).
@@ -193,7 +194,7 @@ export default function CustomerOrigin({money,canManage,onNavigate}:{money:(valu
 
         <div className="p-card p-reveal" style={{marginBottom:16}}>
           <div className="p-cardHead"><div><span className="p-eyebrowS">TODOS LOS NÚMEROS</span><h3>Por origen, a 30, 90 y 180 días</h3><span className="p-sub">“Te deja” es la ganancia de sus compras, sumadas hasta ese día, antes de publicidad y gastos fijos. Entre paréntesis, cuántos clientes ya tienen esa antigüedad.</span></div></div>
-          <div className="p-tableWrap"><table className={`${S}table`}>
+          <CardTable><table className={`${S}table`}>
             <thead><tr><th>Origen</th><th className="p-r">Clientes</th><th className="p-r">Primera compra</th><th className="p-r">Te deja la 1ª</th>{[30,90,180].map(days=><th key={days} className="p-r">A {days} días</th>)}<th className="p-r">Vuelven (90 días)</th><th className="p-r">Costo por cliente</th><th className="p-r">Lo recuperás</th></tr></thead>
             <tbody>{shown.map(origin=>{const repeat=origin.repeat.find(item=>item.days===90);const back=paybackView(origin,money);const cost=costView(origin,money);return <tr key={origin.key} className={origin.key===current.key?`${S}rowOn`:undefined} onClick={()=>setSelected(origin.key)}>
               <td><span className={`${S}dot`} style={{background:origin.color}}/>{origin.label}</td>
@@ -205,7 +206,7 @@ export default function CustomerOrigin({money,canManage,onNavigate}:{money:(valu
               <td className={`p-r p-mono ${cost.tone||''}`}>{cost.text}</td>
               <td className={`p-r ${back.tone}`} title={back.hint}>{back.text}</td>
             </tr>;})}</tbody>
-          </table></div>
+          </table></CardTable>
         </div>
       </>}
 

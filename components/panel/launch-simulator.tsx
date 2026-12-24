@@ -7,6 +7,7 @@ import { argentinaDay } from '../../lib/local-date';
 import { simulatedTaxRate, type TaxSetupView } from '../../lib/tax-setup';
 import RpSelect from './rp-select';
 import { pctShort, TaxActions, TaxConfirmedLine, TaxToggle, useTaxChange, useTaxExample } from './tax-notice';
+import CardTable from './card-table';
 
 type Channel=ChannelInput&{provider:string;label:string};
 type Scenario={id:string;name:string;channel:string;input:SimulationInput};
@@ -136,13 +137,13 @@ export default function LaunchSimulator({money}:{money:(value:number)=>string}) 
     </div>
     {scenarios.length>0&&<div className="p-card p-reveal" style={{marginTop:16}}>
       <div className="p-cardHead"><div><span className="p-eyebrowS">ESCENARIOS GUARDADOS</span><h3>Para comparar antes de decidir</h3></div><span className="p-sub">Se guardan en este navegador</span></div>
-      <div className="p-tableWrap"><table><thead><tr><th>Escenario</th><th>Canal</th><th className="p-r">Precio</th><th className="p-r">Ganancia por venta</th><th className="p-r">Margen</th><th className="p-r">ROAS de equilibrio</th><th/></tr></thead><tbody>
+      <CardTable><table><thead><tr><th>Escenario</th><th>Canal</th><th className="p-r">Precio</th><th className="p-r">Ganancia por venta</th><th className="p-r">Margen</th><th className="p-r">ROAS de equilibrio</th><th/></tr></thead><tbody>
         {scenarios.map(item=>{const row=channels.find(entry=>entry.provider===item.channel);const itemRates=channelRates(row);const sim=itemRates?simulateLaunch(item.input,itemRates):null;return <tr key={item.id}>
           <td><button type="button" className="p-linkBtn" onClick={()=>load(item)}>{item.name}</button></td><td>{row?.label||'—'}</td>
           <td className="p-r p-mono">{sim?money(sim.price):'—'}</td><td className={`p-r p-mono ${sim&&sim.profit<0?'p-neg':''}`}>{sim?money(sim.profit):'—'}</td><td className="p-r p-mono">{sim?pct(sim.margin):'—'}</td><td className="p-r p-mono">{sim&&sim.profit>0?ratio(sim.breakEvenRoas):'—'}</td>
           <td className="p-r"><button type="button" className="p-iconBtn" onClick={()=>remove(item.id)} aria-label={`Borrar ${item.name}`}><Trash2 className="p-i" aria-hidden="true"/></button></td>
         </tr>;})}
-      </tbody></table></div>
+      </tbody></table></CardTable>
     </div>}
   </>;
 }

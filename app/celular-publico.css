@@ -1,0 +1,7 @@
+/* Páginas públicas en el celular (ingresar, registro, onboarding, arrepentimiento). */
+@media (max-width:760px){
+  /* Con menos de 16 px, el iPhone agranda la pantalla sola al tocar un campo. */
+  :is(.authPage,.onboardingPage,.nob,.rentiaAccountModal,.withdrawalForm) :is(input:not([type=checkbox]):not([type=radio]):not([type=range]),select,textarea){font-size:16px!important}
+  /* Ingresar y registrarse: campos y botones cómodos para el dedo. */
+  .clerkAuthPage :is(.cl-formFieldInput,.cl-formButtonPrimary,.cl-socialButtonsBlockButton){min-height:44px}
+}

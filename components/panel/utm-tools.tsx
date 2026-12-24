@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Check, Copy, Plus, RefreshCw, X } from 'lucide-react';
 import { DEFAULT_META_TAGS, DEFAULT_NAMING_RULE, ISSUE_LABELS, SEPARATORS, buildName, buildTrackedUrl, metaUrlTags, type AdIssue, type MetaTagOptions, type NamingRule } from '../../lib/utm';
+import CardTable from './card-table';
 
 type AuditRow={id:string;name:string;campaignName:string;adsetName:string;link:string;issues:AdIssue[];params:Record<string,string>;missing:string[]};
 type Audit={connected:boolean;account:{id:string;name:string}|null;rule:NamingRule|null;ads:AuditRow[];summary:{total:number;withUtm:number;withoutUtm:number;incomplete:number;fixed:number;badNames:number;clean:number}|null};
@@ -122,7 +123,7 @@ export default function UtmTools({canManage,onConnect}:{canManage:boolean;onConn
         </div>
         {!audit.summary.total?<div className="p-empty">No hay anuncios activos en esta cuenta.</div>
         :!rows.length?<div className="p-empty">Todo en orden: tus anuncios activos tienen UTMs{ruleSaved?' y siguen la regla':''}.</div>
-        :<div className="p-tableWrap"><table>
+        :<CardTable><table>
           <thead><tr><th>Anuncio</th><th>Campaña</th><th>UTMs</th><th>Avisos</th></tr></thead>
           <tbody>{rows.slice(0,100).map(ad=><tr key={ad.id}>
             <td><b className="p-campaignName" title={ad.name}>{ad.name}</b><br/><small className="p-sub">{ad.adsetName}</small></td>
@@ -130,7 +131,7 @@ export default function UtmTools({canManage,onConnect}:{canManage:boolean;onConn
             <td><small className="p-mono p-sub">{['utm_source','utm_medium','utm_campaign'].map(key=>`${key.slice(4)}: ${ad.params[key]||'—'}`).join(' · ')}</small></td>
             <td>{ad.issues.length?<span className="p-chips">{ad.issues.map(issue=><span key={issue} className={`p-chip ${issueTone[issue]}`}>{ISSUE_LABELS[issue]}</span>)}</span>:<span className="p-chip p-g">En orden</span>}</td>
           </tr>)}</tbody>
-        </table></div>}
+        </table></CardTable>}
         {audit.summary.fixed>0&&<p className="p-sub" style={{marginTop:10}}><b>UTM de campaña fija:</b> el anuncio tiene escrito a mano un nombre de campaña distinto al real (pasa al duplicar). Usá los parámetros del paso 1 para que se complete solo.</p>}
       </>}
     </div>

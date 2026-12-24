@@ -8,6 +8,7 @@ import { Pencil } from 'lucide-react';
 import '../../app/panel/area-evento-en-vivo.css';
 import { REFRESH_MS, adPace, adReturn, argentinaClock, compareEditions, dayHours, daySoFar, daysBetween, eventClock, freshnessLabel, lastHour, liveForecast, normalCurve, previousEdition, slotTotal, stockRisks, whenLabel, type HourSlot, type LiveEvent } from '../../lib/sales-event-live';
 import { rangeDays, type EventMetrics, type EventRow } from '../../lib/sales-events';
+import CardTable from './card-table';
 
 type Money=(value:number)=>string;
 export type LivePayload={event:LiveEvent;now:string;normalDays:string[];eventSlots:HourSlot[];normalSlots:HourSlot[];products:Array<{name:string;units:number;revenue:number}>;stock:Array<{name:string;sku:string|null;stock:number|null;unitsSold:number}>;freshness:{sales:string|null;ads:string|null};historyFrom:string|null};
@@ -301,10 +302,10 @@ export function EventWrapUp({event,events,money}:{event:LiveEvent;events:LiveEve
     {editions&&<div className="p-card" style={{marginBottom:16}}>
       <div className="p-cardHead"><div><span className="p-eyebrowS">CONTRA LA EDICIÓN ANTERIOR</span><h3>{previous!.name}</h3>{editions.scaled&&<span className="p-sub">Duraron distinto: comparamos el promedio por día llevado a {rangeDays(event.start,event.end)} días.</span>}</div></div>
       <div className={`p-card p-kpi p-eventVerdict ${verdictTone}`} style={{marginTop:10}}><small>{event.name} contra {previous!.name}</small><b>{editions.verdict.title}</b><span className="p-sub">{editions.verdict.text}</span></div>
-      <div className="p-tableWrap" style={{marginTop:12}}><table>
+      <CardTable style={{marginTop:12}}><table>
         <thead><tr><th>Métrica</th><th className="p-r">{event.name}</th><th className="p-r">{previous!.name}</th><th className="p-r">Diferencia</th></tr></thead>
         <tbody>{editions.rows.map(row=><tr key={row.key}><td>{row.label}</td><td className="p-r p-mono"><ResultValue row={row} money={money}/></td><td className="p-r p-mono"><ResultValue row={{...row,event:row.normal}} money={money}/></td><td className="p-r"><ChangeChip row={row}/></td></tr>)}</tbody>
-      </table></div>
+      </table></CardTable>
       <p className="p-sub" style={{marginTop:10}}>Los montos no están ajustados por inflación: con precios más altos, más pesos no siempre son más ventas. Mirá también las órdenes.{previousHidden?' Tu plan no muestra todas las fechas de la edición anterior: la comparación puede quedar corta.':''}</p>
     </div>}
     {previous&&before==='error'&&<div className="p-notice p-warning" role="alert"><div><b>No pudimos cargar {previous.name}</b><p>Recargá la página para intentar de nuevo.</p></div></div>}

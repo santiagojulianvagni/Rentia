@@ -11,7 +11,7 @@ type Template={needle:string;parts:string[];short:boolean;out:string;weight:numb
 export const MAX_TRANSLATE_LENGTH=4000;
 type Dictionary={exact:Map<string,string>;templates:Template[];lang:UiLanguage};
 
-const ATTRIBUTES=['title','aria-label','placeholder','alt'];
+const ATTRIBUTES=['title','aria-label','placeholder','alt','data-label'];
 const SKIP_SELECTOR='script,style,noscript,textarea,pre,[translate="no"],.notranslate,[contenteditable="true"]';
 const LETTER=/[A-Za-zÁÉÍÓÚáéíóúÑñ]/;
 

@@ -7,6 +7,7 @@ import { inCategory } from '../../../lib/categories';
 import { CategorySummary, ProductAnalyticsRow, useMoney, downloadCsv, TermHelp, EmptyData } from '../shared';
 import ProductAdProfit from '../../../components/panel/product-ad-profit';
 import { productTotals, type CampaignAdInput } from '../../../lib/ad-allocation';
+import CardTable from '../../../components/panel/card-table';
 
 export function ProductAnalyticsSection({rows,period,syncing,onSync,adSpend=null,campaigns=[],refundLoss=0}:{rows:ProductAnalyticsRow[];period:string;syncing:boolean;onSync:()=>void;adSpend?:number|null;campaigns?:CampaignAdInput[];refundLoss?:number}) {
   const money=useMoney();
@@ -36,7 +37,7 @@ export function ProductAnalyticsSection({rows,period,syncing,onSync,adSpend=null
       <CategorySummary rows={rows} money={value=>money(value)} selected={category} onSelect={setCategory}/>
       {adSpend!==null&&<div className="p-cardHead" style={{marginTop:6}}><div><span className="p-eyebrowS">POR VARIANTE Y SKU</span><h3>Detalle antes de publicidad</h3></div></div>}
       <div className="p-toolbar"><label className="p-search"><Search className="p-i" aria-hidden="true"/><input value={query} onChange={event=>setQuery(event.target.value)} placeholder="Buscar producto o SKU" aria-label="Buscar producto o SKU"/></label><div className="p-tabs">{([['todos','Todos'],['ganancia','Con ganancia'],['perdida','Con pérdida'],['sin_ventas','Sin ventas']] as const).map(([id,label])=><button type="button" key={id} className={filter===id?'p-on':''} onClick={()=>setFilter(id)}>{label}</button>)}</div><button type="button" className="p-btn" style={{marginLeft:'auto'}} onClick={exportRows}><Download className="p-i" aria-hidden="true"/>Exportar CSV</button></div>
-      <div className="p-tableWrap p-fit p-reveal"><table><thead><tr><th>Producto / SKU <TermHelp term="SKU"/></th><th className="p-r">Unidades</th><th className="p-r">Facturación</th><th className="p-r">Costo unit.</th><th className="p-r">Comisiones <TermHelp term="Comisiones"/></th><th className="p-r">Costos totales</th><th className="p-r">Ganancia antes de publicidad</th><th>Margen</th></tr></thead>
+      <CardTable className="p-fit p-reveal"><table><thead><tr><th data-label="Producto / SKU">Producto / SKU <TermHelp term="SKU"/></th><th className="p-r">Unidades</th><th className="p-r">Facturación</th><th className="p-r">Costo unit.</th><th className="p-r" data-label="Comisiones">Comisiones <TermHelp term="Comisiones"/></th><th className="p-r">Costos totales</th><th className="p-r">Ganancia antes de publicidad</th><th>Margen</th></tr></thead>
         <tbody>{filtered.map(row=><tr key={row.variant_id}>
           <td><RpClamp text={row.product_name}/><br/><small className="p-sub">{row.sku||`Variante ${row.external_variant_id}`}</small>{row.units_sold>0&&<span className="p-keySm">Ganancia <b className={`p-mono ${row.profit<0?'p-neg':'p-pos'}`}>{money(row.profit,row.currency)}</b> · {row.margin.toFixed(1).replace('.',',')}%</span>}</td>
           <td className="p-r p-mono">{row.units_sold.toLocaleString('es-AR')}<br/><small className="p-sub">{row.orders.toLocaleString('es-AR')} {row.orders===1?'orden':'órdenes'}</small></td><td className="p-r p-mono">{money(row.revenue,row.currency)}</td>
@@ -46,7 +47,7 @@ export function ProductAnalyticsSection({rows,period,syncing,onSync,adSpend=null
           <td className={`p-r p-mono ${row.profit<0?'p-neg':'p-pos'}`}>{money(row.profit,row.currency)}</td>
           <td>{row.units_sold?<div className="p-mbar"><span><i style={{width:`${Math.max(0,Math.min(100,row.margin*2))}%`,background:barColor(row.margin)}}/></span>{row.margin.toFixed(1).replace('.',',')}%</div>:'—'}</td>
         </tr>)}{!filtered.length&&<tr><td colSpan={8} className="p-empty">No hay productos para este filtro.</td></tr>}</tbody>
-      </table></div>
+      </table></CardTable>
     </>:<EmptyData syncing={syncing} onSync={onSync}/>}
   </>;
 }

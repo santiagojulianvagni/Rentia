@@ -76,7 +76,8 @@ export default function LifetimeValue({query,period,money,marginBeforeAds,adSpen
       <div className="p-card p-reveal">
         <div className="p-cardHead"><div><span className="p-eyebrowS">COHORTES</span><h3>Clientes por mes de primera compra</h3><span className="p-sub">{view==='rate'?'Qué parte de cada grupo volvió a comprar en cada mes siguiente (mes 0 = el mismo mes).':'Cuánto lleva comprado, en promedio, cada cliente del grupo hasta ese mes.'}</span></div>
           <div className="p-tabs"><button type="button" className={view==='rate'?'p-on':undefined} onClick={()=>setView('rate')}>% que volvió</button><button type="button" className={view==='value'?'p-on':undefined} onClick={()=>setView('value')}>Valor acumulado</button></div></div>
-        <div className="p-tableWrap"><table className="p-cohort">
+        <p className="p-sub p-swipeHint" aria-hidden="true">Deslizá la tabla para ver todos los meses →</p>
+        <div className="p-tableWrap p-fijaPrimera"><table className="p-cohort">
           <thead><tr><th>Primera compra</th><th className="p-r">Clientes</th>{Array.from({length:maxMonths},(_,offset)=><th key={offset} className="p-r">Mes {offset}</th>)}</tr></thead>
           <tbody>{data.cohorts.map(cohort=><tr key={cohort.month}>
             <td><b>{monthName(cohort.month)}</b></td><td className="p-r p-mono">{cohort.customers}</td>
