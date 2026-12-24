@@ -27,10 +27,11 @@ export const RENTIA_PLANS:RentiaPlan[]=[
 ];
 
 // Quien paga por Shopify ve los mismos planes que la ficha de la Shopify App Store (Shopify pide
-// que coincidan). Scale y Enterprise quedan para quien paga con Mercado Pago.
+// que coincidan). Scale y Enterprise quedan para quien paga con Mercado Pago. Una cuenta sin tienda
+// todavía ('none') ve los mismos que la ficha.
 export const SHOPIFY_PLAN_IDS:PlanId[]=['free','starter','growth','pro'];
-export function plansFor(provider:'shopify'|'mercadopago') {
-  return provider==='shopify'?RENTIA_PLANS.filter(plan=>SHOPIFY_PLAN_IDS.includes(plan.id)):RENTIA_PLANS;
+export function plansFor(provider:'shopify'|'mercadopago'|'none') {
+  return provider!=='mercadopago'?RENTIA_PLANS.filter(plan=>SHOPIFY_PLAN_IDS.includes(plan.id)):RENTIA_PLANS;
 }
 
 export function getPlan(id:string|null|undefined) {

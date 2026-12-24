@@ -4,6 +4,7 @@ import { billingTestMode, cancelPreapprovalQuietly, checkoutEnabledFor, planAmou
 import { annualCancelInfo, createAnnualCancelRefund } from '../../../lib/billing-refunds';
 import { clearScheduledPlanChange } from '../../../db/billing';
 import { longDate } from '../../../lib/email/templates';
+import { hasShopifyOrigin } from '../../../db/database';
 import { billingProviderFor, createShopifyCheckout, shopifyCheckoutAccess, syncShopifyCharge, type BillingProvider } from '../../../lib/shopify-billing';
 import { createPreapproval, mercadoPagoToken } from '../../../lib/mercadopago';
 import { publicOrigin } from '../../../lib/public-origin';
@@ -67,11 +68,12 @@ function serialize(userId:string,subscription:NonNullable<Awaited<ReturnType<typ
 // Cobro mixto: quien usa Rentia desde Shopify paga por Shopify; el resto, con Mercado Pago.
 const STORE_CHANNELS=['tiendanube','mercadolibre'];
 async function billingProvider(userId:string) {
-  const [subscription,{results:integrations}]=await Promise.all([getOrCreateSubscription(userId),getIntegrations(userId)]);
+  const [subscription,{results:integrations},origin]=await Promise.all([getOrCreateSubscription(userId),getIntegrations(userId),hasShopifyOrigin(userId)]);
   const shopify=integrations.filter(item=>item.provider==='shopify');
   return billingProviderFor(subscription,{
     connected:shopify.some(item=>item.status==='connected'),
     ever:shopify.length>0,
+    origin,
     otherStore:integrations.some(item=>STORE_CHANNELS.includes(item.provider)&&item.status==='connected'),
   });
 }
@@ -85,6 +87,8 @@ async function checkoutInfo(user:{id:string;email:string}):Promise<Checkout> {
     const access=await shopifyCheckoutAccess(user.id).catch(()=>({enabled:false,testMode:false}));
     return {checkoutEnabled:access.enabled,testMode:access.testMode,payerEmail:user.email,payments,billingProvider:'shopify',annualRefund};
   }
+  // Sin tienda conectada no se ofrece ningún cobro: primero hay que conectar Shopify, Tiendanube o Mercado Libre.
+  if(provider==='none')return {checkoutEnabled:false,testMode:false,payerEmail:user.email,payments,billingProvider:'none',annualRefund};
   return {checkoutEnabled:checkoutEnabledFor(user.email),testMode:billingTestMode(),payerEmail:user.email,payments,billingProvider:'mercadopago',annualRefund};
 }
 

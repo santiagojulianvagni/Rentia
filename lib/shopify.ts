@@ -1,5 +1,5 @@
 import { env } from './env';
-import { archiveProduct, checkpointImportJob, claimImportJob, forgetSkippedOrder, recoverableSkippedOrders, claimWebhookEvent, disconnectIntegrationByStore, finishReconciliationRun, getIntegrationCredentials, getIntegrationUser, getRetryableWebhookEvents, getVariantStoreCosts, markSyncCompleted, markSyncFailed, markSyncPending, markSyncStarted, markWebhookEventFailed, markWebhookEventProcessed, markWebhookFailed, markWebhookProcessed, markWebhooksRegistered, registerWebhookEvent, releaseImportJob, saveIntegration, startReconciliationRun, upsertAbandonedCarts, upsertOrders, upsertProducts } from '../db/database';
+import { archiveProduct, checkpointImportJob, claimImportJob, forgetSkippedOrder, recoverableSkippedOrders, claimWebhookEvent, disconnectIntegrationByStore, finishReconciliationRun, getIntegrationCredentials, getIntegrationUser, getRetryableWebhookEvents, getVariantStoreCosts, markSyncCompleted, markSyncFailed, markSyncPending, markSyncStarted, markWebhookEventFailed, markWebhookEventProcessed, markWebhookFailed, markWebhookProcessed, markWebhooksRegistered, registerWebhookEvent, releaseImportJob, saveIntegration, startReconciliationRun, upsertAbandonedCarts, upsertOrders, upsertProducts,markShopifyOrigin } from '../db/database';
 import { decryptToken, encryptToken } from './token-crypto';
 import { importHistoryStart } from './import-history';
 import { CHECKOUTS_QUERY, normalizeShopifyCheckout, newShopifyImport, normalizeShopifyOrder, normalizeShopifyProduct, ORDER_QUERY, ORDERS_QUERY, parseShopifyImport, parseToken, PRODUCT_QUERY, PRODUCTS_QUERY, serializeToken, SHOP_QUERY, SHOPIFY_DEFAULT_API_VERSION, SHOPIFY_DEFAULT_SCOPES, SHOPIFY_IMPORT_VERSION, SHOPIFY_PAGE_SIZE, SHOPIFY_WEBHOOK_TOPICS, shopifySearch, tokenFromResponse, tokenNeedsRefresh, type ShopifyImportState, type ShopifyToken } from './shopify-core';
@@ -62,6 +62,7 @@ async function sealToken(token:ShopifyToken) {
 export async function saveShopifyConnection(userId:string,shop:string,token:ShopifyToken,scopes:string) {
   const sealed=await sealToken(token);
   await saveIntegration({userId,provider:'shopify',storeId:shop,encryptedToken:sealed.encryptedToken,iv:sealed.iv,scopes:scopes||shopifyScopes()});
+  await markShopifyOrigin(userId);
 }
 
 // Token de la tienda conectada, renovado si venció.

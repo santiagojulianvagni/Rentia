@@ -13,18 +13,21 @@ const text=(value:unknown)=>value===null||value===undefined?'':String(value).tri
 // Cobro mixto: las tiendas que conectan Shopify pagan Rentia por Shopify (regla de la App Store),
 // en dólares y sumado a su factura de Shopify. El resto sigue con Mercado Pago. Una suscripción
 // de Mercado Pago que ya está andando se respeta.
-export type BillingProvider='mercadopago'|'shopify';
+// 'none': la cuenta todavía no tiene una tienda que defina cómo paga (ni Shopify ni Tiendanube/Mercado Libre):
+// no se ofrece ningún cobro hasta conectar una.
+export type BillingProvider='mercadopago'|'shopify'|'none';
 
 // Quien usa Rentia desde Shopify paga por Shopify (lo exige la Shopify App Store), aunque haya
 // desconectado la tienda desde el panel: la app sigue instalada en su Shopify. Solo vuelve a Mercado
 // Pago quien ya no tiene Shopify y vende por otro canal (Tiendanube o Mercado Libre). Una
 // suscripción de Mercado Pago que ya estaba andando se respeta hasta que termine.
-export type ShopifyPresence={connected:boolean;ever?:boolean;otherStore?:boolean};
+export type ShopifyPresence={connected:boolean;ever?:boolean;otherStore?:boolean;origin?:boolean};
 export function billingProviderFor(subscription:{provider:string|null;provider_status?:string|null}|null,shopify:boolean|ShopifyPresence):BillingProvider {
   const presence=typeof shopify==='boolean'?{connected:shopify}:shopify;
   if(subscription?.provider==='mercadopago'&&['authorized','paused'].includes(subscription.provider_status||''))return 'mercadopago';
   if(presence.connected)return 'shopify';
-  return presence.ever&&!presence.otherStore?'shopify':'mercadopago';
+  if((presence.ever||presence.origin)&&!presence.otherStore)return 'shopify';
+  return presence.otherStore?'mercadopago':'none';
 }
 
 export async function shopifyStoreFor(userId:string) {

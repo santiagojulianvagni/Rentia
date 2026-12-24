@@ -25,10 +25,12 @@ const post=body=>endpoint.POST(new Request('https://rentia.example.invalid/api/s
 const future=days=>new Date(Date.now()+days*864e5).toISOString();
 const row=async pg=>(await pg.query("SELECT * FROM subscriptions WHERE user_id='u'")).rows[0];
 
-async function setup() {
+// Quien paga con Mercado Pago vende por Tiendanube o Mercado Libre: sin ninguna tienda conectada no se ofrece cobro.
+async function setup({tiendanube=true}={}) {
   const {pg,driver}=await createTestDatabase();setDatabase(driver);
   await pg.query("INSERT INTO accounts (user_id,email,owner_name,store_name,trial_started_at,created_at,updated_at) VALUES ('u','o@example.invalid','Owner','Store',$1,$1,$1)",[new Date().toISOString()]);
   await database.getOrCreateSubscription('u');
+  if(tiendanube)await database.saveIntegration({userId:'u',provider:'tiendanube',storeId:'123',encryptedToken:'x',iv:'y',scopes:''});
   return pg;
 }
 // Starter pagado con Mercado Pago y vigente.
@@ -158,7 +160,7 @@ function shopifyFixture({test=true,devStore=true,price=99}={}) {
   };
 }
 async function shopifySetup({otherStore=false,shop='dev-store.myshopify.com'}={}) {
-  const pg=await setup();
+  const pg=await setup({tiendanube:false});
   await shopify.saveShopifyConnection('u',shop,{access:'shpat_fixture',refresh:null,expiresAt:null,refreshExpiresAt:null},'read_orders');
   if(otherStore)await database.saveIntegration({userId:'u',provider:'tiendanube',storeId:'123',encryptedToken:'x',iv:'y',scopes:''});
   await database.savePendingCheckout('u',{planId:'pro',cycle:'monthly',preapprovalId:CHARGE,amount:99,termsVersion:'t',provider:'shopify'});
@@ -214,5 +216,31 @@ test('Shopify: a real charge whose price does not cover the bound plan is not ac
   await withShopify(shopifyFixture({test:false,price:99}),()=>billing.syncShopifyCharge('u',CHARGE));
   const subscription=await database.getOrCreateSubscription('u');
   assert.deepEqual([subscription.status,subscription.plan_id,subscription.test_charge_sandbox],['active','pro',false]);
+  await pg.close();
+});
+
+// Shopify App Store (revisión del 22/12/2026): ninguna cuenta que no venda por Tiendanube o Mercado Libre
+// puede ver un cobro por fuera de Shopify.
+const get=()=>endpoint.GET(new Request('https://rentia.example.invalid/api/subscription'));
+test('App Store: an account with no store gets no checkout at all, and never a Mercado Pago one',async()=>{
+  const pg=await setup({tiendanube:false});
+  const body=await (await get()).json();
+  assert.equal(body.billingProvider,'none');
+  assert.equal(body.checkoutEnabled,false);
+  assert.deepEqual(body.plans.map(plan=>plan.id),['free','starter','growth','pro'],'solo los planes de la ficha de Shopify');
+  const refused=await post({action:'checkout',planId:'starter',billingCycle:'monthly',acceptTerms:true,payerEmail:'app.tester@shopify.example'});
+  assert.equal(refused.status,403);
+  assert.equal((await pg.query("SELECT COUNT(*)::int AS n FROM subscriptions WHERE user_id='u' AND provider='mercadopago'")).rows[0].n,0);
+  await pg.close();
+});
+
+test('App Store: an account that came through Shopify keeps Shopify billing after its connection is erased',async()=>{
+  const pg=await setup({tiendanube:false});
+  await shopify.saveShopifyConnection('u','dev-store.myshopify.com',{access:'shpat_fixture',refresh:null,expiresAt:null,refreshExpiresAt:null},'read_orders');
+  // Shopify pide borrar los datos de la tienda 48 h después de desinstalar: la conexión desaparece.
+  await pg.query("UPDATE integrations SET status='disconnected' WHERE user_id='u'");
+  await database.redactStoreCustomerData('u','shopify','dev-store.myshopify.com');
+  assert.equal((await pg.query("SELECT COUNT(*)::int AS n FROM integrations WHERE user_id='u'")).rows[0].n,0);
+  assert.equal((await (await get()).json()).billingProvider,'shopify');
   await pg.close();
 });

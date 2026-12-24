@@ -143,7 +143,11 @@ async function main(){
   assert.equal(billing.billingProviderFor({provider:'mercadopago',provider_status:'authorized'},true),'mercadopago','una suscripción de Mercado Pago andando se respeta');
   assert.equal(billing.billingProviderFor(null,{connected:false,ever:true}),'shopify','desconectada desde el panel: la app sigue instalada y se cobra por Shopify');
   assert.equal(billing.billingProviderFor(null,{connected:false,ever:true,otherStore:true}),'mercadopago','sin Shopify y vendiendo por otro canal: Mercado Pago');
-  assert.equal(billing.billingProviderFor(null,{connected:false}),'mercadopago');
+  // Sin ninguna tienda conectada no se ofrece cobro (ni Mercado Pago): primero se conecta una.
+  assert.equal(billing.billingProviderFor(null,{connected:false}),'none');
+  assert.equal(billing.billingProviderFor(null,{connected:false,otherStore:true}),'mercadopago');
+  // La cuenta que llegó por Shopify paga por Shopify aunque la conexión ya no exista (por ejemplo, tras el borrado de datos de la tienda).
+  assert.equal(billing.billingProviderFor(null,{connected:false,origin:true}),'shopify');
   assert.deepEqual(await billing.shopifyCheckoutAccess('store-a',{}),{enabled:true,testMode:true},'tienda de prueba: cobro de prueba');
   const checkout=await billing.createShopifyCheckout('store-a',{plan:plans.getPlan('growth'),cycle:'annual',returnUrl:'https://fixture.example.invalid/panel?section=plan&sh=volver',termsVersion:'t1'},{});
   assert.match(checkout.confirmationUrl,/^https:\/\/casa-norte\.myshopify\.com\/admin\/charges\//);

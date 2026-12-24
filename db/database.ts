@@ -309,6 +309,16 @@ export async function saveIntegration(input:{userId:string;provider:string;store
     .bind(input.userId,input.provider,input.storeId,input.encryptedToken,input.iv,input.scopes,now,now).run();
 }
 
+// Marca que la cuenta llegó por Shopify. Queda para siempre: decide que pague por Shopify aunque la
+// conexión se borre después (la Shopify App Store no permite cobrarle por otro medio).
+export async function markShopifyOrigin(userId:string) {
+  await database().prepare('UPDATE accounts SET shopify_origin_at=COALESCE(shopify_origin_at,?) WHERE user_id=?').bind(new Date().toISOString(),userId).run();
+}
+export async function hasShopifyOrigin(userId:string) {
+  const row=await database().prepare('SELECT shopify_origin_at FROM accounts WHERE user_id=?').bind(userId).first<{shopify_origin_at:string|null}>();
+  return Boolean(row?.shopify_origin_at);
+}
+
 // Última cuenta que tuvo conectada la tienda, aunque ahora esté desconectada (por ejemplo, después de
 // desinstalar la app). Sirve para que al reinstalar vuelva a la misma cuenta.
 export async function getPreviousIntegrationUser(provider:string, storeId:string) {
