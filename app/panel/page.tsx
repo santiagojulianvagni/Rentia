@@ -766,7 +766,7 @@ function PanelApp() {
           {key:'shopify',rank:connectedSet?.has('shopify')?0:1,node:<ShopifyIntegration canManage={canManage} translate={t} index={3} onChanged={refreshAfterStoreSync}/>},
           {key:'tiktok',rank:connectedSet?.has('tiktok')?0:tiktokState.status?.available?1:2,node:<TiktokIntegration state={tiktokState} canManage={canManage} translate={t} index={4}/>},
           {key:'google',rank:connectedSet?.has('google_ads')?0:googleAdsState.status?.available?1:2,node:<GoogleAdsIntegration state={googleAdsState} canManage={canManage} translate={t} index={5}/>},
-          {key:'mercadopago',rank:1,node:<MercadoPagoCard canManage={canManage} index={6} onOpen={()=>selectSection('mercado-pago')}/>},
+          ...(sectionVisible(['tiendanube','mercadolibre'],connectedSet)?[{key:'mercadopago',rank:1,node:<MercadoPagoCard canManage={canManage} index={6} onOpen={()=>selectSection('mercado-pago')}/>}]:[]),
         ].sort((a,b)=>a.rank-b.rank).map(card=><Fragment key={card.key}>{card.node}</Fragment>)}</div>
       </section>
       :active==='cargos-meli'?<MeliBilling canManage={canManage} onBack={()=>selectSection('integraciones')}/>

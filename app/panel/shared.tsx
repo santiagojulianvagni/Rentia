@@ -44,7 +44,9 @@ export const overviewSections:NavItem[]=[
   {id:'semanal',label:'Resumen semanal',icon:CalendarRange},
   {id:'eventos',label:'Eventos',icon:CalendarHeart},
   {id:'cashflow',label:'Cashflow',icon:Wallet},
-  {id:'mercado-pago',label:'Mercado Pago',icon:HandCoins},
+  // Cuenta de Mercado Pago de la tienda: solo con Tiendanube o Mercado Libre (con Shopify se confundía con
+  // un cobro de Rentia por fuera de Shopify, que la Shopify App Store no permite).
+  {id:'mercado-pago',label:'Mercado Pago',icon:HandCoins,channels:['tiendanube','mercadolibre']},
   {id:'resultados',label:'Estado de resultados',icon:FileSpreadsheet},
   {id:'medios-de-pago',label:'Medios de pago',icon:Percent},
   {id:'monotributo',label:'Monotributo',icon:Gauge},
