@@ -7,8 +7,8 @@ import SignedInRedirect from '../../components/signed-in-redirect';
 import InstallNotice from '../../components/install-notice';
 
 const clerkAppearance={
-  variables:{colorPrimary:'#21d4c2',colorPrimaryForeground:'#031513',colorBackground:'#0b1826',colorForeground:'#f4f8fb',colorMuted:'#102232',colorMutedForeground:'#9bb0c3',colorNeutral:'#f4f8fb',colorInput:'#08131f',colorInputForeground:'#f4f8fb',colorRing:'#21d4c2',borderRadius:'0.8rem'},
-  elements:{rootBox:'w-full max-w-full min-w-0',cardBox:'shadow-none w-full max-w-full min-w-0',card:'shadow-none w-full max-w-full min-w-0 border border-solid border-[#233b4e]',socialButtonsBlockButton:'border-[#294357] bg-[#0a1724]',formFieldInput:'border-[#294357]',footerActionLink:'text-[#21d4c2]'},
+  variables:{colorPrimary:'#21d4c2',colorPrimaryForeground:'#031513',colorBackground:'#0b1826',colorForeground:'#f4f8fb',colorMuted:'#102232',colorMutedForeground:'#9bb0c3',colorNeutral:'#f4f8fb',colorInput:'#08131f',colorInputForeground:'#f4f8fb',colorRing:'#21d4c2',borderRadius:'0.8rem',fontFamily:'var(--font-geist-sans), Arial, sans-serif'},
+  elements:{rootBox:'w-full max-w-full min-w-0',cardBox:'shadow-none w-full max-w-full min-w-0',card:'shadow-none w-full max-w-full min-w-0 border border-solid border-[#233b4e]',socialButtonsBlockButton:'border-[#294357] bg-[#0a1724] min-h-[44px]',formFieldInput:'border-[#294357] min-h-[44px]',formButtonPrimary:'min-h-[44px]',footerActionLink:'text-[#21d4c2]'},
 };
 
 export default function Registro() {

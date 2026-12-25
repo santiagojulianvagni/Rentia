@@ -38,7 +38,8 @@
 .rl .pbCmp>div{display:grid;gap:5px}.rl .pbCmp>div>span{display:flex;justify-content:space-between;color:var(--muted);font-size:13.5px}.rl .pbCmp>div>span b{font-family:var(--font-geist-mono),monospace;color:var(--text)}
 .rl .pbCmp>div>div{height:8px;border-radius:99px;background:var(--line)}.rl .pbCmp>div>div i{display:block;height:100%;border-radius:99px;background:#8fa3b8}.rl .pbCmp>div>div i.store{background:var(--cyan)}
 @media (max-width:900px){
-  .rl .pnRow.pbRow{grid-template-columns:minmax(0,1.7fr) .9fr 1.1fr}
+  .rl .pnRow.pbRow{grid-template-columns:minmax(0,1fr) min-content auto}
+  .rl .pbDemo .pnName>svg{display:none}.rl .pbDemo .pnRow:not(.pnHead)>span:not(.pnName):not(.pbRoas),.rl .pbDemo .pbRoas b{white-space:nowrap}
   .rl .pnState.pbMobState{display:inline-block;margin-top:4px}
   .rl .pbBrand{grid-template-columns:1fr;gap:6px}
   .rl .pbDemo{padding:14px}.rl .pbDemo .pnRow{gap:8px;padding:10px 4px;font-size:12.5px}

@@ -23,7 +23,7 @@ export const eventosEspecialesPage: FeaturePageData = {
   },
   calc: {
     lead: 'El Cyber Monday 2026, 3 días, contra 3 días normales:',
-    items: [['Ventas', '$ 8.250.000', 'del evento'], ['Costos de esas ventas', '− $ 5.527.500', 'producto, envío, comisiones, impuestos y otros'], ['Publicidad', '− $ 1.350.000', 'de esos 3 días'], ['Ganancia del evento', '$ 1.372.500', 'antes de gastos fijos'], ['3 días normales', '− $ 885.000', '$ 295.000 por día'], ['Te dejó de más', '$ 487.500', 'frente a días normales']],
+    items: [['Ventas', '$\u00a08.250.000', 'del evento'], ['Costos de esas ventas', '−\u00a0$\u00a05.527.500', 'producto, envío, comisiones, impuestos y otros'], ['Publicidad', '−\u00a0$\u00a01.350.000', 'de esos 3 días'], ['Ganancia del evento', '$\u00a01.372.500', 'antes de gastos fijos'], ['3 días normales', '−\u00a0$\u00a0885.000', '$\u00a0295.000 por día'], ['Te dejó de más', '$\u00a0487.500', 'frente a días normales']],
     note: <>Los días normales salen de tus 4 semanas anteriores (28 de septiembre al 25 de octubre), salteando la semana previa. Pero ojo: la semana siguiente ganaste <b>18 % menos</b> que una normal, así que parte de esas ventas solo se adelantaron.</>,
   },
   features: [
@@ -63,5 +63,5 @@ export const eventosEspecialesPage: FeaturePageData = {
 
 export const eventosEspecialesMini: { label: string; visual: ReactNode } = {
   label: 'Eventos',
-  visual: <><div className="pnBig">+ $ 487.500</div><small>de ganancia extra dejó el Cyber Monday frente a 3 días normales</small></>,
+  visual: <><div className="pnBig">+ $&nbsp;487.500</div><small>de ganancia extra dejó el Cyber Monday frente a 3 días normales</small></>,
 };

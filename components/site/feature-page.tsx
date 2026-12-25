@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { ArrowDown, ArrowRight, Check, ChevronRight, Lock, Mail, X } from 'lucide-react';
 import SiteHeader from './site-header';
 import SiteFooter from './site-footer';
+import SiteEffects from './site-effects';
 import { productMenu } from './product-menu';
 import { featureMinis } from './feature-pages/minis';
 import type { Brand, FeaturePageData } from './feature-pages/types';
@@ -20,6 +21,7 @@ export default function FeaturePage({ page }: { page: FeaturePageData }) {
   const current = column?.items.find(entry => entry.href === href);
   const menuItem = (slug: string) => productMenu.flatMap(item => item.items).find(entry => entry.href === `/producto/${slug}`);
   return <main className="rl pn">
+    <SiteEffects/>
     <SiteHeader/>
     <div className="shell pnTop">
       <nav className="pnCrumbs" aria-label="Estás en"><Link href="/producto">Producto</Link>{column && <><ChevronRight aria-hidden="true"/><span>{titleCase(column.title)}</span></>}<ChevronRight aria-hidden="true"/><b>{current?.label ?? page.tag}</b></nav>

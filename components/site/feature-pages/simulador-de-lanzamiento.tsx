@@ -21,8 +21,8 @@ export const simuladorDeLanzamientoPage: FeaturePageData = {
   },
   calc: {
     lead: 'Una venta del Combo rutina de noche en Tiendanube, sin descuento y con envío gratis:',
-    items: [['Precio', '$ 39.800', 'lo cargás vos'], ['Productos', '− $ 16.000', 'suma de los costos'], ['Comisiones', '− $ 2.587', '6,5 % · tus ventas'], ['Impuestos', '− $ 1.194', '3 % · tus ventas'], ['Envío gratis', '− $ 4.200', 'tu promedio por orden'], ['Te queda', '$ 15.819 (39,7 %)', 'antes de publicidad']],
-    note: <>Con ese margen podés pagar hasta <b>$ 15.819 de publicidad por venta</b> sin perder plata: un ROAS de equilibrio de <b>2,52x</b>. Y si querés ganar 45 %, el precio tendría que ser <b>$ 44.400</b>.</>,
+    items: [['Precio', '$\u00a039.800', 'lo cargás vos'], ['Productos', '−\u00a0$\u00a016.000', 'suma de los costos'], ['Comisiones', '−\u00a0$\u00a02.587', '6,5 % · tus ventas'], ['Impuestos', '−\u00a0$\u00a01.194', '3 % · tus ventas'], ['Envío gratis', '−\u00a0$\u00a04.200', 'tu promedio por orden'], ['Te queda', '$\u00a015.819 (39,7 %)', 'antes de publicidad']],
+    note: <>Con ese margen podés pagar hasta <b>$&nbsp;15.819 de publicidad por venta</b> sin perder plata: un ROAS de equilibrio de <b>2,52x</b>. Y si querés ganar 45 %, el precio tendría que ser <b>$&nbsp;44.400</b>.</>,
   },
   features: [
     {
@@ -30,16 +30,16 @@ export const simuladorDeLanzamientoPage: FeaturePageData = {
       text: 'Rentia toma las comisiones, los impuestos y el envío promedio de tus ventas de los últimos 60 días, en cada canal donde vendiste. Si en Mercado Libre pagás más comisión que en tu tienda, el simulador ya lo sabe.',
       visual: <div className="pnCard"><div className="pnCardHead"><b>Tus tasas reales</b><span>últimos 60 días</span></div>
         <div className="slRateRow head"><span>Canal</span><span>Comisión</span><span>Impuestos</span><span>Envío</span></div>
-        {([['Tiendanube', '412 órdenes', '6,5 %', '3 %', '$ 4.200'], ['Mercado Libre', '538 órdenes', '14,5 %', '3 %', '$ 5.600']] as const).map(([name, orders, fee, tax, ship]) => <div key={name} className="slRateRow"><span>{name}<small>{orders}</small></span><b>{fee}</b><b>{tax}</b><b>{ship}</b></div>)}
+        {([['Tiendanube', '412 órdenes', '6,5 %', '3 %', '$\u00a04.200'], ['Mercado Libre', '538 órdenes', '14,5 %', '3 %', '$\u00a05.600']] as const).map(([name, orders, fee, tax, ship]) => <div key={name} className="slRateRow"><span>{name}<small>{orders}</small></span><b>{fee}</b><b>{tax}</b><b>{ship}</b></div>)}
       </div>,
     },
     {
       title: 'El precio que necesitás para tu margen.',
       text: 'Decile cuánto querés ganar y te da el precio de lista, con el mismo descuento y los mismos costos. Y si vendés en más de un canal, te muestra en cuál te deja más el mismo producto.',
-      visual: <div className="pnCard"><div className="pnCardHead"><b>Combo rutina de noche</b><span>$ 39.800</span></div>
-        <div className="slBigLine"><span>Precio para ganar 45 %</span><b>$ 44.400</b></div>
+      visual: <div className="pnCard"><div className="pnCardHead"><b>Combo rutina de noche</b><span>$&nbsp;39.800</span></div>
+        <div className="slBigLine"><span>Precio para ganar 45 %</span><b>$&nbsp;44.400</b></div>
         <div className="slCompare"><span className="slLabel">Si lo vendés en…</span>
-          {([['Tiendanube', '$ 15.819', '39,7 %', true], ['Mercado Libre', '$ 11.235', '28,2 %', false]] as const).map(([name, profit, margin, best]) => <div key={name} className="slCompareRow"><span>{name}{best && <i className="pnState g">Te deja más</i>}</span><b>{profit}</b><small>{margin}</small></div>)}
+          {([['Tiendanube', '$\u00a015.819', '39,7 %', true], ['Mercado Libre', '$\u00a011.235', '28,2 %', false]] as const).map(([name, profit, margin, best]) => <div key={name} className="slCompareRow"><span>{name}{best && <i className="pnState g">Te deja más</i>}</span><b>{profit}</b><small>{margin}</small></div>)}
         </div>
       </div>,
     },
@@ -48,7 +48,7 @@ export const simuladorDeLanzamientoPage: FeaturePageData = {
       text: 'Probá el combo con y sin descuento, o en otro canal, y guardá cada opción para verlas lado a lado antes de decidir. También podés partir de un producto que ya vendés: Rentia completa su precio y, si ya lo cargaste, su costo.',
       visual: <div className="pnCard"><div className="pnCardHead"><b>Escenarios guardados</b><span>Combo rutina de noche</span></div>
         <div className="slRateRow head"><span>Escenario</span><span>Ganancia</span><span>Margen</span><span>ROAS eq.</span></div>
-        {([['Sin descuento', 'Tiendanube', '$ 15.819', '39,7 %', '2,52x'], ['15 % de descuento', 'Tiendanube', '$ 10.416', '30,8 %', '3,25x'], ['Sin descuento', 'Mercado Libre', '$ 11.235', '28,2 %', '3,54x']] as const).map(([name, where, profit, margin, roas]) => <div key={name + where} className="slRateRow"><span>{name}<small>{where}</small></span><b>{profit}</b><b>{margin}</b><b>{roas}</b></div>)}
+        {([['Sin descuento', 'Tiendanube', '$\u00a015.819', '39,7 %', '2,52x'], ['15 % de descuento', 'Tiendanube', '$\u00a010.416', '30,8 %', '3,25x'], ['Sin descuento', 'Mercado Libre', '$\u00a011.235', '28,2 %', '3,54x']] as const).map(([name, where, profit, margin, roas]) => <div key={name + where} className="slRateRow"><span>{name}<small>{where}</small></span><b>{profit}</b><b>{margin}</b><b>{roas}</b></div>)}
       </div>,
     },
   ],
@@ -66,5 +66,5 @@ export const simuladorDeLanzamientoPage: FeaturePageData = {
 
 export const simuladorDeLanzamientoMini: { label: string; visual: ReactNode } = {
   label: 'Lanzamiento',
-  visual: <><div className="pnBig">$ 15.819</div><small>te deja el combo por venta, antes de publicidad</small></>,
+  visual: <><div className="pnBig">$&nbsp;15.819</div><small>te deja el combo por venta, antes de publicidad</small></>,
 };

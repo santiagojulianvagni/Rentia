@@ -8,7 +8,7 @@ import './clientes-y-recompra.css';
 import { useState } from 'react';
 import { Clock } from 'lucide-react';
 
-const money=(value:number)=>`$ ${Math.round(value).toLocaleString('es-AR')}`;
+const money=(value:number)=>`$\u00a0${Math.round(value).toLocaleString('es-AR')}`;
 const ratioText=(value:number)=>`${value.toLocaleString('es-AR',{minimumFractionDigits:1,maximumFractionDigits:1})} a 1`;
 
 // Historial importado: 3.120 clientes, 4.306 compras, $ 191.568.000 facturados.

@@ -24,30 +24,30 @@ export const simuladorDePrecioPage: FeaturePageData = {
     rentia: ['Ves cuánto te queda de más o de menos por cada venta.', 'Las tarifas se las pedimos a Mercado Libre para ese precio.', 'Te avisamos cuando un precio cruza el monto de envío gratis.', 'Llegás hasta tu ganancia real, con impuestos y costo del producto.'],
   },
   calc: {
-    lead: 'El pack de Protector solar a $ 32.999, sin envío gratis (tarifas de ejemplo):',
-    items: [['Precio', '$ 32.999', 'el que probás'], ['Cargo por venta', '− $ 4.620', '14 %, de Mercado Libre'], ['Costo fijo', '− $ 2.810', 'de Mercado Libre'], ['Impuestos', '− $ 1.155', 'de tus ventas'], ['Producto', '− $ 14.600', 'cargás una vez'], ['Te queda', '$ 9.814 (29,7 %)', 'por venta']],
-    note: <>A $ 33.400 el envío gratis es obligatorio: pagás $ 5.400 de envío y no hay costo fijo, así que te quedan $ 7.555. Bajando $ 401, <b>te quedan $ 2.259 más por venta</b>, si tus compradores aceptan pagar el envío.</>,
+    lead: 'El pack de Protector solar a $\u00a032.999, sin envío gratis (tarifas de ejemplo):',
+    items: [['Precio', '$\u00a032.999', 'el que probás'], ['Cargo por venta', '−\u00a0$\u00a04.620', '14 %, de Mercado Libre'], ['Costo fijo', '−\u00a0$\u00a02.810', 'de Mercado Libre'], ['Impuestos', '−\u00a0$\u00a01.155', 'de tus ventas'], ['Producto', '−\u00a0$\u00a014.600', 'cargás una vez'], ['Te queda', '$\u00a09.814 (29,7 %)', 'por venta']],
+    note: <>A $&nbsp;33.400 el envío gratis es obligatorio: pagás $&nbsp;5.400 de envío y no hay costo fijo, así que te quedan $&nbsp;7.555. Bajando $&nbsp;401, <b>te quedan $&nbsp;2.259 más por venta</b>, si tus compradores aceptan pagar el envío.</>,
   },
   features: [
     {
       title: 'Las tarifas de Mercado Libre, para cada precio.',
       text: 'Para cada precio que probás, Rentia le pide a Mercado Libre el cargo por venta, el costo fijo y el envío, con el tipo de publicación y la logística que ya tiene. Si Mercado Libre cambia sus tarifas, el cálculo cambia solo.',
-      visual: <div className="pnCard"><div className="pnCardHead"><b>Pack Protector solar · $ 32.999</b><span>Clásica</span></div>
-        <Line label="Cargo por venta (14 %)" value="− $ 4.620"/><Line label="Costo fijo por unidad" value="− $ 2.810"/><Line label="Envío" value="Lo paga el comprador" tone="miss"/>
+      visual: <div className="pnCard"><div className="pnCardHead"><b>Pack Protector solar · $&nbsp;32.999</b><span>Clásica</span></div>
+        <Line label="Cargo por venta (14 %)" value="−&nbsp;$&nbsp;4.620"/><Line label="Costo fijo por unidad" value="−&nbsp;$&nbsp;2.810"/><Line label="Envío" value="Lo paga el comprador" tone="miss"/>
       </div>,
     },
     {
       title: 'El envío gratis obligatorio, siempre a la vista.',
-      text: 'Desde $ 33.000, Mercado Libre obliga a ofrecer envío gratis y lo pagás vos. El simulador te avisa cuando un precio cruza ese monto. Revisamos la regla todos los días y, si Mercado Libre la cambia, te avisamos en el panel.',
+      text: 'Desde $\u00a033.000, Mercado Libre obliga a ofrecer envío gratis y lo pagás vos. El simulador te avisa cuando un precio cruza ese monto. Revisamos la regla todos los días y, si Mercado Libre la cambia, te avisamos en el panel.',
       visual: <div className="pnCard"><div className="pnCardHead"><b>Mismo producto, dos precios</b><span>te queda por venta</span></div>
-        {([['$ 33.400 · envío gratis obligatorio', '$ 7.555', 'a', 58], ['$ 32.999 · paga el comprador', '$ 9.814', 'g', 76]] as const).map(([name, value, tone, width]) => <div key={name} className="pnRoas" style={{ gridTemplateColumns: 'minmax(0,1.4fr) 1fr auto' }}><span>{name}</span><div><i className={tone} style={{ width: `${width}%` }}/></div><b>{value}</b></div>)}
+        {([['$\u00a033.400 · envío gratis obligatorio', '$\u00a07.555', 'a', 58], ['$\u00a032.999 · paga el comprador', '$\u00a09.814', 'g', 76]] as const).map(([name, value, tone, width]) => <div key={name} className="pnRoas" style={{ gridTemplateColumns: 'minmax(0,1.4fr) 1fr auto' }}><span>{name}</span><div><i className={tone} style={{ width: `${width}%` }}/></div><b>{value}</b></div>)}
       </div>,
     },
     {
       title: 'Hasta tu ganancia real, no solo la comisión.',
       text: 'Al resultado le restamos el costo del producto que cargaste en Rentia y los impuestos y otros costos variables de tus ventas de Mercado Libre de los últimos 60 días. Si cobrás más pero te queda menos, te lo decimos con todas las letras.',
       visual: <div className="pnCard"><div className="pnCardHead"><b>Sérum vitamina C · Premium</b><span>+10 % de precio</span></div>
-        <Line label="Le subís al precio" value="+ $ 2.480"/><Line label="Mercado Libre e impuestos se llevan" value="− $ 1.316"/><Line label="Te quedan de más por venta" value="+ $ 1.164"/>
+        <Line label="Le subís al precio" value="+ $&nbsp;2.480"/><Line label="Mercado Libre e impuestos se llevan" value="−&nbsp;$&nbsp;1.316"/><Line label="Te quedan de más por venta" value="+ $&nbsp;1.164"/>
       </div>,
     },
   ],
@@ -65,5 +65,5 @@ export const simuladorDePrecioPage: FeaturePageData = {
 
 export const simuladorDePrecioMini: { label: string; visual: ReactNode } = {
   label: 'Precio en Mercado Libre',
-  visual: <><div className="pnBig">+ $ 2.259</div><small>por venta si bajás el pack de $ 33.400 a $ 32.999 y el envío lo paga el comprador</small></>,
+  visual: <><div className="pnBig">+ $&nbsp;2.259</div><small>por venta si bajás el pack de $&nbsp;33.400 a $&nbsp;32.999 y el envío lo paga el comprador</small></>,
 };

@@ -33,7 +33,7 @@ export const carritosAbandonadosPage: FeaturePageData = {
       text: 'Cada carrito de Tiendanube trae el nombre que dejó el comprador, los productos y el monto. Tocás WhatsApp o Email y se abre tu app con un mensaje armado y el link para terminar la compra. Lo mandás vos, cuando tenga sentido: conviene en las primeras 24 horas.',
       visual: <div className="pnCard"><div className="pnCardHead"><b>Para contactar</b><span>49 carritos</span></div>
         <ul className="caList"><li><div><span className="caWho">Sofía R.<i className="pnState a">Sin contactar</i></span>Kit rutina de noche<small className="caMeta">18 dic 22:07 · 1 unidad</small>
-          <span className="caActions"><span><MessageCircle aria-hidden="true"/>WhatsApp</span><span><Mail aria-hidden="true"/>Email</span></span></div><b>$ 38.900</b></li></ul>
+          <span className="caActions"><span><MessageCircle aria-hidden="true"/>WhatsApp</span><span><Mail aria-hidden="true"/>Email</span></span></div><b>$&nbsp;38.900</b></li></ul>
         <p className="caMsg" style={{ marginTop: 12 }}>¡Hola Sofía! Te escribimos de Tu Tienda. Vimos que dejaste productos en tu carrito. Podés terminar tu compra acá: <u>tutienda.com.ar/checkout/…</u> Si tenés alguna duda, contanos.</p>
       </div>,
     },
@@ -48,8 +48,8 @@ export const carritosAbandonadosPage: FeaturePageData = {
       title: 'Nadie le escribe dos veces al mismo comprador.',
       text: 'Cuando alguien del equipo le escribe, el carrito queda marcado con quién lo hizo y por dónde. Y si tu tienda informa que después se pagó, suma en "Recuperados después del mensaje".',
       visual: <div className="pnCard"><div className="pnCardHead"><b>Contactados</b><span>últimos 30 días</span></div>
-        {([['Valentina D.', 'Paula vía WhatsApp · hace 1 día', '$ 77.800'], ['Agustina L.', 'Vos vía email · hace 2 días', '$ 31.400']] as const).map(([name, who, total]) => <div key={name} className="pnCostRow" style={{ gridTemplateColumns: '1fr auto' }}><span><b>{name}</b><br/><i className="pnState g">Contactado por {who}</i></span><b>{total}</b></div>)}
-        <div className="pnCostRow" style={{ gridTemplateColumns: '1fr auto' }}><span>Recuperados después del mensaje</span><b style={{ color: '#6ee7a8' }}>6 · $ 214.300</b></div>
+        {([['Valentina D.', 'Paula vía WhatsApp · hace 1 día', '$\u00a077.800'], ['Agustina L.', 'Vos vía email · hace 2 días', '$\u00a031.400']] as const).map(([name, who, total]) => <div key={name} className="pnCostRow" style={{ gridTemplateColumns: '1fr auto' }}><span><b>{name}</b><br/><i className="pnState g">Contactado por {who}</i></span><b>{total}</b></div>)}
+        <div className="pnCostRow" style={{ gridTemplateColumns: '1fr auto' }}><span>Recuperados después del mensaje</span><b style={{ color: '#6ee7a8' }}>6 · $&nbsp;214.300</b></div>
       </div>,
     },
   ],
@@ -67,5 +67,5 @@ export const carritosAbandonadosPage: FeaturePageData = {
 
 export const carritosAbandonadosMini: { label: string; visual: ReactNode } = {
   label: 'Carritos abandonados',
-  visual: <><div className="pnBig">$ 2.140.000</div><small>quedaron en 64 carritos sin pagar este mes</small></>,
+  visual: <><div className="pnBig">$&nbsp;2.140.000</div><small>quedaron en 64 carritos sin pagar este mes</small></>,
 };

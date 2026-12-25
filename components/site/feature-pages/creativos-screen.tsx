@@ -24,7 +24,7 @@ const LOOK = Object.fromEntries(ADS.map(ad => [ad.adId, ad]));
 const VERDICTS: Record<CreativeVerdict, [string, string]> = { escalar: ['Escalar', 'g'], mantener: ['Mantener', 'a'], apagar: ['Apagar', 'r'], aprendiendo: ['Aprendiendo', 'p'] };
 const SORTS = { profit: 'Ganancia estimada', spend: 'Gasto', roas: 'ROAS', hook: 'Hook rate' } as const;
 type Sort = keyof typeof SORTS;
-const money = (value: number) => `${value < 0 ? '− ' : ''}$ ${Math.round(Math.abs(value)).toLocaleString('es-AR')}`;
+const money = (value: number) => `${value < 0 ? '−\u00a0' : ''}$\u00a0${Math.round(Math.abs(value)).toLocaleString('es-AR')}`;
 const percent = (value: number | null, digits = 0) => value === null ? '—' : `${(value * 100).toLocaleString('es-AR', { maximumFractionDigits: digits })} %`;
 const times = (value: number | null) => value === null ? '—' : `${value.toLocaleString('es-AR', { maximumFractionDigits: 1 })}x`;
 

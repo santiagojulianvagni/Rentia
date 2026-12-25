@@ -23,7 +23,7 @@ export const publicidadPage: FeaturePageData = {
   },
   calc: {
     lead: 'Una campaña de Meta en noviembre, de punta a punta:',
-    items: [['Ventas atribuidas', '$ 1.302.000', 'las informa Meta'], ['Tu margen', '× 40 %', 'antes de publicidad'], ['Te queda', '$ 520.800', 'antes de publicidad'], ['Inversión', '− $ 620.000', 'la informa Meta'], ['Ganancia estimada', '− $ 99.200', 'pierde plata']],
+    items: [['Ventas atribuidas', '$\u00a01.302.000', 'las informa Meta'], ['Tu margen', '× 40 %', 'antes de publicidad'], ['Te queda', '$\u00a0520.800', 'antes de publicidad'], ['Inversión', '−\u00a0$\u00a0620.000', 'la informa Meta'], ['Ganancia estimada', '−\u00a0$\u00a099.200', 'pierde plata']],
     note: <>Con un margen de 40 %, tu equilibrio es <b>2,5x</b> (1 ÷ 40 %). Esta campaña vende 2,1x: en Meta parece que funciona, pero <b>te hace perder plata</b>. Rentia la marca como rentable recién desde 2,88x, un 15 % arriba del equilibrio.</>,
   },
   features: [
@@ -31,7 +31,7 @@ export const publicidadPage: FeaturePageData = {
       title: 'Tu ROAS de equilibrio, con tu margen real.',
       text: 'Sale de lo que te queda de cada venta después de productos, envíos, comisiones e impuestos, y se recalcula solo cuando cambian tus costos. Las campañas que llevan a tu tienda online usan el margen de la tienda; las de Mercado Libre, el de Mercado Libre.',
       visual: <div className="pnCard"><div className="pnCardHead"><b>ROAS de equilibrio</b><span>noviembre</span></div>
-        <span className="pbBig">2,73x</span><p className="pbCardText">Cada $ 1 en publicidad tiene que traer $ 2,73 en ventas para no perder plata.</p>
+        <span className="pbBig">2,73x</span><p className="pbCardText">Cada $&nbsp;1 en publicidad tiene que traer $&nbsp;2,73 en ventas para no perder plata.</p>
         <div style={{ marginTop: 12 }}>{([['40 %', 'Tienda online · Meta, Google y TikTok', '2,5x'], ['25 %', 'Mercado Libre · Product Ads', '4,0x']] as const).map(([margin, name, value]) => <div key={name} className="pnCostRow"><small>{margin}</small><span>{name}</span><b>{value}</b></div>)}</div>
       </div>,
     },
@@ -39,8 +39,8 @@ export const publicidadPage: FeaturePageData = {
       title: 'Cuánto gastan tus anuncios, día por día.',
       text: 'Hoy, ayer, tu promedio por día contra el presupuesto activo y cómo cerrás el mes a este ritmo. Si una campaña se pasa de su presupuesto diario tres días seguidos o más, el panel te lo marca. Está para Meta Ads y para Product Ads de Mercado Libre.',
       visual: <div className="pnCard"><div className="pnCardHead"><b>Ritmo de gasto · Meta Ads</b><span>últimos 14 días</span></div>
-        <div className="pbPace"><div><small>Ayer</small><b>$ 47.000</b></div><div><small>Promedio por día</small><b>$ 41.900</b></div><div><small>Uso del presupuesto, 7 días</small><b>106 %</b></div></div>
-        <div className="pbBars" role="img" aria-label="Gasto por día de los últimos 14 días contra un presupuesto de $ 42.000 por día">{PACE.map((value, index) => <i key={index} className={value > 42 ? 'over' : ''} style={{ height: `${value / 50 * 100}%` }}/>)}<em style={{ bottom: `${42 / 50 * 100}%` }}><span>Presupuesto $ 42.000 / día</span></em></div>
+        <div className="pbPace"><div><small>Ayer</small><b>$&nbsp;47.000</b></div><div><small>Promedio por día</small><b>$&nbsp;41.900</b></div><div><small>Uso del presupuesto, 7 días</small><b>106 %</b></div></div>
+        <div className="pbBars" role="img" aria-label="Gasto por día de los últimos 14 días contra un presupuesto de $&nbsp;42.000 por día">{PACE.map((value, index) => <i key={index} className={value > 42 ? 'over' : ''} style={{ height: `${value / 50 * 100}%` }}/>)}<em style={{ bottom: `${42 / 50 * 100}%` }}><span>Presupuesto $&nbsp;42.000 / día</span></em></div>
         <p className="pbPaceNote"><b>Atención:</b><span>en amarillo, los días sobre el presupuesto. «Prospección · Sérum vitamina C» gastó 4 días seguidos más que su presupuesto diario.</span></p>
       </div>,
     },
@@ -49,8 +49,8 @@ export const publicidadPage: FeaturePageData = {
       text: 'Meta se atribuye ventas con sus propias reglas. Rentia te muestra esa lectura al lado de la facturación completa de tu tienda, sin sumarlas. Para ver si tu negocio gana, mirá el total; para comparar campañas entre sí, lo atribuido.',
       visual: <div className="pnCard"><div className="pnCardHead"><b>Noviembre</b><span>Meta Ads</span></div>
         <div className="pbCmp">
-          <div><span>Ventas que se atribuye Meta<b>$ 3.669.000</b></span><div><i style={{ width: '47%' }}/></div></div>
-          <div><span>Lo que cobró tu tienda en total<b>$ 7.850.000</b></span><div><i className="store" style={{ width: '100%' }}/></div></div>
+          <div><span>Ventas que se atribuye Meta<b>$&nbsp;3.669.000</b></span><div><i style={{ width: '47%' }}/></div></div>
+          <div><span>Lo que cobró tu tienda en total<b>$&nbsp;7.850.000</b></span><div><i className="store" style={{ width: '100%' }}/></div></div>
         </div>
         <p className="pbCardText" style={{ marginTop: 12 }}>Hay ventas que Meta no se adjudica, y a veces se adjudica de más. Rentia nunca mezcla las dos cifras.</p>
       </div>,

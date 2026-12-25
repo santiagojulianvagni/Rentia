@@ -35,8 +35,8 @@ const IMPORTS: Import[] = [
 ];
 const PARTS: [string, Concept[], string][] = [['Proveedor (seña y saldo)', ['Seña', 'Saldo'], 'imp1'], ['Flete', ['Flete'], 'imp2'], ['Impuestos de aduana', ['Impuestos'], 'imp3'], ['Despachante', ['Despachante'], 'imp4']];
 
-const money = (value: number) => `$ ${Math.round(value).toLocaleString('es-AR')}`;
-const usd = (value: number, decimals = 0) => `US$ ${value.toLocaleString('es-AR', { minimumFractionDigits: decimals, maximumFractionDigits: decimals })}`;
+const money = (value: number) => `$\u00a0${Math.round(value).toLocaleString('es-AR')}`;
+const usd = (value: number, decimals = 0) => `US$\u00a0${value.toLocaleString('es-AR', { minimumFractionDigits: decimals, maximumFractionDigits: decimals })}`;
 const amountOf = (payment: Payment) => payment.currency === 'USD' ? usd(payment.amount) : money(payment.amount);
 const day = (date: string) => new Intl.DateTimeFormat('es-AR', { day: 'numeric', month: 'short', timeZone: 'UTC' }).format(new Date(`${date}T12:00:00Z`)).replace('.', '');
 const toArs = (payment: Payment, rate: number) => payment.currency === 'USD' ? payment.amount * rate : payment.amount;

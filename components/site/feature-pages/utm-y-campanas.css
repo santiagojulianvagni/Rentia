@@ -9,7 +9,7 @@
 .rl .pnRow.utRow{grid-template-columns:minmax(0,1.6fr) minmax(0,1.7fr) .6fr minmax(0,1.5fr)}
 .rl .utCut{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .rl .utChips{display:flex;flex-wrap:wrap;gap:4px}
-.rl .utFix{display:grid;gap:8px;margin:0;padding:0;list-style:none}.rl ul.utFix li{display:flex;justify-content:flex-start;gap:8px;align-items:flex-start}.rl .utFix li .pnState{flex:0 0 auto}
+.rl .utFix{display:grid;gap:8px;margin:0;padding:0;list-style:none}.rl ul.utFix li{display:flex;justify-content:flex-start;gap:8px;align-items:flex-start}.rl .utFix li .pnState{flex:0 0 auto}.rl ul.utFix li>span{min-width:0;overflow-wrap:anywhere}
 .rl .utKv{display:grid;margin:8px 0 12px;padding:0;max-width:560px;list-style:none}
 .rl ul.utKv li{display:grid;grid-template-columns:110px minmax(0,1fr);gap:10px;padding:7px 0;border-top:1px solid var(--line);font-size:13px}
 .rl .utKv li>span{color:var(--dim);font-family:var(--font-geist-mono),monospace}.rl .utKv li>b{color:var(--text);font-family:var(--font-geist-mono),monospace;font-weight:600;overflow-wrap:anywhere}
@@ -39,3 +39,4 @@
   .rl .utKpis{grid-template-columns:1fr 1fr}.rl .utTwo,.rl .utFields{grid-template-columns:1fr}
   .rl ul.utKv li,.rl .utParam{grid-template-columns:96px minmax(0,1fr)}
 }
+@media (max-width:600px){.rl ul.utFix li{flex-direction:column;gap:4px}}

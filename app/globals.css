@@ -577,3 +577,5 @@ html:not([lang^="es"]) .legalLangNote{display:block}
 @keyframes clerkSpin{to{transform:rotate(360deg)}}
 @media (prefers-reduced-motion:reduce){.clerkSpinner{animation:none}}
 /* Registro: dirección de la tienda de Shopify */
+/* Ingreso, registro, invitación y primeros pasos: la misma letra que el resto del sitio (antes caían en Arial). */
+.authPage,.onboardingPage{font-family:var(--font-geist-sans),Arial,Helvetica,sans-serif}

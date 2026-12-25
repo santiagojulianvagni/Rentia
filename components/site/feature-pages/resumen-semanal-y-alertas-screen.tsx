@@ -34,12 +34,12 @@ const STOCK:[string,number,number][]=[['Protector solar FPS 50',58,6],['Agua mic
 type Alert={id:string;kind:'r'|'a';title:string;detail:string;action:string};
 const FIXED_ALERTS:Alert[]=[
   {id:'dispatch',kind:'r',title:'1 venta de Mercado Libre atrasada para despachar',detail:'Ya pasó el plazo que dio Mercado Libre. Despachala cuanto antes: cada demora cuenta para tu reputación.',action:'Ver despachos'},
-  {id:'campaigns',kind:'r',title:'1 campaña activa pierde plata',detail:'Remarketing carrito perdió $ 182.000 estimados. Pausala o bajale el presupuesto en Meta.',action:'Ver ganancia por campaña'},
+  {id:'campaigns',kind:'r',title:'1 campaña activa pierde plata',detail:'Remarketing carrito perdió $\u00a0182.000 estimados. Pausala o bajale el presupuesto en Meta.',action:'Ver ganancia por campaña'},
   {id:'costs',kind:'r',title:'4 SKU sin costo',detail:'La ganancia de las órdenes con estos productos puede estar sobreestimada.',action:'Completar costos'},
-  {id:'import',kind:'a',title:'Mañana vence el saldo de Envases China: US$ 3.200',detail:'Tenelo en cuenta en tu plata disponible. Cuando lo pagues, marcalo como pagado.',action:'Ver importaciones'},
+  {id:'import',kind:'a',title:'Mañana vence el saldo de Envases China: US$\u00a03.200',detail:'Tenelo en cuenta en tu plata disponible. Cuando lo pagues, marcalo como pagado.',action:'Ver importaciones'},
 ];
 
-const money=(value:number)=>`${value<0?'− ':''}$ ${Math.abs(Math.round(value)).toLocaleString('es-AR')}`;
+const money=(value:number)=>`${value<0?'−\u00a0':''}$\u00a0${Math.abs(Math.round(value)).toLocaleString('es-AR')}`;
 const num=(value:number)=>value.toLocaleString('es-AR',{minimumFractionDigits:1,maximumFractionDigits:1});
 const change=(now:number,before:number)=>before?(now-before)/Math.abs(before)*100:0;
 const signed=(value:number,unit=' %')=>`${value>0?'+':value<0?'−':''}${unit===' pts'?num(Math.abs(value)):Math.abs(Math.round(value))}${unit}`;

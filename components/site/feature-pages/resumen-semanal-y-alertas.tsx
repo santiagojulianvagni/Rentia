@@ -25,7 +25,7 @@ export const resumenSemanalYAlertasPage: FeaturePageData = {
   calc: {
     title: 'El margen que vigilan las alertas, sin letra chica',
     lead: 'La semana del 7 al 13 de diciembre, de punta a punta:',
-    items: [['Ventas', '$ 7.420.000', 'de la semana'], ['Costos de las ventas', '− $ 3.840.000', 'producto, envío, comisiones, impuestos y otros'], ['Publicidad', '− $ 1.310.000', 'Meta, Google, TikTok, Mercado Libre'], ['Gastos fijos', '− $ 980.000', 'la parte de esa semana'], ['Ganancia real', '$ 1.290.000 (17,4 %)', 'margen real']],
+    items: [['Ventas', '$\u00a07.420.000', 'de la semana'], ['Costos de las ventas', '−\u00a0$\u00a03.840.000', 'producto, envío, comisiones, impuestos y otros'], ['Publicidad', '−\u00a0$\u00a01.310.000', 'Meta, Google, TikTok, Mercado Libre'], ['Gastos fijos', '−\u00a0$\u00a0980.000', 'la parte de esa semana'], ['Ganancia real', '$\u00a01.290.000 (17,4 %)', 'margen real']],
     note: <>La semana anterior el margen real fue 21,3 %: bajó <b>3,9 puntos</b>. Con el aviso de caída en 5 puntos, que es el que viene de fábrica, la alerta todavía no aparece; si lo bajás a 3, sí. El mail del lunes te marca &quot;Tu margen bajó&quot; cuando cae más de 3 puntos.</>,
   },
   features: [
@@ -33,14 +33,14 @@ export const resumenSemanalYAlertasPage: FeaturePageData = {
       title: 'Tu semana en un minuto, también por mail.',
       text: 'De lunes a domingo, comparada con la semana anterior: facturación, ganancia, margen, órdenes, ticket y publicidad. En el panel ves además el día por día, los productos que más dejaron y qué campañas ganaron o perdieron. El mail lo activás vos y llega cada lunes.',
       visual: <div className="pnCard"><div className="pnCardHead"><b>Tu semana en Rentia</b><span>Lunes · 7 al 13 dic</span></div>
-        <ul className="rsList">{([['Ganancia real', '▼ -12 %', '$ 1.290.000'], ['Facturación', '▲ +8 %', '$ 7.420.000'], ['Margen', 'antes 21,3 %', '17,4 %'], ['Órdenes', '▲ +6 %', '158'], ['Inversión publicitaria', '▲ +17 %', '$ 1.310.000']] as const).map(([label, delta, value]) => <li key={label}><span>{label}</span><small>{delta}</small><b>{value}</b></li>)}</ul>
+        <ul className="rsList">{([['Ganancia real', '▼ -12 %', '$\u00a01.290.000'], ['Facturación', '▲ +8 %', '$\u00a07.420.000'], ['Margen', 'antes 21,3 %', '17,4 %'], ['Órdenes', '▲ +6 %', '158'], ['Inversión publicitaria', '▲ +17 %', '$\u00a01.310.000']] as const).map(([label, delta, value]) => <li key={label}><span>{label}</span><small>{delta}</small><b>{value}</b></li>)}</ul>
       </div>,
     },
     {
       title: 'Alertas con tus propios límites.',
       text: 'Elegís el margen mínimo, cuánto puede caer el margen o las ventas, para cuántos días de stock querés tener y desde qué inversión mirar una campaña. La campana del panel te avisa cuando algo se pasa y cada alerta te lleva a la sección para resolverlo.',
       visual: <div className="pnCard"><div className="pnCardHead"><b>Cuándo avisarte</b><span>valores de fábrica</span></div>
-        <ul className="rsList">{([['Margen mínimo', 'margen real', '10 %'], ['Caída de margen', 'frente al período anterior', '5 pts'], ['Caída de ventas', 'frente al período anterior', '30 %'], ['Stock mínimo', 'días que alcanza', '14 días'], ['Inversión mínima por campaña', 'para tenerla en cuenta', '$ 0']] as const).map(([label, hint, value]) => <li key={label}><span>{label}</span><small>{hint}</small><b>{value}</b></li>)}</ul>
+        <ul className="rsList">{([['Margen mínimo', 'margen real', '10 %'], ['Caída de margen', 'frente al período anterior', '5 pts'], ['Caída de ventas', 'frente al período anterior', '30 %'], ['Stock mínimo', 'días que alcanza', '14 días'], ['Inversión mínima por campaña', 'para tenerla en cuenta', '$\u00a00']] as const).map(([label, hint, value]) => <li key={label}><span>{label}</span><small>{hint}</small><b>{value}</b></li>)}</ul>
       </div>,
     },
     {

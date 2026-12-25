@@ -12,7 +12,7 @@ const ROWS:Row[]=[
   {name:'Kit hidratación',sku:'KH-03',channel:'Tiendanube',units:96,price:38900,cost:0,shipping:1800,commission:1950,taxes:1170,costMissing:true},
   {name:'Agua micelar 400 ml',sku:'AM-400',channel:'Mercado Libre',units:305,price:9900,cost:5200,shipping:2600,commission:1490,taxes:300},
 ];
-const money=(value:number)=>`$ ${Math.round(value).toLocaleString('es-AR')}`;
+const money=(value:number)=>`$\u00a0${Math.round(value).toLocaleString('es-AR')}`;
 const profitOf=(row:Row)=>row.price-row.cost-row.shipping-row.commission-row.taxes;
 const marginOf=(row:Row)=>profitOf(row)/row.price*100;
 const stateOf=(row:Row)=>row.costMissing?['Falta el costo','p']:marginOf(row)>=30?['Buen margen','g']:marginOf(row)>=12?['Margen justo','a']:['Margen bajo','r'];
@@ -28,7 +28,7 @@ export default function ProductsDemo() {
       <b>Productos y márgenes</b><span>Noviembre 2026</span>
       <div className="pnSeg">{(['Todos','Tiendanube','Mercado Libre'] as const).map(item=><button type="button" key={item} className={channel===item?'on':''} onClick={()=>setChannel(item)}>{item}</button>)}</div>
     </div>
-    <p className="pnHurt"><b>El más vendido no es el que más deja:</b> el Protector solar vendió 640 unidades y te deja $ 2.310 por venta (15 %). La Crema niacinamida vende un tercio y deja casi 5 veces más por venta.</p>
+    <p className="pnHurt"><b>El más vendido no es el que más deja:</b> el Protector solar vendió 640 unidades y te deja $&nbsp;2.310 por venta (15 %). La Crema niacinamida vende un tercio y deja casi 5 veces más por venta.</p>
     <div className="pnTable" role="table" aria-label="Productos de ejemplo">
       <div className="pnRow pnHead" role="row">
         <span>Producto</span>

@@ -13,6 +13,7 @@ import PanelDemo from './panel-demo';
 import FinanceControl from './finance-control';
 import InvoicingSection from './invoicing-section';
 import TeamSection from './team-section';
+import RentiAiSection from './renti-ai-section';
 import Words from './words';
 import RememberLanguage from './remember-language';
 import { LANG_HREFLANG, LANG_PATH, LANGS, landingCopy, type Lang } from '../../lib/landing-i18n';
@@ -112,6 +113,7 @@ export default function LandingPage({ lang }: { lang: Lang }) {
     </section>
 
     <FinanceControl lang={lang}/>
+    <RentiAiSection lang={lang}/>
     <InvoicingSection lang={lang}/>
     <TeamSection lang={lang}/>
 

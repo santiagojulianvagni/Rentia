@@ -15,7 +15,7 @@
 .rl .arcRow{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1.7fr) minmax(0,.9fr) minmax(0,1.25fr) 18px;align-items:center;gap:10px;width:100%;padding:11px 6px;border:0;background:none;color:var(--muted);font:inherit;font-size:13.5px;text-align:left;cursor:pointer}
 .rl .arcRow:hover,.rl .arcRow.open{background:rgba(33,212,194,.05)}
 .rl .arcRow>svg{width:16px;height:16px;color:var(--dim);transition:transform .2s}.rl .arcRow.open>svg{transform:rotate(180deg);color:var(--cyan)}
-.rl .arcSale{display:flex;align-items:center;gap:8px;min-width:0}.rl .arcSale img{flex:0 0 22px;width:22px;height:22px;object-fit:contain;padding:3px;border:1px solid var(--line);border-radius:6px;background:#0c1828}
+.rl .arcSale{display:flex;align-items:center;gap:8px;min-width:0}.rl .arcSale>span{min-width:0}.rl .arcState .pnState{white-space:nowrap}.rl .arcSale img{flex:0 0 22px;width:22px;height:22px;object-fit:contain;padding:3px;border:1px solid var(--line);border-radius:6px;background:#0c1828}
 .rl .arcSale b,.rl .arcDoc b{display:block;overflow:hidden;color:var(--text);font-size:13.5px;text-overflow:ellipsis;white-space:nowrap}
 .rl .arcSale small,.rl .arcDoc small{display:block;color:var(--dim);font-size:11.5px}
 .rl .arcDoc small.warn{color:#ff98a4}

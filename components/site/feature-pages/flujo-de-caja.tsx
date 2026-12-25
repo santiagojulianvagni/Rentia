@@ -26,29 +26,29 @@ export const flujoDeCajaPage: FeaturePageData = {
   calc: {
     title: 'Cómo sale tu punto de equilibrio',
     lead: 'Lo que tenés que facturar en el mes para cubrir tus gastos fijos:',
-    items: [['Gastos fijos', '$ 1.950.000', 'alquiler, sueldos, contador, apps'], ['Dividido tu margen', '÷ 24 %', 'después de costos y publicidad'], ['Punto de equilibrio', '$ 8.125.000', 'facturación del mes']],
-    note: <>Al día 16 llevás $ 6.840.000: <b>te faltan $ 1.285.000</b>, unos $ 85.667 por día en los 15 días que quedan. El margen es lo que te queda de cada venta después de productos, envíos, comisiones, impuestos y publicidad: si los anuncios se llevan más, el punto de equilibrio sube.</>,
+    items: [['Gastos fijos', '$\u00a01.950.000', 'alquiler, sueldos, contador, apps'], ['Dividido tu margen', '÷ 24 %', 'después de costos y publicidad'], ['Punto de equilibrio', '$\u00a08.125.000', 'facturación del mes']],
+    note: <>Al día 16 llevás $&nbsp;6.840.000: <b>te faltan $&nbsp;1.285.000</b>, unos $&nbsp;85.667 por día en los 15 días que quedan. El margen es lo que te queda de cada venta después de productos, envíos, comisiones, impuestos y publicidad: si los anuncios se llevan más, el punto de equilibrio sube.</>,
   },
   features: [
     {
       title: 'La plata que está por entrar, con fecha.',
       text: 'Rentia estima cuándo cobrás lo que ya vendiste: Pago Nube según el plazo de acreditación que configuraste y Mercado Libre cuando se entrega cada envío, ya sin comisiones. Lo cobrado con Mercado Pago, transferencia o efectivo no tiene fecha conocida, así que no lo suma.',
       visual: <div className="pnCard"><div className="pnCardHead"><b>Plata por cobrar</b><span>de ventas que ya hiciste</span></div>
-        {([['jue 17/12', 'Pago Nube · 9 ventas', '$ 318.000'], ['vie 18/12', 'Pago Nube · 11 ventas', '$ 412.000'], ['lun 21/12', 'Pago Nube · 14 ventas', '$ 390.000'], ['+ 3 días', 'Pago Nube · 30 ventas', '$ 1.050.000'], ['Al entregar', 'Mercado Libre · 9 en camino', '$ 360.000'], ['Total', 'Por cobrar', '$ 2.530.000']] as const).map(([when, what, value]) => <div key={when} className="pnCostRow" style={row}><small>{when}</small><span>{what}</span><b>{value}</b></div>)}
+        {([['jue 17/12', 'Pago Nube · 9 ventas', '$\u00a0318.000'], ['vie 18/12', 'Pago Nube · 11 ventas', '$\u00a0412.000'], ['lun 21/12', 'Pago Nube · 14 ventas', '$\u00a0390.000'], ['+ 3 días', 'Pago Nube · 30 ventas', '$\u00a01.050.000'], ['Al entregar', 'Mercado Libre · 9 en camino', '$\u00a0360.000'], ['Total', 'Por cobrar', '$\u00a02.530.000']] as const).map(([when, what, value]) => <div key={when} className="pnCostRow" style={row}><small>{when}</small><span>{what}</span><b>{value}</b></div>)}
       </div>,
     },
     {
       title: 'Tu plata de hoy, en un solo número.',
       text: 'Cargás cuánto tenés en cada cuenta (Mercado Pago, banco, dólares, efectivo) y Rentia lo suma en pesos con la cotización del dólar que elegiste. Ese total es el punto de partida del calendario. No nos conectamos a tu banco: no compartís ningún acceso.',
       visual: <div className="pnCard"><div className="pnCardHead"><b>Plata disponible</b><span>actualizado hoy</span></div>
-        {([['Pesos', 'Mercado Pago', '$ 1.240.000'], ['Pesos', 'Banco', '$ 860.000'], ['US$ 1.500', 'Dólares a $ 1.180', '$ 1.770.000'], ['Pesos', 'Efectivo', '$ 150.000'], ['Total', 'Saldo de hoy', '$ 4.020.000']] as const).map(([kind, name, value]) => <div key={name} className="pnCostRow" style={row}><small>{kind}</small><span>{name}</span><b>{value}</b></div>)}
+        {([['Pesos', 'Mercado Pago', '$\u00a01.240.000'], ['Pesos', 'Banco', '$\u00a0860.000'], ['US$\u00a01.500', 'Dólares a $\u00a01.180', '$\u00a01.770.000'], ['Pesos', 'Efectivo', '$\u00a0150.000'], ['Total', 'Saldo de hoy', '$\u00a04.020.000']] as const).map(([kind, name, value]) => <div key={name} className="pnCostRow" style={row}><small>{kind}</small><span>{name}</span><b>{value}</b></div>)}
       </div>,
     },
     {
       title: 'Cuánto vender para ganar lo que querés.',
       text: 'Escribí cuánto querés ganar en el mes y Rentia te dice cuánto tenés que facturar con tu margen de hoy, cuántas órdenes son y cuánto por día. O cuánto tendría que mejorar tu margen si vendés lo mismo.',
-      visual: <div className="pnCard"><div className="pnCardHead"><b>Quiero ganar $ 2.000.000</b><span>en diciembre</span></div>
-        {([['Vender', 'En el mes (hoy proyectás $ 13.740.000)', '$ 16.458.333'], ['Es', 'Más que tu proyección', '+ 20 %'], ['Órdenes', 'Hoy proyectás 382', '458'], ['Por día', 'Promedio', '$ 530.914'], ['O bien', 'Margen de 24,0 % a 28,7 %', '+ 4,7 pts']] as const).map(([label, text, value]) => <div key={label} className="pnCostRow" style={row}><small>{label}</small><span>{text}</span><b>{value}</b></div>)}
+      visual: <div className="pnCard"><div className="pnCardHead"><b>Quiero ganar $&nbsp;2.000.000</b><span>en diciembre</span></div>
+        {([['Vender', 'En el mes (hoy proyectás $\u00a013.740.000)', '$\u00a016.458.333'], ['Es', 'Más que tu proyección', '+ 20 %'], ['Órdenes', 'Hoy proyectás 382', '458'], ['Por día', 'Promedio', '$\u00a0530.914'], ['O bien', 'Margen de 24,0 % a 28,7 %', '+ 4,7 pts']] as const).map(([label, text, value]) => <div key={label} className="pnCostRow" style={row}><small>{label}</small><span>{text}</span><b>{value}</b></div>)}
       </div>,
     },
   ],

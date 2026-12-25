@@ -21,7 +21,7 @@ export const gananciaRealPage: FeaturePageData = {
   },
   calc: {
     lead: 'Una venta de 2 protectores solares en Mercado Libre, de punta a punta:',
-    items: [['Venta', '$ 29.800', 'de la orden'], ['Productos', '− $ 14.600', 'cargás una vez'], ['Envío', '− $ 4.300', 'informado por Mercado Libre'], ['Comisión', '− $ 4.470', 'informada por Mercado Libre'], ['Impuestos', '− $ 894', 'configurás una vez'], ['Te queda', '$ 5.536 (18,6 %)', 'antes de publicidad']],
+    items: [['Venta', '$\u00a029.800', 'de la orden'], ['Productos', '−\u00a0$\u00a014.600', 'cargás una vez'], ['Envío', '−\u00a0$\u00a04.300', 'informado por Mercado Libre'], ['Comisión', '−\u00a0$\u00a04.470', 'informada por Mercado Libre'], ['Impuestos', '−\u00a0$\u00a0894', 'configurás una vez'], ['Te queda', '$\u00a05.536 (18,6 %)', 'antes de publicidad']],
     note: <>La publicidad y los gastos fijos, como alquiler o sueldos, <b>se restan una sola vez del total del mes</b>, no de cada orden. Así ves la ganancia neta sin inventar cuánta publicidad le toca a cada venta.</>,
   },
   features: [
@@ -29,7 +29,7 @@ export const gananciaRealPage: FeaturePageData = {
       title: 'Cada costo dice de dónde sale.',
       text: 'En cada orden ves si el envío y la comisión los informó la plataforma, si salen de tu configuración o si son una estimación. Cuando Tiendanube todavía no informó el cargo de un pago con Pago Nube en una cuota, lo calculamos con la tarifa pública de tu plan, lo marcamos como estimado y la ganancia queda provisoria hasta que llegue el cargo real.',
       visual: <div className="pnCard"><div className="pnCardHead"><b>Orden #10511 · Crema niacinamida</b><span><i className="pnState p">Estimada</i></span></div>
-        {([['Producto', 'Costo cargado por SKU', '− $ 6.800'], ['Envío', 'Real, de la orden', '− $ 3.900'], ['Comisión', 'Tarifa pública de Pago Nube', '− $ 1.090'], ['Impuestos', 'Tu configuración: 3 %', '− $ 645'], ['Te queda', 'Provisoria, antes de publicidad', '$ 9.065']] as const).map(([label, source, value]) => <div key={label} className="pnCostRow" style={{ gridTemplateColumns: '78px 1fr auto' }}><small>{label}</small><span>{source}</span><b>{value}</b></div>)}
+        {([['Producto', 'Costo cargado por SKU', '−\u00a0$\u00a06.800'], ['Envío', 'Real, de la orden', '−\u00a0$\u00a03.900'], ['Comisión', 'Tarifa pública de Pago Nube', '−\u00a0$\u00a01.090'], ['Impuestos', 'Tu configuración: 3 %', '−\u00a0$\u00a0645'], ['Te queda', 'Provisoria, antes de publicidad', '$\u00a09.065']] as const).map(([label, source, value]) => <div key={label} className="pnCostRow" style={{ gridTemplateColumns: '78px 1fr auto' }}><small>{label}</small><span>{source}</span><b>{value}</b></div>)}
       </div>,
     },
     {
@@ -43,7 +43,7 @@ export const gananciaRealPage: FeaturePageData = {
       title: 'Publicidad y gastos fijos, una sola vez.',
       text: 'Las órdenes te muestran lo que deja cada venta. Después, Rentia resta lo que invertiste en publicidad (Meta, Google, TikTok y Product Ads de Mercado Libre) y tus gastos fijos del mes, y te queda la ganancia neta. Es el mismo número que ves en el inicio del panel y en el estado de resultados.',
       visual: <div className="pnCard"><div className="pnCardHead"><b>Noviembre 2026</b><span>412 órdenes</span></div>
-        {([['Órdenes', 'Ganancia antes de publicidad', '$ 6.871.200'], ['Publicidad', 'Meta, Google y TikTok', '− $ 3.101.000'], ['Fijos', 'Alquiler, sueldos y apps', '− $ 1.950.000'], ['Neto', 'Ganancia del mes', '$ 1.820.200']] as const).map(([label, text, value]) => <div key={label} className="pnCostRow" style={{ gridTemplateColumns: '78px 1fr auto' }}><small>{label}</small><span>{text}</span><b>{value}</b></div>)}
+        {([['Órdenes', 'Ganancia antes de publicidad', '$\u00a06.871.200'], ['Publicidad', 'Meta, Google y TikTok', '−\u00a0$\u00a03.101.000'], ['Fijos', 'Alquiler, sueldos y apps', '−\u00a0$\u00a01.950.000'], ['Neto', 'Ganancia del mes', '$\u00a01.820.200']] as const).map(([label, text, value]) => <div key={label} className="pnCostRow" style={{ gridTemplateColumns: '78px 1fr auto' }}><small>{label}</small><span>{text}</span><b>{value}</b></div>)}
       </div>,
     },
   ],
@@ -62,5 +62,5 @@ export const gananciaRealPage: FeaturePageData = {
 // Mini pantalla para las tarjetas de "Seguí explorando" de otras páginas. Datos ilustrativos.
 export const gananciaRealMini: { label: string; visual: ReactNode } = {
   label: 'Ganancia por orden',
-  visual: <><div className="pnBig">− $ 2.827</div><small>en una venta de $ 9.900 con envío gratis y 6 cuotas</small></>,
+  visual: <><div className="pnBig">−&nbsp;$&nbsp;2.827</div><small>en una venta de $&nbsp;9.900 con envío gratis y 6 cuotas</small></>,
 };

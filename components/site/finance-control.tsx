@@ -82,8 +82,8 @@ export default function FinanceControl({ lang = 'es' }: { lang?: Lang }) {
   const today = now ? argentinaToday(now) : '';
 
   const number = (value: number, decimals = 0) => value.toLocaleString(locale, { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
-  const money = (value: number) => `${value < 0 ? '-' : ''}$ ${number(Math.abs(Math.round(value)))}`;
-  const dollars = (value: number, decimals = 0) => `US$ ${number(value, decimals)}`;
+  const money = (value: number) => `${value < 0 ? '-' : ''}$\u00a0${number(Math.abs(Math.round(value)))}`;
+  const dollars = (value: number, decimals = 0) => `US$\u00a0${number(value, decimals)}`;
   const cost = (value: number) => value ? money(-value) : money(0);
   // El estado de resultados se puede ver en pesos o en dólares, como en el panel.
   const statement = (value: number) => usd ? `${value < 0 ? '-' : ''}${dollars(Math.abs(value) / DEMO_USD)}` : money(value);
@@ -96,7 +96,7 @@ export default function FinanceControl({ lang = 'es' }: { lang?: Lang }) {
     const label = new Date(`${date}T12:00:00Z`).toLocaleDateString(locale, { weekday: 'short', day: 'numeric', timeZone: 'UTC' }).replace('.', '');
     return label.charAt(0).toUpperCase() + label.slice(1);
   };
-  const short = (value: number) => value >= 1e6 ? `$ ${number(value / 1e6, 1)} M` : money(value);
+  const short = (value: number) => value >= 1e6 ? `$\u00a0${number(value / 1e6, 1)} M` : money(value);
 
   const m = income?.metrics;
   const rows: Array<[string, number, LogoItem[]?]> = m ? [

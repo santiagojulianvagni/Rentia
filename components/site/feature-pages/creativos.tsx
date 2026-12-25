@@ -21,7 +21,7 @@ export const creativosPage: FeaturePageData = {
   },
   calc: {
     lead: 'Un anuncio de imagen en los últimos 30 días, de punta a punta:',
-    items: [['Ventas con clic', '$ 248.000', 'las informa Meta'], ['Tu margen', '× 40 %', 'antes de publicidad'], ['Te queda', '$ 99.200', 'antes del anuncio'], ['Gasto', '− $ 214.000', 'lo informa Meta'], ['Ganancia estimada', '− $ 114.800', 'para apagar']],
+    items: [['Ventas con clic', '$\u00a0248.000', 'las informa Meta'], ['Tu margen', '× 40 %', 'antes de publicidad'], ['Te queda', '$\u00a099.200', 'antes del anuncio'], ['Gasto', '−\u00a0$\u00a0214.000', 'lo informa Meta'], ['Ganancia estimada', '−\u00a0$\u00a0114.800', 'para apagar']],
     note: <>Vendió 1,2 pesos por cada peso invertido y tu equilibrio es <b>2,5x</b> (1 ÷ 40 %). Tiene buenos clics, pero no se convierten en ventas: <b>conviene apagarlo</b>. Para escalar, un anuncio tiene que vender al menos 3,25x, un 30 % arriba del equilibrio.</>,
   },
   features: [

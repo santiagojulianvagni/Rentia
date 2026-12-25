@@ -23,8 +23,8 @@ export const ventasFueraDeInternetPage: FeaturePageData = {
   calc: {
     title: 'Cómo se calcula la ganancia de un canal',
     lead: 'El Local Palermo en diciembre, con sus porcentajes:',
-    items: [['Ventas', '$ 4.860.000', 'Excel de la caja'], ['Mercadería', '− $ 1.846.800', '38 % de lo vendido'], ['Comisiones', '− $ 170.100', '3,5 %: posnet y QR'], ['Impuestos', '− $ 170.100', '3,5 %: Ingresos Brutos'], ['Te queda', '$ 2.673.000 (55 %)', 'antes de publicidad']],
-    note: <>El mayorista vendió más ($ 5.640.000) pero con mercadería al 62 % te dejó <b>$ 1.945.800, un 34,5 %</b>. Si el Excel trae el costo de cada día, Rentia usa ese en lugar del porcentaje.</>,
+    items: [['Ventas', '$\u00a04.860.000', 'Excel de la caja'], ['Mercadería', '−\u00a0$\u00a01.846.800', '38 % de lo vendido'], ['Comisiones', '−\u00a0$\u00a0170.100', '3,5 %: posnet y QR'], ['Impuestos', '−\u00a0$\u00a0170.100', '3,5 %: Ingresos Brutos'], ['Te queda', '$\u00a02.673.000 (55 %)', 'antes de publicidad']],
+    note: <>El mayorista vendió más ($&nbsp;5.640.000) pero con mercadería al 62 % te dejó <b>$&nbsp;1.945.800, un 34,5 %</b>. Si el Excel trae el costo de cada día, Rentia usa ese en lugar del porcentaje.</>,
   },
   features: [
     {
@@ -32,10 +32,10 @@ export const ventasFueraDeInternetPage: FeaturePageData = {
       text: 'Elegís el canal, los productos de tu catálogo y cómo te pagó. Rentia usa el costo que ya cargaste, suma la comisión si fue con tarjeta o Mercado Pago y te muestra cuánto te dejó antes de guardarla. Si no querés elegir productos, ponés solo el monto.',
       visual: <div className="pnCard"><div className="pnCardHead"><b>Venta V-18 · WhatsApp</b><span>Transferencia</span></div>
         <ul className="vfiSum">
-          <li><span>1 × Crema niacinamida · 1 × Sérum vitamina C</span><b>$ 46.300</b></li>
-          <li><span>Productos</span><b>− $ 16.000</b></li>
-          <li><span>Impuestos (3,5 %)</span><b>− $ 1.621</b></li>
-          <li className="total"><span>Ganancia de esta venta</span><b>$ 28.679 · 62 %</b></li>
+          <li><span>1 × Crema niacinamida · 1 × Sérum vitamina C</span><b>$&nbsp;46.300</b></li>
+          <li><span>Productos</span><b>−&nbsp;$&nbsp;16.000</b></li>
+          <li><span>Impuestos (3,5 %)</span><b>−&nbsp;$&nbsp;1.621</b></li>
+          <li className="total"><span>Ganancia de esta venta</span><b>$&nbsp;28.679 · 62 %</b></li>
         </ul>
       </div>,
     },
@@ -45,7 +45,7 @@ export const ventasFueraDeInternetPage: FeaturePageData = {
       visual: <div className="pnCard"><div className="pnCardHead"><b>Local Palermo</b><span>Subir Excel o CSV</span></div>
         <div className="vfiFile"><FileSpreadsheet aria-hidden="true"/><span>ventas-diciembre.xlsx</span><small>31 días</small></div>
         <div className="vfiCols"><span>Fecha</span><span>Total</span><span>Tickets</span></div>
-        <ul className="vfiSum"><li><span>Ventas</span><b>$ 4.860.000</b></li><li><span>Tickets</span><b>214</b></li><li className="total"><span>Días nuevos o reemplazados</span><b>31</b></li></ul>
+        <ul className="vfiSum"><li><span>Ventas</span><b>$&nbsp;4.860.000</b></li><li><span>Tickets</span><b>214</b></li><li className="total"><span>Días nuevos o reemplazados</span><b>31</b></li></ul>
       </div>,
     },
     {

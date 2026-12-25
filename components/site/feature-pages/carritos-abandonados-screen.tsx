@@ -31,7 +31,7 @@ const TOP:{name:string;carts:number;units:number;value:number}[]=[
 ];
 // Plata en carritos abandonados por día, últimas dos semanas (miles de pesos).
 const DAYS=[52,88,61,140,97,73,118,64,59,131,170,92,86,142];
-const money=(value:number)=>`$ ${Math.round(value).toLocaleString('es-AR')}`;
+const money=(value:number)=>`$\u00a0${Math.round(value).toLocaleString('es-AR')}`;
 const totalOf=(cart:Cart)=>cart.items.reduce((sum,[,quantity,price])=>sum+quantity*price,0);
 const unitsOf=(cart:Cart)=>cart.items.reduce((sum,[,quantity])=>sum+quantity,0);
 const messageFor=(cart:Cart)=>`¡Hola ${cart.name?.split(' ')[0]}! Te escribimos de Tu Tienda. Vimos que dejaste productos en tu carrito. Podés terminar tu compra acá: `;

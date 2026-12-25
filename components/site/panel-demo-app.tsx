@@ -10,6 +10,7 @@ import '../../app/panel/panel-v2.css';
 import '../../app/panel/rp.css';
 import '../../app/panel/rp-extra.css';
 import '../../app/panel/rp-glass.css';
+import '../../app/panel/area-celular.css';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Bell, CalendarDays, ChevronDown, Coins, FileSpreadsheet, Languages, LayoutDashboard, Megaphone, Menu, PackageSearch, PanelLeft, Plus, Search, X } from 'lucide-react';
 import { DashboardOverview } from '../../app/panel/sections/dashboard';
@@ -25,7 +26,7 @@ import { campaignAverages, campaignDailyBudget, campaignIsActive, dailySeries, o
 import { formatDisplayRange } from '../../lib/display-dates';
 import { loadDictionary, translateDocument } from '../../lib/ui-translate';
 import { buildPanelDemo, demoIncomeMonth, lastClosedMonth, DEMO_STORE_NAME } from '../../lib/panel-demo-data';
-import type { Lang } from '../../lib/landing-i18n';
+import { LANG_LOCALE, type Lang } from '../../lib/landing-i18n';
 
 type DemoSection='resumen'|'productos'|'publicidad'|'resultados';
 const DEMO_SECTIONS:Array<{id:DemoSection;label:string;icon:typeof LayoutDashboard}>=[
@@ -72,7 +73,7 @@ function DemoPanel({lang}:{lang:Lang}) {
   const main=useRef<HTMLDivElement>(null);
   const toastTimer=useRef<number|undefined>(undefined);
   const initialMonth=useMemo(()=>lastClosedMonth(new Date()),[]);
-  const periodLabel=formatDisplayRange(demo.range,'es-AR');
+  const periodLabel=formatDisplayRange(demo.range,LANG_LOCALE[lang]);
   const store=DEMO_STORE_NAME;
   const storeInitials=store.split(/\s+/).map(word=>word[0]).join('').slice(0,2).toUpperCase();
 
@@ -117,7 +118,7 @@ function DemoPanel({lang}:{lang:Lang}) {
         <nav className="p-navScroll" aria-label="Navegación principal">{navGroups.map(([group,items,collapsible])=><div key={group}>{collapsible?<button type="button" className="p-navGroup p-navToggle" aria-expanded={settingsOpen} onClick={()=>setSettingsOpen(current=>!current)}>{group}<ChevronDown aria-hidden="true"/></button>:<div className="p-navGroup">{group}</div>}<div className={`p-navList ${collapsible&&!settingsOpen?'p-closed':''}`}>{items.map(item=>{const Icon=item.icon;const on=active===item.id;return <button type="button" key={item.id} className={`p-navItem ${on?'p-on':''}`} onClick={()=>open(item.id)} title={item.label} aria-current={on?'page':undefined}><Icon className="p-i" aria-hidden="true" strokeWidth={1.9}/><span className="p-navLabel">{item.label}</span></button>;})}</div></div>)}</nav>
         <div className="p-sideFoot">
           <button type="button" className="p-status tone-healthy" onClick={()=>showToast(ONLY_DEMO)} title="Datos al día"><span className="p-pulse"/><span className="p-txt">Datos al día</span></button>
-          <button type="button" className="p-sideQuality p-ready" onClick={()=>showToast(ONLY_DEMO)} title={`${quality.score}% de calidad de datos`}><RpRing value={quality.score} size={34} color="#32d583"/><span className="p-txt"><b>{quality.score}% calidad de datos</b><small>{`${quality.totalOrders.toLocaleString('es-AR')} órdenes con costos completos`}</small></span></button>
+          <button type="button" className="p-sideQuality p-ready" onClick={()=>showToast(ONLY_DEMO)} title={`${quality.score}% de calidad de datos`}><RpRing value={quality.score} size={34} color="#32d583"/><span className="p-txt"><b>{quality.score}% calidad de datos</b><small>{`${quality.totalOrders.toLocaleString(LANG_LOCALE[lang])} órdenes con costos completos`}</small></span></button>
         </div>
       </aside>
       <button type="button" className="p-navScrim" onClick={()=>setNavOpen(false)} aria-label="Cerrar navegación"/>

@@ -31,8 +31,8 @@ function linesOf(m:Month):Line[] {
     {key:'net',label:'Resultado neto',amount:contribution-m.fixed,kind:'total',help:'Lo que te quedó en el mes. Es el mismo número que la ganancia del panel para ese mes.'},
   ];
 }
-const money=(value:number)=>`${value<0?'− ':''}$ ${Math.abs(Math.round(value)).toLocaleString('es-AR')}`;
-const pct=(value:number)=>`${value<0?'− ':''}${Math.abs(value*100).toLocaleString('es-AR',{minimumFractionDigits:1,maximumFractionDigits:1})} %`;
+const money=(value:number)=>`${value<0?'−\u00a0':''}$\u00a0${Math.abs(Math.round(value)).toLocaleString('es-AR')}`;
+const pct=(value:number)=>`${value<0?'−\u00a0':''}${Math.abs(value*100).toLocaleString('es-AR',{minimumFractionDigits:1,maximumFractionDigits:1})} %`;
 // % de facturación como en el panel: los costos en positivo (cuánto se llevan), los márgenes con su signo.
 const share=(line:Line,revenue:number)=>(line.kind==='cost'?Math.abs(line.amount):line.amount)/revenue;
 

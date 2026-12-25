@@ -16,11 +16,11 @@ const FIXED=[{name:'Sueldos',amount:1050000,due:5},{name:'Alquiler del depósito
 const PAGO_NUBE=[{date:'2026-12-17',amount:318000,orders:9},{date:'2026-12-18',amount:412000,orders:11},{date:'2026-12-21',amount:390000,orders:14},{date:'2026-12-23',amount:286000,orders:8},{date:'2026-12-24',amount:344000,orders:10},{date:'2026-12-28',amount:420000,orders:12}];
 const MELI={amount:360000,orders:9};
 const IMPORTS=[{name:'Saldo de la importación de envases',date:'2027-01-08',amount:1416000}];
-const ACCOUNTS=[{name:'Mercado Pago',value:'$ 1.240.000',ars:1240000},{name:'Banco',value:'$ 860.000',ars:860000},{name:'Dólares',value:'US$ 1.500',ars:1770000},{name:'Efectivo',value:'$ 150.000',ars:150000}];
+const ACCOUNTS=[{name:'Mercado Pago',value:'$\u00a01.240.000',ars:1240000},{name:'Banco',value:'$\u00a0860.000',ars:860000},{name:'Dólares',value:'US$\u00a01.500',ars:1770000},{name:'Efectivo',value:'$\u00a0150.000',ars:150000}];
 const DAILY_ADS=105000,ATTRIBUTED_ROAS=3.2;
 const ADS_STEPS=[-0.5,-0.25,0,0.25,0.5,1],PRICE_STEPS=[-0.1,-0.05,0,0.05,0.1,0.15];
 
-const money=(value:number)=>`${value<0?'− ':''}$ ${Math.abs(Math.round(value)).toLocaleString('es-AR')}`;
+const money=(value:number)=>`${value<0?'−\u00a0':''}$\u00a0${Math.abs(Math.round(value)).toLocaleString('es-AR')}`;
 const time=(date:string)=>Date.parse(`${date}T00:00:00Z`);
 const iso=(value:number)=>new Date(value).toISOString().slice(0,10);
 const short=(date:string)=>`${Number(date.slice(8,10))}/${Number(date.slice(5,7))}`;
@@ -132,7 +132,7 @@ export default function FlujoDeCajaDemo() {
             <span>{money(week.newSales)}</span>
             <span>{money(-week.fixed)}</span>
             <span>{money(-week.ads)}</span>
-            <span>{week.imports?money(-week.imports):'$ 0'}</span>
+            <span>{week.imports?money(-week.imports):'$\u00a00'}</span>
             <span className={week.net<0?'fjNeg':'fjPos'}>{money(week.net)}</span>
             <span className="fjBal">{money(week.balance)}</span>
           </button>
@@ -162,6 +162,6 @@ export default function FlujoDeCajaDemo() {
         <li className="total"><span>Diferencia de ganancia</span><small/><b className={delta<0?'fjNeg':delta>0?'fjPos':''}>{delta>0?'+ ':''}{money(delta)}</b></li>
       </ul>
     </div>}
-    <small className="pnNote">{tab==='weeks'?'*Lo que te dejan las ventas al ritmo de hoy, después de sus costos, suponiendo que reponés lo que vendés. Tocá una semana para ver qué entra y qué sale. ':tab==='sim'?`Supone que cada peso extra de publicidad vende como hoy ($ ${ATTRIBUTED_ROAS.toLocaleString('es-AR',{minimumFractionDigits:2})} por peso, según tus plataformas; en la práctica suele rendir algo menos) y que con otro precio vendés las mismas unidades. `:'Proyección al ritmo de los últimos 14 días. '}Vista ilustrativa con datos de ejemplo.</small>
+    <small className="pnNote">{tab==='weeks'?'*Lo que te dejan las ventas al ritmo de hoy, después de sus costos, suponiendo que reponés lo que vendés. Tocá una semana para ver qué entra y qué sale. ':tab==='sim'?`Supone que cada peso extra de publicidad vende como hoy ($\u00a0${ATTRIBUTED_ROAS.toLocaleString('es-AR',{minimumFractionDigits:2})} por peso, según tus plataformas; en la práctica suele rendir algo menos) y que con otro precio vendés las mismas unidades. `:'Proyección al ritmo de los últimos 14 días. '}Vista ilustrativa con datos de ejemplo.</small>
   </div>;
 }

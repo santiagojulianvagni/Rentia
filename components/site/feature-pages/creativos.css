@@ -47,4 +47,5 @@
   .rl .cvDemo{padding:14px}
   .rl .cvHook{grid-template-columns:110px 1fr 44px}
 }
-@media (max-width:600px){.rl .cvGrid{grid-template-columns:1fr}}
+/* Celular: las tarjetas se deslizan de costado en vez de apilarse (8 tarjetas en columna sumaban unos 3.600 px). */
+@media (max-width:600px){.rl .cvGrid{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;gap:10px;padding-bottom:6px}.rl .cvGrid>*{flex:0 0 86%;scroll-snap-align:start}}

@@ -21,7 +21,7 @@ const PRESETS = [
 type Preset = (typeof PRESETS)[number];
 type Scenario = { id: number; name: string; channel: ChannelKey; input: SimulationInput };
 
-const money = (value: number) => `${value < 0 ? '− ' : ''}$ ${Math.round(Math.abs(value)).toLocaleString('es-AR')}`;
+const money = (value: number) => `${value < 0 ? '−\u00a0' : ''}$\u00a0${Math.round(Math.abs(value)).toLocaleString('es-AR')}`;
 const pct = (value: number | null) => value === null ? '—' : `${(value * 100).toFixed(1).replace('.', ',')} %`;
 const pts = (value: number) => Math.abs(value * 100).toFixed(1).replace('.', ',');
 const ratio = (value: number | null) => value === null ? '—' : `${value.toFixed(2).replace('.', ',')}x`;

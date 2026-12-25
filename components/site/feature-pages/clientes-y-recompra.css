@@ -36,7 +36,7 @@
   .rl .crCols,.rl .crCheck{grid-template-columns:1fr}
 }
 @media (max-width:700px){
-  .rl .crTabs{width:100%}.rl .crTabs button{flex:1 1 auto}
+  .rl .crTabs{width:100%;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}.rl .crTabs::-webkit-scrollbar{display:none}.rl .crTabs button{flex:1 0 auto;white-space:nowrap}
   .rl .crCohort>div{grid-template-columns:minmax(58px,1.1fr) repeat(3,minmax(0,1fr))}
   .rl .crCohort .crN,.rl .crCohort .m3,.rl .crCohort .m4,.rl .crCohort .m5{display:none}
   .rl .crKpis b{font-size:17px}.rl .crKpis>div{padding:10px}

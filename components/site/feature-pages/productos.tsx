@@ -20,7 +20,7 @@ export const productosPage: FeaturePageData = {
   },
   calc: {
     lead: 'Una venta del Sérum vitamina C, de punta a punta:',
-    items: [['Precio', '$ 24.800', 'de la orden'], ['Producto', '− $ 9.200', 'cargás una vez'], ['Envío', '− $ 1.500', 'de la orden'], ['Comisión', '− $ 1.240', 'de la orden'], ['Impuestos', '− $ 740', 'configurás una vez'], ['Te queda', '$ 12.120 (49 %)', 'antes de publicidad']],
+    items: [['Precio', '$\u00a024.800', 'de la orden'], ['Producto', '−\u00a0$\u00a09.200', 'cargás una vez'], ['Envío', '−\u00a0$\u00a01.500', 'de la orden'], ['Comisión', '−\u00a0$\u00a01.240', 'de la orden'], ['Impuestos', '−\u00a0$\u00a0740', 'configurás una vez'], ['Te queda', '$\u00a012.120 (49 %)', 'antes de publicidad']],
     note: <>Con ese margen, el Sérum necesita vender <b>2 pesos por cada peso de publicidad</b> para no perder plata. Si tus anuncios venden más, ganás; si venden menos, perdés.</>,
   },
   features: [
@@ -28,7 +28,7 @@ export const productosPage: FeaturePageData = {
       title: 'El costo de cada producto, una sola vez.',
       text: 'Si ya lo tenés cargado en Tiendanube o Shopify, Rentia lo trae solo. Si no, lo cargás una vez por SKU y sirve para todos tus canales. Rentia te muestra cuántos te faltan.',
       visual: <div className="pnCard"><div className="pnCardHead"><b>Costo de productos</b><span>38 de 42 cargados</span></div><div className="pnProgress"><i style={{ width: '90%' }}/></div>
-        {([['CN-01', 'Crema niacinamida', '$ 6.800', true], ['SV-30', 'Sérum vitamina C', '$ 9.200', true], ['KH-03', 'Kit hidratación', 'Falta cargar', false]] as const).map(([sku, name, cost, ok]) => <div key={sku} className="pnCostRow"><small>{sku}</small><span>{name}</span><b className={ok ? '' : 'miss'}>{cost}</b></div>)}
+        {([['CN-01', 'Crema niacinamida', '$\u00a06.800', true], ['SV-30', 'Sérum vitamina C', '$\u00a09.200', true], ['KH-03', 'Kit hidratación', 'Falta cargar', false]] as const).map(([sku, name, cost, ok]) => <div key={sku} className="pnCostRow"><small>{sku}</small><span>{name}</span><b className={ok ? '' : 'miss'}>{cost}</b></div>)}
       </div>,
     },
     {

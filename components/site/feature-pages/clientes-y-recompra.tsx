@@ -24,7 +24,7 @@ export const clientesYRecompraPage: FeaturePageData = {
   calc: {
     title: '¿Cuánto podés gastar para conseguir un cliente?',
     lead: 'Lo que te deja un cliente en toda su vida, contra lo que costó en publicidad cada cliente nuevo. Un ejemplo con los números de septiembre:',
-    items: [['Valor de vida', '$ 61.400', 'lo que compra en total'], ['Margen', '× 38 %', 'antes de publicidad'], ['Ganancia de vida', '$ 23.332', 'por cliente'], ['Costo por cliente', '$ 7.143', '$ 1.900.000 ÷ 266 nuevos'], ['Relación', '3,3 a 1', 'lo sano: 3 a 1 o más']],
+    items: [['Valor de vida', '$\u00a061.400', 'lo que compra en total'], ['Margen', '× 38 %', 'antes de publicidad'], ['Ganancia de vida', '$\u00a023.332', 'por cliente'], ['Costo por cliente', '$\u00a07.143', '$\u00a01.900.000 ÷ 266 nuevos'], ['Relación', '3,3 a 1', 'lo sano: 3 a 1 o más']],
     note: <>Con 3,3 a 1, cada cliente nuevo te deja <b>más de 3 pesos por cada peso</b> que pagaste para conseguirlo: hay margen para invertir más. Si la relación baja de 1 a 1, conseguir clientes te cuesta más de lo que te dejan.</>,
   },
   features: [
@@ -39,7 +39,7 @@ export const clientesYRecompraPage: FeaturePageData = {
       title: 'Cada mes de clientes, por separado.',
       text: 'Los clientes se agrupan por el mes de su primera compra. Así ves si los que llegaron en una promo vuelven tanto como los demás, y cuánto lleva comprado cada grupo mes a mes.',
       visual: <div className="pnCard"><div className="pnCardHead"><b>Valor acumulado por cliente</b><span>por mes de primera compra</span></div>
-        {([['Jul 26', '238 clientes', '$ 61.200 a 5 meses'], ['Ago 26', '251 clientes', '$ 59.000 a 4 meses'], ['Sep 26', '266 clientes', '$ 55.100 a 3 meses'], ['Oct 26', '312 clientes', '$ 56.900 a 2 meses']] as const).map(([month, customers, value]) => <div key={month} className="pnCostRow"><small>{month}</small><span>{customers}</span><b>{value}</b></div>)}
+        {([['Jul 26', '238 clientes', '$\u00a061.200 a 5 meses'], ['Ago 26', '251 clientes', '$\u00a059.000 a 4 meses'], ['Sep 26', '266 clientes', '$\u00a055.100 a 3 meses'], ['Oct 26', '312 clientes', '$\u00a056.900 a 2 meses']] as const).map(([month, customers, value]) => <div key={month} className="pnCostRow"><small>{month}</small><span>{customers}</span><b>{value}</b></div>)}
       </div>,
     },
     {

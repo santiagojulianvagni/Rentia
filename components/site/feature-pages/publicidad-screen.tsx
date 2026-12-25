@@ -39,7 +39,7 @@ const CHANNELS: Record<CampaignChannel, [string, string, string]> = {
 };
 const ORDER: CampaignChannel[] = ['meta', 'google_ads', 'tiktok', 'mercadolibre'];
 const VERDICT: Record<CampaignProfitRow['verdict'], [string, string]> = { gana: ['Rentable', 'g'], limite: ['Al límite', 'a'], pierde: ['Pierde plata', 'r'], 'sin-margen': ['Falta margen', 'p'] };
-const money = (value: number) => `${value < 0 ? '− ' : ''}$ ${Math.round(Math.abs(value)).toLocaleString('es-AR')}`;
+const money = (value: number) => `${value < 0 ? '−\u00a0' : ''}$\u00a0${Math.round(Math.abs(value)).toLocaleString('es-AR')}`;
 const times = (value: number) => `${value.toLocaleString('es-AR', { minimumFractionDigits: 1, maximumFractionDigits: 2 })}x`;
 const pct = (value: number) => `${(value * 100).toLocaleString('es-AR', { maximumFractionDigits: 1 })} %`;
 
@@ -107,7 +107,7 @@ export default function PublicidadDemo() {
     </> : <>
       <p className="pnHurt"><b>En conjunto, tu publicidad deja plata:</b> tu ROAS general es {times(brandRoas)} y tu equilibrio, {times(brandBreakEven)}. Pero no todos los productos aguantan lo mismo: el Protector solar necesita {times(1 / PRODUCTS[2][1])} y es el que más empujás en Mercado Libre.</p>
       <div className="pbBrand">
-        <div><small>ROAS de equilibrio de tu marca</small><b>{times(brandBreakEven)}</b><p>Cada $ 1 en publicidad tiene que traer $ {brandBreakEven.toLocaleString('es-AR', { maximumFractionDigits: 2 })} en ventas para no perder plata. Sale de tu margen real antes de publicidad ({pct(brandMargin)}). Tu ROAS general (lo que cobró la tienda ÷ todo lo invertido) es <b>{times(brandRoas)}</b>: está <b>{brandState}</b> y, después de pagar la publicidad, te quedan <b>{money(STORE_PROFIT_BEFORE_ADS - all.spend)}</b> antes de tus gastos fijos.</p></div>
+        <div><small>ROAS de equilibrio de tu marca</small><b>{times(brandBreakEven)}</b><p>Cada $&nbsp;1 en publicidad tiene que traer $&nbsp;{brandBreakEven.toLocaleString('es-AR', { maximumFractionDigits: 2 })} en ventas para no perder plata. Sale de tu margen real antes de publicidad ({pct(brandMargin)}). Tu ROAS general (lo que cobró la tienda ÷ todo lo invertido) es <b>{times(brandRoas)}</b>: está <b>{brandState}</b> y, después de pagar la publicidad, te quedan <b>{money(STORE_PROFIT_BEFORE_ADS - all.spend)}</b> antes de tus gastos fijos.</p></div>
         <div>
           <div className="pbGauge" style={{ background: `linear-gradient(90deg,#ff6678 0 ${red}%,#f5c451 ${red}% ${amber}%,#32d583 ${amber}% 100%)` }} role="img" aria-label={`Equilibrio ${times(brandBreakEven)}, tu ROAS general ${times(brandRoas)}: ${brandState}`}>
             <i style={{ left: at(brandBreakEven) }}/><span style={{ left: at(brandBreakEven), transform: 'translateX(-50%)' }}>Equilibrio {times(brandBreakEven)}</span>

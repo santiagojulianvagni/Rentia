@@ -18,7 +18,7 @@ const last = costs.length + 1;
 // hover/focus, while off screen, and shows the final state with reduced motion.
 export default function ProfitDemo({ lang = 'es' }: { lang?: Lang }) {
   const t = landingCopy[lang].demo;
-  const money = (value: number) => `$ ${Math.round(value).toLocaleString(LANG_LOCALE[lang])}`;
+  const money = (value: number) => `$\u00a0${Math.round(value).toLocaleString(LANG_LOCALE[lang])}`;
   const [stage, setStage] = useState(0);
   const [paused, setPaused] = useState(false);
   const [visible, setVisible] = useState(false);
@@ -79,7 +79,7 @@ export default function ProfitDemo({ lang = 'es' }: { lang?: Lang }) {
       <div className="ledger">
         <div className="ledgerHead"><span>{t.ledger[0]}</span><span>{t.ledger[1]}</span></div>
         {costs.map(({ amount, Icon }, index) => <div key={index} className={`row${stage > index ? ' on' : ''}${stage === index + 1 ? ' hl' : ''}`}>
-          <span><Icon aria-hidden="true"/>{t.costs[index]}</span><b className="mono">{stage > index ? `− ${money(amount)}` : '—'}</b>
+          <span><Icon aria-hidden="true"/>{t.costs[index]}</span><b className="mono">{stage > index ? `−\u00a0${money(amount)}` : '—'}</b>
         </div>)}
       </div>
       <div className="result">

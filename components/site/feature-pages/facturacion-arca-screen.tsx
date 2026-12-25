@@ -31,8 +31,8 @@ const FILTERS: Record<Filter, [string, (invoice: Invoice) => boolean]> = {
   all: ['Todas', () => true],
 };
 const AUTO_AFTER = 3;
-const money = (value: number) => `$ ${Math.round(value).toLocaleString('es-AR')}`;
-const cents = (value: number) => `$ ${value.toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+const money = (value: number) => `$\u00a0${Math.round(value).toLocaleString('es-AR')}`;
+const cents = (value: number) => `$\u00a0${value.toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const totalOf = (invoice: Invoice) => invoice.lines.reduce((sum, [, quantity, price]) => sum + quantity * price, 0) + invoice.shipping - invoice.discount;
 const unitsOf = (invoice: Invoice) => invoice.lines.reduce((sum, [, quantity]) => sum + quantity, 0);
 const ivaOf = (total: number) => total - Math.round(total / 1.21 * 100) / 100;
@@ -109,7 +109,7 @@ export default function InvoicingScreen() {
           <button type="button" className={`arcRow${isOpen ? ' open' : ''}`} aria-expanded={isOpen} onClick={() => setOpen(isOpen ? null : invoice.id)}>
             <span className="arcSale"><img src={LOGO[invoice.channel][0]} alt={LOGO[invoice.channel][1]}/><span><b>#{invoice.order}</b><small>{invoice.date}</small></span></span>
             <span className="arcDoc"><b>{voucher(invoice)}</b><small className={invoice.status === 'needs_review' ? 'warn' : ''}>{invoice.detail && invoice.status !== 'authorized' ? invoice.detail : `${unitsOf(invoice)} ${unitsOf(invoice) === 1 ? 'producto' : 'productos'}${invoice.shipping ? ' + envío' : ''}`}</small></span>
-            <span className={`arcTotal${invoice.kind === 'nc' ? ' neg' : ''}`}>{invoice.kind === 'nc' ? '− ' : ''}{money(total)}</span>
+            <span className={`arcTotal${invoice.kind === 'nc' ? ' neg' : ''}`}>{invoice.kind === 'nc' ? '−\u00a0' : ''}{money(total)}</span>
             <span className="arcState"><i className={`pnState ${tone}`}>{label}</i>{invoice.status === 'authorized' && invoice.mail && invoice.mail !== 'pdf' && <small><Mail aria-hidden="true"/>{invoice.mail === 'uploaded' ? 'En la venta' : 'Mail enviado'}</small>}</span>
             <ChevronDown aria-hidden="true"/>
           </button>

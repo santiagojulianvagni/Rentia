@@ -29,7 +29,7 @@ const SALE_CHANNELS = ['WhatsApp', 'Instagram', 'Venta en local', 'Mayorista', '
 const PAYMENTS = ['Transferencia', 'Efectivo', 'Mercado Pago', 'Tarjeta'] as const;
 const TAX_PERCENT = 3.5, FEE_AVERAGE = 4.5, OWN_SHIPPING = 3500;
 
-const money = (value: number) => `$ ${Math.round(value).toLocaleString('es-AR')}`;
+const money = (value: number) => `$\u00a0${Math.round(value).toLocaleString('es-AR')}`;
 const pct = (value: number) => `${value.toLocaleString('es-AR', { maximumFractionDigits: 1 })} %`;
 const missing = (row: Channel) => row.costs.mode === 'percent' && !row.costs.costPercent;
 function split(row: Channel) {
@@ -53,7 +53,7 @@ function Channels() {
   const known = rows.filter(row => !missing(row)).reduce((sum, row) => sum + profitOf(row), 0);
   const offline = CHANNELS.filter(row => !row.online).reduce((sum, row) => sum + row.revenue, 0) / CHANNELS.reduce((sum, row) => sum + row.revenue, 0) * 100;
   return <>
-    <p className="pnHurt"><b>Vender más no siempre deja más:</b> el mayorista facturó {money(wholesale.revenue)} y el local {money(local.revenue)}, pero de cada $ 100 el mayorista te deja $ {(marginOf(wholesale)).toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} y el local $ {Math.round(marginOf(local))}. El local te dejó {money(profitOf(local) - profitOf(wholesale))} más.</p>
+    <p className="pnHurt"><b>Vender más no siempre deja más:</b> el mayorista facturó {money(wholesale.revenue)} y el local {money(local.revenue)}, pero de cada $&nbsp;100 el mayorista te deja $&nbsp;{(marginOf(wholesale)).toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} y el local $&nbsp;{Math.round(marginOf(local))}. El local te dejó {money(profitOf(local) - profitOf(wholesale))} más.</p>
     <div className="vfiChips" role="group" aria-label="Qué canales ver">{([['all', 'Todos'], ['online', 'Online'], ['offline', `Fuera de internet · ${Math.round(offline)} % de lo que vendés`]] as const).map(([key, label]) => <button type="button" key={key} className={scope === key ? 'on' : ''} aria-pressed={scope === key} onClick={() => setScope(key)}>{label}</button>)}</div>
     <div className="pnTable" role="table" aria-label="Canales de ejemplo">
       <div className="pnRow pnHead" role="row">

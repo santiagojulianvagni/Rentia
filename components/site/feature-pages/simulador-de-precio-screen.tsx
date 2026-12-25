@@ -17,8 +17,8 @@ const LISTINGS: Listing[] = [
 ];
 // Costo fijo por unidad debajo del monto de envío gratis obligatorio (valores de ejemplo).
 const fixedFee = (price: number) => price >= THRESHOLD ? 0 : price < 15000 ? 1115 : price < 25000 ? 2300 : 2810;
-const abs = (value: number) => `$ ${Math.round(Math.abs(value)).toLocaleString('es-AR')}`;
-const money = (value: number) => `${Math.round(value) < 0 ? '− ' : ''}${abs(value)}`;
+const abs = (value: number) => `$\u00a0${Math.round(Math.abs(value)).toLocaleString('es-AR')}`;
+const money = (value: number) => `${Math.round(value) < 0 ? '−\u00a0' : ''}${abs(value)}`;
 const pctText = (value: number) => `${(value * 100).toLocaleString('es-AR', { maximumFractionDigits: 1 })} %`;
 
 function side(listing: Listing, price: number, free: boolean) {

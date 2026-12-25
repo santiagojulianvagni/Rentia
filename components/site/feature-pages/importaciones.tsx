@@ -22,30 +22,30 @@ export const importacionesPage: FeaturePageData = {
   },
   calc: {
     title: 'Cómo se calcula el costo por unidad',
-    lead: '1.500 sets de brochas, con el dólar a $ 1.450:',
-    items: [['Proveedor', '$ 5.220.000', 'US$ 3.600 × 1.450'], ['Flete', '$ 1.377.500', 'US$ 950 × 1.450'], ['Impuestos', '$ 3.480.000', 'en pesos'], ['Despachante', '$ 621.000', 'en pesos'], ['Cada unidad', '$ 7.132', '$ 10.698.500 ÷ 1.500']],
-    note: <>El proveedor cobra <b>US$ 2,40 por set</b>, pero puesto acá cada uno sale <b>US$ 4,92</b>. Si usaras el precio del proveedor como costo, cada venta parecería dejarte $ 3.652 más de lo que te deja de verdad.</>,
+    lead: '1.500 sets de brochas, con el dólar a $\u00a01.450:',
+    items: [['Proveedor', '$\u00a05.220.000', 'US$\u00a03.600 × 1.450'], ['Flete', '$\u00a01.377.500', 'US$\u00a0950 × 1.450'], ['Impuestos', '$\u00a03.480.000', 'en pesos'], ['Despachante', '$\u00a0621.000', 'en pesos'], ['Cada unidad', '$\u00a07.132', '$\u00a010.698.500 ÷ 1.500']],
+    note: <>El proveedor cobra <b>US$&nbsp;2,40 por set</b>, pero puesto acá cada uno sale <b>US$&nbsp;4,92</b>. Si usaras el precio del proveedor como costo, cada venta parecería dejarte $&nbsp;3.652 más de lo que te deja de verdad.</>,
   },
   features: [
     {
       title: 'Cada pago, en su moneda y con su fecha.',
       text: 'Seña y saldo al proveedor, flete, impuestos de aduana, despachante u otro gasto: hasta 12 pagos por importación. Marcás los que ya pagaste y Rentia te muestra cuánto falta y cuál viene primero.',
       visual: <div className="pnCard"><div className="pnCardHead"><b>Set de brochas x12</b><span>2 de 5 pagados</span></div>
-        {([['Seña', 'US$ 1.080', 'Pagado', 'g'], ['Saldo', 'US$ 2.520', 'Pagado', 'g'], ['Flete', 'US$ 950', 'Vence el 22 dic', 'a'], ['Impuestos', '$ 3.480.000', 'Vence el 6 ene', 'a'], ['Despachante', '$ 621.000', 'Vence el 8 ene', 'a']] as const).map(([name, amount, label, tone]) => <div key={name} className="impFeatPay"><span>{name}</span><b>{amount}</b><i className={`pnState ${tone}`}>{label}</i></div>)}
+        {([['Seña', 'US$\u00a01.080', 'Pagado', 'g'], ['Saldo', 'US$\u00a02.520', 'Pagado', 'g'], ['Flete', 'US$\u00a0950', 'Vence el 22 dic', 'a'], ['Impuestos', '$\u00a03.480.000', 'Vence el 6 ene', 'a'], ['Despachante', '$\u00a0621.000', 'Vence el 8 ene', 'a']] as const).map(([name, amount, label, tone]) => <div key={name} className="impFeatPay"><span>{name}</span><b>{amount}</b><i className={`pnState ${tone}`}>{label}</i></div>)}
       </div>,
     },
     {
       title: 'Del costo de la importación al costo del producto.',
       text: 'Vinculás la importación a un producto de tu tienda y tocás "Usar como costo del producto". Antes de cambiarlo te mostramos el costo de antes y el nuevo. Desde ahí, la ganancia de ese producto se calcula con lo que te costó de verdad.',
       visual: <div className="pnCard"><div className="pnCardHead"><b>¿Usar este costo en el producto?</b><span>SB-12</span></div>
-        <div className="impSwap"><div><small>Costo de hoy</small><b>$ 5.200</b></div><ArrowRight aria-hidden="true"/><div className="new"><small>Costo final</small><b>$ 7.132</b></div></div>
+        <div className="impSwap"><div><small>Costo de hoy</small><b>$&nbsp;5.200</b></div><ArrowRight aria-hidden="true"/><div className="new"><small>Costo final</small><b>$&nbsp;7.132</b></div></div>
         <small style={{ color: 'var(--muted)', fontSize: 13.5 }}>Se recalcula la ganancia de las ventas que usan ese costo. En tu tienda no cambia nada.</small>
       </div>,
     },
     {
       title: 'Los pagos que vienen, antes de que vengan.',
       text: 'Los pagos sin marcar aparecen en el calendario de tu flujo de caja, en la semana en que vencen. Y 3 días antes te avisamos en el panel y por mail; si uno vence sin marcarse, te avisamos otra vez.',
-      visual: <div className="pnCard pnAlert"><BellRing aria-hidden="true"/><div><b>Flete de Set de brochas x12</b><small>US$ 950 vence el martes 22/12. Ya figura en tu flujo de caja.</small><span>Ver importación <ArrowRight aria-hidden="true"/></span></div></div>,
+      visual: <div className="pnCard pnAlert"><BellRing aria-hidden="true"/><div><b>Flete de Set de brochas x12</b><small>US$&nbsp;950 vence el martes 22/12. Ya figura en tu flujo de caja.</small><span>Ver importación <ArrowRight aria-hidden="true"/></span></div></div>,
     },
   ],
   faq: [
@@ -62,5 +62,5 @@ export const importacionesPage: FeaturePageData = {
 
 export const importacionesMini: { label: string; visual: ReactNode } = {
   label: 'Importaciones',
-  visual: <><div className="pnBig">US$ 4,92</div><small>cuesta cada unidad puesta acá. El proveedor cobra US$ 2,40</small></>,
+  visual: <><div className="pnBig">US$&nbsp;4,92</div><small>cuesta cada unidad puesta acá. El proveedor cobra US$&nbsp;2,40</small></>,
 };

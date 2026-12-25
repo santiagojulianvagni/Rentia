@@ -2,7 +2,7 @@
 .rl.pn{--card:linear-gradient(165deg,#132a40,#0c1b2c)}
 .rl.pn h2{margin:0 0 20px;font-size:clamp(26px,3.2vw,38px);letter-spacing:-.025em;line-height:1.1}
 .rl .pnTop{display:flex;flex-direction:column;gap:14px;padding-top:110px}
-.rl .pnCrumbs{display:flex;align-items:center;gap:6px;color:var(--dim);font-size:13px}.rl .pnCrumbs a{color:var(--muted)}.rl .pnCrumbs svg{width:14px;height:14px}.rl .pnCrumbs b{color:var(--text);font-weight:600}
+.rl .pnCrumbs{display:flex;flex-wrap:wrap;align-items:center;gap:6px;color:var(--dim);font-size:13px}.rl .pnCrumbs>a,.rl .pnCrumbs>span,.rl .pnCrumbs>b{white-space:nowrap}.rl .pnCrumbs a{color:var(--muted)}.rl .pnCrumbs svg{width:14px;height:14px}.rl .pnCrumbs b{color:var(--text);font-weight:600}
 .rl .pnSiblings{display:flex;flex-wrap:wrap;gap:8px}
 .rl .pnSiblings a{display:inline-flex;align-items:center;gap:7px;padding:7px 13px;border:1px solid var(--line2);border-radius:999px;color:var(--muted);font-size:13px;font-weight:600}
 .rl .pnSiblings a svg{width:15px;height:15px}.rl .pnSiblings a.on{border-color:var(--cyan);color:var(--text);background:rgba(33,212,194,.08)}.rl .pnSiblings a.on svg{color:var(--cyan)}
@@ -29,10 +29,10 @@
 .rl .pnName{display:flex;align-items:center;gap:8px}.rl .pnName svg{flex:0 0 16px;width:16px;height:16px;color:var(--dim);transition:transform .2s}.rl .pnRow.open .pnName svg{transform:rotate(180deg);color:var(--cyan)}
 .rl .pnName b{display:block;color:var(--text);font-size:14px}.rl .pnName small{color:var(--dim);font-size:11.5px}
 .rl .pnStrong{color:var(--text)!important}
-.rl .pnState{display:inline-block;padding:3px 9px;border-radius:999px;font-style:normal;font-family:var(--font-geist-sans),sans-serif;font-size:11.5px;font-weight:700}
+.rl .pnState{display:inline-block;padding:3px 9px;border-radius:999px;white-space:nowrap;font-style:normal;font-family:var(--font-geist-sans),sans-serif;font-size:11.5px;font-weight:700}
 .rl .pnState.g{background:rgba(50,213,131,.13);color:#6ee7a8}.rl .pnState.a{background:rgba(245,196,81,.13);color:var(--amber)}.rl .pnState.r{background:rgba(255,102,120,.13);color:#ff98a4}.rl .pnState.p{background:rgba(155,176,193,.13);color:var(--muted)}
 .rl .pnBreak{padding:14px 16px 16px 32px;border-bottom:1px solid var(--line);background:rgba(7,17,31,.4);font-size:13.5px;color:var(--muted)}
-.rl .pnBreak ol{display:grid;gap:4px;max-width:440px;margin:10px 0;padding:0;list-style:none}.rl .pnBreak li{display:flex;justify-content:space-between}.rl .pnBreak li b{font-family:var(--font-geist-mono),monospace;color:var(--text)}
+.rl .pnBreak ol{display:grid;gap:4px;max-width:440px;margin:10px 0;padding:0;list-style:none}.rl .pnBreak li{display:flex;justify-content:space-between;gap:12px}.rl .pnBreak li b{flex:0 0 auto;font-family:var(--font-geist-mono),monospace;color:var(--text);white-space:nowrap}
 .rl .pnBreak li.pnTotal{margin-top:4px;padding-top:8px;border-top:1px solid var(--line2);color:var(--text);font-weight:700}.rl .pnBreak li.pnTotal b{color:var(--cyan)}
 .rl .pnBreak small{color:var(--dim)}.rl .pnBreak p{margin:0}
 .rl .pnNote{display:block;margin-top:12px;color:var(--dim);font-size:12px}
@@ -56,7 +56,7 @@
 .rl .pnRoas{display:grid;grid-template-columns:170px 1fr 56px;align-items:center;gap:12px;padding:8px 0;font-size:14px}.rl .pnRoas div{height:8px;border-radius:99px;background:var(--line)}.rl .pnRoas i{display:block;height:100%;border-radius:99px}.rl .pnRoas i.g{background:#32d583}.rl .pnRoas i.a{background:var(--amber)}.rl .pnRoas i.r{background:#ff6678}.rl .pnRoas b{text-align:right;font-family:var(--font-geist-mono),monospace}
 .rl .pnAlert{display:flex;gap:14px;border-color:rgba(245,196,81,.4)}.rl .pnAlert>svg{flex:0 0 28px;width:28px;height:28px;color:var(--amber)}.rl .pnAlert b{display:block;font-size:16px}.rl .pnAlert small{display:block;margin:4px 0 10px;color:var(--muted);font-size:14px}.rl .pnAlert span{display:inline-flex;align-items:center;gap:6px;color:var(--cyan);font-weight:700;font-size:14px}.rl .pnAlert span svg{width:15px;height:15px}
 .rl .pnFaq>div{display:grid;grid-template-columns:1fr 1fr;gap:10px}
-.rl .pnFaq details{padding:16px 18px;border:1px solid var(--line2);border-radius:14px;background:#0c1828}.rl .pnFaq summary{cursor:pointer;font-weight:700;list-style:none}.rl .pnFaq summary::-webkit-details-marker{display:none}.rl .pnFaq summary:after{content:"+";float:right;color:var(--cyan)}.rl .pnFaq details[open] summary:after{content:"−"}.rl .pnFaq p{margin:10px 0 0;color:var(--muted);line-height:1.55}
+.rl .pnFaq details{padding:16px 18px;border:1px solid var(--line2);border-radius:14px;background:#0c1828}.rl .pnFaq summary{display:flex;justify-content:space-between;gap:12px;cursor:pointer;font-weight:700;list-style:none}.rl .pnFaq summary::-webkit-details-marker{display:none}.rl .pnFaq summary:after{content:"+";flex:0 0 auto;color:var(--cyan)}.rl .pnFaq details[open] summary:after{content:"−"}.rl .pnFaq p{margin:10px 0 0;color:var(--muted);line-height:1.55}
 .rl .pnMore{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
 .rl .pnMore>a{display:flex;flex-direction:column;gap:6px;padding:16px;border:1px solid var(--line2);border-radius:18px;background:#0c1828;color:var(--text);transition:transform .2s,border-color .2s}.rl .pnMore>a:hover{transform:translateY(-3px);border-color:var(--cyan)}
 .rl .pnMore>a>small{color:var(--muted);font-size:14px}.rl .pnMore>a>span{display:inline-flex;align-items:center;gap:6px;margin-top:6px;color:var(--cyan);font-weight:700;font-size:14px}.rl .pnMore>a>span svg{width:15px;height:15px}
@@ -71,4 +71,10 @@
   .rl .pnCalc{grid-template-columns:repeat(2,1fr)}.rl .pnRoas{grid-template-columns:120px 1fr 48px}.rl .pnBreak{padding-left:12px}.rl .pnTop{padding-top:90px}
 }
 .rl .pnMiniIcon{display:grid;place-items:center;min-height:96px}.rl .pnMiniIcon svg{width:34px;height:34px;color:var(--cyan)}
-@media (max-width:900px){.rl .pnCalc{grid-template-columns:repeat(2,1fr)!important}}
+@media (max-width:900px){.rl .pnCalc{grid-template-columns:repeat(2,1fr)!important}.rl .pnCalc div.total{grid-column:1/-1}}
+/* Celular: las funciones hermanas en una fila que se desliza (antes ocupaban 3-4 renglones arriba del título)
+   y sin la rayita suelta al final de "Funciona con". */
+@media (max-width:640px){
+  .rl .pnSiblings{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin:0 -16px;padding:0 16px 4px}.rl .pnSiblings::-webkit-scrollbar{display:none}.rl .pnSiblings a{flex:0 0 auto;white-space:nowrap}
+  .rl .pnWorks i{display:none}.rl .pnWorks small{flex-basis:100%;text-align:center}
+}

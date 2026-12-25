@@ -23,7 +23,7 @@ export const estadoDeResultadosPage: FeaturePageData = {
   calc: {
     title: 'De la facturación al resultado neto',
     lead: 'Noviembre de una tienda de cosmética, en cuatro pasos:',
-    items: [['Facturación', '$ 14.620.000', '412 órdenes cobradas'], ['Costos de las ventas', '− $ 7.748.800', 'productos, envíos, comisiones, impuestos'], ['Publicidad', '− $ 3.101.000', 'de tus cuentas conectadas'], ['Gastos fijos', '− $ 1.950.000', 'los cargás una vez'], ['Resultado neto', '$ 1.820.200 (12,5 %)', 'igual que en el panel']],
+    items: [['Facturación', '$\u00a014.620.000', '412 órdenes cobradas'], ['Costos de las ventas', '−\u00a0$\u00a07.748.800', 'productos, envíos, comisiones, impuestos'], ['Publicidad', '−\u00a0$\u00a03.101.000', 'de tus cuentas conectadas'], ['Gastos fijos', '−\u00a0$\u00a01.950.000', 'los cargás una vez'], ['Resultado neto', '$\u00a01.820.200 (12,5 %)', 'igual que en el panel']],
     note: <>Ese mes facturó 8 % más que octubre pero <b>ganó 22 % menos</b>: la publicidad pasó de 16,4 % a 21,2 % de lo facturado. Sin el estado de resultados, eso se ve recién cuando falta la plata.</>,
   },
   features: [
@@ -37,7 +37,7 @@ export const estadoDeResultadosPage: FeaturePageData = {
     {
       title: 'Cuatro márgenes, no solo uno.',
       text: 'Margen bruto, antes de publicidad, de contribución y resultado neto. Si el resultado baja, ves en qué escalón se fue la plata: en la mercadería, en los costos de cada venta, en los anuncios o en los gastos fijos.',
-      visual: <div className="pnCard"><div className="pnCardHead"><b>Márgenes de noviembre</b><span>sobre $ 14.620.000</span></div>
+      visual: <div className="pnCard"><div className="pnCardHead"><b>Márgenes de noviembre</b><span>sobre $&nbsp;14.620.000</span></div>
         {([['Margen bruto', '66,0 %', 'g', 66], ['Antes de publicidad', '47,0 %', 'g', 47], ['De contribución', '25,8 %', 'a', 26], ['Resultado neto', '12,5 %', 'a', 12]] as const).map(([name, value, tone, width]) => <div key={name} className="pnRoas"><span>{name}</span><div><i className={tone} style={{ width: `${width}%` }}/></div><b>{value}</b></div>)}
       </div>,
     },

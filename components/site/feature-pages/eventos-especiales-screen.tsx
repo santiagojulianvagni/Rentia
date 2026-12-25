@@ -21,7 +21,7 @@ const EVENTS:SalesEvent[]=[
     event:{revenue:5610000,orders:148,beforeAds:1627000,ads:1180000},baseline:{revenue:23800000,orders:504,beforeAds:10234000,ads:4480000},afterProfit:1395000},
 ];
 
-const money=(value:number)=>`$ ${Math.round(value).toLocaleString('es-AR')}`;
+const money=(value:number)=>`$\u00a0${Math.round(value).toLocaleString('es-AR')}`;
 const num=(value:number,digits=1)=>value.toLocaleString('es-AR',{minimumFractionDigits:digits,maximumFractionDigits:digits});
 const pct=(current:number,base:number)=>base?(current-base)/Math.abs(base)*100:0;
 const signedPct=(value:number)=>`${value>0?'+':value<0?'−':''}${Math.abs(Math.round(value))} %`;

@@ -21,7 +21,7 @@ const ORDERS:Order[]=[
 // Resumen de noviembre (412 órdenes). Mismos números que el estado de resultados de ejemplo.
 const MONTH={revenue:14620000,productCost:4970800,shipping:1316000,commissions:1023400,taxes:438600,ads:3101000,fixed:1950000,orders:412,complete:398};
 
-const money=(value:number)=>`${value<0?'− ':''}$ ${Math.abs(Math.round(value)).toLocaleString('es-AR')}`;
+const money=(value:number)=>`${value<0?'−\u00a0':''}$\u00a0${Math.abs(Math.round(value)).toLocaleString('es-AR')}`;
 const pct=(value:number)=>`${value.toLocaleString('es-AR',{minimumFractionDigits:1,maximumFractionDigits:1})} %`;
 const costsOf=(order:Order)=>order.product+order.shipping+order.commission+order.taxes;
 const profitOf=(order:Order)=>order.total-costsOf(order);
@@ -60,7 +60,7 @@ export default function GananciaRealDemo() {
     </div>
     {view==='orders'?<>
       <div className="grTools" role="group" aria-label="Canal"><small>Canal:</small>{(['Todas','Tiendanube','Mercado Libre','Shopify'] as const).map(item=><button type="button" key={item} className={`grChip${channel===item?' on':''}`} aria-pressed={channel===item} onClick={()=>setChannel(item)}>{item}</button>)}</div>
-      <p className="pnHurt"><b>Una venta de $ 9.900 te hizo perder $ 2.827:</b> en la orden #10495 el envío gratis y las 6 cuotas sin interés se llevaron más de lo que deja el Agua micelar. Mirando solo la facturación, no te enterás.</p>
+      <p className="pnHurt"><b>Una venta de $&nbsp;9.900 te hizo perder $&nbsp;2.827:</b> en la orden #10495 el envío gratis y las 6 cuotas sin interés se llevaron más de lo que deja el Agua micelar. Mirando solo la facturación, no te enterás.</p>
       <div className="pnTable" role="group" aria-label="Órdenes de ejemplo">
         <div className="pnRow pnHead">
           <span>Orden</span>
@@ -95,7 +95,7 @@ export default function GananciaRealDemo() {
       </div>
       <small className="pnNote">*Antes de publicidad. Vista ilustrativa con datos de ejemplo: tocá una orden para ver su cuenta y filtrá por canal.</small>
     </>:<>
-      <p className="pnHurt"><b>De cada $ 100 que facturaste, te quedaron $ {Math.round(net/MONTH.revenue*100)}.</b> Las órdenes dejaron {money(beforeAds)} antes de publicidad, y la publicidad y los gastos fijos se llevaron {money(MONTH.ads+MONTH.fixed)} de eso.</p>
+      <p className="pnHurt"><b>De cada $&nbsp;100 que facturaste, te quedaron $&nbsp;{Math.round(net/MONTH.revenue*100)}.</b> Las órdenes dejaron {money(beforeAds)} antes de publicidad, y la publicidad y los gastos fijos se llevaron {money(MONTH.ads+MONTH.fixed)} de eso.</p>
       <div className="grFall" role="table" aria-label="Desglose de noviembre">
         {fall.map(row=><div key={row.label} role="row" className={`grFallRow${row.kind==='sub'?' sub':row.kind==='total'?' total':''}`}>
           <span role="cell">{row.label}</span>

@@ -55,3 +55,13 @@ html:has(.rl .pd-frame){scrollbar-color:auto}
   .rl .pd-frame .p-root.p-glass .p-mGrid{grid-template-columns:minmax(0,1fr)!important}
   .rl .pd-frame .p-root .p-content{padding-left:10px;padding-right:10px}
 }
+/* El marco es más angosto que el celular: el estado de resultados entra con los dos meses. */
+@media (max-width:560px){
+  .rl .pd-frame .p-root .p-statement{font-size:11px}
+  .rl .pd-frame .p-root .p-statement th,.rl .pd-frame .p-root .p-statement td{padding-left:4px;padding-right:4px}
+  .rl .pd-frame .p-root .p-statement tr.p-st-total td{font-size:11.5px}
+}
+@media (max-width:370px){
+  .rl .pd-frame .p-root .p-statement,.rl .pd-frame .p-root .p-statement tr.p-st-total td{font-size:10.5px}
+  .rl .pd-frame .p-root .p-statement th,.rl .pd-frame .p-root .p-statement td{padding-left:3px;padding-right:3px}
+}

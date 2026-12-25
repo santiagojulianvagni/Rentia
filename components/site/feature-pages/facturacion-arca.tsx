@@ -23,8 +23,8 @@ export const facturacionArcaPage: FeaturePageData = {
   calc: {
     title: 'Cómo se arma cada factura',
     lead: 'La venta #1046 de Tiendanube, en Factura B:',
-    items: [['Crema niacinamida', '$ 21.500', 'precio cobrado'], ['Sérum vitamina C', '$ 24.800', 'precio cobrado'], ['Envío', '$ 3.500', 'lo pagó el comprador'], ['Total de la factura', '$ 49.800', 'igual a lo cobrado']],
-    note: <>En Factura B el IVA va incluido en el precio: de esos $ 49.800, <b>$ 41.157,02 son neto y $ 8.642,98 son IVA 21 %</b>. Si hubo descuento, se reparte entre los productos para que el total sea exactamente lo que cobraste. En Factura C (monotributo) el total es el mismo y el IVA no se separa.</>,
+    items: [['Crema niacinamida', '$\u00a021.500', 'precio cobrado'], ['Sérum vitamina C', '$\u00a024.800', 'precio cobrado'], ['Envío', '$\u00a03.500', 'lo pagó el comprador'], ['Total de la factura', '$\u00a049.800', 'igual a lo cobrado']],
+    note: <>En Factura B el IVA va incluido en el precio: de esos $&nbsp;49.800, <b>$&nbsp;41.157,02 son neto y $&nbsp;8.642,98 son IVA 21 %</b>. Si hubo descuento, se reparte entre los productos para que el total sea exactamente lo que cobraste. En Factura C (monotributo) el total es el mismo y el IVA no se separa.</>,
   },
   features: [
     {
@@ -45,7 +45,7 @@ export const facturacionArcaPage: FeaturePageData = {
       title: 'Lo que no cierra, no sale.',
       text: 'Si una venta no se puede facturar bien, Rentia no la emite: la deja para que la revises, con el motivo. Podés facturarla por tu cuenta y marcarla como hecha, así no se repite.',
       visual: <div className="pnCard pnAlert"><ShieldCheck aria-hidden="true"/><div><b>Venta #1044 · para revisar</b><small>El comprador cargó datos de empresa: puede necesitar Factura A, que Rentia todavía no hace.</small>
-        <ul className="arcChecks">{['Ventas de Mercado Libre que ya tienen factura: no se repiten.', 'Compras de carrito de Mercado Libre: quedan para vos.', 'Ventas desde $ 10.000.000: hay que identificar al comprador, van a mano.'].map(text => <li key={text}><Check aria-hidden="true"/>{text}</li>)}</ul>
+        <ul className="arcChecks">{['Ventas de Mercado Libre que ya tienen factura: no se repiten.', 'Compras de carrito de Mercado Libre: quedan para vos.', 'Ventas desde $\u00a010.000.000: hay que identificar al comprador, van a mano.'].map(text => <li key={text}><Check aria-hidden="true"/>{text}</li>)}</ul>
         <span>Ver para revisar <ArrowRight aria-hidden="true"/></span></div></div>,
     },
   ],

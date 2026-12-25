@@ -575,7 +575,7 @@ html{scroll-behavior:smooth}
 .rl .legalHighlight{margin-bottom:36px}
 .rl .legalCallout{display:grid;gap:10px;max-width:860px;padding:22px 24px;border:1px solid rgba(33,212,194,.4);border-radius:20px;background:linear-gradient(160deg,rgba(33,212,194,.09),rgba(12,23,38,.6))}
 .rl .legalCallout b{font-size:16px}
-.rl .legalCallout ul{display:grid;gap:8px;margin:0;padding-left:20px;color:#c8d6e2}
+.rl .legalCallout ul{display:grid;gap:8px;margin:0;padding-left:20px;color:#c8d6e2;list-style:disc}.rl .legalCallout li::marker{color:var(--cyan)}
 .rl .legalCallout p{margin:0;color:#c8d6e2}
 .rl .legalCallout .button{justify-self:start;margin-top:6px}
 .rl .legalBody{display:grid;grid-template-columns:240px minmax(0,1fr);gap:48px;align-items:start;padding-bottom:90px}
@@ -592,9 +592,12 @@ html{scroll-behavior:smooth}
 .rl .legalText p,.rl .legalText li{color:#c8d6e2;font-size:15.5px;line-height:1.7}
 .rl .legalText p{margin:0 0 12px}
 .rl .legalText ol,.rl .legalText ul{display:grid;gap:8px;margin:0;padding-left:22px}
-.rl .legalText a{color:var(--cyan)}
+/* El reset de Tailwind saca viñetas y números: las listas de textos legales y del blog los necesitan. */
+.rl .legalText ul{list-style:disc}.rl .legalText ol{list-style:decimal}.rl .legalText ul:not(:last-child),.rl .legalText ol:not(:last-child){margin-bottom:12px}.rl .legalText li::marker{color:var(--cyan)}
+/* Sin :not(.button) el botón "Crear mi cuenta gratis" del blog quedaba con texto cian sobre fondo cian. */
+.rl .legalText a:not(.button){color:var(--cyan)}
 @media (max-width:900px){.rl .legalBody{grid-template-columns:1fr;gap:20px}.rl .legalToc{position:static;grid-template-columns:repeat(2,1fr)}}
-@media (max-width:560px){.rl .legalHero{padding-top:100px}.rl .legalToc{grid-template-columns:1fr}}
+@media (max-width:560px){.rl .legalHero{padding-top:100px}.rl .legalToc{grid-template-columns:1fr;max-height:260px;overflow-y:auto;overscroll-behavior:contain;padding:6px;border:1px solid var(--line);border-radius:14px}}
 
 /* Diagrama de conexiones en celular: la misma composición que en la computadora (canales a
    la izquierda, Rentia a la derecha y las líneas animadas), en tamaño compacto. Las líneas
@@ -620,7 +623,7 @@ html{scroll-behavior:smooth}
 
 /* Blog y comparaciones */
 .rl.guidePage .legalHero{padding-bottom:30px}
-.rl .guideBack{display:inline-block;margin-bottom:18px;color:var(--muted);font-size:14px}
+.rl .guideBack{display:block;width:fit-content;margin-bottom:18px;color:var(--muted);font-size:14px}
 .rl .guideBack:hover{color:var(--cyan)}
 .rl .guideList{padding-bottom:56px}
 .rl .guideListTitle{margin:12px 0 22px;font-size:clamp(26px,3.4vw,36px);letter-spacing:-.03em}
@@ -936,6 +939,10 @@ html{scroll-behavior:smooth}
 .rl .fcSteps li span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:11px}
 .rl .fcSale .fcLines{justify-content:space-between;gap:4px}.rl .fcSale .fcLines .fcTotal{margin-top:6px}
 @media (max-width:1080px){.rl .fcSale .fcLines{justify-content:flex-start}}
+/* Celular: botones de mes y moneda más fáciles de tocar, y el título de la importación puede ocupar dos renglones
+   (en portugués se cortaba). En la escena de stock la barra baja al renglón de abajo y el nombre tiene todo el ancho. */
+@media (max-width:640px){.rl .fcSeg button{min-height:36px}.rl .fcImport .fcHead h3{white-space:normal}}
+@media (max-width:420px){.rl .sitem{grid-template-columns:minmax(0,1fr) auto;gap:8px 12px}.rl .sitem .sbar{grid-column:1/-1;grid-row:2}}
 
 /* Páginas de cada función: tarjeta de ejemplo y etiqueta "Nuevo". */
 .rl .fxCard{display:grid;gap:0;padding:20px 22px 22px}
@@ -1083,9 +1090,10 @@ html{scroll-behavior:smooth}
 .rl .aiAlert b{grid-column:1;font-size:14.5px}.rl .aiAlert small{grid-column:1;color:var(--muted);font-size:12.5px;line-height:1.45}
 .rl .aiArea{grid-column:1;display:inline-flex;align-items:center;gap:5px;width:fit-content;padding:2px 8px;border-radius:999px;background:rgba(59,140,255,.14);color:#9cc3ff;font-size:11px;font-weight:700}.rl .aiArea svg{width:12px;height:12px}
 .rl .aiAction{grid-column:2;grid-row:1 / span 3;padding:7px 13px;border:1px solid var(--line2);border-radius:999px;color:var(--text);font-size:12.5px;font-weight:700;white-space:nowrap}
-.rl .aiFoot{margin:22px 0 0;text-align:center;color:var(--dim);font-size:13px}
+.rl .aiFacts{display:grid;grid-template-columns:repeat(2,auto);justify-content:center;gap:10px 36px;margin:26px auto 0;padding:0;list-style:none}
+.rl .aiFacts li{display:inline-flex;align-items:center;gap:6px;color:var(--muted);font-size:13px}.rl .aiFacts svg{flex:0 0 14px;width:14px;height:14px;color:var(--green)}
 @media (max-width:1020px){.rl .aiStage{grid-template-columns:minmax(0,560px);gap:16px}.rl .aiAlerts{margin:0;padding-left:20px}}
-@media (max-width:520px){.rl .aiChat,.rl .aiAlerts{padding:14px}.rl .aiAlert{grid-template-columns:1fr}.rl .aiAction{grid-column:1;grid-row:auto;width:fit-content;margin-top:6px}}
+@media (max-width:520px){.rl .aiChat,.rl .aiAlerts{padding:14px}.rl .aiAlert{grid-template-columns:1fr}.rl .aiAction{grid-column:1;grid-row:auto;width:fit-content;margin-top:6px}.rl .aiFacts{grid-template-columns:auto;gap:9px}.rl .aiFacts li{align-items:flex-start}.rl .aiFacts svg{margin-top:2px}}
 
 /* Menú del celular: "Producto" despliega la misma lista de funciones que el menú grande de la compu. */
 .rl .mobilePanel{width:min(340px,calc(100vw - 24px));max-height:calc(100dvh - 96px);overflow-y:auto;overscroll-behavior:contain}
@@ -1102,3 +1110,6 @@ html{scroll-behavior:smooth}
 .rl .mobileProductCol a b{font-size:13.5px;color:var(--text)}.rl .mobileProductCol a small{color:var(--dim);font-size:12px;font-weight:500;line-height:1.35}
 .rl .mobilePanel .mobileProductAll{display:flex;align-items:center;justify-content:space-between;margin:0 4px;border:1px solid var(--line2);color:var(--cyan)}.rl .mobileProductAll svg{width:16px;height:16px}
 .rl .mobileMenu .mobileProduct summary{width:auto;height:auto;border:0;justify-content:space-between}
+
+/* Anclas (#precios, #faq, #integraciones, "Ver cómo se ve"): que el encabezado fijo no tape el comienzo. */
+.rl section[id],.rl [id="pantalla"]{scroll-margin-top:84px}
