@@ -1,5 +1,6 @@
 // Estado de resultados mensual. Usa los mismos números que el dashboard, así que el resultado
 // neto coincide exactamente con la ganancia del panel para ese mes.
+import { roundAccount } from './rounding';
 
 export type StatementMetrics={revenue:number;refundLoss?:number;productCost:number;shipping:number;commissions:number;taxes:number;additional:number;profitBeforeAds:number;totalAdSpend?:number;fixedCosts?:number;profit:number;externalRevenue?:number;orders?:number};
 export type StatementLine={key:string;label:string;amount:number;kind:'income'|'cost'|'subtotal'|'total'};
@@ -45,3 +46,23 @@ export function monthRange(month:string,today:string) {
 }
 
 export const previousMonth=(month:string)=>{const [year,index]=month.split('-').map(Number);return new Date(Date.UTC(year,index-2,1)).toISOString().slice(0,7);};
+
+// El mismo estado de resultados con los montos ya redondeados: cada tramo cierra a mano. El margen bruto, el margen
+// antes de publicidad y el resultado neto quedan como se ven en el resto del panel; se acomodan los costos.
+export function roundStatement(lines:StatementLine[],unit=1):StatementLine[] {
+  const out=lines.map(line=>({...line})),anchors=['gross','beforeAds','net'];
+  let from=0;
+  while(from<out.length-1) {
+    const to=out.findIndex((line,index)=>index>from&&anchors.includes(line.key));
+    if(to<0)break;
+    const costs=out.map((line,index)=>({line,index})).filter(({line,index})=>index>from&&index<to&&line.kind==='cost');
+    const account=roundAccount(lines[from].amount,costs.map(({line})=>-line.amount),lines[to].amount,unit);
+    out[from].amount=account.start;out[to].amount=account.result;
+    costs.forEach(({line},index)=>{line.amount=-account.costs[index]+0;});
+    // El margen de contribución es lo que va quedando antes de los costos fijos.
+    let left=account.start;
+    for(let index=from+1;index<to;index++){if(out[index].kind==='cost')left+=out[index].amount;else out[index].amount=left+0;}
+    from=to;
+  }
+  return out;
+}

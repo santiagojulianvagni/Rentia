@@ -2,7 +2,16 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {buildPanelDemo,demoIncomeMonth,lastClosedMonth} from '../lib/panel-demo-data.ts';
 import {campaignMargins,campaignProfits} from '../lib/campaign-profit.ts';
-import {incomeStatement} from '../lib/income-statement.ts';
+import {registerHooks} from 'node:module';
+
+// Los módulos de lib importan sin extensión ('./rounding'): se resuelven a .ts.
+registerHooks({resolve(specifier,context,next){
+  try{return next(specifier,context);}catch(error){
+    if(error.code==='ERR_MODULE_NOT_FOUND'&&specifier.startsWith('.')&&!/\.[a-z]+$/i.test(specifier))return next(`${specifier}.ts`,context);
+    throw error;
+  }
+}});
+const {incomeStatement}=await import('../lib/income-statement.ts');
 
 const NOW=new Date('2026-12-15T17:30:00Z');
 const sum=(rows,pick)=>rows.reduce((total,row)=>total+pick(row),0);

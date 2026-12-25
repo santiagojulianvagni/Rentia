@@ -5,6 +5,8 @@ import { allocateProductAds, groupProducts, productAdRows, type CampaignAdInput,
 import { PgTip, ratio, verdictChip } from './ad-breakeven';
 import '../../app/panel/area-publicidad.css';
 import CardTable from './card-table';
+import { roundTotals } from '../../lib/rounding';
+import { useMoneyUnit } from '../../app/panel/shared';
 
 type VariantRow=Parameters<typeof groupProducts>[0][number];
 type Filter='todos'|'dejan'|'nocubren'|'sinpub';
@@ -13,6 +15,7 @@ const stateChip=(row:ProductAdRow):[string,string]=>row.state==='sin-publicidad'
 
 // Ganancia de cada producto después de restar la publicidad que le toca, con su ROAS mínimo para no perder.
 export default function ProductAdProfit({rows,adSpend,campaigns,money,refundLoss=0}:{rows:VariantRow[];adSpend:number;campaigns:CampaignAdInput[];money:(value:number)=>string;refundLoss?:number}) {
+  const moneyUnit=useMoneyUnit();
   const [split,setSplit]=useState<ProductSplit>('campanas');
   const [filter,setFilter]=useState<Filter>('todos');
   const [showIdle,setShowIdle]=useState(false);
@@ -42,13 +45,13 @@ export default function ProductAdProfit({rows,adSpend,campaigns,money,refundLoss
         <th className="p-r p-pg-newCol">Ganancia final</th>
         <th className="p-r p-pg-newCol" data-label="ROAS mínimo para no perder"><PgTip label="ROAS mínimo para no perder" title="ROAS mínimo">Cuánto tiene que vender cada $ 1 de publicidad de este producto para no perder plata. Sale de su margen: cuanto más margen, más bajo.</PgTip></th>
         <th className="p-r p-pg-newCol" data-label={bySales?'Margen final':'Tu ROAS'}>{bySales?<PgTip label="Margen final" title="Margen final">De cada $ 100 que vendió el producto, cuánto queda después de su parte de la publicidad.</PgTip>:'Tu ROAS'}</th><th>Estado</th></tr></thead>
-      <tbody>{shown.map(row=>{const [label,tone]=stateChip(row);return <tr key={row.key}>
-        <td><b className="p-pg-prodName" title={row.name}>{row.name}</b><br/><small className="p-sub p-pg-prodSub">margen antes de publicidad {pct(row.margin)}</small><span className="p-keySm">Ganancia final <b className={`p-mono ${row.final<0?'p-neg':'p-pos'}`}>{money(row.final)}</b> <span className={`p-chip ${tone}`}>{label}</span></span></td>
+      <tbody>{shown.map(row=>{const [label,tone]=stateChip(row),view=roundTotals(row.before,row.ads,moneyUnit());return <tr key={row.key}>
+        <td><b className="p-pg-prodName" title={row.name}>{row.name}</b><br/><small className="p-sub p-pg-prodSub">margen antes de publicidad {pct(row.margin)}</small><span className="p-keySm">Ganancia final <b className={`p-mono ${view.result<0?'p-neg':'p-pos'}`}>{money(view.result)}</b> <span className={`p-chip ${tone}`}>{label}</span></span></td>
         <td className="p-r p-mono">{row.units.toLocaleString('es-AR')}{row.variantsSold===1&&row.orders>0?<><br/><small className="p-sub">{row.orders.toLocaleString('es-AR')} {row.orders===1?'orden':'órdenes'}</small></>:null}</td>
         <td className="p-r p-mono">{money(row.revenue)}</td>
-        <td className={`p-r p-mono ${row.before<0?'p-neg':''}`}>{money(row.before)}</td>
-        <td className={`p-r p-mono p-pg-newCol ${row.ads>0?'p-neg':'p-pg-muted'}`}>{row.ads>0?`− ${money(row.ads)}`:money(0)}</td>
-        <td className={`p-r p-mono p-pg-newCol p-pg-final ${row.final<0?'p-neg':'p-pos'}`}>{money(row.final)}</td>
+        <td className={`p-r p-mono ${row.before<0?'p-neg':''}`}>{money(view.before)}</td>
+        <td className={`p-r p-mono p-pg-newCol ${row.ads>0?'p-neg':'p-pg-muted'}`}>{row.ads>0?`− ${money(view.minus)}`:money(0)}</td>
+        <td className={`p-r p-mono p-pg-newCol p-pg-final ${view.result<0?'p-neg':'p-pos'}`}>{money(view.result)}</td>
         <td className="p-r p-mono p-pg-newCol">{row.complete?ratio(row.minRoas):'—'}</td>
         <td className={`p-r p-mono p-pg-newCol ${bySales&&row.revenue>0&&row.final<0?'p-neg':''}`}>{bySales?(row.revenue>0?pct(row.final/row.revenue):'—'):ratio(row.roas)}</td>
         <td><span className={`p-chip ${tone}`}>{label}</span></td>

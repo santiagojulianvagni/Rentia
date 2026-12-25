@@ -1,6 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {incomeStatement,share,lineShare,recentMonths,monthRange,previousMonth} from '../lib/income-statement.ts';
+import {registerHooks} from 'node:module';
+
+// Los módulos de lib importan sin extensión ('./rounding'): se resuelven a .ts.
+registerHooks({resolve(specifier,context,next){
+  try{return next(specifier,context);}catch(error){
+    if(error.code==='ERR_MODULE_NOT_FOUND'&&specifier.startsWith('.')&&!/\.[a-z]+$/i.test(specifier))return next(`${specifier}.ts`,context);
+    throw error;
+  }
+}});
+const {incomeStatement,share,lineShare,recentMonths,monthRange,previousMonth}=await import('../lib/income-statement.ts');
 
 test('the income statement ends exactly at the panel profit',()=>{
   const metrics={revenue:1000,refundLoss:20,productCost:350,shipping:80,commissions:40,taxes:60,additional:0,profitBeforeAds:450,totalAdSpend:230,fixedCosts:70,profit:150};

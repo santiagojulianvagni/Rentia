@@ -7,6 +7,8 @@ import { DEFAULT_FREE_SHIPPING_THRESHOLD, simulateMeliPrice, type MeliListing, t
 import { argentinaDay } from '../../lib/local-date';
 import { meliListingLabel, meliLogisticLabel, priceInputText } from '../../lib/plain-labels';
 import { listingTypeShort, otherListingType, SIMULATE_EVENT } from '../../lib/meli-listing-fees';
+import { roundAccount } from '../../lib/rounding';
+import { useMoneyUnit } from '../../app/panel/shared';
 import { simulatedTaxRate, type TaxSetupView } from '../../lib/tax-setup';
 import { pctShort, TaxConfirmedLine, TaxTip, TaxToggle, TaxWarn, useTaxChange, useTaxExample } from './tax-notice';
 
@@ -29,6 +31,7 @@ const ERRORS:Record<string,string>={mercadolibre_rate_limit:'Mercado Libre nos p
 const priceText=priceInputText;
 
 export default function MeliPriceSimulator({money,onConnect}:{money:(value:number)=>string;onConnect:()=>void}) {
+  const unit=useMoneyUnit()();
   const [catalog,setCatalog]=useState<Product[]|null>(null);
   const [rates,setRates]=useState<{taxRate:number;otherRate:number;known:boolean}|null>(null);
   const [query,setQuery]=useState('');
@@ -121,7 +124,14 @@ export default function MeliPriceSimulator({money,onConnect}:{money:(value:numbe
   const costs={unitCost:number(cost),taxRate:taxSetup?simulatedTaxRate(taxSetup.percent/100,taxState,example,addTax):rates?.taxRate||0,otherRate:rates?.otherRate||0};
   const fresh=quote&&item&&quote.listing.id===item.item?quote:null;
   const now=fresh?simulateMeliPrice(fresh.current,costs):null,next=fresh?simulateMeliPrice(fresh.proposed,costs):null;
-  const delta=now&&next?next.profit-now.profit:0,priceDelta=fresh?fresh.proposed.price-fresh.current.price:0;
+  // La cuenta de cada precio, redondeada para que cierre; "te quedan $ X más" sale de esos mismos números.
+  const shownSide=(result:NonNullable<typeof now>)=>{
+    const account=roundAccount(result.price,result.lines.map(line=>-line.amount),result.profit,unit,result.lines.map(line=>['fixed','shipping','product'].includes(line.key)));
+    const costOf=(key:string)=>account.costs[result.lines.findIndex(line=>line.key===key)]||0;
+    return {...account,costOf,beforeCost:account.result+costOf('product')};
+  };
+  const nowShown=now&&shownSide(now),nextShown=next&&shownSide(next);
+  const delta=nowShown&&nextShown?nextShown.result-nowShown.result:0,priceDelta=fresh?fresh.proposed.price-fresh.current.price:0;
   // Clásica ↔ Premium: solo entre esos dos tipos. typeChanged: el precio nuevo va con el otro tipo.
   const currentType=fresh?.listing.listingType??null,swapType=otherListingType(currentType);
   const proposedType=fresh?.proposedType??currentType,typeChanged=Boolean(fresh&&proposedType!==currentType);
@@ -156,27 +166,27 @@ export default function MeliPriceSimulator({money,onConnect}:{money:(value:numbe
     {rule?.status==='dudoso'&&<div className="p-note p-warn">Puede que Mercado Libre haya cambiado el monto del envío gratis obligatorio. Mientras lo confirmamos, seguimos usando {money(limit)}.</div>}
     {item&&state==='error'&&<div className="p-note p-warn">{error}</div>}
     {item&&!fresh&&state==='loading'&&<div className="p-card p-empty">Consultando las tarifas de Mercado Libre…</div>}
-    {fresh&&now&&next&&<>
+    {fresh&&now&&next&&nowShown&&nextShown&&<>
       <div className={`p-card p-reveal p-mpsVerdict ${delta<0?'p-neg':delta>0?'p-pos':''}`} style={{marginBottom:16}} aria-live="polite">
-        {priceDelta===0&&typeChanged?<h2>Como {typeName(proposedType)} y al mismo precio, {Math.round(delta)===0?<>te queda <b className="p-mono">lo mismo</b> por venta</>:<>te {Math.abs(delta)>=2?'quedan':'queda'} <b className="p-mono">{money(Math.abs(delta))} {delta<0?'menos':'más'}</b> por venta</>}</h2>
-        :priceDelta===0?<h2>Con el precio de hoy te quedan <b className="p-mono">{money(now.profit)}</b> por venta</h2>
-          :<h2>{priceDelta>0?'Le subís':'Le bajás'} {money(Math.abs(priceDelta))} al precio y {Math.round(delta)===0?<>te queda <b className="p-mono">lo mismo</b> por venta</>:<>te {Math.abs(delta)>=2?'quedan':'queda'} <b className="p-mono">{money(Math.abs(delta))} {delta<0?'menos':'más'}</b> por venta</>}</h2>}
+        {priceDelta===0&&typeChanged?<h2>Como {typeName(proposedType)} y al mismo precio, {delta===0?<>te queda <b className="p-mono">lo mismo</b> por venta</>:<>te {Math.abs(delta)>=2?'quedan':'queda'} <b className="p-mono">{money(Math.abs(delta))} {delta<0?'menos':'más'}</b> por venta</>}</h2>
+        :priceDelta===0?<h2>Con el precio de hoy te quedan <b className="p-mono">{money(nowShown.result)}</b> por venta</h2>
+          :<h2>{priceDelta>0?'Le subís':'Le bajás'} {money(Math.abs(priceDelta))} al precio y {delta===0?<>te queda <b className="p-mono">lo mismo</b> por venta</>:<>te {Math.abs(delta)>=2?'quedan':'queda'} <b className="p-mono">{money(Math.abs(delta))} {delta<0?'menos':'más'}</b> por venta</>}</h2>}
         {typeChanged&&<p className="p-sub" style={{margin:'6px 0 0'}}>El precio nuevo está calculado como {typeName(proposedType)}: {proposedType==='gold_special'?'sin cuotas sin interés para el comprador.':'con cuotas sin interés para el comprador.'} Simular no cambia tu publicación.</p>}
-        {priceDelta!==0&&<p className="p-sub" style={{margin:'6px 0 0'}}>{priceDelta>0&&delta<0?`Cobrás más, pero te queda menos: Mercado Libre se lleva más de lo que subiste.`:priceDelta<0&&delta>0?'Cobrás menos, pero te queda más: bajás de un tramo de tarifas.':delta>=0?`De cada venta te queda ${money(next.profit)} en vez de ${money(now.profit)}.`:`De cada venta te queda ${money(next.profit)} en vez de ${money(now.profit)}.`}{state==='loading'?' · Actualizando…':''}</p>}
+        {priceDelta!==0&&<p className="p-sub" style={{margin:'6px 0 0'}}>{priceDelta>0&&delta<0?`Cobrás más, pero te queda menos: Mercado Libre se lleva más de lo que subiste.`:priceDelta<0&&delta>0?'Cobrás menos, pero te queda más: bajás de un tramo de tarifas.':delta>=0?`De cada venta te queda ${money(nextShown.result)} en vez de ${money(nowShown.result)}.`:`De cada venta te queda ${money(nextShown.result)} en vez de ${money(nowShown.result)}.`}{state==='loading'?' · Actualizando…':''}</p>}
         {crossesUp&&<p className="p-mpsAlert"><AlertTriangle className="p-i" aria-hidden="true"/>Pasás los {money(limit)}: el envío gratis pasa a ser obligatorio y lo pagás vos ({money(fresh.proposed.shipping)}{fresh.proposed.shippingKnown?'':', estimado'}).{fresh.current.fixedFee>fresh.proposed.fixedFee?` A cambio, deja de cobrarse el costo fijo de ${money(fresh.current.fixedFee)}.`:''}</p>}
         {crossesDown&&<p className="p-mpsAlert"><AlertTriangle className="p-i" aria-hidden="true"/>Bajás de {money(limit)}: el envío gratis deja de ser obligatorio{fresh.proposed.fixedFee?` y Mercado Libre cobra un costo fijo de ${money(fresh.proposed.fixedFee)} por unidad`:''}. {fresh.proposed.freeShipping?'Lo estás calculando con envío gratis igual: destildalo para ver cuánto te queda si lo paga el comprador.':'Lo estás calculando sin envío gratis: lo paga el comprador.'}</p>}
       </div>
       <div className="p-grid p-g2 p-mpsCompare" style={{marginBottom:16}}>
-        {([[`Hoy${typeName(currentType)?` · ${typeName(currentType)}`:''}`,fresh.current,now],[`${priceDelta===0?'Mismo precio':'Con el precio nuevo'}${typeChanged&&typeName(proposedType)?` · ${typeName(proposedType)}`:''}`,fresh.proposed,next]] as const).map(([label,side,result],index)=><div className={`p-card p-reveal ${index===1&&(priceDelta!==0||typeChanged)?'p-mpsNew':''}`} key={label} style={{'--i':index} as React.CSSProperties}>
+        {([[`Hoy${typeName(currentType)?` · ${typeName(currentType)}`:''}`,fresh.current,now,nowShown],[`${priceDelta===0?'Mismo precio':'Con el precio nuevo'}${typeChanged&&typeName(proposedType)?` · ${typeName(proposedType)}`:''}`,fresh.proposed,next,nextShown]] as const).map(([label,side,result,shown],index)=><div className={`p-card p-reveal ${index===1&&(priceDelta!==0||typeChanged)?'p-mpsNew':''}`} key={label} style={{'--i':index} as React.CSSProperties}>
           <span className="p-eyebrowS">{label.toUpperCase()}</span>
           <div className="p-mpsPrice"><b className="p-mono">{money(side.price)}</b>{index===1&&priceDelta!==0&&<small className="p-sub">{signed(priceDelta)} de precio</small>}</div>
           <div className="p-mpsLines">
             <div><span>Precio de venta</span><b className="p-mono">{money(side.price)}</b></div>
-            {result.lines.filter(line=>line.key!=='product'&&!(taxState&&line.key==='taxes')).map(line=><div key={line.key}><span>{line.label}</span><b className="p-mono p-neg">{signed(line.amount)}</b></div>)}
-            {taxState&&<div className={taxState==='pending'?'p-tax-line':undefined}>{taxState==='pending'?<TaxTip text="Son los impuestos de tu tienda sobre cada venta (por ejemplo, Ingresos Brutos). Valen igual para Mercado Libre, Tiendanube y el resto de los canales."><span>Tus impuestos {addTax?`(${pctShort(example)} de ejemplo)`:'(sin cargar)'}<span className="p-tax-q" aria-hidden="true">?</span></span></TaxTip>:<span>{taxState==='zero'?'Tus impuestos (no pagás por venta)':`Tus impuestos (${pctShort(taxSetup!.percent)})`}</span>}<b className={`p-mono${costs.taxRate?' p-neg':''}`}>{signed(-side.price*costs.taxRate)}</b></div>}
-            <div className="p-mpsSub"><span>Te queda (antes del costo)</span><b className="p-mono">{money(result.beforeCost)}</b></div>
-            <div><span>Costo del producto</span><b className="p-mono p-neg">{costs.unitCost?signed(-costs.unitCost):'Sin cargar'}</b></div>
-            <div className="p-mpsTotal"><span>Tu ganancia real</span><b className={`p-mono ${result.profit>=0?'p-pos':'p-neg'}`}>{money(result.profit)}{result.margin!==null?<small className="p-sub"> · {(result.margin*100).toFixed(1).replace('.',',')} %</small>:null}</b></div>
+            {result.lines.filter(line=>line.key!=='product'&&!(taxState&&line.key==='taxes')).map(line=><div key={line.key}><span>{line.label}</span><b className="p-mono p-neg">{signed(-shown.costOf(line.key)+0)}</b></div>)}
+            {taxState&&<div className={taxState==='pending'?'p-tax-line':undefined}>{taxState==='pending'?<TaxTip text="Son los impuestos de tu tienda sobre cada venta (por ejemplo, Ingresos Brutos). Valen igual para Mercado Libre, Tiendanube y el resto de los canales."><span>Tus impuestos {addTax?`(${pctShort(example)} de ejemplo)`:'(sin cargar)'}<span className="p-tax-q" aria-hidden="true">?</span></span></TaxTip>:<span>{taxState==='zero'?'Tus impuestos (no pagás por venta)':`Tus impuestos (${pctShort(taxSetup!.percent)})`}</span>}<b className={`p-mono${costs.taxRate?' p-neg':''}`}>{signed(-shown.costOf('taxes')+0)}</b></div>}
+            <div className="p-mpsSub"><span>Te queda (antes del costo)</span><b className="p-mono">{money(shown.beforeCost)}</b></div>
+            <div><span>Costo del producto</span><b className="p-mono p-neg">{costs.unitCost?signed(-shown.costOf('product')+0):'Sin cargar'}</b></div>
+            <div className="p-mpsTotal"><span>Tu ganancia real</span><b className={`p-mono ${shown.result>=0?'p-pos':'p-neg'}`}>{money(shown.result)}{result.margin!==null?<small className="p-sub"> · {(result.margin*100).toFixed(1).replace('.',',')} %</small>:null}</b></div>
           </div>
           {!side.shippingKnown&&<p className="p-sub" style={{fontSize:12,margin:'8px 0 0'}}>No pudimos cotizar el envío con Mercado Libre: lo contamos en cero.</p>}
         </div>)}

@@ -4,6 +4,8 @@ import { FormEvent, useCallback, useEffect, useMemo, useState } from 'react';
 import { Trash2, X } from 'lucide-react';
 import { DIRECT_CHANNELS, DIRECT_CHANNEL_LABELS, DIRECT_PAYMENTS, DIRECT_PAYMENT_LABELS, directChannelOf, directSaleProfit, paymentHasFee, type DirectChannel, type DirectPayment } from '../../lib/direct-sales';
 import { confirmDialog } from './rp-confirm';
+import { roundAccount } from '../../lib/rounding';
+import { useMoneyUnit } from '../../app/panel/shared';
 
 type Variant={variant_id:number;product_name:string;sku:string|null;price:number;effective_cost:number;stock:number|null;rentia_archived:number};
 type Line={variantId:number;name:string;sku:string|null;quantity:string;price:string;cost:number;stock:number|null};
@@ -16,6 +18,7 @@ const ERRORS:Record<string,string>={invalid_date:'Elegí una fecha de hoy o ante
 // Registrar una venta cerrada fuera de los canales conectados (WhatsApp, Instagram, en persona…).
 // Entra como una orden más: con sus productos y su costo real, y descuenta el stock en Rentia.
 export default function DirectSale({money,canManage,onChanged}:{money:(value:number)=>string;canManage:boolean;onChanged:()=>Promise<unknown>}) {
+  const moneyUnit=useMoneyUnit();
   const [catalog,setCatalog]=useState<Variant[]>([]);
   const [sales,setSales]=useState<Sale[]|null>(null);
   const [taxPercent,setTaxPercent]=useState(0);
@@ -59,6 +62,7 @@ export default function DirectSale({money,canManage,onChanged}:{money:(value:num
   const suggestedFee=Math.round(saleTotal*commissionPercent/100);
   const fee=hasFee?(commission.trim()?amount(commission):suggestedFee):0;
   const result=directSaleProfit({total:saleTotal,productCost,shipping:amount(shipping),commission:fee,taxPercent});
+  const shown=roundAccount(saleTotal,[productCost,amount(shipping),fee,result.taxes],result.profit,moneyUnit());
   const costMissing=onlyAmount?!goodsCost.trim():lines.some(line=>!(line.cost>0));
 
   function add(row:Variant) {
@@ -136,11 +140,11 @@ export default function DirectSale({money,canManage,onChanged}:{money:(value:num
 
       {saleTotal>0&&<div className="p-dsaleSummary" aria-live="polite">
         <span><small>Cobrado</small><b className="p-mono">{money(saleTotal)}</b></span>
-        <span><small>Productos</small><b className="p-mono">− {money(productCost)}</b></span>
-        {amount(shipping)>0&&<span><small>Envío</small><b className="p-mono">− {money(amount(shipping))}</b></span>}
-        {fee>0&&<span><small>Comisión</small><b className="p-mono">− {money(fee)}</b></span>}
-        {result.taxes>0&&<span><small>Impuestos ({taxPercent.toLocaleString('es-AR')} %)</small><b className="p-mono">− {money(result.taxes)}</b></span>}
-        <span className="p-dsaleProfit"><small>Ganancia de esta venta</small>{costMissing?<b>Falta el costo</b>:<b className={`p-mono ${result.profit>=0?'p-pos':'p-neg'}`}>{money(result.profit)} <em>{Math.round(result.margin)} %</em></b>}</span>
+        <span><small>Productos</small><b className="p-mono">− {money(shown.costs[0])}</b></span>
+        {amount(shipping)>0&&<span><small>Envío</small><b className="p-mono">− {money(shown.costs[1])}</b></span>}
+        {fee>0&&<span><small>Comisión</small><b className="p-mono">− {money(shown.costs[2])}</b></span>}
+        {result.taxes>0&&<span><small>Impuestos ({taxPercent.toLocaleString('es-AR')} %)</small><b className="p-mono">− {money(shown.costs[3])}</b></span>}
+        <span className="p-dsaleProfit"><small>Ganancia de esta venta</small>{costMissing?<b>Falta el costo</b>:<b className={`p-mono ${result.profit>=0?'p-pos':'p-neg'}`}>{money(shown.result)} <em>{Math.round(result.margin)} %</em></b>}</span>
       </div>}
 
       <div className="p-dsaleActions">

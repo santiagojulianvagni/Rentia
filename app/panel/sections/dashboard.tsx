@@ -21,9 +21,9 @@ import { type CreativeRow } from '../../../lib/creative-analysis';
 import { creativeActions, creativePeriodText } from '../../../lib/creative-actions';
 import { bestAds } from '../../../lib/best-ads';
 import { alertsNoBaseNote, comparisonBase, previousPeriodName, shareGrowth } from '../../../lib/period-compare';
-import { roundParts } from '../../../lib/rounding';
+import { roundAccount } from '../../../lib/rounding';
 import { compactMoney, emptyTimelinePoint, fillDays, seriesTotal } from '../../../lib/chart-series';
-import { AlertSettingsCard, ShareDialog, ProductAnalyticsRow, TimelinePoint, Dashboard, DashboardMetricKey, DashboardChannel, DashboardLayoutSection, DashboardLayoutConfig, dashboardMetricKeys, dashboardPresets, AccessContext, useT, useMoney, usePreferences, TermHelp, Granularity, timelineGranularity, aggregateTimeline, dashboardMetricLabels, dashboardMetricHelp, Sparkline, RpDelta, dailySeries } from '../shared';
+import { AlertSettingsCard, ShareDialog, ProductAnalyticsRow, TimelinePoint, Dashboard, DashboardMetricKey, DashboardChannel, DashboardLayoutSection, DashboardLayoutConfig, dashboardMetricKeys, dashboardPresets, AccessContext, useT, useMoney, useMoneyUnit, usePreferences, TermHelp, Granularity, timelineGranularity, aggregateTimeline, dashboardMetricLabels, dashboardMetricHelp, Sparkline, RpDelta, dailySeries } from '../shared';
 import CardTable from '../../../components/panel/card-table';
 
 export function DashboardEditor({layout,saving,message,onClose,onSave,onPreview}:{layout:DashboardLayoutConfig;saving:boolean;message:string;onClose:()=>void;onSave:(layout:DashboardLayoutConfig)=>void;onPreview:(layout:DashboardLayoutConfig)=>void}) {
@@ -90,6 +90,7 @@ function adPlatformValues(platform:'google'|'tiktok',source:DashboardMetrics|und
 export function DashboardOverview({connected,dashboard,previousDashboard,days,storeName,periodLabel,layout,savingLayout,onNavigate,onEdit,onLayoutReorder,onPeriodChange,monthGoal,meliOps}:{connected?:Set<PanelChannel>|null;meliOps?:ReturnType<typeof useMeliOps>;dashboard:Dashboard|null;previousDashboard:Dashboard|null;syncing:boolean;days:number;storeName:string;periodLabel:string;layout:DashboardLayoutConfig;savingLayout:boolean;onNavigate:(section:string)=>void;onEdit:()=>void;onLayoutReorder:(layout:DashboardLayoutConfig)=>void;onChartChange:(chart:DashboardLayoutConfig['chart'])=>void;onPeriodChange?:(days:number)=>void;monthGoal?:{result:{breakEven:number|null;elapsed:number;totalDays:number;projectedRevenue:number;month:string}|null;revenue:number}}) {
   const canManage=useContext(AccessContext);
   const money=useMoney();
+  const moneyUnit=useMoneyUnit();
   const t=useT();
   const {language}=usePreferences();
   const [arranging,setArranging]=useState(false);
@@ -238,7 +239,7 @@ export function DashboardOverview({connected,dashboard,previousDashboard,days,st
     {label:'Pérdidas por reembolsos confirmadas',value:metrics.refundLoss||0,text:`− ${money(metrics.refundLoss||0)}`},
   ]:[];
   // Los renglones se redondean para que facturación − costos dé justo la ganancia que se muestra.
-  const roundedCosts=metrics?roundParts(stack.map(row=>row.value),Math.round(metrics.revenue)-Math.round(metrics.profit)):[];
+  const roundedCosts=metrics?roundAccount(metrics.revenue,stack.map(row=>row.value),metrics.profit,moneyUnit()).costs:[];
   let used=0;
   let cardOrder=0;
   return <>

@@ -8,6 +8,8 @@ import { simulatedTaxRate, type TaxSetupView } from '../../lib/tax-setup';
 import RpSelect from './rp-select';
 import { pctShort, TaxActions, TaxConfirmedLine, TaxToggle, useTaxChange, useTaxExample } from './tax-notice';
 import CardTable from './card-table';
+import { roundAccount } from '../../lib/rounding';
+import { useMoneyUnit } from '../../app/panel/shared';
 
 type Channel=ChannelInput&{provider:string;label:string};
 type Scenario={id:string;name:string;channel:string;input:SimulationInput};
@@ -28,6 +30,7 @@ const storeScenarios=(list:Scenario[])=>{try{window.localStorage.setItem(STORAGE
 
 // Simulador de lanzamiento: margen real de un producto nuevo o combo antes de subirlo.
 export default function LaunchSimulator({money}:{money:(value:number)=>string}) {
+  const unit=useMoneyUnit()();
   const [channels,setChannels]=useState<Channel[]|null>(null);
   const [error,setError]=useState(false);
   const [name,setName]=useState('Producto nuevo');
@@ -75,6 +78,7 @@ export default function LaunchSimulator({money}:{money:(value:number)=>string}) 
   const input:SimulationInput={price:number(price),unitCost:number(cost),discount:number(discount),freeShipping,installmentSurcharge:number(surcharge)};
   const ready=input.price>0;
   const result=ready?simulateLaunch(input,rates):null;
+  const shownCosts=result?roundAccount(result.price,result.lines.map(line=>-line.amount),result.profit,unit).costs:[];
   const targetPrice=ready?priceForMargin(number(target)/100,input,rates):null;
   const save=()=>{const next=[{id:String(Math.max(0,...scenarios.map(item=>Number(item.id)||0))+1),name:name.trim()||'Escenario',channel:selected.provider,input},...scenarios];setScenarios(next);storeScenarios(next);};
   const remove=(id:string)=>{const next=scenarios.filter(item=>item.id!==id);setScenarios(next);storeScenarios(next);};
@@ -122,7 +126,7 @@ export default function LaunchSimulator({money}:{money:(value:number)=>string}) 
             <div><small>Máximo a gastar en publicidad por venta</small><b className="p-mono">{money(result.maxCpa)}</b></div>
             <div><small>ROAS de equilibrio</small><b className="p-mono">{result.profit>0?ratio(result.breakEvenRoas):'No deja margen'}</b></div>
           </div>
-          <ul className="p-simLines"><li><span>Precio{input.discount?` con ${input.discount} % de descuento`:''}</span><span className="p-mono">{money(result.price)}</span></li>{result.lines.map(line=>line.key==='taxes'&&taxState?<li key={line.key} className={taxState==='pending'?'p-tax-line':undefined}><span>{taxState==='pending'?<>Impuestos {addTax?`(${pctShort(example)} de ejemplo)`:<span className="p-chip p-a" style={{marginLeft:6}}>Sin cargar</span>}</>:taxState==='zero'?'Impuestos (no pagás por venta)':`Impuestos (${pctShort(taxSetup!.percent)})`}</span><span className="p-mono">{money(line.amount)}</span></li>:<li key={line.key}><span>{line.label}</span><span className="p-mono">{money(line.amount)}</span></li>)}<li className="p-simTotal"><span>Te queda</span><span className="p-mono">{money(result.profit)}</span></li></ul>
+          <ul className="p-simLines"><li><span>Precio{input.discount?` con ${input.discount} % de descuento`:''}</span><span className="p-mono">{money(result.price)}</span></li>{result.lines.map((line,index)=>line.key==='taxes'&&taxState?<li key={line.key} className={taxState==='pending'?'p-tax-line':undefined}><span>{taxState==='pending'?<>Impuestos {addTax?`(${pctShort(example)} de ejemplo)`:<span className="p-chip p-a" style={{marginLeft:6}}>Sin cargar</span>}</>:taxState==='zero'?'Impuestos (no pagás por venta)':`Impuestos (${pctShort(taxSetup!.percent)})`}</span><span className="p-mono">{money(-shownCosts[index]+0)}</span></li>:<li key={line.key}><span>{line.label}</span><span className="p-mono">{money(-shownCosts[index]+0)}</span></li>)}<li className="p-simTotal"><span>Te queda</span><span className="p-mono">{money(result.profit)}</span></li></ul>
           {taxState==='pending'?<div className="p-tax-note">
             <div className="p-note p-warn">No cargaste Ingresos Brutos ni otros impuestos: tu ganancia real es menor. Con {pctShort(example)} te quedan <b>{money(simulateLaunch(input,{...realRates,taxRate:realRates.taxRate+example/100}).profit)}</b> en vez de {money(simulateLaunch(input,realRates).profit)} por venta.</div>
             <TaxToggle on={addTax} onChange={setAddTax} label={`Sumar ${pctShort(example)} de ejemplo a esta simulación`}/>

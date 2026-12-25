@@ -4,13 +4,15 @@ import RpClamp from '../../../components/panel/rp-clamp';
 import { useState } from 'react';
 import { Search, Download } from 'lucide-react';
 import { inCategory } from '../../../lib/categories';
-import { CategorySummary, ProductAnalyticsRow, useMoney, downloadCsv, TermHelp, EmptyData } from '../shared';
+import { CategorySummary, ProductAnalyticsRow, useMoney, useMoneyUnit, downloadCsv, TermHelp, EmptyData } from '../shared';
 import ProductAdProfit from '../../../components/panel/product-ad-profit';
 import { productTotals, type CampaignAdInput } from '../../../lib/ad-allocation';
+import { roundAccount, roundTotals } from '../../../lib/rounding';
 import CardTable from '../../../components/panel/card-table';
 
 export function ProductAnalyticsSection({rows,period,syncing,onSync,adSpend=null,campaigns=[],refundLoss=0}:{rows:ProductAnalyticsRow[];period:string;syncing:boolean;onSync:()=>void;adSpend?:number|null;campaigns?:CampaignAdInput[];refundLoss?:number}) {
   const money=useMoney();
+  const moneyUnit=useMoneyUnit();
   const [query,setQuery]=useState('');
   const [filter,setFilter]=useState<'todos'|'ganancia'|'perdida'|'sin_ventas'>('todos');
   const [category,setCategory]=useState<string|null>(null);
@@ -21,6 +23,7 @@ export function ProductAnalyticsSection({rows,period,syncing,onSync,adSpend=null
   const margin=revenue?profit/revenue*100:0;
   // Con la publicidad: las pérdidas por devoluciones se restan antes de publicidad, igual que en Órdenes.
   const totals=productTotals(rows,adSpend||0,refundLoss),pct=(value:number)=>`${(value*100).toFixed(1).replace('.',',')} %`;
+  const tiles=roundTotals(totals.beforeAds,adSpend||0,moneyUnit());
   const exportRows=()=>downloadCsv(
     `rentia-productos-${period.replace(' ','-')}.csv`,
     ['Producto','SKU','Unidades','Órdenes','Facturación','Costo producto','Envíos','Comisiones','Estado comisión','Impuestos','Costos adicionales','Costos totales','Ganancia','Margen'],
@@ -32,7 +35,7 @@ export function ProductAnalyticsSection({rows,period,syncing,onSync,adSpend=null
     {rows.length?<>
       {/* Con la publicidad del período: facturación, ganancia antes de publicidad, publicidad y ganancia final (antes de gastos fijos). */}
       <div className="p-grid p-g4" style={{marginBottom:16}}>{(adSpend===null?[['Facturación',money(revenue),'',''],['Ganancia antes de publicidad',money(profit),profit<0?'p-neg':'p-pos',''],['Margen antes de publicidad',`${margin.toFixed(1).replace('.',',')}%`,'',''],['Unidades vendidas',units.toLocaleString('es-AR'),'','']]
-        :[['Facturación',money(revenue),'',`${units.toLocaleString('es-AR')} unidades`],['Ganancia antes de publicidad',money(totals.beforeAds),totals.beforeAds<0?'p-neg':'',totals.refunds>0?`margen ${pct(totals.margin)} · incluye ${money(-totals.refunds)} de devoluciones`:`margen ${pct(totals.margin)}`],['Publicidad del período',money(-adSpend),adSpend>0?'p-neg':'','todas las plataformas'],['Ganancia final',money(totals.final),totals.final<0?'p-neg':'',revenue?`margen final ${pct(totals.finalMargin)} · antes de gastos fijos`:'antes de gastos fijos']]).map(([label,value,tone,detail],index)=><div className={`p-card p-kpi p-reveal ${label==='Ganancia final'?(tone?'p-tone-r':'p-hero'):''}`} style={{'--i':index} as React.CSSProperties} key={label}><small>{label}</small><b className={`p-mono ${tone}`}>{value}</b>{detail&&<span className="p-sub" style={{fontSize:11.5}}>{detail}</span>}</div>)}</div>
+        :[['Facturación',money(revenue),'',`${units.toLocaleString('es-AR')} unidades`],['Ganancia antes de publicidad',money(tiles.before),tiles.before<0?'p-neg':'',totals.refunds>0?`margen ${pct(totals.margin)} · incluye ${money(-totals.refunds)} de devoluciones`:`margen ${pct(totals.margin)}`],['Publicidad del período',money(-tiles.minus+0),adSpend>0?'p-neg':'','todas las plataformas'],['Ganancia final',money(tiles.result),tiles.result<0?'p-neg':'',revenue?`margen final ${pct(totals.finalMargin)} · antes de gastos fijos`:'antes de gastos fijos']]).map(([label,value,tone,detail],index)=><div className={`p-card p-kpi p-reveal ${label==='Ganancia final'?(tone?'p-tone-r':'p-hero'):''}`} style={{'--i':index} as React.CSSProperties} key={label}><small>{label}</small><b className={`p-mono ${tone}`}>{value}</b>{detail&&<span className="p-sub" style={{fontSize:11.5}}>{detail}</span>}</div>)}</div>
       {adSpend!==null&&<ProductAdProfit rows={rows} adSpend={adSpend} campaigns={campaigns} refundLoss={totals.refunds} money={value=>money(value)}/>}
       <CategorySummary rows={rows} money={value=>money(value)} selected={category} onSelect={setCategory}/>
       {adSpend!==null&&<div className="p-cardHead" style={{marginTop:6}}><div><span className="p-eyebrowS">POR VARIANTE Y SKU</span><h3>Detalle antes de publicidad</h3></div></div>}
@@ -43,7 +46,7 @@ export function ProductAnalyticsSection({rows,period,syncing,onSync,adSpend=null
           <td className="p-r p-mono">{row.units_sold.toLocaleString('es-AR')}<br/><small className="p-sub">{row.orders.toLocaleString('es-AR')} {row.orders===1?'orden':'órdenes'}</small></td><td className="p-r p-mono">{money(row.revenue,row.currency)}</td>
           <td className="p-r p-mono">{row.effective_cost?money(row.effective_cost,row.currency):<span className="p-chip p-a">Sin costo</span>}</td>
           <td className="p-r p-mono">{row.commission_pending&&row.commission_cost===0?<span className="p-chip p-a">Pendiente</span>:money(row.commission_cost,row.currency)}{row.commission_pending&&row.commission_cost>0?<><br/><small className="p-sub">Parcial</small></>:row.commission_estimated?<><br/><small className="p-sub">Estimada</small></>:null}</td>
-          <td className="p-r p-mono">{money(row.total_costs,row.currency)}</td>
+          <td className="p-r p-mono">{money(roundAccount(row.revenue,[row.total_costs],row.profit,moneyUnit(row.currency)).costs[0],row.currency)}</td>
           <td className={`p-r p-mono ${row.profit<0?'p-neg':'p-pos'}`}>{money(row.profit,row.currency)}</td>
           <td>{row.units_sold?<div className="p-mbar"><span><i style={{width:`${Math.max(0,Math.min(100,row.margin*2))}%`,background:barColor(row.margin)}}/></span>{row.margin.toFixed(1).replace('.',',')}%</div>:'—'}</td>
         </tr>)}{!filtered.length&&<tr><td colSpan={8} className="p-empty">No hay productos para este filtro.</td></tr>}</tbody>

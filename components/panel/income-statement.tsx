@@ -2,9 +2,10 @@
 
 import { useEffect, useState } from 'react';
 import { Download, Printer } from 'lucide-react';
-import { incomeStatement, monthRange, previousMonth, recentMonths, lineShare, type StatementLine, type StatementMetrics } from '../../lib/income-statement';
+import { incomeStatement, roundStatement, monthRange, previousMonth, recentMonths, lineShare, type StatementLine, type StatementMetrics } from '../../lib/income-statement';
 import { argentinaDay } from '../../lib/local-date';
 import RpSelect from './rp-select';
+import { useMoneyUnit } from '../../app/panel/shared';
 import { AdGapAlert, useAdGaps } from './ad-gap-warning';
 import { useAdSpendChange } from './manual-ad-spend';
 import { metricsWithTaxRate, type TaxSetupView } from '../../lib/tax-setup';
@@ -31,6 +32,7 @@ async function getMonth(month:string,today:string):Promise<MonthData|null> {
 // Estado de resultados del mes elegido, comparado con el mes anterior, para el dueño o el contador.
 // loadMonth e initialMonth los usa la demo de la página principal (datos de ejemplo, sin pedir nada al servidor).
 export default function IncomeStatement({money,storeName,loadMonth=getMonth,initialMonth}:{money:(value:number)=>string;storeName:string;loadMonth?:(month:string,today:string)=>Promise<MonthData|null>;initialMonth?:string}) {
+  const unit=useMoneyUnit()();
   const [today]=useState(()=>argentinaDay(new Date().toISOString()));
   const months=recentMonths(today.slice(0,7));
   const [month,setMonth]=useState(initialMonth&&months.includes(initialMonth)?initialMonth:months[0]);
@@ -50,8 +52,10 @@ export default function IncomeStatement({money,storeName,loadMonth=getMonth,init
     return ()=>{cancelled=true;};
   },[month,today,loadMonth,taxVersion]);
   const loading=!state||state.month!==month;
-  const lines=state?.current?incomeStatement(state.current.metrics):[];
-  const previousLines=new Map((state?.previous?incomeStatement(state.previous.metrics):[]).map(line=>[line.key,line.amount]));
+  const rounded=(items:StatementLine[],size=unit)=>roundStatement(items,size);
+  const lines=state?.current?rounded(incomeStatement(state.current.metrics)):[];
+  const amounts=(items:StatementLine[])=>new Map(items.map(line=>[line.key,line.amount]));
+  const previousLines=amounts(state?.previous?rounded(incomeStatement(state.previous.metrics)):[]);
   const revenue=state?.current?.metrics.revenue||0;
   const partial=monthRange(month,today).end===today&&month===today.slice(0,7);
   const title=`Estado de resultados · ${monthLabel(month)}`;
@@ -64,7 +68,7 @@ export default function IncomeStatement({money,storeName,loadMonth=getMonth,init
   const currentMissing=missingAds.includes(month);
   // Impuestos en 0 % sin confirmar: la estimación usa el % de ejemplo sobre la facturación de las órdenes de cada mes.
   const taxSetup=state?.current?.taxSetup||null,taxPending=taxSetup?.status==='pending',est=taxPending&&showEst;
-  const estimated=(data:MonthData|null|undefined)=>data?.taxSetup?incomeStatement(metricsWithTaxRate(data.metrics,data.taxSetup.base,data.taxSetup.current,example)):null;
+  const estimated=(data:MonthData|null|undefined)=>data?.taxSetup?rounded(incomeStatement(metricsWithTaxRate(data.metrics,data.taxSetup.base,data.taxSetup.current,example))):null;
   const currentEstimate=taxPending?estimated(state?.current):null;
   const shownLines=est&&currentEstimate?currentEstimate:lines;
   const shownPrevious=est?new Map((estimated(state?.previous)||[]).map(line=>[line.key,line.amount])):previousLines;
@@ -76,7 +80,9 @@ export default function IncomeStatement({money,storeName,loadMonth=getMonth,init
   function downloadExcel() {
     if(!state?.current)return;
     const rows:Array<Array<string|number>>=[['Concepto','% de facturación',monthLabel(month),monthLabel(previousMonth(month))]];
-    for(const line of lines)rows.push([line.label,taxPending&&line.key==='taxes'?'—':pct(lineShare(line,revenue)),exportAmount(line.key,line.amount),previousLines.has(line.key)?exportAmount(line.key,previousLines.get(line.key)!):'']);
+    // El Excel va siempre en pesos enteros.
+    const sheet=rounded(incomeStatement(state.current.metrics),1),before=amounts(state.previous?rounded(incomeStatement(state.previous.metrics),1):[]);
+    for(const line of sheet)rows.push([line.label,taxPending&&line.key==='taxes'?'—':pct(lineShare(line,revenue)),exportAmount(line.key,line.amount),before.has(line.key)?exportAmount(line.key,before.get(line.key)!):'']);
     rows.push([],['Detalle por canal'],['Canal','Órdenes','Facturación','Costo de productos','Envíos','Comisiones','Impuestos','Margen antes de publicidad']);
     for(const channel of state.current.channels.filter(row=>row.orders>0))rows.push([channel.label,channel.orders,channel.revenue,channel.productCost??'',channel.shipping??'',channel.commissions??'',channel.taxes??'',channel.profitBeforeAds??'']);
     if(state.current.metrics.externalRevenue)rows.push([],['Ventas de otros canales sin costos cargados (no incluidas)','',state.current.metrics.externalRevenue]);

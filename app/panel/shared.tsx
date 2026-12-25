@@ -174,6 +174,15 @@ export function useMoney(){
     return new Intl.NumberFormat(locales[language],{style:'currency',currency:outputCurrency,maximumFractionDigits:displayCurrency==='ARS'?0:2}).format(converted);
   },[displayCurrency,language,rates]);
 }
+// Lo mínimo que se ve de un monto (1 peso, o el equivalente a un centavo si el panel está en dólares o euros), en la
+// moneda de origen. Lo usan los desgloses para que la resta cierre justo en pantalla (lib/rounding.ts).
+export function useMoneyUnit(){
+  const {currency:displayCurrency,rates}=usePreferences();
+  return useMemo(()=>(sourceCurrency='ARS')=>{
+    const step=displayCurrency==='ARS'?1:.01,sourceRate=rates[sourceCurrency.toUpperCase() as DisplayCurrency],targetRate=rates[displayCurrency];
+    return sourceRate&&targetRate?step*targetRate/sourceRate:step;
+  },[displayCurrency,rates]);
+}
 export function analyticsQuery(days:number,range:CustomDateRange|null) { return range?`start=${range.start}&end=${range.end}`:`days=${days}`; }
 export function inclusiveRangeDays(range:CustomDateRange) { return Math.floor((new Date(`${range.end}T00:00:00Z`).getTime()-new Date(`${range.start}T00:00:00Z`).getTime())/(24*60*60*1000))+1; }
 export function previousDateRange(range:CustomDateRange) {
