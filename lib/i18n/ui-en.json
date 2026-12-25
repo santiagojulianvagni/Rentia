@@ -7079,4 +7079,8 @@
 "Línea llena: lo que ganaste. Punteada: lo que viene si seguís igual.":"Solid line: what you earned. Dotted: what’s coming if nothing changes.",
 "Pasá el mouse por el gráfico.":"Hover over the chart.",
 "Tocá el gráfico para ver cada día.":"Tap the chart to see each day.",
-"Ver todo ({0})":"See all ({0})"}
+"Ver todo ({0})":"See all ({0})",
+"Suma {0} de {1} cuentas":"Adds up {0} of {1} accounts",
+"{0} en 30 días":"{0} in 30 days",
+"Ver cuentas":"See accounts",
+"Cuenta en dólares":"Account in dollars"}
