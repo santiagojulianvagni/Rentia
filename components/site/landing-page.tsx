@@ -51,7 +51,7 @@ export default function LandingPage({ lang }: { lang: Lang }) {
     { icon: '/brands/shopify.svg', name: 'Shopify', desc: t.flow.nodes[3], pending: true },
     { icon: '/brands/meta.png', name: 'Meta Ads', desc: t.flow.nodes[2], pending: false },
     { icon: '/brands/google-ads.png', name: 'Google Ads', desc: t.flow.nodes[4], pending: false },
-    { icon: '/brands/tiktok.png', name: 'TikTok Ads', desc: t.flow.nodes[5], pending: true },
+    { icon: '/brands/tiktok.png', name: 'TikTok Ads', desc: t.flow.nodes[5], pending: false },
   ];
   const tn = lang === 'pt' ? 'Tiendanube (Nuvemshop)' : 'Tiendanube';
   const marqueeNames = ['Tiendanube', 'Shopify', ml, 'Meta Ads', 'Google Ads', 'TikTok Ads', 'Product Ads', 'Pago Nube'];

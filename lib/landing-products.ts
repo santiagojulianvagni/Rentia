@@ -76,7 +76,7 @@ export const landingProducts = [
     questions: [
       ['¿Por qué el ROAS de Meta y el total son distintos?', 'Meta atribuye ventas según sus reglas. La referencia total compara la facturación de tu tienda con la inversión. No miden exactamente lo mismo y ninguna relación equivale por sí sola a ganancia.'],
       ['¿Rentia cambia mis campañas?', 'No. Esta sección muestra y compara la información para ayudarte a analizarla; no modifica automáticamente los anuncios ni sus presupuestos.'],
-      ['¿Puedo conectar Google Ads o TikTok hoy?', 'Meta Ads y Product Ads de Mercado Libre ya están disponibles. Google Ads y TikTok Ads se están habilitando: Rentia lee el gasto y los resultados de tus campañas con permiso de lectura y nunca crea, cambia ni borra anuncios.'],
+      ['¿Puedo conectar Google Ads o TikTok hoy?', 'Sí. También Meta Ads y Product Ads de Mercado Libre. Rentia solo lee el gasto y los resultados de tus campañas: nunca crea, cambia ni borra anuncios.'],
     ],
   },
 ] as const;

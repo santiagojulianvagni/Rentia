@@ -62,7 +62,7 @@ export const publicidadPage: FeaturePageData = {
     ['¿Rentia pausa o cambia mis campañas?', 'No. Rentia solo lee la inversión y los resultados: nunca crea, pausa, cambia ni borra anuncios o presupuestos. Las decisiones las tomás vos, en cada plataforma.'],
     ['¿La ganancia por campaña es exacta?', 'Es una estimación: las órdenes de tu tienda no traen la campaña que las generó. Por eso usamos las ventas que la plataforma le atribuye a cada campaña, por tu margen real del canal, menos la inversión. Si una plataforma se atribuye de más, la ganancia estimada también sale de más.'],
     ['¿Por qué el ROAS de Meta no coincide con el de mi tienda?', 'Porque miden cosas distintas. Meta cuenta las ventas que se atribuye con sus reglas; el ROAS total divide todo lo que cobró tu tienda por lo invertido. Rentia muestra las dos lecturas por separado y no las suma.'],
-    ['¿Ya puedo conectar Google Ads y TikTok Ads?', 'Meta Ads y Product Ads de Mercado Libre ya se conectan. Google Ads y TikTok Ads se están habilitando: si en tu panel figuran como «Próximamente», todavía no están disponibles para tu cuenta. Cuando estén, sus campañas aparecen en la misma tabla, con el margen de tu tienda online.'],
+    ['¿Ya puedo conectar Google Ads y TikTok Ads?', 'Sí. Los conectás desde Integraciones, igual que Meta Ads y Product Ads de Mercado Libre. Sus campañas aparecen en la misma tabla, con el margen de tu tienda online.'],
   ],
   more: ['creativos', 'utm-y-campanas', 'productos'],
   close: { title: 'Dejá de pagar campañas que te sacan plata.', text: 'Conectá tu tienda y tus cuentas publicitarias y en minutos ves qué campaña deja y cuál se lleva.' },
