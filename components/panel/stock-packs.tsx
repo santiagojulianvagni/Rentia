@@ -1,10 +1,11 @@
 'use client';
 
 import { useMemo, useState } from 'react';
-import { ArrowRight, Minus, Plus, X } from 'lucide-react';
+import { ArrowRight, Plus, X } from 'lucide-react';
 import RpSelect from './rp-select';
+import Stepper from './stepper';
 import type { StockLink } from '../../lib/inventory-plan';
-import { MAX_COMBO_PARTS, MAX_PACK_UNITS, comboList, makesLoop, mergeLinkedStock, packSuggestions, type PackGroup, type PackReason, type PackRow } from '../../lib/stock-packs';
+import { MAX_COMBO_PARTS, comboList, makesLoop, mergeLinkedStock, packSuggestions, type PackGroup, type PackReason, type PackRow } from '../../lib/stock-packs';
 import { useMoney } from '../../app/panel/shared';
 
 // Inventario · Combos y packs: productos que se venden aparte pero salen del mismo stock. Rentia pregunta
@@ -15,10 +16,6 @@ const REASONS:Record<PackReason,string>={sku:'Mismo SKU',nombre:'Nombre muy pare
 const stockValue=(rows:PackRow[],links:StockLink[])=>mergeLinkedStock(rows,links).reduce((sum,row)=>sum+Math.max(0,Number(row.stock)||0)*Math.max(0,row.effective_cost||0),0);
 const pairKey=(row:number,base:number)=>`${row}:${base}`;
 
-function Stepper({value,onChange,label,disabled}:{value:number;onChange:(value:number)=>void;label:string;disabled?:boolean}) {
-  const set=(next:number)=>onChange(Math.max(1,Math.min(MAX_PACK_UNITS,Math.round(next)||1)));
-  return <span className="p-op-stepper"><button type="button" onClick={()=>set(value-1)} disabled={disabled||value<=1} aria-label="Una unidad menos"><Minus aria-hidden="true"/></button><input inputMode="numeric" value={value} onFocus={event=>event.target.select()} onChange={event=>set(Number(event.target.value.replace(/\D/g,'')))} disabled={disabled} aria-label={label}/><button type="button" onClick={()=>set(value+1)} disabled={disabled} aria-label="Una unidad más"><Plus aria-hidden="true"/></button></span>;
-}
 const Logo=({provider}:{provider:string})=><img className="p-op-packLogo" src={LOGOS[provider]||'/brands/local.svg'} alt=""/>;
 const optionLabel=(row:PackRow)=>`${row.product_name}${row.sku?` · ${row.sku}`:''}${row.provider==='mercadolibre'?' · Mercado Libre':''}`;
 

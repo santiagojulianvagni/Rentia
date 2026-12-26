@@ -7,6 +7,7 @@
 // - Cuándo pedir = cuando el stock llegue al punto de pedido: (stock − punto de pedido) / ritmo días.
 // - Cuánto pedir = ritmo × días que querés cubrir. Si ya pasaste el punto de pedido, se suma lo que
 //   te falta para llegar: ritmo × (llegada + colchón + cobertura) − stock.
+// - Lo que ya está pedido y en camino cuenta como stock para decidir cuándo y cuánto pedir.
 // - Sobrestock: stock para más de 180 días. Lo que sobra = stock − ritmo × 180.
 // - Sin movimiento: tiene stock y no se vendió nada en 30 días.
 
@@ -16,7 +17,9 @@ export const ORDER_SOON_DAYS=15;
 export type InventoryStatus='pedir'|'pronto'|'saludable'|'sobrestock'|'sin_movimiento'|'sin_stock'|'no_controla';
 export type PlanSettings={leadDays:number;safetyDays:number;coverDays:number};
 export const DEFAULT_PLAN:PlanSettings={leadDays:30,safetyDays:7,coverDays:60};
-export type InventoryInput={stock:number|null;unitsSold:number;unitCost:number};
+// incoming: unidades ya pedidas que vienen en camino (cuentan para cuándo y cuánto pedir, no para el stock
+// de hoy). boxSize: de a cuántas unidades viene; lo que se pide se redondea a cajas enteras.
+export type InventoryInput={stock:number|null;unitsSold:number;unitCost:number;incoming?:number;boxSize?:number};
 
 export const INVENTORY_LABELS:Record<InventoryStatus,string>={pedir:'Pedir ya',pronto:'Pedir pronto',saludable:'Saludable',sobrestock:'Sobrestock',sin_movimiento:'Sin movimiento',sin_stock:'Sin stock',no_controla:'No controla stock'};
 
@@ -30,9 +33,11 @@ export function inventoryPlan(row:InventoryInput,settings:PlanSettings=DEFAULT_P
   const days=stock!==null&&rate>0?stock/rate:null;
   const value=(stock??0)*cost;
   const reorderPoint=rate*(lead+safety);
-  const daysToOrder=stock!==null&&rate>0?(stock-reorderPoint)/rate:null;
+  const incoming=Math.max(0,Number(row.incoming)||0),box=Math.max(1,Math.round(Number(row.boxSize)||1));
+  const position=(stock??0)+incoming;
+  const daysToOrder=stock!==null&&rate>0?(position-reorderPoint)/rate:null;
   const late=daysToOrder!==null&&daysToOrder<=0;
-  const orderQty=rate>0?whole(late?rate*(lead+safety+cover)-(stock??0):rate*cover):0;
+  const orderQty=whole((rate>0?whole(late?rate*(lead+safety+cover)-position:rate*cover):0)/box)*box;
   const extraUnits=stock!==null&&days!==null&&days>OVERSTOCK_DAYS?Math.max(0,Math.floor(stock-rate*OVERSTOCK_DAYS)):0;
   let status:InventoryStatus;
   if(stock===null)status='no_controla';
@@ -42,17 +47,18 @@ export function inventoryPlan(row:InventoryInput,settings:PlanSettings=DEFAULT_P
   else if(daysToOrder!==null&&daysToOrder<=ORDER_SOON_DAYS)status='pronto';
   else if(days!==null&&days>OVERSTOCK_DAYS)status='sobrestock';
   else status='saludable';
-  return {stock,cost,rate,days,value,reorderPoint,daysToOrder,orderQty,orderValue:orderQty*cost,extraUnits,extraValue:extraUnits*cost,status};
+  return {stock,cost,rate,days,value,incoming,box,reorderPoint,daysToOrder,orderQty,orderValue:orderQty*cost,extraUnits,extraValue:extraUnits*cost,status};
 }
 
 export type PlannedRow<T>=T&{plan:ReturnType<typeof inventoryPlan>};
 
 // "Pedir ya": se vende y ya pasó el punto de pedido, o se quedó sin stock vendiéndose.
-export const orderNow=(plan:ReturnType<typeof inventoryPlan>)=>plan.status==='pedir'||plan.status==='sin_stock'&&plan.rate>0;
+// Si lo que viene en camino alcanza, ya no hace falta pedir.
+export const orderNow=(plan:ReturnType<typeof inventoryPlan>)=>plan.status==='pedir'||plan.status==='sin_stock'&&plan.rate>0&&(plan.daysToOrder??0)<=0;
 // Número del menú lateral: productos para pedir ya, con la misma regla que la pantalla. paceDays son
 // los días de las ventas que se pasan (el período elegido si no son los últimos 30).
-export function orderNowCount(rows:Array<{stock:number|null;units_sold:number;effective_cost:number}>,paceDays=PACE_DAYS,settings:PlanSettings=DEFAULT_PLAN) {
-  return rows.filter(row=>orderNow(inventoryPlan({stock:row.stock,unitsSold:row.units_sold,unitCost:row.effective_cost},settings,paceDays))).length;
+export function orderNowCount(rows:Array<{stock:number|null;units_sold:number;effective_cost:number;incoming?:number}>,paceDays=PACE_DAYS,settings:PlanSettings=DEFAULT_PLAN) {
+  return rows.filter(row=>orderNow(inventoryPlan({stock:row.stock,unitsSold:row.units_sold,unitCost:row.effective_cost,incoming:row.incoming},settings,paceDays))).length;
 }
 
 // Totales para las tarjetas: valor del stock al costo, plata parada (sin ventas en 30 días), stock

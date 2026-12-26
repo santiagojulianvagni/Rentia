@@ -32,6 +32,7 @@ import { alertKey, buildAlerts, defaultAlertSettings, urgentAlerts, type AlertSe
 import { importPaymentNotices, type ImportRecord } from '../../lib/imports';
 import { orderNowCount, type StockLink } from '../../lib/inventory-plan';
 import { mergeLinkedStock, sharedStockRows } from '../../lib/stock-packs';
+import { incomingByProduct, type Incoming } from '../../lib/stock-orders';
 import { areaForSection, effectivePermissions, type Permissions } from '../../lib/team-permissions';
 import { MeliDispatchSection, dispatchBadge, useMeliOps } from '../../components/panel/meli-dispatch';
 import { campaignMargins, campaignProfits, brandBreakEven, productBreakEvens } from '../../lib/campaign-profit';
@@ -219,6 +220,7 @@ function PanelApp() {
   const [previousDashboard,setPreviousDashboard]=useState<Dashboard|null>(null);
   const [productAnalytics,setProductAnalytics]=useState<ProductAnalyticsRow[]>([]);
   const [stockLinks,setStockLinks]=useState<StockLink[]>([]);
+  const [incomingStock,setIncomingStock]=useState<Incoming[]>([]);
   const [syncing,setSyncing]=useState(false);
   const [syncMessage,setSyncMessage]=useState('');
   const [shipping,setShipping]=useState('');
@@ -330,9 +332,10 @@ function PanelApp() {
   async function loadProductAnalytics(days=30,range=activeRangeRef.current) {
     const response=await fetch(`/api/products/analytics?${analyticsQuery(days,range)}`);
     if (!response.ok) return;
-    const data=await response.json() as {products:ProductAnalyticsRow[];stockLinks?:StockLink[]};
+    const data=await response.json() as {products:ProductAnalyticsRow[];stockLinks?:StockLink[];incoming?:Incoming[]};
     setProductAnalytics(data.products);
     setStockLinks(data.stockLinks||[]);
+    setIncomingStock(data.incoming||[]);
   }
 
   async function loadCostRules() {
@@ -674,10 +677,11 @@ function PanelApp() {
   const metaAccount=dashboard?.ads.connected&&(!permissions||permissions[areaForSection('publicidad')]!=='none')?dashboard.ads.selected:null;
   const businessAlerts=buildAlerts({metrics:alertMetrics(dashboard),previous:alertMetrics(previousDashboard),quality:dashboard?.quality?{completeOrders:dashboard.quality.completeOrders,totalOrders:dashboard.quality.totalOrders}:null,adsConnected:Boolean(dashboard?.ads.connected),metaProblem:metaAccountProblem(metaAccount),syncError:dashboard?.sync?.status==='error',products:sharedStockRows(productAnalytics.filter(row=>!row.rentia_archived),stockLinks),missingCosts:costRows.filter(row=>!row.rentia_archived&&row.effective_cost<=0).length,campaigns:campaignRows,settings:alertSettings,money,cashflow:cashflowAlert,dispatch:meliOps.alert,shippingRuleChange:meliOps.shippingRuleChange,importPayments:importNotices});
   const selectedPeriodDays=customRange?inclusiveRangeDays(customRange):(periodOptions.find(option=>option.label===period)?.days||30);
+  const activeProducts=productAnalytics.filter(row=>!row.rentia_archived),onTheWay=incomingByProduct(activeProducts,stockLinks,incomingStock);
   const navBadges={
     costs:costRows.filter(row=>!row.rentia_archived&&row.effective_cost<=0).length,
     // Misma regla que «Pedir ya» en Inventario (con el ritmo del período elegido y el plan por defecto).
-    inventory:orderNowCount(mergeLinkedStock(productAnalytics.filter(row=>!row.rentia_archived),stockLinks),selectedPeriodDays),
+    inventory:orderNowCount(mergeLinkedStock(activeProducts,stockLinks).map(row=>({...row,incoming:onTheWay.get(row.variant_id)})),selectedPeriodDays),
     actions:urgentAlerts(businessAlerts).filter(alert=>alertReads[alertKey(alert)]!=='dismissed').length,
   };
   const activeLabel=t(sections.find(item=>item.id===active)?.label||'Configuración');
@@ -753,7 +757,7 @@ function PanelApp() {
       :active==='productos'?<ProductAnalyticsSection rows={productAnalytics.filter(row=>!row.rentia_archived)} period={displayPeriod} syncing={syncing} onSync={()=>void runSync()} adSpend={dashboard?dashboard.metrics.totalAdSpend??0:null} campaigns={[...(dashboard?.countedCampaigns?.meta||[]),...(dashboard?.countedCampaigns?.tiktok||[]),...(dashboard?.countedCampaigns?.google||[])].map(campaign=>({name:campaign.name,spend:campaign.spend}))} refundLoss={dashboard?.metrics.refundLoss??0}/>
       :active==='facturas'?<Invoicing canManage={canManage}/>
       :active==='importaciones'?<Imports money={money} canManage={canManage} usdRate={rates.USD||null} onCostApplied={()=>Promise.all([loadDashboard(periodDaysRef.current),costsLoaded?loadProductCosts():undefined])}/>
-      :active==='inventario'?<InventorySection onLinksChange={setStockLinks} rows={productAnalytics.filter(row=>!row.rentia_archived)} period={displayPeriod} periodDays={selectedPeriodDays} syncing={syncing} onSync={()=>void runSync()}/>
+      :active==='inventario'?<InventorySection onLinksChange={setStockLinks} onIncomingChange={setIncomingStock} rows={productAnalytics.filter(row=>!row.rentia_archived)} period={displayPeriod} periodDays={selectedPeriodDays} syncing={syncing} onSync={()=>void runSync()}/>
       :active==='carritos'?<AbandonedCarts query={analyticsQuery(periodOptions.find(option=>option.label===period)?.days||30,customRange)} period={displayPeriod} money={money} tiendanubeConnected={Boolean(tiendanube||connectedSet?.has('shopify'))} onConnect={()=>selectSection('integraciones')}/>
       :active==='lifetime'?<LifetimeValue query={analyticsQuery(periodOptions.find(option=>option.label===period)?.days||30,customRange)} period={displayPeriod} money={money} marginBeforeAds={dashboard?.metrics.revenue?dashboard.metrics.profitBeforeAds/dashboard.metrics.revenue:null} adSpend={dashboard?.metrics.totalAdSpend??dashboard?.metrics.adSpend??0}/>
       :active==='clientes'?<Customers query={analyticsQuery(periodOptions.find(option=>option.label===period)?.days||30,customRange)} period={displayPeriod} money={money}/>

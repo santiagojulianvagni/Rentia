@@ -1,5 +1,8 @@
-import { analyticsWindow, getProductAnalyticsData } from '../db/database';
+import { analyticsWindow, getProductAnalyticsData, listImports } from '../db/database';
 import { listStockLinks } from '../db/inventory-cash';
+import { listStockOrders } from '../db/stock-orders';
+import { argentinaDay } from '../lib/local-date';
+import { incomingUnits } from '../lib/stock-orders';
 import { calculateVariableAdditionalCosts, calculateOrderCosts, type CostRule } from '../lib/cost-engine';
 import {planAnalyticsRange} from './analytics-window';
 import {parseTaxHistory} from '../lib/tax-setup';
@@ -13,6 +16,8 @@ export async function productAnalytics(userId:string,url:URL) {
   const {days,range}=await planAnalyticsRange(userId,url);
   // Packs, combos y publicaciones que salen del stock de otro producto (Inventario). Si falla, sin vínculos.
   const links=listStockLinks(userId).catch(()=>[]);
+  // Unidades ya pedidas que vienen en camino (pedidos e importaciones).
+  const incoming=Promise.all([listStockOrders(userId,true),listImports(userId)]).then(([orders,imports])=>incomingUnits(orders,imports,argentinaDay(new Date().toISOString()))).catch(()=>[]);
   const data=await getProductAnalyticsData(userId,days,range);
   const catalog=data.catalog as unknown as CatalogRow[];
   const settings={shipping_cost_ars:Number(data.settings?.shipping_cost_ars||0),shipping_mode:data.settings?.shipping_mode||'average',commission_percent:Number(data.settings?.commission_percent||0),tax_percent:Number(data.settings?.tax_percent||0),tiendanube_plan_name:data.settings?.tiendanube_plan_name||null,pago_nube_plan_override:data.settings?.pago_nube_plan_override||null,pago_nube_payout_days:data.settings?.pago_nube_payout_days||null,tax_history:parseTaxHistory(data.settings?.tax_history)};
@@ -59,5 +64,5 @@ export async function productAnalytics(userId:string,url:URL) {
     row.sales_per_day=row.units_sold/days;
     row.days_stock=row.stock===null||row.sales_per_day<=0?null:Math.max(0,Number(row.stock))/row.sales_per_day;
   }
-  return {days,products:rows,stockLinks:await links};
+  return {days,products:rows,stockLinks:await links,incoming:await incoming};
 }

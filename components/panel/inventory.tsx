@@ -6,6 +6,8 @@ import RpClamp from './rp-clamp';
 import { DEFAULT_PLAN, INVENTORY_LABELS, OVERSTOCK_DAYS, PACE_DAYS, dayFromToday, importLeadDays, inventoryPlan, inventoryTotals, orderNow, type ImportLead, type InventoryStatus, type PlanSettings, type PlannedRow, type StockLink } from '../../lib/inventory-plan';
 import { mergeLinkedStock, packSuggestions, type LinkedProduct } from '../../lib/stock-packs';
 import StockPacks from './stock-packs';
+import StockOrderBuilder from './stock-order';
+import { incomingByProduct, incomingUnits, type Incoming, type ProductSupplier, type StockOrder } from '../../lib/stock-orders';
 import { stockOrderPayment, type PlannedPayment } from '../../lib/planned-payments';
 import type { ImportRecord } from '../../lib/imports';
 import { AccessContext, EmptyData, downloadCsv, useMoney, type ProductAnalyticsRow } from '../../app/panel/shared';
@@ -29,11 +31,11 @@ function Hint({children}:{children:ReactNode}) { return <span className="p-op-hi
 const getJson=<T,>(url:string)=>fetch(url,{cache:'no-store'}).then(response=>response.ok?response.json() as Promise<T>:null).catch(()=>null);
 const send=(url:string,method:string,body:unknown)=>fetch(url,{method,headers:{'content-type':'application/json'},body:JSON.stringify(body)}).then(response=>response.ok?response.json():Promise.reject(new Error(String(response.status))));
 
-export function InventorySection({rows,periodDays,syncing,onSync,onLinksChange}:{rows:ProductAnalyticsRow[];period:string;periodDays?:number;syncing:boolean;onSync:()=>void;onLinksChange?:(links:StockLink[])=>void}) {
+export function InventorySection({rows,periodDays,syncing,onSync,onLinksChange,onIncomingChange}:{rows:ProductAnalyticsRow[];period:string;periodDays?:number;syncing:boolean;onSync:()=>void;onLinksChange?:(links:StockLink[])=>void;onIncomingChange?:(incoming:Incoming[])=>void}) {
   const money=useMoney();
   const [paceRows,setPaceRows]=useState<ProductAnalyticsRow[]|null>(null);
   const [paceError,setPaceError]=useState(false);
-  const [tab,setTab]=useState<'stock'|'packs'>('stock');
+  const [tab,setTab]=useState<'stock'|'pedido'|'packs'>('stock');
   const [query,setQuery]=useState('');
   const [filter,setFilter]=useState<'todos'|'pedir'|'sobre'|'sinmov'>('todos');
   const [settings,setSettings]=useState<PlanSettings>(DEFAULT_PLAN);
@@ -43,6 +45,9 @@ export function InventorySection({rows,periodDays,syncing,onSync,onLinksChange}:
   const [imports,setImports]=useState<ImportRecord[]>([]);
   const [links,setLinks]=useState<StockLink[]>([]);
   const [payments,setPayments]=useState<PlannedPayment[]>([]);
+  // Armar pedido: proveedor y caja de cada producto, y pedidos en camino.
+  const [suppliers,setSuppliers]=useState<ProductSupplier[]>([]);
+  const [orders,setOrders]=useState<StockOrder[]>([]);
   // Tiempo de llegada sacado de Importaciones (si el producto tiene una importación con fechas).
   const [useImportLead,setUseImportLead]=useState(true);
   const [busy,setBusy]=useState<string|null>(null);
@@ -52,6 +57,7 @@ export function InventorySection({rows,periodDays,syncing,onSync,onLinksChange}:
     try{if(window.localStorage.getItem(IMPORT_LEAD_KEY)==='0')queueMicrotask(()=>{if(!cancelled)setUseImportLead(false);});}catch{/* sin guardado */}
     getJson<{imports?:ImportRecord[]}>('/api/imports').then(body=>{if(!cancelled&&body?.imports)setImports(body.imports);});
     getJson<{links?:StockLink[]}>('/api/products/stock-links').then(body=>{if(!cancelled&&body?.links)setLinks(body.links);});
+    getJson<{orders?:StockOrder[];suppliers?:ProductSupplier[]}>('/api/products/orders').then(body=>{if(cancelled)return;if(body?.orders)setOrders(body.orders);if(body?.suppliers)setSuppliers(body.suppliers);});
     getJson<{payments?:PlannedPayment[]}>('/api/cashflow/planned').then(body=>{if(!cancelled&&body?.payments)setPayments(body.payments);});
     return ()=>{cancelled=true;};
   },[]);
@@ -77,8 +83,12 @@ export function InventorySection({rows,periodDays,syncing,onSync,onLinksChange}:
   // Packs, combos y publicaciones que salen del stock de otro producto: un solo stock, ventas sumadas.
   const merged=useMemo<Linked[]>(()=>mergeLinkedStock(source||[],links),[source,links]);
   const toReview=useMemo(()=>packSuggestions(source||[],links).length,[source,links]);
-  const planned=useMemo<Row[]>(()=>merged.map(row=>({...row,plan:inventoryPlan({stock:row.stock,unitsSold:row.units_sold,unitCost:row.effective_cost},{...settings,leadDays:useImportLead?leads.get(row.variant_id)?.days??settings.leadDays:settings.leadDays},paceDays)})),[merged,settings,paceDays,leads,useImportLead]);
   const today=dayFromToday(0,now);
+  // Lo que ya está pedido y en camino (pedidos e importaciones): cuenta para no volver a pedirlo.
+  const onTheWay=useMemo(()=>incomingByProduct(source||[],links,incomingUnits(orders,imports,today)),[source,links,orders,imports,today]);
+  const boxes=useMemo(()=>new Map(suppliers.map(item=>[item.variantId,item.boxSize])),[suppliers]);
+  const planned=useMemo<Row[]>(()=>merged.map(row=>({...row,plan:inventoryPlan({stock:row.stock,unitsSold:row.units_sold,unitCost:row.effective_cost,incoming:onTheWay.get(row.variant_id),boxSize:boxes.get(row.variant_id)},{...settings,leadDays:useImportLead?leads.get(row.variant_id)?.days??settings.leadDays:settings.leadDays},paceDays)})),[merged,settings,paceDays,leads,useImportLead,onTheWay,boxes]);
+  const lateOrders=orders.filter(order=>!order.receivedAt&&order.expectedAt&&order.expectedAt<today).length;
   const orderDate=(row:Row)=>dayFromToday(Math.max(0,row.plan.daysToOrder??0),now);
   const paymentFor=(variantId:number)=>payments.find(item=>item.variantId===variantId)||null;
   // Un toque: anota el pago del pedido (unidades × costo) en el Cashflow para el día en que se pide.
@@ -135,8 +145,9 @@ export function InventorySection({rows,periodDays,syncing,onSync,onLinksChange}:
     {!rows.length&&!planned.length?<EmptyData syncing={syncing} onSync={onSync}/>
     :!source?<div className="p-empty">Calculando el ritmo de los últimos {PACE_DAYS} días…</div>
     :<>
-      <div className="p-tabs p-op-invTabs" role="group" aria-label="Partes de Inventario">{([['stock','Tu stock'],['packs','Combos y packs']] as const).map(([id,label])=><button type="button" key={id} className={tab===id?'p-on':''} aria-pressed={tab===id} onClick={()=>setTab(id)}>{label}{id==='packs'&&toReview>0&&<span className="p-op-tabCount">{toReview}</span>}</button>)}</div>
-      {tab==='packs'?<StockPacks rows={source} links={links} canManage={canManage} onLinks={next=>{setLinks(next);onLinksChange?.(next);}}/>:<>
+      <div className="p-tabs p-op-invTabs" role="group" aria-label="Partes de Inventario">{([['stock','Tu stock'],['pedido','Armar pedido'],['packs','Combos y packs']] as const).map(([id,label])=><button type="button" key={id} className={tab===id?'p-on':''} aria-pressed={tab===id} onClick={()=>setTab(id)}>{label}{(id==='packs'?toReview:id==='pedido'?lateOrders:0)>0&&<span className="p-op-tabCount">{id==='packs'?toReview:lateOrders}</span>}</button>)}</div>
+      {tab==='packs'?<StockPacks rows={source} links={links} canManage={canManage} onLinks={next=>{setLinks(next);onLinksChange?.(next);}}/>
+      :tab==='pedido'?<StockOrderBuilder rows={planned} suppliers={suppliers} orders={orders} canManage={canManage} settings={settings} onSettings={save} leadFor={leadFor} now={now} onSuppliers={setSuppliers} onOrders={(next,paid)=>{setOrders(next);if(paid)setPayments(paid);onIncomingChange?.(incomingUnits(next,imports,today));}}/>:<>
       {toReview>0&&<div className="p-note p-op-review"><span>Puede haber productos contados dos veces en este valor: packs o publicaciones que salen del mismo stock.</span><button type="button" className="p-btn p-small" onClick={()=>setTab('packs')}>Revisar</button></div>}
       <div className="p-grid p-g4" style={{marginBottom:16}}>
         <div className="p-card p-kpi p-reveal"><small>Valor de tu stock <Hint>Unidades en stock × costo de cada producto.{totals.missingCost?` Hay ${totals.missingCost} ${totals.missingCost===1?'producto':'productos'} con stock y sin costo cargado: no suman.`:''}{toReview?' Puede haber stock contado dos veces: mirá «Combos y packs».':''}</Hint></small><b className="p-mono">{money(totals.value)}</b><span className="p-sub">Al costo · {num(totals.units)} unidades{totals.missingCost?` · ${totals.missingCost} sin costo`:''}</span></div>
@@ -157,7 +168,7 @@ export function InventorySection({rows,periodDays,syncing,onSync,onLinksChange}:
           const plan=row.plan,width=plan.days===null?0:Math.min(100,plan.days/BAR_DAYS*100);
           return <tr key={row.variant_id}>
             <td style={{maxWidth:280}}><RpClamp text={row.product_name}/><br/><small className="p-sub">{row.sku||'Sin SKU'}</small>{row.linkedStock.length>0&&<small className="p-op-linked">{row.linkedStock.length===1?'Suma las ventas de 1 pack o publicación.':`Suma las ventas de ${row.linkedStock.length} packs o publicaciones.`} <button type="button" className="p-linkBtn" onClick={()=>setTab('packs')}>Ver cuáles</button></small>}</td>
-            <td className="p-r p-mono">{plan.stock===null?'—':num(plan.stock)}</td>
+            <td className="p-r p-mono">{plan.stock===null?'—':num(plan.stock)}{plan.incoming>0&&<small className="p-op-way">{`+ ${num(plan.incoming)} en camino`}</small>}</td>
             <td className="p-r p-mono">{plan.rate===0?'0':rateText(plan.rate)}</td>
             <td>{plan.status==='no_controla'?<span className="p-op-small">La tienda no lleva el stock</span>:plan.status==='sin_stock'?<span className="p-op-small">Sin stock</span>:plan.days===null?<span className="p-op-small">No se vendió en {PACE_DAYS} días</span>:
               <div className="p-op-dur" title="Las rayitas marcan 1 mes y 6 meses">
