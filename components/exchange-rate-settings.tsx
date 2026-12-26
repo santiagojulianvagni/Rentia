@@ -6,7 +6,7 @@ import ExchangeRateHistory from './exchange-rate-history';
 import { adjustedRate, asRateType, rateLabels, type LiveRates, type RateSettings, type RateType } from '../lib/exchange-rates';
 
 export const pesoQuote=(value:number|null|undefined)=>value==null?'—':new Intl.NumberFormat('es-AR',{style:'currency',currency:'ARS',minimumFractionDigits:2,maximumFractionDigits:2}).format(value);
-const quoteTime=(value:string|null|undefined)=>value?new Date(value).toLocaleString('es-AR',{timeZone:'America/Argentina/Buenos_Aires',day:'2-digit',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'}):'Fecha no informada';
+const quoteTime=(value:string|null|undefined)=>value?new Date(value).toLocaleString('es-AR',{timeZone:'America/Argentina/Buenos_Aires',day:'2-digit',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}):'Fecha no informada';
 type QuoteResponse={settings:RateSettings;live:LiveRates};
 
 export default function ExchangeRateSettings({onChanged,onRatesChanged}:{onChanged:()=>Promise<unknown>;onRatesChanged:()=>Promise<void>}) {

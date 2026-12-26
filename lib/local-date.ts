@@ -19,3 +19,9 @@ export const argentinaDayStart=(day:string)=>`${day}T03:00:00.000Z`;
 // Lo mismo en SQL (Postgres), para agrupar o filtrar por día o mes argentino.
 export const ARGENTINA_DAY_SQL=(column:string)=>`(CASE WHEN length(${column})<=10 THEN ${column} ELSE to_char((${column}::timestamptz AT TIME ZONE 'UTC') - interval '3 hours','YYYY-MM-DD') END)`;
 export const ARGENTINA_MONTH_SQL=(column:string)=>`left(${ARGENTINA_DAY_SQL(column)},7)`;
+
+// Fecha y hora para mostrar, con reloj de 24 horas: en 'es-AR' sin opciones, las 23:51 salen como
+// "11:51:40", sin decir si es de la mañana o de la noche. Sin timeZone usa la de la persona.
+export function dateTimeLabel(value:string,timeZone?:string) {
+  return new Date(value).toLocaleString('es-AR',{timeZone,day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
+}

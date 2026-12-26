@@ -5,7 +5,7 @@ import type { MeliPostSale } from '../../lib/meli-post-sale';
 import type { PanelChannel } from '../../lib/panel-channels';
 import { type ProductAdsData } from '../../components/product-ads';
 import { createContext, useContext, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { argentinaDay } from '../../lib/local-date';
+import { argentinaDay, dateTimeLabel } from '../../lib/local-date';
 import { Receipt, Ship, Tag, PackageCheck, Repeat, CalendarHeart, ShoppingBasket, Store, CalendarRange, Wallet, ArrowLeftRight, BadgeDollarSign, Boxes, CreditCard, FileChartColumn, LayoutDashboard, Megaphone, PackageSearch, PlugZap, ShieldCheck, ShoppingCart, SlidersHorizontal, Sparkles, Trophy, FileSpreadsheet, Calculator, UsersRound, X, HandCoins, Percent, Gauge, Signpost, type LucideIcon } from 'lucide-react';
 import type { ProductCostRow } from '../../components/product-costs';
 import ThemedSelect from '../../components/themed-select';
@@ -208,9 +208,9 @@ export function automaticSyncLabel(sync:SyncState) {
   if (recovery?.failed) return `${recovery.failed} evento${recovery.failed===1?'':'s'} esperando reintento automático`;
   if (recovery?.pending) return `${recovery.pending} evento${recovery.pending===1?'':'s'} procesándose`;
   if (sync?.webhook_status==='active') return sync.last_webhook_at
-    ? `Tiempo real activo · Último evento: ${new Date(sync.last_webhook_at).toLocaleString('es-AR')}`
+    ? `Tiempo real activo · Último evento: ${dateTimeLabel(sync.last_webhook_at)}`
     : 'Actualización en tiempo real activa';
-  if (sync?.last_completed_at) return `Última revisión: ${new Date(sync.last_completed_at).toLocaleString('es-AR')} · avisos en tiempo real pendientes`;
+  if (sync?.last_completed_at) return `Última revisión: ${dateTimeLabel(sync.last_completed_at)} · avisos en tiempo real pendientes`;
   return 'Preparando la primera importación…';
 }
 

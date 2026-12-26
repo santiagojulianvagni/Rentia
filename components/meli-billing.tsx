@@ -6,10 +6,11 @@ import {useEffect,useRef,useState} from 'react';
 import {ArrowLeft,CheckCircle2,ChevronDown,FileText,RefreshCw,Search,TriangleAlert} from 'lucide-react';
 import {billingCategories,billingCategory,billingErrorMessage,type BillingEntry,type BillingGroup} from '../lib/meli-billing-data';
 import CardTable from './panel/card-table';
+import {dateTimeLabel} from '../lib/local-date';
 
 type Report={connected:boolean;group:BillingGroup;period:string;progress:{pending:boolean;error:string|null;retryAt:number;completedAt:string|null;startedAt:string}|null;leaseExpiresAt:number;totals:{currency:string;direction:string;count:number;amountCents:number}[];entries:BillingEntry[];pagination:{page:number;total:number;pageSize:number}};
 function amount(cents:number,currency:string){return new Intl.NumberFormat('es-AR',{style:'currency',currency,minimumFractionDigits:2}).format(cents/100);}
-function displayDate(value:string|null){return value?new Date(value).toLocaleString('es-AR'):'No informado';}
+function displayDate(value:string|null){return value?dateTimeLabel(value):'No informado';}
 function BillingPagination({page,total,onChange}:{page:number;total:number;onChange:(page:number)=>void}) {
   const pages=Math.max(1,Math.ceil(total/100));
   if(!total)return null;
