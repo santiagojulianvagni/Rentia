@@ -1,5 +1,5 @@
-import {tiendanubeLocations,tiendanubePlaces} from './stock-places';
-import {saveStockLocations} from '../db/stock-places';
+import {orderLocations,tiendanubeLocations,tiendanubePlaces} from './stock-places';
+import {placedLocations,saveStockLocations} from '../db/stock-places';
 import { env } from './env';
 import { archiveProduct, claimSourceCommissionCheck, claimWebhookEvent, countOrdersAwaitingSourceCommission, getKnownPaymentDetails, recordSourceCommissionMiss, disconnectIntegrationByStore, finishReconciliationRun, getIntegrationCredentials, getIntegrationUser, getOrderForCommissionLookup, getOrdersAwaitingSourceCommission, getRetryableWebhookEvents, getSyncStatus, getVariantStoreCosts, markSyncCompleted, markSyncFailed, markSyncStarted, markWebhookEventFailed, markWebhookEventProcessed, markWebhookFailed, markWebhookProcessed, markWebhooksRegistered, registerWebhookEvent, resetSourceCommissionChecks, saveSourceCommission, saveTiendanubePlan, startReconciliationRun, SyncedOrder, SyncedProduct, upsertOrders, upsertProducts } from '../db/database';
 import { decryptToken } from './token-crypto';
@@ -64,14 +64,25 @@ async function fetchCollection(storeId:string,token:string,path:string) {
   return output;
 }
 
-// Nombres de los depósitos de la tienda (Inventario · Depósitos). Es un dato de más: si la tienda no dio ese
-// permiso o falla, el resto de la sincronización sigue igual y la conexión no se toca.
+// Nombres de los depósitos (Inventario · Depósitos). Solo si la tienda tiene stock en más de uno. Es un dato de
+// más: si falla, la sincronización sigue igual y la conexión no se toca. Sin permiso para leer los depósitos,
+// el nombre sale de las últimas ventas, que dicen de cuál salió cada una.
 async function syncLocations(userId:string,storeId:string,token:string) {
   try {
+    const {used,unnamed}=await placedLocations(userId,'tiendanube');
+    if(used<2)return;
     const response=await tiendanubeFetch(storeId,`https://api.tiendanube.com/2025-03/${storeId}/locations`,{headers:apiHeaders(token)});
-    if(!response.ok){await response.body?.cancel();return;}
-    const locations=tiendanubeLocations(await response.json());
-    if(locations.length)await saveStockLocations(userId,'tiendanube',locations);
+    if(response.ok){
+      const locations=tiendanubeLocations(await response.json());
+      if(locations.length)await saveStockLocations(userId,'tiendanube',locations,true);
+      return;
+    }
+    await response.body?.cancel();
+    if(!unnamed)return;
+    const sales=await tiendanubeFetch(storeId,`https://api.tiendanube.com/v1/${storeId}/orders?aggregates=fulfillment_orders&per_page=100`,{headers:apiHeaders(token)});
+    if(!sales.ok){await sales.body?.cancel();return;}
+    const found=orderLocations(await sales.json());
+    if(found.length)await saveStockLocations(userId,'tiendanube',found,false);
   } catch { /* se vuelve a intentar en la próxima sincronización */ }
 }
 

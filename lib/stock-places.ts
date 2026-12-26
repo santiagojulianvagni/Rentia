@@ -40,6 +40,17 @@ export function tiendanubeLocations(value:unknown):StockLocation[] {
   });
 }
 
+// Las ventas dicen de qué depósito salieron: fulfillments[].assigned_location = {location_id,name}.
+export function orderLocations(value:unknown):StockLocation[] {
+  if(!Array.isArray(value))return [];
+  const found=new Map<string,StockLocation>();
+  for(const order of value)for(const list of [record(order).fulfillments,record(order).fulfillment_orders])for(const entry of Array.isArray(list)?list:[]){
+    const place=record(record(entry).assigned_location),id=String(place.location_id??place.id??'').slice(0,100),name=typeof place.name==='string'?place.name.trim().slice(0,120):'';
+    if(id&&name&&!found.has(id))found.set(id,{provider:'tiendanube',id,name,isDefault:false});
+  }
+  return [...found.values()];
+}
+
 // Mercado Libre: /user-products/{id}/stock = {locations:[{type,quantity}]}. meli_facility es Full;
 // selling_address y seller_warehouse, el depósito de quien vende.
 export function meliStockPlaces(value:unknown,ref:string):StockPlace[]|null {

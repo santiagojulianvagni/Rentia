@@ -27,6 +27,8 @@ export function stockDepots<T extends PackRow>(rows:T[],links:StockLink[],locati
   for(const row of rows)if(row.provider!=='mercadolibre'&&row.stock!==null)for(const place of readPlaces(row.stock_places)||[])held.set(place.id,(held.get(place.id)||0)+place.units);
   const main=locations.find(item=>item.isDefault&&(held.has(item.id)||!held.size))?.id??[...held].sort((a,b)=>b[1]-a[1])[0]?.[0];
   const names=new Map(locations.map(item=>[item.id,item.name]));
+  // Sin nombre todavía: «Depósito 2», «Depósito 3»…, siempre en el mismo orden.
+  [...held.keys()].filter(id=>id!==main).sort().forEach((id,index)=>{if(!names.has(id))names.set(id,`Depósito ${index+2}`);});
 
   const base=new Map<number,DepotRow<T>&{refs:Set<string>;sold:number;inFull:boolean}>();
   const add=(entry:{places:Map<string,number>},id:string,units:number)=>entry.places.set(id,(entry.places.get(id)||0)+units);
@@ -56,7 +58,7 @@ export function stockDepots<T extends PackRow>(rows:T[],links:StockLink[],locati
   const result:DepotRow<T>[]=[...base.values()].map(({row,places,sold,inFull})=>{
     const cost=Math.max(0,Number(row.effective_cost)||0),units=[...places.values()].reduce((sum,value)=>sum+value,0),full=places.get(FULL_PLACE)||0;
     for(const [id,count] of places){
-      const depot=depots.get(id)||{id,name:id===FULL_PLACE?'Full de Mercado Libre':id===OWN_PLACE?(held.size>1&&main&&names.get(main)||'Tu depósito'):names.get(id)||'Otro depósito',units:0,value:0,missingCost:0};
+      const depot=depots.get(id)||{id,name:id===FULL_PLACE?'Full de Mercado Libre':id===OWN_PLACE?(held.size>1&&main&&names.get(main)||'Tu depósito'):names.get(id)||'Depósito',units:0,value:0,missingCost:0};
       depot.units+=count;depot.value+=count*cost;if(count>0&&!cost)depot.missingCost++;
       depots.set(id,depot);
     }

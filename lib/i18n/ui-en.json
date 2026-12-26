@@ -7309,4 +7309,5 @@
 "Hoy no hace falta mandar nada a Full.":"No need to send anything to Full today.",
 "Lo que dura en Full se calcula solo con tus ventas de Mercado Libre de los últimos 30 días. Rentia no ve lo que ya está viajando a Full: si mandaste algo hace poco, restalo. Lo que está en Full se suma a lo que figura en tu tienda.":"How long it lasts in Full is based only on your Mercado Libre sales from the last 30 days. Rentia does not see what is already travelling to Full: if you sent something recently, subtract it. What is in Full is added to what your store shows.",
 "{0} en Full":"{0} in Full",
-"Full":"Full"}
+"Full":"Full",
+"Depósito {0}":"Location {0}"}

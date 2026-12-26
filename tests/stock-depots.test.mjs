@@ -77,7 +77,7 @@ test('store locations: names, the main one, and a guess when the main is unknown
   const rows=[store(1,115,3,[{id:'A',units:95},{id:'B',units:20}]),store(2,30,1,[{id:'B',units:30}]),store(3,7),meli(4,9,2,null)];
   const locations=[{provider:'tiendanube',id:'A',name:'Central',isDefault:true},{provider:'tiendanube',id:'B',name:'Local de Palermo',isDefault:false}];
   assert.deepEqual(stockDepots(rows,[],locations).depots.map(depot=>[depot.name,depot.units]),[['Central',95+7+9],['Local de Palermo',50]]);
-  assert.deepEqual(stockDepots(rows,[],[]).depots.map(depot=>[depot.name,depot.units]),[['Tu depósito',95+16],['Otro depósito',50]]);
+  assert.deepEqual(stockDepots(rows,[],[]).depots.map(depot=>[depot.name,depot.units]),[['Tu depósito',95+16],['Depósito 2',50]]);
 });
 
 test('what to send to Full: enough for the days chosen, never more than there is elsewhere',()=>{
@@ -149,10 +149,12 @@ test('Mercado Libre sync: splits Full and own stock, and a failed lookup never s
 test('Tiendanube sync: stock per location and names; no permission for names keeps the store connected',async()=>{
   const {pg,driver}=await createTestDatabase();setDatabase(driver);
   await shop(pg,'tiendanube','123','fixture-token');
-  let allowed=false,levels=true,stock=25;
+  let allowed=false,levels=true,stock=25,sold=[];const asked=[];
   const original=globalThis.fetch;
   globalThis.fetch=async input=>{
-    const path=new URL(String(input)).pathname;
+    const url=new URL(String(input)),path=url.pathname;
+    if(path.endsWith('/locations'))asked.push('locations');
+    if(path.endsWith('/orders')&&url.searchParams.get('per_page')==='100')return json(sold);
     if(path.endsWith('/locations'))return allowed?json([{id:'A',name:{es_AR:'Central'},is_default:true},{id:'B',name:{es_AR:'Local'},is_default:false}]):json({code:401},401);
     if(path.endsWith('/products'))return json([{id:1,name:{es:'Crema'},published:true,variants:[{id:11,price:'10',stock,stock_management:true,...(levels?{inventory_levels:[{location_id:'A',stock:20},{location_id:'B',stock:5}]}:{})},{id:12,price:'10',stock:null,stock_management:false,inventory_levels:[{location_id:'A',stock:null}]}]}]);
     if(path.endsWith('/orders'))return json([]);
@@ -165,10 +167,16 @@ test('Tiendanube sync: stock per location and names; no permission for names kee
     assert.deepEqual(await stored(pg),[{id:'11',stock:25,places:split},{id:'12',stock:null,places:null}]);
     assert.deepEqual(await listStockLocations('s'),[]);
     assert.equal((await pg.query('SELECT status FROM integrations')).rows[0].status,'connected');
+    // Sin permiso: el nombre sale de las ventas (con cualquiera de los dos nombres de campo).
+    sold=[{id:1,fulfillments:[{assigned_location:{location_id:'B',name:'Local viejo'}}]},{id:2,fulfillment_orders:[{assigned_location:{id:'A',name:'Principal'}}]},{id:3,fulfillments:[{}]}];
+    await run();
+    assert.deepEqual((await listStockLocations('s')).map(item=>[item.id,item.name,item.isDefault]),[['B','Local viejo',false],['A','Principal',false]]);
     allowed=true;levels=false;await run();
     assert.deepEqual((await listStockLocations('s')).map(item=>[item.id,item.name,item.isDefault]),[['A','Central',true],['B','Local',false]]);
     assert.deepEqual((await stored(pg))[0].places,split,'si no viene el dato y el stock es el mismo, se conserva');
     stock=30;await run();
     assert.equal((await stored(pg))[0].places,null,'con otro total ya no vale');
+    const before=asked.length;await run();
+    assert.equal(asked.length,before,'con un solo depósito no se pregunta nada');
   }finally{globalThis.fetch=original;}
 });
