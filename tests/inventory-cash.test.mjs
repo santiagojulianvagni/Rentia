@@ -11,7 +11,8 @@ registerHooks({resolve(specifier,context,next){
     throw error;
   }
 }});
-const {importLeadDays,nameSimilarity,stockDuplicates,mergeLinkedStock,inventoryPlan,inventoryTotals,DEFAULT_PLAN}=await import('../lib/inventory-plan.ts');
+const {importLeadDays,nameSimilarity,stockDuplicates,inventoryPlan,inventoryTotals,DEFAULT_PLAN}=await import('../lib/inventory-plan.ts');
+const {mergeLinkedStock}=await import('../lib/stock-packs.ts');
 const {stockOrderPayment,plannedOutflows}=await import('../lib/planned-payments.ts');
 const {weeklySchedule}=await import('../lib/cashflow.ts');
 const {setDatabase}=await import('../db/client.ts');
@@ -61,7 +62,7 @@ test('a confirmed link counts the stock once and adds Mercado Libre sales to the
   const rows=[row(1,'tiendanube','Desodorante corporal Deos™','DEOS-120',100,30,7000),row(3,'mercadolibre','Deos Pastillas',null,100,30,7000),row(9,'tiendanube','Otro','X',10,0,1000)];
   const merged=mergeLinkedStock(rows,[{meliVariantId:3,storeVariantId:1,same:true}]);
   assert.deepEqual(merged.map(item=>[item.variant_id,item.units_sold]),[[1,60],[9,0]]);
-  assert.deepEqual(merged[0].linkedMeli,[{variantId:3,name:'Deos Pastillas'}]);
+  assert.deepEqual(merged[0].linkedStock,[{variantId:3,name:'Deos Pastillas',provider:'mercadolibre',units:1}]);
   const planned=merged.map(item=>({...item,plan:inventoryPlan({stock:item.stock,unitsSold:item.units_sold,unitCost:item.effective_cost})}));
   // 100 u. × 7.000 una sola vez (no 1.400.000) y el ritmo es 2 por día (60 en 30 días): te alcanza para 50 días.
   assert.equal(inventoryTotals(planned).value,100*7000+10*1000);
@@ -114,16 +115,27 @@ test('planned payments and stock links are saved per store',async()=>{
   assert.equal(await store.deletePlannedPayment('v',saved.id),false,'otra tienda no lo puede borrar');
   assert.equal(await store.deletePlannedPayment('u',saved.id),true);
   assert.deepEqual(await store.listPlannedPayments('u'),[]);
-  // Vínculos: solo publicación de Mercado Libre + producto de la tienda, los dos de la misma cuenta.
-  assert.equal(await store.stockPairBelongsToUser('u',ml,tn),true);
-  assert.equal(await store.stockPairBelongsToUser('u',tn,ml),false);
-  assert.equal(await store.stockPairBelongsToUser('u',otherStore,tn),false);
-  await store.saveStockLink('u',{meliVariantId:ml,storeVariantId:tn,same:false});
-  await store.saveStockLink('u',{meliVariantId:ml,storeVariantId:tn,same:true});
-  assert.deepEqual(await store.listStockLinks('u'),[{meliVariantId:ml,storeVariantId:tn,same:true}]);
+  // Vínculos: los productos tienen que ser de la misma cuenta.
+  const pack=await variant('u','tiendanube','2');
+  assert.equal(await store.variantsBelongToUser('u',[ml,tn,tn]),true);
+  assert.equal(await store.variantsBelongToUser('u',[otherStore,tn]),false);
+  assert.equal(await store.variantsBelongToUser('u',[]),false);
+  await store.saveStockLinks('u',[{meliVariantId:ml,storeVariantId:tn,same:false}]);
+  await store.saveStockLinks('u',[{meliVariantId:ml,storeVariantId:tn,same:true,units:4}]);
+  assert.deepEqual(await store.listStockLinks('u'),[{meliVariantId:ml,storeVariantId:tn,same:true,units:4}]);
   assert.deepEqual(await store.listStockLinks('v'),[]);
+  // Un combo se reemplaza entero; las respuestas "son distintos" quedan.
+  await store.saveStockLinks('u',[{meliVariantId:pack,storeVariantId:ml,same:false}]);
+  await store.saveComboParts('u',pack,[{variantId:tn,units:2}]);
+  await store.saveComboParts('u',pack,[{variantId:tn,units:3}]);
+  assert.deepEqual((await store.listStockLinks('u')).filter(link=>link.meliVariantId===pack).map(link=>[link.storeVariantId,link.same,link.units]).sort((x,y)=>x[0]-y[0]),[[tn,true,3],[ml,false,1]].sort((x,y)=>x[0]-y[0]));
+  await store.saveComboParts('u',pack,[]);
+  assert.deepEqual((await store.listStockLinks('u')).filter(link=>link.meliVariantId===pack&&link.same),[]);
+  // Fuera de rango no entra nada (todas juntas o ninguna).
+  await assert.rejects(store.saveStockLinks('u',[{meliVariantId:pack,storeVariantId:tn,same:true,units:2},{meliVariantId:pack,storeVariantId:ml,same:true,units:0}]));
+  assert.deepEqual((await store.listStockLinks('u')).filter(link=>link.meliVariantId===pack&&link.same),[]);
   assert.equal(await store.deleteStockLink('u',ml,tn),true);
-  assert.deepEqual(await store.listStockLinks('u'),[]);
+  assert.deepEqual((await store.listStockLinks('u')).filter(link=>link.meliVariantId===ml),[]);
 });
 
 test('stock duplicates: same result as comparing every pair, and fast with big catalogs',()=>{

@@ -5,6 +5,7 @@ import { cashflow, type CashflowRule } from '../lib/cashflow';
 import { dashboardPayload } from './dashboard-payload';
 import { planAnalyticsRange } from './analytics-window';
 import { productAnalytics } from './product-analytics';
+import { sharedStockRows } from '../lib/stock-packs';
 
 // Resumen en texto de los números de una tienda para Renti con IA. Usa los mismos cálculos que el
 // panel (dashboard, productos, campañas y cashflow), así Renti nunca dice algo distinto de lo que
@@ -140,7 +141,7 @@ export async function storeSnapshot(userId:string,now=new Date()) {
     periodBlock('Los 7 días anteriores',prevWeekStart,prevWeekEnd,prevWeek),
     channelBlock(current),
     campaignBlock(campaigns,{breakEven:brand.breakEven,roas:brand.roas}),
-    productBlock(products.products as unknown as ProductRow[]),
+    productBlock(sharedStockRows(products.products,products.stockLinks) as unknown as ProductRow[]),
     cashflowBlock(flow),
   ].filter(Boolean).join('\n\n');
 }

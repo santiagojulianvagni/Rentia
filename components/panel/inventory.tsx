@@ -3,7 +3,9 @@
 import { useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { AlertTriangle, Download, Info, Lightbulb, Search } from 'lucide-react';
 import RpClamp from './rp-clamp';
-import { DEFAULT_PLAN, INVENTORY_LABELS, OVERSTOCK_DAYS, PACE_DAYS, dayFromToday, importLeadDays, inventoryPlan, inventoryTotals, mergeLinkedStock, orderNow, stockDuplicates, type ImportLead, type InventoryStatus, type PlanSettings, type PlannedRow, type StockLink } from '../../lib/inventory-plan';
+import { DEFAULT_PLAN, INVENTORY_LABELS, OVERSTOCK_DAYS, PACE_DAYS, dayFromToday, importLeadDays, inventoryPlan, inventoryTotals, orderNow, type ImportLead, type InventoryStatus, type PlanSettings, type PlannedRow, type StockLink } from '../../lib/inventory-plan';
+import { mergeLinkedStock, packSuggestions, type LinkedProduct } from '../../lib/stock-packs';
+import StockPacks from './stock-packs';
 import { stockOrderPayment, type PlannedPayment } from '../../lib/planned-payments';
 import type { ImportRecord } from '../../lib/imports';
 import { AccessContext, EmptyData, downloadCsv, useMoney, type ProductAnalyticsRow } from '../../app/panel/shared';
@@ -12,7 +14,7 @@ import '../../app/panel/area-operacion.css';
 // Inventario: cuánta plata tenés en stock, cuánta está parada, qué sobra y cuándo y cuánto pedir.
 // El ritmo de venta se calcula siempre con los últimos 30 días (se piden aparte), así el estado no
 // cambia de un día para el otro si elegís "7 días" arriba.
-type Linked=ProductAnalyticsRow&{linkedMeli:Array<{variantId:number;name:string}>};
+type Linked=ProductAnalyticsRow&{linkedStock:LinkedProduct[]};
 type Row=PlannedRow<Linked>;
 const STATUS_CHIP:Record<InventoryStatus,string>={pedir:'p-r',pronto:'p-a',saludable:'p-g',sobrestock:'p-a',sin_movimiento:'p-r',sin_stock:'p-r',no_controla:'p-n'};
 const STATUS_COLOR:Record<InventoryStatus,string>={pedir:'#ff6678',pronto:'#f5c451',saludable:'#32d583',sobrestock:'#f5c451',sin_movimiento:'#ff6678',sin_stock:'#ff6678',no_controla:'#16283a'};
@@ -27,10 +29,11 @@ function Hint({children}:{children:ReactNode}) { return <span className="p-op-hi
 const getJson=<T,>(url:string)=>fetch(url,{cache:'no-store'}).then(response=>response.ok?response.json() as Promise<T>:null).catch(()=>null);
 const send=(url:string,method:string,body:unknown)=>fetch(url,{method,headers:{'content-type':'application/json'},body:JSON.stringify(body)}).then(response=>response.ok?response.json():Promise.reject(new Error(String(response.status))));
 
-export function InventorySection({rows,periodDays,syncing,onSync}:{rows:ProductAnalyticsRow[];period:string;periodDays?:number;syncing:boolean;onSync:()=>void}) {
+export function InventorySection({rows,periodDays,syncing,onSync,onLinksChange}:{rows:ProductAnalyticsRow[];period:string;periodDays?:number;syncing:boolean;onSync:()=>void;onLinksChange?:(links:StockLink[])=>void}) {
   const money=useMoney();
   const [paceRows,setPaceRows]=useState<ProductAnalyticsRow[]|null>(null);
   const [paceError,setPaceError]=useState(false);
+  const [tab,setTab]=useState<'stock'|'packs'>('stock');
   const [query,setQuery]=useState('');
   const [filter,setFilter]=useState<'todos'|'pedir'|'sobre'|'sinmov'>('todos');
   const [settings,setSettings]=useState<PlanSettings>(DEFAULT_PLAN);
@@ -71,9 +74,9 @@ export function InventorySection({rows,periodDays,syncing,onSync}:{rows:ProductA
   // Lo que tardó la última importación de cada producto (de Importaciones).
   const leads=useMemo(()=>{const map=new Map<number,ImportLead>();if(imports.length)for(const row of source||[]){const lead=importLeadDays(imports,row.variant_id);if(lead)map.set(row.variant_id,lead);}return map;},[imports,source]);
   const leadFor=(variantId:number)=>useImportLead?leads.get(variantId)?.days??settings.leadDays:settings.leadDays;
-  // Publicaciones de Mercado Libre vinculadas a un producto de la tienda: un solo stock, ventas sumadas.
+  // Packs, combos y publicaciones que salen del stock de otro producto: un solo stock, ventas sumadas.
   const merged=useMemo<Linked[]>(()=>mergeLinkedStock(source||[],links),[source,links]);
-  const duplicates=useMemo(()=>stockDuplicates(source||[],links),[source,links]);
+  const toReview=useMemo(()=>packSuggestions(source||[],links).length,[source,links]);
   const planned=useMemo<Row[]>(()=>merged.map(row=>({...row,plan:inventoryPlan({stock:row.stock,unitsSold:row.units_sold,unitCost:row.effective_cost},{...settings,leadDays:useImportLead?leads.get(row.variant_id)?.days??settings.leadDays:settings.leadDays},paceDays)})),[merged,settings,paceDays,leads,useImportLead]);
   const today=dayFromToday(0,now);
   const orderDate=(row:Row)=>dayFromToday(Math.max(0,row.plan.daysToOrder??0),now);
@@ -91,16 +94,6 @@ export function InventorySection({rows,periodDays,syncing,onSync}:{rows:ProductA
     setBusy(`pago:${payment.variantId}`);setFailed(null);
     try{await send('/api/cashflow/planned','DELETE',{id:payment.id});setPayments(list=>list.filter(item=>item.id!==payment.id));}
     catch{setFailed(`pago:${payment.variantId}`);}
-    finally{setBusy(null);}
-  }
-  // Respuesta a "¿es el mismo stock?" (sí: se cuenta una vez; no: no se vuelve a preguntar) o desvincular.
-  async function answerLink(meliVariantId:number,storeVariantId:number,same:boolean|null) {
-    const key=`link:${meliVariantId}:${storeVariantId}`;
-    setBusy(key);setFailed(null);
-    try{
-      if(same===null){await send('/api/products/stock-links','DELETE',{meliVariantId,storeVariantId});setLinks(list=>list.filter(link=>!(link.meliVariantId===meliVariantId&&link.storeVariantId===storeVariantId)));}
-      else{await send('/api/products/stock-links','POST',{meliVariantId,storeVariantId,same});setLinks(list=>[...list.filter(link=>!(link.meliVariantId===meliVariantId&&link.storeVariantId===storeVariantId)),{meliVariantId,storeVariantId,same}]);}
-    }catch{setFailed(key);}
     finally{setBusy(null);}
   }
   // Botón o estado de "Anotar el pago en el Cashflow" para un producto.
@@ -142,8 +135,11 @@ export function InventorySection({rows,periodDays,syncing,onSync}:{rows:ProductA
     {!rows.length&&!planned.length?<EmptyData syncing={syncing} onSync={onSync}/>
     :!source?<div className="p-empty">Calculando el ritmo de los últimos {PACE_DAYS} días…</div>
     :<>
+      <div className="p-tabs p-op-invTabs" role="group" aria-label="Partes de Inventario">{([['stock','Tu stock'],['packs','Combos y packs']] as const).map(([id,label])=><button type="button" key={id} className={tab===id?'p-on':''} aria-pressed={tab===id} onClick={()=>setTab(id)}>{label}{id==='packs'&&toReview>0&&<span className="p-op-tabCount">{toReview}</span>}</button>)}</div>
+      {tab==='packs'?<StockPacks rows={source} links={links} canManage={canManage} onLinks={next=>{setLinks(next);onLinksChange?.(next);}}/>:<>
+      {toReview>0&&<div className="p-note p-op-review"><span>Puede haber productos contados dos veces en este valor: packs o publicaciones que salen del mismo stock.</span><button type="button" className="p-btn p-small" onClick={()=>setTab('packs')}>Revisar</button></div>}
       <div className="p-grid p-g4" style={{marginBottom:16}}>
-        <div className="p-card p-kpi p-reveal"><small>Valor de tu stock <Hint>Unidades en stock × costo de cada producto.{totals.missingCost?` Hay ${totals.missingCost} ${totals.missingCost===1?'producto':'productos'} con stock y sin costo cargado: no suman.`:''}{duplicates.length?' Puede haber stock contado dos veces entre Mercado Libre y tu tienda: mirá «Plata parada».':''}</Hint></small><b className="p-mono">{money(totals.value)}</b><span className="p-sub">Al costo · {num(totals.units)} unidades{totals.missingCost?` · ${totals.missingCost} sin costo`:''}</span></div>
+        <div className="p-card p-kpi p-reveal"><small>Valor de tu stock <Hint>Unidades en stock × costo de cada producto.{totals.missingCost?` Hay ${totals.missingCost} ${totals.missingCost===1?'producto':'productos'} con stock y sin costo cargado: no suman.`:''}{toReview?' Puede haber stock contado dos veces: mirá «Combos y packs».':''}</Hint></small><b className="p-mono">{money(totals.value)}</b><span className="p-sub">Al costo · {num(totals.units)} unidades{totals.missingCost?` · ${totals.missingCost} sin costo`:''}</span></div>
         <div className={`p-card p-kpi p-reveal ${totals.deadValue?'p-tone-r':''}`}><small>Plata parada</small><b className="p-mono">{money(totals.deadValue)}</b><span className="p-sub">{totals.dead.length?`${totals.dead.length} ${totals.dead.length===1?'producto':'productos'} sin ventas en ${PACE_DAYS} días · ${Math.round(totals.deadShare*100)} % de tu stock`:`Todo lo que tenés se vendió en los últimos ${PACE_DAYS} días`}</span></div>
         <div className={`p-card p-kpi p-reveal ${totals.extraValue?'p-tone-a':''}`}><small>Stock de más</small><b className="p-mono">{money(totals.extraValue)}</b><span className="p-sub">{totals.extra.length?`${totals.extra.length} ${totals.extra.length===1?'producto':'productos'} con stock para más de 6 meses`:'Ningún producto con stock para más de 6 meses'}</span></div>
         <div className="p-card p-kpi p-reveal p-hero"><small>Próximo pedido</small><b className="p-mono" style={{fontSize:22}}>{totals.next?(totals.next.plan.daysToOrder!<=0?'Hoy':dayText(dayFromToday(totals.next.plan.daysToOrder!,now))):'—'}</b><span className="p-sub">{totals.next?`${totals.next.product_name} · ${num(totals.next.plan.orderQty)} u.`:'Ningún producto se vendió en 30 días'}</span></div>
@@ -160,7 +156,7 @@ export function InventorySection({rows,periodDays,syncing,onSync}:{rows:ProductA
         <tbody>{shown.map(row=>{
           const plan=row.plan,width=plan.days===null?0:Math.min(100,plan.days/BAR_DAYS*100);
           return <tr key={row.variant_id}>
-            <td style={{maxWidth:280}}><RpClamp text={row.product_name}/><br/><small className="p-sub">{row.sku||'Sin SKU'}</small>{row.linkedMeli.map(item=><small key={item.variantId} className="p-op-linked">Mismo stock que «{item.name}» de Mercado Libre: sus ventas suman al ritmo.{canManage&&<> <button type="button" className="p-linkBtn" disabled={busy===`link:${item.variantId}:${row.variant_id}`} onClick={()=>answerLink(item.variantId,row.variant_id,null)}>Desvincular</button></>}</small>)}</td>
+            <td style={{maxWidth:280}}><RpClamp text={row.product_name}/><br/><small className="p-sub">{row.sku||'Sin SKU'}</small>{row.linkedStock.length>0&&<small className="p-op-linked">{row.linkedStock.length===1?'Suma las ventas de 1 pack o publicación.':`Suma las ventas de ${row.linkedStock.length} packs o publicaciones.`} <button type="button" className="p-linkBtn" onClick={()=>setTab('packs')}>Ver cuáles</button></small>}</td>
             <td className="p-r p-mono">{plan.stock===null?'—':num(plan.stock)}</td>
             <td className="p-r p-mono">{plan.rate===0?'0':rateText(plan.rate)}</td>
             <td>{plan.status==='no_controla'?<span className="p-op-small">La tienda no lleva el stock</span>:plan.status==='sin_stock'?<span className="p-op-small">Sin stock</span>:plan.days===null?<span className="p-op-small">No se vendió en {PACE_DAYS} días</span>:
@@ -186,11 +182,6 @@ export function InventorySection({rows,periodDays,syncing,onSync}:{rows:ProductA
             <small>{num(row.plan.stock||0)} u. × {row.plan.cost?money(row.plan.cost):'sin costo cargado'}</small>
           </div>):<p className="p-op-small">No tenés productos parados: todo lo que tiene stock se vendió en los últimos {PACE_DAYS} días.</p>}
           {totals.dead.length>8&&<p className="p-op-small">Y {totals.dead.length-8} más en la tabla (filtro «Sin movimiento»).</p>}
-          {duplicates.length>0&&<div className="p-op-ideas">{duplicates.slice(0,3).map(item=>{const key=`link:${item.meli.variant_id}:${item.store.variant_id}`;return <div className="p-op-idea p-op-dup" key={key}><AlertTriangle aria-hidden="true" style={{color:'var(--amber)'}}/><div>
-            <span>¿«{item.meli.product_name}» de Mercado Libre es el mismo producto que «{item.store.product_name}» de tu tienda? {item.reason==='sku'?'Tienen el mismo SKU.':'Tienen un nombre muy parecido.'} Si es así, ese stock se está contando dos veces.</span>
-            {canManage?<div className="p-op-dupActions"><button type="button" className="p-btn p-small" disabled={busy===key} onClick={()=>answerLink(item.meli.variant_id,item.store.variant_id,true)}>Sí, es el mismo</button><button type="button" className="p-btn p-small p-ghost" disabled={busy===key} onClick={()=>answerLink(item.meli.variant_id,item.store.variant_id,false)}>No, son distintos</button>{failed===key&&<small className="p-op-payError" role="alert">No se pudo guardar. Probá de nuevo.</small>}</div>
-            :<small className="p-sub">Lo puede vincular el dueño o un administrador de la tienda.</small>}
-          </div></div>;})}{duplicates.length>3&&<p className="p-op-small" style={{margin:0}}>Y {duplicates.length-3} más para revisar.</p>}</div>}
           {totals.dead.length>0&&<div className="p-op-ideas">
             {best&&<div className="p-op-idea"><Lightbulb aria-hidden="true"/><span>Armá combos con «{best.product_name}», que es lo que más se vende ({rateText(best.plan.rate)} por día). Ejemplo: «{best.product_name}» + «{totals.dead[0].product_name}».</span></div>}
             <div className="p-op-idea"><Lightbulb aria-hidden="true"/><span>Liquidá con descuento lo que más plata tiene parada: aunque ganes poco, recuperás plata que hoy no trabaja.</span></div>
@@ -234,6 +225,7 @@ export function InventorySection({rows,periodDays,syncing,onSync}:{rows:ProductA
           </>}
         </div>
       </div>
+      </>}
     </>}
   </>;
 }

@@ -106,7 +106,9 @@ export function importLeadDays(imports:LeadImport[],variantId:number):ImportLead
 // pueden ser lo mismo (mismo SKU, o un nombre muy parecido) y que tienen stock los dos.
 // "Muy parecido": de las palabras del nombre más corto (sin acentos ni palabras como "de", "con",
 // "para"), al menos el 80 % está en el otro, y son 2 palabras o más.
-export type StockLink={meliVariantId:number;storeVariantId:number;same:boolean};
+// Un vínculo guardado: meliVariantId es lo que se vende (publicación, pack o combo) y storeVariantId, el
+// producto del que sale; units, cuántas unidades usa (sin dato, 1). Las cuentas están en lib/stock-packs.
+export type StockLink={meliVariantId:number;storeVariantId:number;same:boolean;units?:number};
 // Respuestas guardadas por tienda como máximo (se cargan todas en cada visita a Inventario).
 export const MAX_STOCK_LINKS=2000;
 type StockRow={variant_id:number;provider:string;sku:string|null;product_name:string;stock:number|null;units_sold:number};
@@ -156,26 +158,4 @@ export function stockDuplicates<T extends StockRow>(rows:T[],links:StockLink[]):
     if(best)result.push({meli,store:stores[best.index],reason:best.reason});
   }
   return result;
-}
-
-// Con el vínculo confirmado ("es el mismo stock"): la publicación de Mercado Libre deja de contarse
-// aparte (su stock es el mismo que el de la tienda) y sus ventas se suman al ritmo del producto de la
-// tienda, porque las dos ventas salen del mismo stock.
-export function mergeLinkedStock<T extends StockRow>(rows:T[],links:StockLink[]) {
-  const byId=new Map(rows.map(row=>[row.variant_id,row]));
-  const merged=new Map<number,{units:number;names:Array<{variantId:number;name:string}>}>();
-  const hidden=new Set<number>();
-  for(const link of links){
-    if(!link.same||hidden.has(link.meliVariantId))continue;
-    const meli=byId.get(link.meliVariantId),store=byId.get(link.storeVariantId);
-    if(!meli||!store||meli.provider!=='mercadolibre'||store.provider==='mercadolibre')continue;
-    hidden.add(meli.variant_id);
-    const entry=merged.get(store.variant_id)||{units:0,names:[]};
-    entry.units+=Math.max(0,Number(meli.units_sold)||0);entry.names.push({variantId:meli.variant_id,name:meli.product_name});
-    merged.set(store.variant_id,entry);
-  }
-  return rows.filter(row=>!hidden.has(row.variant_id)).map(row=>{
-    const entry=merged.get(row.variant_id);
-    return entry?{...row,units_sold:row.units_sold+entry.units,linkedMeli:entry.names}:{...row,linkedMeli:[] as Array<{variantId:number;name:string}>};
-  });
 }

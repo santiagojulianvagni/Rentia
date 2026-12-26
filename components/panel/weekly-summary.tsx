@@ -6,6 +6,8 @@ import RpChart from './rp-chart';
 import ShareDialog, { type ShareContent } from './share-card';
 import { achievements } from '../../lib/achievements';
 import { buildAlerts, type AlertSettings } from '../../lib/alerts';
+import type { StockLink } from '../../lib/inventory-plan';
+import { sharedStockRows } from '../../lib/stock-packs';
 import { campaignMargins, campaignProfits, type MeliCampaignInput, type MetaCampaignInput, type TiktokCampaignInput, type GoogleAdsCampaignInput } from '../../lib/campaign-profit';
 import { recordAchievements, type SalesDay } from '../../lib/records';
 import { comparisonBase, relativeChange, shareGrowth, type ComparisonBase, type PeriodChange } from '../../lib/period-compare';
@@ -17,7 +19,7 @@ import type { TaxSetupView } from '../../lib/tax-setup';
 
 type WeekMetrics={revenue:number;totalRevenue:number;profit:number;profitBeforeAds:number;margin:number;marginBeforeFixed?:number;orders:number;totalOrders:number;totalAdSpend?:number;adSpend:number;reportedRoas:number;totalAov:number;adSpendComparable:boolean;meliAdsComparable?:boolean;tiktokAdsComparable?:boolean;googleAdsComparable?:boolean};
 type WeekDashboard={metrics:WeekMetrics;timeline:Array<{date:string;storeRevenue:number;externalRevenue:number;profit:number;adsDeducted?:number;fixedCosts?:number}>;channels:Array<{provider:string;revenue:number;orders:number;completeOrders:number;profit:number|null;profitBeforeAds?:number|null}>;quality:{completeOrders:number;totalOrders:number};ads:{connected:boolean};meliAds?:{connected:boolean;campaigns:MeliCampaignInput[]};tiktokAds?:{connected:boolean;campaigns:TiktokCampaignInput[]};googleAds?:{connected:boolean;campaigns:GoogleAdsCampaignInput[]};sync:{status:string}|null};
-type WeekProduct={product_name:string;units_sold:number;profit:number;stock:number|null;days_stock:number|null;rentia_archived:number;image_url:string|null;provider:string;external_product_id:string};
+type WeekProduct={variant_id:number;sales_per_day:number;product_name:string;units_sold:number;profit:number;stock:number|null;days_stock:number|null;rentia_archived:number;image_url:string|null;provider:string;external_product_id:string};
 type Week={start:string;end:string};
 
 const DAY=24*60*60*1000;
@@ -65,7 +67,7 @@ export default function WeeklySummary({money,storeName,settings,onNavigate}:{mon
   const [offset,setOffset]=useState(0);
   const week=useMemo(()=>completedWeek(offset),[offset]);
   const previousWeek=useMemo(()=>completedWeek(offset+1),[offset]);
-  const [data,setData]=useState<{current:WeekDashboard|null;previous:WeekDashboard|null;products:WeekProduct[];meta:MetaCampaignInput[]}|null>(null);
+  const [data,setData]=useState<{current:WeekDashboard|null;previous:WeekDashboard|null;products:WeekProduct[];stockLinks:StockLink[];meta:MetaCampaignInput[]}|null>(null);
   const [error,setError]=useState(false);
   const [share,setShare]=useState<ShareContent|null>(null);
   // Historial completo para récords y rachas: se pide una sola vez.
@@ -76,12 +78,12 @@ export default function WeeklySummary({money,storeName,settings,onNavigate}:{mon
     let cancelled=false;
     const query=(range:Week)=>`start=${range.start}&end=${range.end}`;
     void Promise.resolve().then(()=>{if(!cancelled){setData(null);setError(false);}});
-    Promise.all([getJson<WeekDashboard>(`/api/dashboard?${query(week)}`),getJson<WeekDashboard>(`/api/dashboard?${query(previousWeek)}`),getJson<WeekProduct[]|{products?:WeekProduct[];rows?:WeekProduct[]}>(`/api/products/analytics?${query(week)}`),getJson<{campaigns?:MetaCampaignInput[]}>(`/api/ads?${query(week)}`)])
+    Promise.all([getJson<WeekDashboard>(`/api/dashboard?${query(week)}`),getJson<WeekDashboard>(`/api/dashboard?${query(previousWeek)}`),getJson<WeekProduct[]|{products?:WeekProduct[];rows?:WeekProduct[];stockLinks?:StockLink[]}>(`/api/products/analytics?${query(week)}`),getJson<{campaigns?:MetaCampaignInput[]}>(`/api/ads?${query(week)}`)])
       .then(([current,previous,products,ads])=>{
         if(cancelled)return;
         if(!current){setError(true);return;}
         const productRows=Array.isArray(products)?products:products?.rows||products?.products||[];
-        setData({current,previous,products:productRows.filter(row=>!row.rentia_archived),meta:ads?.campaigns||[]});
+        setData({current,previous,products:productRows.filter(row=>!row.rentia_archived),stockLinks:Array.isArray(products)?[]:products?.stockLinks||[],meta:ads?.campaigns||[]});
       }).catch(()=>{if(!cancelled)setError(true);});
     return ()=>{cancelled=true;};
   },[week,previousWeek]);
@@ -94,7 +96,7 @@ export default function WeeklySummary({money,storeName,settings,onNavigate}:{mon
     const campaigns=campaignProfits({meta:m.adSpendComparable?data.meta:[],mercadolibre:m.meliAdsComparable?current.meliAds?.campaigns||[]:[],tiktok:m.tiktokAdsComparable?current.tiktokAds?.campaigns||[]:[],google:m.googleAdsComparable?current.googleAds?.campaigns||[]:[],metaMargin:margins.meta,meliMargin:margins.mercadolibre});
     const metrics={revenue:m.totalRevenue,profit:m.profit,margin:m.margin,orders:m.totalOrders};
     const previousMetrics=p?{revenue:p.totalRevenue,profit:p.profit,margin:p.margin,orders:p.totalOrders}:null;
-    const alerts=buildAlerts({metrics:{...metrics,margin:m.margin},previous:previousMetrics&&p?{...previousMetrics,margin:p.margin}:null,quality:current.quality,adsConnected:current.ads.connected,syncError:current.sync?.status==='error',products:data.products,missingCosts:0,campaigns,settings,money});
+    const alerts=buildAlerts({metrics:{...metrics,margin:m.margin},previous:previousMetrics&&p?{...previousMetrics,margin:p.margin}:null,quality:current.quality,adsConnected:current.ads.connected,syncError:current.sync?.status==='error',products:sharedStockRows(data.products,data.stockLinks),missingCosts:0,campaigns,settings,money});
     const wins=[...recordAchievements(history,week,money),...achievements({...metrics,reportedRoas:m.reportedRoas,adSpend:m.adSpend},previousMetrics,current.timeline,money)];
     // Los siete días de la semana, con cero en los días sin ventas, para dibujar la curva completa.
     const byDate=new Map(current.timeline.map(day=>[day.date,day.storeRevenue+day.externalRevenue]));

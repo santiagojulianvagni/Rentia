@@ -1,9 +1,9 @@
 import {database} from './client';
 import type {PlannedPayment,PlannedPaymentInput} from '../lib/planned-payments';
-import {MAX_STOCK_LINKS,type StockLink} from '../lib/inventory-plan';
+import type {StockLink} from '../lib/inventory-plan';
 
-// Pagos anotados para el Cashflow (pedidos de stock desde Inventario) y vínculos de stock entre una
-// publicación de Mercado Libre y un producto de la tienda. Todo filtrado por la tienda (user_id).
+// Pagos anotados para el Cashflow (pedidos de stock desde Inventario) y vínculos de stock (publicaciones
+// repetidas, packs y combos que salen del stock de otro producto). Todo filtrado por la tienda (user_id).
 
 const PLANNED_COLUMNS='id,name,amount,due_date,variant_id,units,daily_units';
 const plannedRow=(row:Record<string,unknown>):PlannedPayment=>({id:Number(row.id),name:String(row.name),amount:Number(row.amount),date:String(row.due_date),variantId:row.variant_id==null?null:Number(row.variant_id),units:row.units==null?null:Number(row.units),dailyUnits:row.daily_units==null?null:Number(row.daily_units)});
@@ -29,25 +29,37 @@ export async function deletePlannedPayment(userId:string,id:number) {
 }
 
 export async function listStockLinks(userId:string):Promise<StockLink[]> {
-  const rows=await database().prepare('SELECT meli_variant_id,store_variant_id,same FROM stock_links WHERE user_id=? ORDER BY created_at').bind(userId).all<Record<string,unknown>>();
-  return rows.results.map(row=>({meliVariantId:Number(row.meli_variant_id),storeVariantId:Number(row.store_variant_id),same:Boolean(row.same)}));
+  const rows=await database().prepare('SELECT meli_variant_id,store_variant_id,same,units FROM stock_links WHERE user_id=? ORDER BY created_at,store_variant_id').bind(userId).all<Record<string,unknown>>();
+  return rows.results.map(row=>({meliVariantId:Number(row.meli_variant_id),storeVariantId:Number(row.store_variant_id),same:Boolean(row.same),units:Number(row.units||1)}));
 }
 
-// Guarda la respuesta ("es el mismo stock" o "son distintos"); si ya había una para el par, la cambia.
-// Hasta MAX_STOCK_LINKS respuestas por tienda (cambiar una que ya está siempre se puede): null si no entra.
-export async function saveStockLink(userId:string,link:StockLink) {
-  const row=await database().prepare('INSERT INTO stock_links (user_id,meli_variant_id,store_variant_id,same,created_at) SELECT ?,?,?,(?::int<>0),? WHERE (SELECT COUNT(*) FROM stock_links WHERE user_id=?)<? OR EXISTS (SELECT 1 FROM stock_links WHERE user_id=? AND meli_variant_id=? AND store_variant_id=?) ON CONFLICT (user_id,meli_variant_id,store_variant_id) DO UPDATE SET same=EXCLUDED.same,created_at=EXCLUDED.created_at RETURNING user_id')
-    .bind(userId,link.meliVariantId,link.storeVariantId,link.same,new Date().toISOString(),userId,MAX_STOCK_LINKS,userId,link.meliVariantId,link.storeVariantId).first<{user_id:string}>();
-  return row?link:null;
+// Guarda las respuestas ("salen del mismo stock", con cuántas unidades usa, o "son distintos"); si ya había
+// una para el par, la cambia. Todas juntas o ninguna.
+const upsertLink=(userId:string,link:StockLink,stamp:string)=>database().prepare('INSERT INTO stock_links (user_id,meli_variant_id,store_variant_id,same,units,created_at) VALUES (?,?,?,(?::int<>0),?,?) ON CONFLICT (user_id,meli_variant_id,store_variant_id) DO UPDATE SET same=EXCLUDED.same,units=EXCLUDED.units,created_at=EXCLUDED.created_at')
+  .bind(userId,link.meliVariantId,link.storeVariantId,link.same,link.units??1,stamp);
+export async function saveStockLinks(userId:string,links:StockLink[]) {
+  if(!links.length)return;
+  const stamp=new Date().toISOString();
+  await database().batch(links.map(link=>upsertLink(userId,link,stamp)));
+}
+
+// Qué lleva un combo: reemplaza lo que había. Sin productos, deja de ser un combo (se cuenta aparte).
+export async function saveComboParts(userId:string,variantId:number,parts:Array<{variantId:number;units:number}>) {
+  const stamp=new Date().toISOString();
+  await database().batch([
+    database().prepare('DELETE FROM stock_links WHERE user_id=? AND meli_variant_id=? AND same').bind(userId,variantId),
+    ...parts.map(part=>upsertLink(userId,{meliVariantId:variantId,storeVariantId:part.variantId,same:true,units:part.units},stamp)),
+  ]);
 }
 
 export async function deleteStockLink(userId:string,meliVariantId:number,storeVariantId:number) {
   return Boolean(await database().prepare('DELETE FROM stock_links WHERE user_id=? AND meli_variant_id=? AND store_variant_id=? RETURNING user_id').bind(userId,meliVariantId,storeVariantId).first<{user_id:string}>());
 }
 
-// La publicación tiene que ser de Mercado Libre y el producto, de la tienda (y los dos, de esta cuenta).
-export async function stockPairBelongsToUser(userId:string,meliVariantId:number,storeVariantId:number) {
-  const rows=await database().prepare('SELECT id,provider FROM product_variants WHERE user_id=? AND id IN (?,?)').bind(userId,meliVariantId,storeVariantId).all<{id:number|string;provider:string}>();
-  const provider=new Map(rows.results.map(row=>[Number(row.id),String(row.provider)]));
-  return provider.get(meliVariantId)==='mercadolibre'&&provider.has(storeVariantId)&&provider.get(storeVariantId)!=='mercadolibre';
+// ¿Todos estos productos son de esta cuenta?
+export async function variantsBelongToUser(userId:string,variantIds:number[]) {
+  const ids=[...new Set(variantIds)];
+  if(!ids.length)return false;
+  const row=await database().prepare(`SELECT COUNT(*) AS total FROM product_variants WHERE user_id=? AND id IN (${ids.map(()=>'?').join(',')})`).bind(userId,...ids).first<{total:number|string}>();
+  return Number(row?.total||0)===ids.length;
 }
