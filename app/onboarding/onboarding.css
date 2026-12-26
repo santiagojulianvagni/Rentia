@@ -144,3 +144,10 @@
 .nobGoals{grid-template-columns:repeat(2,1fr)}.nobCats button{text-align:left;line-height:1.25}.nobGoals button{height:auto;min-height:56px;padding:10px 14px;text-align:left;line-height:1.25}
 @media (prefers-reduced-motion:reduce){.nob .kWave,.nobContent,.nobSpin{animation:none}}
 @media (max-width:800px){.nob .nobCats{grid-template-columns:1fr 1fr}.nobCats button{height:auto;min-height:52px;padding:10px 12px;font-size:13px}.nobRange div button{font-size:10.5px}.nobGoals{grid-template-columns:1fr}.nobSkip{margin-top:0}}
+/* Notebooks: el formulario entra entero al lado de la vista previa, sin quedar debajo. */
+.nobTwo{grid-template-columns:repeat(2,minmax(0,1fr))}.nobCats{grid-template-columns:repeat(3,minmax(0,1fr))}
+.nobField input{width:100%;min-width:0}
+.nobCats button{height:auto;min-height:56px;padding-block:8px}.nobCats svg{flex:none}
+.nobRange div{gap:6px}
+@media (min-width:1101px) and (max-width:1440px){.nobGrid{grid-template-columns:minmax(0,1fr) 300px;gap:28px}.nobMain{padding-inline:36px}.nobBar{margin-inline:-36px}.nobRange div button{font-size:10.5px}}
+@media (min-width:1101px) and (max-width:1240px){.nobCats{grid-template-columns:repeat(2,minmax(0,1fr))}}
