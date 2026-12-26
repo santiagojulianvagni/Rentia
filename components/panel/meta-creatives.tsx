@@ -1,9 +1,12 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { ExternalLink, Image as ImageIcon, Lightbulb, Play, RefreshCw, X } from 'lucide-react';
 import { analyzeCreatives, type AnalyzedCreative, type CreativeRow, type CreativeVerdict } from '../../lib/creative-analysis';
+import { hasCurve, MIN_PLAYS, type VideoRetention } from '../../lib/video-retention';
 import RpSelect from './rp-select';
+import { RetentionBox, RetentionDetail } from './video-retention';
 
 type Response={connected:boolean;since:string;until:string;account:{id:string;name:string}|null;currency:string|null;ads:CreativeRow[];store?:{ordersWithUtm:number;ordersFromMeta:number}};
 type Preview={ad:AnalyzedCreative;format:string;src:string|null;width:number|null;height:number|null;adsManager:string|null;loading:boolean;failed:boolean};
@@ -69,6 +72,15 @@ export default function MetaCreatives({money,margin,averageTicket,onConnect}:{mo
     return analysis.ads.filter(ad=>kind==='todos'||ad.kind===kind).sort((a,b)=>value(b)-value(a));
   },[analysis,kind,sort]);
 
+  // Con qué se compara cada video: los demás del período, también los pausados.
+  const others=useMemo(()=>{
+    const videos=(data?.ads||[]).filter(ad=>hasCurve(ad.retention));
+    return new Map((data?.ads||[]).map(ad=>[ad.adId,videos.filter(video=>video.adId!==ad.adId).map(video=>video.retention as VideoRetention)]));
+  },[data]);
+  // Se muestra la curva o, si el video recién empieza, que le faltan reproducciones. Si Meta no la
+  // entrega para un video con reproducciones, queda el dato de siempre.
+  const showsRetention=(ad:CreativeRow)=>Boolean(ad.kind==='video'&&ad.retention&&(ad.retention.curve||ad.retention.plays<MIN_PLAYS));
+
   async function openPreview(ad:AnalyzedCreative,format:string=FORMATS[0][0]) {
     setPreview({ad,format,src:null,width:null,height:null,adsManager:null,loading:true,failed:false});
     try {
@@ -128,25 +140,32 @@ export default function MetaCreatives({money,margin,averageTicket,onConnect}:{mo
           <dt title={ad.budget?.level==='campaña'?'El presupuesto está en la campaña y lo comparten todos sus conjuntos.':'Presupuesto del conjunto de anuncios donde está este anuncio.'}>Presupuesto</dt><dd className="p-mono">{ad.budget?<><span style={{whiteSpace:'nowrap'}}>{money(ad.budget.amount,currency)}{ad.budget.period==='día'?'/día':' total'}</span><small className="p-sub" style={{display:'block'}}>{ad.budget.level==='campaña'?'de la campaña (compartido)':'del conjunto'}</small></>:'—'}</dd>
           <dt>Ganancia estimada</dt><dd className={`p-mono ${ad.profit===null?'':ad.profit>=0?'p-pos':'p-neg'}`}>{ad.profit===null?'—':money(ad.profit,currency)}</dd>
           <dt>ROAS</dt><dd className="p-mono">{times(ad.roas)}{analysis.breakEven?<small className="p-sub"> / {times(analysis.breakEven)}</small>:null}</dd>
-          {ad.kind==='video'?<><dt>Hook rate</dt><dd className="p-mono">{percent(ad.hookRate)}</dd><dt>Retención</dt><dd className="p-mono">{percent(ad.holdRate)}</dd></>
+          {ad.kind==='video'?<><dt>Hook rate</dt><dd className="p-mono">{percent(ad.hookRate)}</dd>{!showsRetention(ad)&&<><dt>Lo vieron casi completo</dt><dd className="p-mono">{percent(ad.holdRate)}</dd></>}</>
             :<><dt>CTR</dt><dd className="p-mono">{percent(ad.ctr,1)}</dd><dt>Costo por compra</dt><dd className="p-mono">{ad.cpa===null?'—':money(ad.cpa,currency)}</dd></>}
           <dt>Compras</dt><dd className="p-mono">{Math.round(ad.purchases).toLocaleString('es-AR')}</dd>
           {data.store&&data.store.ordersWithUtm>0&&<><dt title="Órdenes de Tiendanube que llegaron con la UTM utm_content igual al nombre de este anuncio">Confirmadas por tu tienda</dt><dd className={`p-mono ${(ad.confirmed?.orders||0)>0?'p-pos':''}`}>{ad.confirmed?.orders||0}{(ad.confirmed?.revenue||0)>0?<small className="p-sub"> · {money(ad.confirmed!.revenue,currency)}</small>:null}</dd></>}
         </dl>
         {ad.viewPurchases>0&&<small className="p-sub p-crViews">{clickOnly?`+ ${Math.round(ad.viewPurchases)} que Meta cuenta solo por ver el anuncio (sin clic), no sumadas.`:`${Math.round(ad.viewPurchases)} de estas compras fueron solo por ver el anuncio, sin clic.`}</small>}
+        {showsRetention(ad)&&ad.retention&&<RetentionBox retention={ad.retention} others={others.get(ad.adId)||[]} onOpen={()=>void openPreview(ad)}/>}
         <small className={`p-crReason ${ad.verdict==='apagar'?'p-neg':''}`}>{ad.reason}</small>
       </div>
     </article>;})}</div>
-    <p className="p-sub p-crFoot">Ganancia estimada = ventas atribuidas por Meta{clickOnly?' después de un clic':''} × tu margen antes de publicidad − gasto. Hook rate: de cada 100 personas que vieron el video, cuántas se quedaron al menos 3 segundos. Retención: de esas, cuántas lo vieron casi completo.</p>
+    <p className="p-sub p-crFoot">Ganancia estimada = ventas atribuidas por Meta{clickOnly?' después de un clic':''} × tu margen antes de publicidad − gasto. Hook rate: de cada 100 personas que vieron el video, cuántas se quedaron al menos 3 segundos. Retención: de los que empezaron el video, cuántos seguían mirando en cada momento.</p>
 
-    {preview&&<>
+    {/* Fuera de la tarjeta: su fondo esmerilado haría que se centre en la tarjeta y no en la pantalla. */}
+    {preview&&createPortal(<>
       <button type="button" className="p-askScrim" onClick={()=>setPreview(null)} aria-label="Cerrar la vista previa"/>
-      <div className="p-crPreview" role="dialog" aria-label={`Vista previa de ${preview.ad.name}`}>
+      <div className={`p-crPreview ${hasCurve(preview.ad.retention)?'p-vrWide':''}`} role="dialog" aria-label={`Vista previa de ${preview.ad.name}`}>
         <div className="p-crPreviewHead"><b title={preview.ad.name}>{preview.ad.name}</b><button type="button" className="p-askClose" onClick={()=>setPreview(null)} aria-label="Cerrar"><X size={18} aria-hidden="true"/></button></div>
-        <div className="p-simChips" role="group" aria-label="Dónde se ve">{FORMATS.map(([value,name])=><button type="button" key={value} className={preview.format===value?'p-on':undefined} aria-pressed={preview.format===value} onClick={()=>void openPreview(preview.ad,value)}>{name}</button>)}</div>
-        <div className="p-crFrame">{preview.loading?<span className="p-sub">Cargando la vista previa…</span>:preview.src?<PreviewFrame src={preview.src} width={preview.width} height={preview.height} title={`Vista previa de ${preview.ad.name}`}/>:<span className="p-sub">Meta no tiene vista previa de este anuncio en este formato.</span>}</div>
-        {preview.adsManager&&<a className="p-btn p-small" href={preview.adsManager} target="_blank" rel="noopener noreferrer"><ExternalLink className="p-i" aria-hidden="true"/> Abrir en el Administrador de anuncios</a>}
+        <div className={hasCurve(preview.ad.retention)?'p-vrCols':'p-vrVideo'}>
+          <div className="p-vrVideo">
+            <div className="p-simChips" role="group" aria-label="Dónde se ve">{FORMATS.map(([value,name])=><button type="button" key={value} className={preview.format===value?'p-on':undefined} aria-pressed={preview.format===value} onClick={()=>void openPreview(preview.ad,value)}>{name}</button>)}</div>
+            <div className="p-crFrame">{preview.loading?<span className="p-sub">Cargando la vista previa…</span>:preview.src?<PreviewFrame src={preview.src} width={preview.width} height={preview.height} title={`Vista previa de ${preview.ad.name}`}/>:<span className="p-sub">Meta no tiene vista previa de este anuncio en este formato.</span>}</div>
+            {preview.adsManager&&<a className="p-btn p-small" href={preview.adsManager} target="_blank" rel="noopener noreferrer"><ExternalLink className="p-i" aria-hidden="true"/> Abrir en el Administrador de anuncios</a>}
+          </div>
+          {hasCurve(preview.ad.retention)&&<RetentionDetail key={preview.ad.adId} retention={preview.ad.retention} others={others.get(preview.ad.adId)||[]}/>}
+        </div>
       </div>
-    </>}
+    </>,document.querySelector('.p-root')||document.body)}
   </div>;
 }
