@@ -123,7 +123,7 @@ export function MercadoPagoIntegrationCard({canManage,index=6,onOpen}:{canManage
   const {view,message,disconnect}=useMercadoPagoStatus();
   const style={'--i':index} as CSSProperties;
   const connection=view?.connection||null;
-  const logo=<span className="p-mp-logo" aria-hidden="true"><HandCoins/></span>;
+  const logo=<img className="p-logo32 p-lg p-mp-logo" src="/brands/mercado-pago.svg" alt=""/>;
   if(!view?.available&&!connection)return <div className="p-card p-reveal p-integCard p-integSoon" style={style}><div className="p-integ">{logo}<div className="p-meta"><b>Mercado Pago</b><span className="p-chip p-n">Próximamente</span><p>Tu plata disponible, lo que se libera cada día y las comisiones reales de tus cobros.</p></div><div className="p-actions"><button type="button" className="p-btn" disabled>Próximamente</button></div></div></div>;
   return <div className="p-card p-reveal p-integCard" style={style}><div className="p-integ">{logo}
     <div className="p-meta"><b>Mercado Pago</b>{connection?.status==='connected'&&<span className="p-chip p-g">✓ Conectada</span>}{connection?.status==='reauthorize'&&<span className="p-chip p-a">Volver a conectar</span>}

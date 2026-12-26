@@ -30,7 +30,7 @@ export function mercadoPagoRedirectUri(requestUrl:string,source:Record<string,st
 
 export function mercadoPagoAuthorizeUrl(state:string,redirectUri:string,source:Record<string,string|undefined>=env) {
   const url=new URL(MP_AUTHORIZE_URL);
-  url.searchParams.set('client_id',mercadoPagoOAuthRuntime(source).MP_OAUTH_CLIENT_ID||'');
+  url.searchParams.set('client_id',mercadoPagoOAuthRuntime(source).MP_OAUTH_CLIENT_ID?.trim()||'');
   url.searchParams.set('response_type','code');
   url.searchParams.set('platform_id','mp');
   url.searchParams.set('state',state);
@@ -84,13 +84,13 @@ async function postToken(body:Record<string,string>,fetcher:typeof fetch=fetch) 
 export function exchangeMercadoPagoCode(code:string,redirectUri:string,fetcher?:typeof fetch) {
   const runtime=mercadoPagoOAuthRuntime();
   if(!mercadoPagoConnectConfigured())throw new MercadoPagoError('invalid_client');
-  return postToken({client_id:runtime.MP_OAUTH_CLIENT_ID!,client_secret:runtime.MP_OAUTH_CLIENT_SECRET!,grant_type:'authorization_code',code,redirect_uri:redirectUri},fetcher);
+  return postToken({client_id:runtime.MP_OAUTH_CLIENT_ID!.trim(),client_secret:runtime.MP_OAUTH_CLIENT_SECRET!.trim(),grant_type:'authorization_code',code,redirect_uri:redirectUri},fetcher);
 }
 
 export function refreshMercadoPagoToken(refreshToken:string,fetcher?:typeof fetch) {
   const runtime=mercadoPagoOAuthRuntime();
   if(!mercadoPagoConnectConfigured())throw new MercadoPagoError('invalid_client');
-  return postToken({client_id:runtime.MP_OAUTH_CLIENT_ID!,client_secret:runtime.MP_OAUTH_CLIENT_SECRET!,grant_type:'refresh_token',refresh_token:refreshToken},fetcher);
+  return postToken({client_id:runtime.MP_OAUTH_CLIENT_ID!.trim(),client_secret:runtime.MP_OAUTH_CLIENT_SECRET!.trim(),grant_type:'refresh_token',refresh_token:refreshToken},fetcher);
 }
 
 // Se renueva antes de que venza: en la tarea diaria, si faltan 30 días o menos; a pedido, si falta 1.

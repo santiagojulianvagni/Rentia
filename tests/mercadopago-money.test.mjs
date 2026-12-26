@@ -181,3 +181,16 @@ test('OAuth: authorization URL, redirect URI and token parsing (Rentia billing t
   assert.equal(oauth.tokenNeedsRefresh('2027-06-10T00:00:00Z',Date.parse('2026-12-20T00:00:00Z'),30),false);
   assert.equal(oauth.tokenNeedsRefresh('basura',0,1),true);
 });
+
+test('a key pasted with spaces around still connects',async()=>{
+  const before={...process.env};
+  Object.assign(process.env,{MP_OAUTH_CLIENT_ID:' 123\n',MP_OAUTH_CLIENT_SECRET:' secreto \n',TOKEN_ENCRYPTION_KEY:'k'});
+  try {
+    const sent=[];
+    const fetcher=async(_url,init)=>{sent.push(JSON.parse(init.body));return Response.json({access_token:'a',refresh_token:'r',user_id:1,expires_in:60});};
+    await oauth.exchangeMercadoPagoCode('code','https://www.rentiaapp.com/x',fetcher);
+    await oauth.refreshMercadoPagoToken('r',fetcher);
+    assert.deepEqual(sent.map(body=>[body.client_id,body.client_secret]),[['123','secreto'],['123','secreto']]);
+    assert.equal(new URL(oauth.mercadoPagoAuthorizeUrl('s','https://www.rentiaapp.com/x')).searchParams.get('client_id'),'123');
+  } finally { for (const key of ['MP_OAUTH_CLIENT_ID','MP_OAUTH_CLIENT_SECRET','TOKEN_ENCRYPTION_KEY']) if (before[key]===undefined) delete process.env[key]; else process.env[key]=before[key]; }
+});

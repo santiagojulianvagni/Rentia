@@ -24,8 +24,7 @@
 .p-root .p-mp-btn{display:inline-flex;align-items:center;gap:8px;height:40px;padding:0 16px;border:0;border-radius:11px;background:#00b1ea;color:#fff;font-weight:800;font-size:13.5px;text-decoration:none;cursor:pointer}
 .p-root .p-mp-btn:hover{filter:brightness(1.08)}
 .p-root .p-mp-btn[aria-disabled="true"]{opacity:.55;pointer-events:none}
-.p-root .p-mp-logo{display:grid;place-items:center;width:48px;height:48px;flex:0 0 48px;border-radius:12px;background:#00b1ea;color:#fff}
-.p-root .p-mp-logo svg{width:24px;height:24px}
+.p-root .p-logo32.p-mp-logo{flex:0 0 48px;padding:5px;background:#fff}
 
 /* Avisos */
 .p-root .p-mp-alert{display:flex;gap:12px;align-items:flex-start;margin-top:12px;padding:12px 14px;border:1px solid rgba(245,196,81,.4);border-radius:12px;background:rgba(245,196,81,.06);font-size:13px}
