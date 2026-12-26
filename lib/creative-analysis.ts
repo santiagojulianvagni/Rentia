@@ -3,10 +3,11 @@
 // "aprendiendo" cuando todavía gastó muy poco para decidir.
 
 import type { VideoRetention } from './video-retention';
+import type { CreativeVideo } from './creative-videos';
 
 // Presupuesto asignado: el del conjunto del anuncio o, si está en la campaña, el de la campaña (compartido).
 export type CreativeBudget={id:string;level:'conjunto'|'campaña';period:'día'|'total';amount:number};
-export type CreativeRow={adId:string;name:string;campaign:string;adset:string;status:string;kind:'video'|'imagen';thumbnail:string|null;spend:number;impressions:number;linkClicks:number;purchases:number;purchaseValue:number;purchasesClick:number;purchaseValueClick:number;videoViews3s:number;thruplays:number;budget?:CreativeBudget|null;retention?:VideoRetention|null;severalVideos?:boolean;confirmed?:{orders:number;revenue:number}};
+export type CreativeRow={adId:string;name:string;campaign:string;adset:string;status:string;kind:'video'|'imagen';thumbnail:string|null;spend:number;impressions:number;linkClicks:number;purchases:number;purchaseValue:number;purchasesClick:number;purchaseValueClick:number;videoViews3s:number;thruplays:number;budget?:CreativeBudget|null;retention?:VideoRetention|null;severalVideos?:boolean;videos?:CreativeVideo[];confirmed?:{orders:number;revenue:number}};
 export type CreativeVerdict='escalar'|'mantener'|'apagar'|'aprendiendo';
 // purchases y purchaseValue son los que se usan (con o sin las compras por solo ver el anuncio);
 // viewPurchases son las que Meta cuenta solo porque la persona vio el anuncio, sin clic.

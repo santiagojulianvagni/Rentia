@@ -22,7 +22,7 @@ const ROWS=[
   {ad_id:'f1',ad_name:'Foto',campaign_name:'C',adset_name:'S',spend:'500',impressions:'4000'},
 ];
 
-async function creatives(t,answer,videosAnswer=()=>Response.json({data:[]})) {
+async function creatives(t,answer,videosAnswer=()=>Response.json({data:[]}),looksAnswer=()=>Response.json({data:[]})) {
   const {pg,driver}=await createTestDatabase();setDatabase(driver);
   await pg.query("INSERT INTO accounts (user_id,email,owner_name,store_name,trial_started_at,created_at,updated_at) VALUES ('s','s@example.invalid','Owner','Store','2026-08-01','2026-08-01','2026-08-01')");
   const token=await encryptToken('fake-token',KEY);
@@ -31,7 +31,8 @@ async function creatives(t,answer,videosAnswer=()=>Response.json({data:[]})) {
   const asked=[];
   t.mock.method(globalThis,'fetch',async input=>{
     const url=new URL(input);
-    if(url.pathname.endsWith('/ads'))return Response.json({data:[{id:'v1',effective_status:'ACTIVE'}]});
+    if(url.pathname.endsWith('/advideos')||url.searchParams.get('fields')?.includes('creative_asset_groups_spec'))return looksAnswer(url);
+    if(url.pathname.endsWith('/ads'))return Response.json({data:[{id:'v1',effective_status:'ACTIVE',creative:{video_id:'103',thumbnail_url:'https://img.example/anuncio.jpg'}}]});
     if(url.searchParams.get('breakdowns'))return videosAnswer(url.searchParams);
     if(!url.searchParams.get('fields').includes('video_play_curve_actions'))return Response.json({data:ROWS});
     asked.push(url.searchParams);
@@ -83,4 +84,40 @@ test('the videos are asked with the same ads and dates as the curve',async t=>{
 test('if Meta refuses to say how many videos an ad has, nothing else is lost',async t=>{
   const {ads}=await creatives(t,oneCurve,()=>Response.json({error:{message:'no disponible'}},{status:400}));
   assert.deepEqual([ads[0].severalVideos,ads[0].status,ads[0].retention.plays],[false,'ACTIVE',8000]);
+});
+
+const buy=(value,click)=>[{action_type:'omni_purchase',value:String(value),'7d_click':String(click)}];
+const SPLIT=[
+  {ad_id:'v1',creative_automation_asset_id:'101',spend:'900',actions:[...action('2000'),...buy(3,2)],action_values:buy(180,120)},
+  {ad_id:'v1',creative_automation_asset_id:'102',spend:'60',actions:action('30')},
+  {ad_id:'v1',creative_automation_asset_id:'103',spend:'40',actions:action('20')},
+  {ad_id:'v1',creative_automation_asset_id:'104',spend:'5'},
+];
+
+test('each video of the ad brings its spend, its sales, its name and its picture',async t=>{
+  let asked;
+  const {ads}=await creatives(t,oneCurve,params=>{asked=params;return Response.json({data:SPLIT});},url=>url.pathname.endsWith('/advideos')
+    ?Response.json({data:[{id:'101',title:'VideoTikTok5.mp4',picture:'https://img.example/101.jpg'},{id:'103',title:'Pies.mp4'},{id:'999',title:'Otro.mp4'}]})
+    :Response.json({data:[{id:'v1',creative_asset_groups_spec:{groups:[{videos:[{video_id:'102',image_url:'https://img.example/102.jpg'},{video_id:'101',image_url:'javascript:alert(1)'}]}]}}]}));
+  assert.match(asked.get('fields'),/spend/);
+  assert.deepEqual(JSON.parse(asked.get('action_attribution_windows')),['7d_click','1d_view']);
+  assert.deepEqual(ads[0].videos,[
+    {id:'101',name:'VideoTikTok5',thumbnail:'https://img.example/101.jpg',spend:900,purchases:3,purchaseValue:180,purchasesClick:2,purchaseValueClick:120},
+    {id:'102',name:null,thumbnail:'https://img.example/102.jpg',spend:60,purchases:0,purchaseValue:0,purchasesClick:0,purchaseValueClick:0},
+    {id:'103',name:'Pies',thumbnail:'https://img.example/anuncio.jpg',spend:40,purchases:0,purchaseValue:0,purchasesClick:0,purchaseValueClick:0},
+  ]);
+  assert.deepEqual(ads[1].videos,[]);
+});
+
+test('without names or pictures the split is still there, and without the split the note is still there',async t=>{
+  const refused=()=>Response.json({error:{message:'(#10) sin permiso'}},{status:400});
+  const first=await creatives(t,oneCurve,()=>Response.json({data:SPLIT}),refused);t.mock.restoreAll();
+  assert.deepEqual(first.ads[0].videos.map(video=>[video.id,video.name,video.spend]),[['101',null,900],['102',null,60],['103',null,40]]);
+  const {ads}=await creatives(t,oneCurve,params=>params.get('fields').includes('spend')?refused():byVideo([9,9,9])());
+  assert.deepEqual([ads[0].severalVideos,ads[0].videos],[true,[]]);
+});
+
+test('names and pictures are only asked when an ad has several videos',async t=>{
+  let looks=0;await creatives(t,oneCurve,byVideo([1200,770]),()=>{looks++;return Response.json({data:[]});});
+  assert.equal(looks,0);
 });

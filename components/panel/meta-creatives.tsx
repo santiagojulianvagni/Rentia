@@ -8,6 +8,8 @@ import { metaAccountProblem } from '../../lib/meta-account-status';
 import { hasCurve, MIN_PLAYS, type VideoRetention } from '../../lib/video-retention';
 import RpSelect from './rp-select';
 import { RetentionBox, RetentionDetail } from './video-retention';
+import { splitVideos } from '../../lib/creative-videos';
+import { VideosBox, VideosDetail } from './creative-videos';
 
 type Response={connected:boolean;since:string;until:string;account:{id:string;name:string;status?:number}|null;currency:string|null;ads:CreativeRow[];store?:{ordersWithUtm:number;ordersFromMeta:number}};
 type Preview={ad:AnalyzedCreative;format:string;src:string|null;width:number|null;height:number|null;adsManager:string|null;loading:boolean;failed:boolean};
@@ -83,6 +85,7 @@ export default function MetaCreatives({money,margin,averageTicket,onConnect}:{mo
   const showsRetention=(ad:CreativeRow)=>Boolean(ad.kind==='video'&&ad.retention&&(ad.retention.curve||ad.retention.plays<MIN_PLAYS));
 
   const contextOf=(ad:AnalyzedCreative)=>({sellsWell:ad.verdict==='escalar',severalVideos:Boolean(ad.severalVideos)});
+  const splitOf=(ad:AnalyzedCreative)=>ad.severalVideos?splitVideos(ad,{margin,clickOnly}):null;
   // Con la cuenta frenada Meta sigue informando los anuncios como activos, pero no los muestra.
   const stopped=Boolean(data?.account&&metaAccountProblem({external_account_id:data.account.id,name:data.account.name,account_status:data.account.status??1})?.stopped);
 
@@ -109,6 +112,7 @@ export default function MetaCreatives({money,margin,averageTicket,onConnect}:{mo
   if(!data.ads.length)return <div className="p-card">{head}<div className="p-empty">No hubo anuncios con inversión en este período.</div></div>;
 
   const {summary}=analysis;
+  const previewSplit=preview?splitOf(preview.ad):null,wide=Boolean(preview&&(previewSplit||hasCurve(preview.ad.retention)));
   return <div className="p-card p-reveal p-creatives">
     {head}
     <div className="p-crTotals">
@@ -135,7 +139,7 @@ export default function MetaCreatives({money,margin,averageTicket,onConnect}:{mo
       <label className="p-crSort"><span className="p-sub">Ordenar por</span><span className="p-input" style={{height:34}}><RpSelect value={sort} onChange={event=>setSort(event.target.value as Sort)} aria-label="Ordenar por">{(Object.keys(SORTS) as Sort[]).map(key=><option key={key} value={key}>{SORTS[key]}</option>)}</RpSelect></span></label>
     </div>
     {!shown.length&&<div className="p-empty">No hay anuncios activos con inversión en este período. Destildá “Solo activos” para ver los pausados.</div>}
-    <div className="p-crGrid">{shown.map(ad=>{const [label,tone]=VERDICTS[ad.verdict];const [state,stateName]=adState(ad.status),halted=stopped&&state==='activo',stateLabel=halted?'Frenado por Meta':stateName;return <article className="p-crCard" key={ad.adId}>
+    <div className="p-crGrid">{shown.map(ad=>{const [label,tone]=VERDICTS[ad.verdict];const [state,stateName]=adState(ad.status),halted=stopped&&state==='activo',stateLabel=halted?'Frenado por Meta':stateName,split=splitOf(ad);return <article className="p-crCard" key={ad.adId}>
       <button type="button" className="p-crThumb" onClick={()=>void openPreview(ad)} aria-label={`Ver la vista previa de ${ad.name}`}>{ad.thumbnail?<img src={ad.thumbnail} alt="" loading="lazy" referrerPolicy="no-referrer"/>:ad.kind==='video'?<Play aria-hidden="true"/>:<ImageIcon aria-hidden="true"/>}<span className={`p-chip ${tone}`}>{label}</span><span className={`p-crState p-${halted?'frenado':state}`}>{stateLabel}</span><i className="p-crPlay"><Play aria-hidden="true"/></i></button>
       <div className="p-crBody">
         <b className="p-crName" title={ad.name}>{ad.name}</b>
@@ -151,6 +155,7 @@ export default function MetaCreatives({money,margin,averageTicket,onConnect}:{mo
           {data.store&&data.store.ordersWithUtm>0&&<><dt title="Órdenes de Tiendanube que llegaron con la UTM utm_content igual al nombre de este anuncio">Confirmadas por tu tienda</dt><dd className={`p-mono ${(ad.confirmed?.orders||0)>0?'p-pos':''}`}>{ad.confirmed?.orders||0}{(ad.confirmed?.revenue||0)>0?<small className="p-sub"> · {money(ad.confirmed!.revenue,currency)}</small>:null}</dd></>}
         </dl>
         {ad.viewPurchases>0&&<small className="p-sub p-crViews">{clickOnly?`+ ${Math.round(ad.viewPurchases)} que Meta cuenta solo por ver el anuncio (sin clic), no sumadas.`:`${Math.round(ad.viewPurchases)} de estas compras fueron solo por ver el anuncio, sin clic.`}</small>}
+        {split&&<VideosBox split={split} onOpen={()=>void openPreview(ad)}/>}
         {showsRetention(ad)&&ad.retention&&<RetentionBox retention={ad.retention} others={others.get(ad.adId)||[]} context={contextOf(ad)} onOpen={()=>void openPreview(ad)}/>}
         <small className={`p-crReason ${ad.verdict==='apagar'?'p-neg':''}`}>{ad.reason}</small>
       </div>
@@ -160,15 +165,18 @@ export default function MetaCreatives({money,margin,averageTicket,onConnect}:{mo
     {/* Fuera de la tarjeta: su fondo esmerilado haría que se centre en la tarjeta y no en la pantalla. */}
     {preview&&createPortal(<>
       <button type="button" className="p-askScrim" onClick={()=>setPreview(null)} aria-label="Cerrar la vista previa"/>
-      <div className={`p-crPreview ${hasCurve(preview.ad.retention)?'p-vrWide':''}`} role="dialog" aria-label={`Vista previa de ${preview.ad.name}`}>
+      <div className={`p-crPreview ${wide?'p-vrWide':''}`} role="dialog" aria-label={`Vista previa de ${preview.ad.name}`}>
         <div className="p-crPreviewHead"><b title={preview.ad.name}>{preview.ad.name}</b><button type="button" className="p-askClose" onClick={()=>setPreview(null)} aria-label="Cerrar"><X size={18} aria-hidden="true"/></button></div>
-        <div className={hasCurve(preview.ad.retention)?'p-vrCols':'p-vrVideo'}>
+        <div className={wide?'p-vrCols':'p-vrVideo'}>
           <div className="p-vrVideo">
             <div className="p-simChips" role="group" aria-label="Dónde se ve">{FORMATS.map(([value,name])=><button type="button" key={value} className={preview.format===value?'p-on':undefined} aria-pressed={preview.format===value} onClick={()=>void openPreview(preview.ad,value)}>{name}</button>)}</div>
             <div className="p-crFrame">{preview.loading?<span className="p-sub">Cargando la vista previa…</span>:preview.src?<PreviewFrame src={preview.src} width={preview.width} height={preview.height} title={`Vista previa de ${preview.ad.name}`}/>:<span className="p-sub">Meta no tiene vista previa de este anuncio en este formato.</span>}</div>
             {preview.adsManager&&<a className="p-btn p-small" href={preview.adsManager} target="_blank" rel="noopener noreferrer"><ExternalLink className="p-i" aria-hidden="true"/> Abrir en el Administrador de anuncios</a>}
           </div>
-          {hasCurve(preview.ad.retention)&&<RetentionDetail key={preview.ad.adId} retention={preview.ad.retention} others={others.get(preview.ad.adId)||[]} context={contextOf(preview.ad)}/>}
+          {wide&&<div className="p-cvSide">
+            {previewSplit&&<VideosDetail key={`videos-${preview.ad.adId}`} split={previewSplit} scaling={preview.ad.verdict==='escalar'} money={value=>money(value,currency)}/>}
+            {hasCurve(preview.ad.retention)&&<RetentionDetail key={preview.ad.adId} retention={preview.ad.retention} others={others.get(preview.ad.adId)||[]} context={contextOf(preview.ad)}/>}
+          </div>}
         </div>
       </div>
     </>,document.querySelector('.p-root')||document.body)}

@@ -55,3 +55,35 @@
 
 /* Anuncio con varios videos y cuenta de Meta frenada */
 .p-root .p-vrMix{margin:0 0 12px;padding:10px 12px;border:1px solid var(--line2);border-radius:12px;color:var(--muted);font-size:13px;line-height:1.45}
+
+/* Qué video se llevó el gasto y las ventas (anuncios con varios videos). Prefijo p-cv. */
+.p-root .p-cvBox>div{display:grid;grid-template-columns:34px minmax(0,1fr);gap:9px;align-items:start}
+.p-root .p-cvBox p{overflow-wrap:anywhere}
+.p-root .p-cvThumb{position:relative;display:grid;place-items:center;width:34px;aspect-ratio:4/5;border-radius:7px;background:var(--bg2);color:var(--dim);overflow:hidden}
+.p-root .p-cvThumb svg{width:14px;height:14px}
+.p-root .p-cvBox .p-cvThumb svg{width:14px;height:14px}
+.p-root .p-cvThumb img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.p-root .p-cvSide{display:grid;gap:18px;min-width:0}
+.p-root .p-cvDetail{min-width:0;padding-bottom:18px;border-bottom:1px solid var(--line)}
+.p-root .p-cvDetail:last-child{padding-bottom:0;border-bottom:0}
+.p-root .p-cvDetail h4{margin:0 0 4px;font-size:14.5px}
+.p-root .p-cvDetail>p{margin:0;font-size:13px;line-height:1.45;overflow-wrap:anywhere}
+.p-root .p-cvDetail>p.p-vrFoot{margin-top:10px;font-size:12px}
+.p-root .p-cvDetail>p.p-cvAdvice{margin-top:8px;padding:10px 12px;border:1px solid rgba(245,196,81,.25);border-radius:12px;background:rgba(245,196,81,.07);color:#e8dcb8}
+.p-root .p-cvDetail ul{display:grid;gap:8px;margin:10px 0 0;padding:0;list-style:none}
+.p-root .p-cvDetail li{display:grid;grid-template-columns:40px minmax(0,1fr) auto;gap:12px;align-items:center;padding:8px 12px 8px 8px;border:1px solid var(--line);border-radius:12px;background:var(--surface2)}
+.p-root .p-cvDetail li .p-cvThumb{width:40px}
+.p-root .p-cvName{display:grid;gap:5px;justify-items:start;min-width:0}
+.p-root .p-cvName b{max-width:100%;overflow:hidden;font-size:13px;text-overflow:ellipsis;white-space:nowrap}
+.p-root .p-cvBar{display:block;width:100%;height:4px;border-radius:4px;background:rgba(255,255,255,.07);overflow:hidden}
+.p-root .p-cvBar i{display:block;height:100%;border-radius:4px;background:var(--cyan)}
+.p-root .p-cvDetail dl{display:grid;grid-template-columns:92px 58px 118px;gap:12px;margin:0}
+.p-root .p-cvDetail dt{color:var(--dim);font-size:11.5px}
+.p-root .p-cvDetail dd{margin:2px 0 0;font-size:13px}
+.p-root .p-cvDetail dd small{display:block;color:var(--muted);font-size:11.5px}
+.p-root .p-cvDetail dd.p-pos{color:var(--green)}.p-root .p-cvDetail dd.p-neg{color:#ff8c99}
+.p-root .p-cvDetail .p-linkBtn{margin-top:8px}
+@media (max-width:640px){
+  .p-root .p-cvDetail li{grid-template-columns:40px minmax(0,1fr)}
+  .p-root .p-cvDetail dl{grid-column:1/-1;grid-template-columns:1.1fr .7fr 1.2fr;gap:8px}
+}
