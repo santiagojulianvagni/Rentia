@@ -4,7 +4,8 @@
 import type { MeliPostSale } from '../../lib/meli-post-sale';
 import type { PanelChannel } from '../../lib/panel-channels';
 import { type ProductAdsData } from '../../components/product-ads';
-import { createContext, useContext, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { createContext, useContext, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { argentinaDay } from '../../lib/local-date';
 import { Receipt, Ship, Tag, PackageCheck, Repeat, CalendarHeart, ShoppingBasket, Store, CalendarRange, Wallet, ArrowLeftRight, BadgeDollarSign, Boxes, CreditCard, FileChartColumn, LayoutDashboard, Megaphone, PackageSearch, PlugZap, ShieldCheck, ShoppingCart, SlidersHorizontal, Sparkles, Trophy, FileSpreadsheet, Calculator, UsersRound, X, HandCoins, Percent, Gauge, Signpost, type LucideIcon } from 'lucide-react';
 import type { ProductCostRow } from '../../components/product-costs';
 import ThemedSelect from '../../components/themed-select';
@@ -191,10 +192,11 @@ export function previousDateRange(range:CustomDateRange) {
   const start=new Date(end);start.setUTCDate(start.getUTCDate()-days+1);
   return {start:start.toISOString().slice(0,10),end:end.toISOString().slice(0,10)};
 }
-export function defaultDateRange():CustomDateRange {
-  const end=new Date();const start=new Date();start.setDate(start.getDate()-29);
-  return {start:start.toISOString().slice(0,10),end:end.toISOString().slice(0,10)};
-}
+// Hoy en Argentina (AAAA-MM-DD). La página del panel se arma una sola vez, al publicar: si trajera escrita una fecha,
+// al día siguiente no coincidiría con la del navegador y React daría error al cargar. Por eso en el servidor es null
+// y el navegador completa el día apenas abre.
+const noTicks=()=>()=>undefined;
+export const useToday=()=>useSyncExternalStore<string|null>(noTicks,()=>argentinaDay(new Date().toISOString()),()=>null);
 export function date(value:string) { return new Intl.DateTimeFormat('es-AR',{day:'2-digit',month:'short',year:'numeric'}).format(new Date(value)); }
 // Montos escritos a mano: punto de miles y coma decimal ("7.000" es 7000). Ver lib/amount-input.
 export { parseCost } from '../../lib/amount-input';
