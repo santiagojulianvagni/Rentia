@@ -121,3 +121,24 @@ test('names and pictures are only asked when an ad has several videos',async t=>
   let looks=0;await creatives(t,oneCurve,byVideo([1200,770]),()=>{looks++;return Response.json({data:[]});});
   assert.equal(looks,0);
 });
+
+test('the name and the picture that Meta sends with each video are used first',async t=>{
+  const cards=[
+    {id:'9001',video_id:'101',video_name:'VideoTikTok5.mp4',thumbnail_url:'https://img.example/a.jpg',url:'https://video.example/a'},
+    {id:'9002',video_id:'102',name:'Pies.mp4',thumbnail_url:'http://img.example/b.jpg'},
+    {id:'9003',video_id:'103'},
+  ];
+  const rows=cards.map((card,index)=>({ad_id:'v1',creative_automation_asset_id:card,spend:String(300-index),actions:action('9')}));
+  let looks=0;
+  const {ads}=await creatives(t,oneCurve,()=>Response.json({data:rows}),url=>{looks++;return Response.json({data:url.pathname.endsWith('/advideos')?[{id:'101',title:'Otro',picture:'https://img.example/x.jpg'},{id:'102',title:'Otro',picture:'https://img.example/102.jpg'}]:[]});});
+  assert.deepEqual(ads[0].videos.map(video=>[video.id,video.name,video.thumbnail,'videoId' in video]),[
+    ['9001','VideoTikTok5','https://img.example/a.jpg',false],
+    ['9002','Pies','https://img.example/102.jpg',false],
+    ['9003',null,'https://img.example/anuncio.jpg',false],
+  ]);
+  assert.equal(looks,2);t.mock.restoreAll();
+  looks=0;
+  const full=rows.map((row,index)=>({...row,creative_automation_asset_id:{...cards[0],id:String(index+1)}}));
+  await creatives(t,oneCurve,()=>Response.json({data:full}),()=>{looks++;return Response.json({data:[]});});
+  assert.equal(looks,0,'si ya vino todo, no se pide nada más');
+});

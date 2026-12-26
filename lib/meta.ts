@@ -254,8 +254,10 @@ async function fetchRetention(account:string,token:string,videos:Array<{adId:str
 // miró de verdad. Dos no alcanzan, porque suelen ser el mismo en vertical y en 4x5.
 // Pedido aparte y tolerante: si Meta no responde, no se aclara nada.
 const SEVERAL_VIDEOS=3;
+const httpsUrl=(value:unknown)=>/^https:\/\//.test(text(value))?text(value):null;
+type AdVideo=CreativeVideo&{videoId:string};
 async function fetchAdVideos(account:string,token:string,ids:string[],range:{since:string;until:string}) {
-  const byAd=new Map<string,Map<string,CreativeVideo>>();
+  const byAd=new Map<string,Map<string,AdVideo>>();
   if (!ids.length) return byAd;
   const ask=(fields:string,extra:Record<string,string>={})=>fetchAll(`${account}/insights`,token,{
     level:'ad',
@@ -272,22 +274,27 @@ async function fetchAdVideos(account:string,token:string,ids:string[],range:{sin
     .catch(error=>{warn(error);return ask('ad_id,actions');})
     .catch(error=>{warn(error);return [] as UnknownRecord[];});
   for (const row of rows) {
-    const ad=text(row.ad_id),asset=row.creative_automation_asset_id,id=asset&&typeof asset==='object'?text(record(asset).id)||text(record(asset).video_id):text(asset);
+    // Meta manda una ficha del video: su propio número, el del video en la biblioteca, el nombre y la imagen.
+    // A veces solo manda el número.
+    const ad=text(row.ad_id),asset=row.creative_automation_asset_id,card=record(asset),videoId=text(card.video_id);
+    const id=asset&&typeof asset==='object'?text(card.id)||videoId:text(asset);
     if (!ad||!id||actionCount(row.actions,'video_view')<=0) continue;
-    const videos=byAd.get(ad)||new Map<string,CreativeVideo>(),known=videos.get(id);
-    videos.set(id,{id,name:null,thumbnail:null,spend:number(row.spend)+(known?.spend||0),purchases:actionValue(row.actions)+(known?.purchases||0),purchaseValue:actionValue(row.action_values)+(known?.purchaseValue||0),purchasesClick:actionWindow(row.actions,'7d_click')+(known?.purchasesClick||0),purchaseValueClick:actionWindow(row.action_values,'7d_click')+(known?.purchaseValueClick||0)});
+    const videos=byAd.get(ad)||new Map<string,AdVideo>(),known=videos.get(id);
+    videos.set(id,{id,videoId,name:videoName(text(card.video_name)||text(card.name))||null,thumbnail:httpsUrl(card.thumbnail_url)||httpsUrl(card.image_url),spend:number(row.spend)+(known?.spend||0),purchases:actionValue(row.actions)+(known?.purchases||0),purchaseValue:actionValue(row.action_values)+(known?.purchaseValue||0),purchasesClick:actionWindow(row.actions,'7d_click')+(known?.purchasesClick||0),purchaseValueClick:actionWindow(row.action_values,'7d_click')+(known?.purchaseValueClick||0)});
     byAd.set(ad,videos);
   }
   for (const [ad,videos] of byAd) if (videos.size<SEVERAL_VIDEOS) byAd.delete(ad);
+  // Solo los nombres de los campos, sin datos: sirve para saber qué manda Meta cuando falta el nombre o la imagen.
+  const sample=rows.find(row=>byAd.has(text(row.ad_id)))?.creative_automation_asset_id;
+  if (sample&&[...byAd.values()].some(videos=>[...videos.values()].some(video=>!video.name||!video.thumbnail))) console.warn('meta_ad_video_fields',typeof sample==='object'?Object.keys(sample).join(','):typeof sample);
   return byAd;
 }
 
 // Nombre e imagen de esos videos: de la biblioteca de la cuenta y, si falta la imagen, del propio anuncio.
 // Tolerante: lo que Meta no entregue se muestra como "Video 1", "Video 2"…
-const httpsUrl=(value:unknown)=>/^https:\/\//.test(text(value))?text(value):null;
-async function fetchVideoLooks(account:string,token:string,byAd:Map<string,Map<string,CreativeVideo>>) {
+async function fetchVideoLooks(account:string,token:string,byAd:Map<string,Map<string,AdVideo>>) {
   const looks=new Map<string,{name:string|null;thumbnail:string|null}>();
-  if (!byAd.size) return looks;
+  if (![...byAd.values()].some(videos=>[...videos.values()].some(video=>!video.name||!video.thumbnail))) return looks;
   const missed=(what:string)=>(error:unknown)=>{console.warn(what,error instanceof Error?error.message:'unknown');return [] as UnknownRecord[];};
   const [library,groups]=await Promise.all([
     fetchAll(`${account}/advideos`,token,{fields:'id,title,picture',limit:'100'},5).catch(missed('meta_video_library_unavailable')),
@@ -339,7 +346,7 @@ export async function fetchMetaCreatives(userId:string,since:string,until:string
     const video=row.videoViews3s>0||Boolean(text(creative.video_id))||text(creative.object_type).toUpperCase()==='VIDEO';
     // La imagen original si es un anuncio de imagen; si no, la miniatura grande del video.
     const thumbnail=text(creative.image_url)||text(creative.thumbnail_url);
-    return {...row,status:text(detail.effective_status),kind:video?'video':'imagen',thumbnail:/^https:\/\//.test(thumbnail)?thumbnail:null,budget:adBudget(detail),retention:retention.get(row.adId)||null,severalVideos:byAd.has(row.adId),videos:[...(byAd.get(row.adId)?.values()||[])].filter(item=>item.spend>0).map(item=>({...item,...looks.get(item.id)}))};
+    return {...row,status:text(detail.effective_status),kind:video?'video':'imagen',thumbnail:/^https:\/\//.test(thumbnail)?thumbnail:null,budget:adBudget(detail),retention:retention.get(row.adId)||null,severalVideos:byAd.has(row.adId),videos:[...(byAd.get(row.adId)?.values()||[])].filter(item=>item.spend>0).map(({videoId,...item}):CreativeVideo=>{const look=looks.get(videoId)||looks.get(item.id);return {...item,name:item.name||look?.name||null,thumbnail:item.thumbnail||look?.thumbnail||null};})};
   });
   return {account:{id:selected.external_account_id,name:selected.name||selected.external_account_id,status:number(selected.account_status)},currency:selected.currency||'ARS',ads};
 }
