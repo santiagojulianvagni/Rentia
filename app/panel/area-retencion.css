@@ -52,3 +52,6 @@
   .p-root .p-vrVideo{order:2}
 }
 @media (max-width:480px){.p-root .p-vrTiles{grid-template-columns:1fr 1fr}.p-root .p-vrTiles div:last-child:nth-child(odd){grid-column:1/-1}.p-root .p-vrTiles b{font-size:18px}}
+
+/* Anuncio con varios videos y cuenta de Meta frenada */
+.p-root .p-vrMix{margin:0 0 12px;padding:10px 12px;border:1px solid var(--line2);border-radius:12px;color:var(--muted);font-size:13px;line-height:1.45}

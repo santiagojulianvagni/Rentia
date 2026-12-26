@@ -1,5 +1,6 @@
 import type { CampaignProfitRow } from './campaign-profit';
 import type { PaymentNotice } from './imports';
+import type { MetaAccountProblem } from './meta-account-status';
 
 // Textos de los pagos de importaciones (mismos que lib/imports.ts; acá sin importar código para que
 // las alertas no carguen otros módulos).
@@ -30,6 +31,8 @@ export type AlertInput={
   previous:Metrics|null;
   quality?:{completeOrders:number;totalOrders:number}|null;
   adsConnected:boolean;
+  // Si Meta frenó la cuenta elegida (por ejemplo, por un pago pendiente). Sale de lib/meta-account-status.
+  metaProblem?:MetaAccountProblem|null;
   syncError?:boolean;
   products:ProductInput[];
   missingCosts:number;
@@ -55,6 +58,8 @@ export function buildAlerts(input:AlertInput):BusinessAlert[] {
   const complete=!input.quality||input.quality.totalOrders===0||input.quality.completeOrders===input.quality.totalOrders;
 
   if(input.syncError)alerts.push({id:'sync',kind:'danger',icon:'!',title:'Una conexión necesita atención',detail:'La última sincronización falló. Los números pueden no incluir las ventas más recientes.',action:'Revisar integraciones',section:'integraciones'});
+  const metaProblem=input.adsConnected?input.metaProblem:null;
+  if(metaProblem)alerts.push({id:metaProblem.id,kind:metaProblem.kind,icon:'!',title:metaProblem.title,detail:metaProblem.detail,action:'Ver publicidad',section:'publicidad'});
   if(input.dispatch?.overdue)alerts.push({id:'meli-dispatch-overdue',kind:'danger',icon:'⏱',title:input.dispatch.overdue===1?'1 venta de Mercado Libre atrasada para despachar':`${input.dispatch.overdue} ventas de Mercado Libre atrasadas para despachar`,detail:'Ya pasó el plazo que dio Mercado Libre. Despachalas cuanto antes: cada venta con demora cuenta para tu reputación.',action:'Ver despachos',section:'despachos'});
   if(input.dispatch?.today)alerts.push({id:'meli-dispatch-today',kind:'warning',icon:'📦',title:input.dispatch.today===1?'Hoy vence 1 despacho de Mercado Libre':`Hoy vencen ${input.dispatch.today} despachos de Mercado Libre`,detail:input.dispatch.firstTodayTime?`El primero hay que despacharlo antes de las ${input.dispatch.firstTodayTime}.`:'Despachalos hoy para no sumar demoras en tu reputación.',action:'Ver despachos',section:'despachos'});
   if(input.shippingRuleChange){const rule=input.shippingRuleChange;alerts.push({id:`meli-shipping-rule-${rule.threshold}`,kind:'warning',icon:'🚚',title:`Mercado Libre cambió el envío gratis obligatorio a ${money(rule.threshold)}`,detail:`Ahora es desde ${money(rule.threshold)} (antes, desde ${money(rule.previous)}). Mirá en el simulador cuánto te queda con tus precios.`,action:'Simular precios',section:'precio-meli'});}

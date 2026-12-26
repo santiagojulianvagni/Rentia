@@ -11,6 +11,8 @@ export const MIN_PLAYS=300;
 
 export type VideoRetention={curve:number[]|null;plays:number;averageSeconds:number|null};
 export type RetentionDrop={kind:'arranque'|'caida';from:number;to:number};
+// sellsWell: el anuncio ya gana bien, no conviene tocarlo. severalVideos: la curva junta varios videos.
+export type RetentionContext={sellsWell?:boolean;severalVideos?:boolean};
 export type RetentionReading={summary:string;drops:Array<RetentionDrop&{title:string;detail:string}>};
 
 // La curva que manda Meta, lista para usar: sin los ceros del final (el video ya terminó).
@@ -45,15 +47,16 @@ export function averageRetention(others:Array<VideoRetention|null|undefined>):{c
 
 const percent=(value:number)=>`${Math.round(value)} %`;
 
-export function readRetention(curve:number[],average:number[]|null):RetentionReading {
+export function readRetention(curve:number[],average:number[]|null,{sellsWell=false,severalVideos=false}:RetentionContext={}):RetentionReading {
   const at3=curve[3],usual=average?.[3]??null;
   const weakStart=usual!==null&&at3<=usual-5&&at3<=usual*.85;
   const strongStart=usual!==null&&at3>=usual+5&&at3>=usual*1.15;
   const drops:RetentionReading['drops']=[];
-  if(weakStart)drops.push({kind:'arranque',from:0,to:3,title:'Pierde más gente que tus otros videos en el arranque.',detail:`A los 3 segundos sigue mirando el ${percent(at3)}, contra el ${percent(usual)} de tus otros videos. Probá otro comienzo.`});
-  const drop=sharpestDrop(curve,average);
-  if(drop)drops.push({kind:'caida',...drop,title:`Hay una caída fuerte entre los segundos ${drop.from} y ${drop.to}.`,detail:`Se va el ${percent((1-curve[drop.to]/curve[drop.from])*100)} de los que seguían mirando. Fijate qué pasa en esa parte del video.`});
-  const summary=weakStart?'En los primeros 3 segundos se va más gente que en tus otros videos.'
+  if(weakStart)drops.push({kind:'arranque',from:0,to:3,title:'Pierde más gente que tus otros videos en el arranque.',detail:`A los 3 segundos sigue mirando el ${percent(at3)}, contra el ${percent(usual)} de tus otros videos. ${sellsWell?'Igual es de los que mejor venden: no lo toques. Si querés mejorarlo, probá otro comienzo en una copia.':'Probá otro comienzo.'}`});
+  // Con varios videos juntos, una caída puede ser solo que uno de ellos terminó.
+  const drop=severalVideos?null:sharpestDrop(curve,average);
+  if(drop)drops.push({kind:'caida',...drop,title:`Hay una caída fuerte entre los segundos ${drop.from} y ${drop.to}.`,detail:`Se va el ${percent((1-curve[drop.to]/curve[drop.from])*100)} de los que seguían mirando. ${sellsWell?'Igual es de los que mejor venden: si querés probar un cambio ahí, hacelo en una copia.':'Fijate qué pasa en esa parte del video.'}`});
+  const summary=weakStart?sellsWell?'Vende bien, aunque en los primeros 3 segundos se va más gente que en tus otros videos.':'En los primeros 3 segundos se va más gente que en tus otros videos.'
     :drop?`Caída fuerte entre los segundos ${drop.from} y ${drop.to}.`
     :strongStart?`Engancha más que tus otros videos: a los 3 segundos sigue el ${percent(at3)}.`
     :`A los 3 segundos sigue mirando el ${percent(at3)}.`;

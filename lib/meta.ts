@@ -249,6 +249,28 @@ async function fetchRetention(account:string,token:string,videos:Array<{adId:str
   return found;
 }
 
+// Anuncios con más de un video cargado (formato flexible o contenido dinámico): Meta suma los datos de
+// todos en una sola curva. Dos pedidos aparte y tolerantes: si Meta no los responde, no se aclara nada.
+async function fetchSeveralVideos(account:string,token:string,ids:string[]) {
+  const several=new Set<string>();
+  const videoIds=(value:unknown)=>list(value).map(item=>text(record(item).video_id)).filter(Boolean);
+  const read=async(fields:string,part:string[],videosOf:(row:UnknownRecord)=>string[])=>{
+    const rows=await fetchAll(`${account}/ads`,token,{fields:`id,${fields}`,filtering:JSON.stringify([{field:'ad.id',operator:'IN',value:part}]),limit:'50'},2).catch(error=>{
+      console.warn('meta_ad_videos_unavailable',fields,error instanceof Error?error.message:'unknown');
+      return [] as UnknownRecord[];
+    });
+    for (const row of rows) if (new Set(videosOf(row)).size>1) several.add(text(row.id));
+  };
+  for (let index=0;index<ids.length;index+=50) {
+    const part=ids.slice(index,index+50);
+    await Promise.all([
+      read('creative_asset_groups_spec',part,row=>list(record(row.creative_asset_groups_spec).groups).flatMap(group=>videoIds(record(group).videos))),
+      read('creative{asset_feed_spec{videos}}',part,row=>videoIds(record(record(row.creative).asset_feed_spec).videos)),
+    ]);
+  }
+  return several;
+}
+
 export async function fetchMetaCreatives(userId:string,since:string,until:string) {
   const runtime=metaRuntime();
   const integration=await getIntegrationCredentials(userId,'meta');
@@ -269,21 +291,22 @@ export async function fetchMetaCreatives(userId:string,since:string,until:string
   const metrics=rows.map(row=>({adId:text(row.ad_id),name:text(row.ad_name)||'Anuncio sin nombre',campaign:text(row.campaign_name),adset:text(row.adset_name),spend:number(row.spend),impressions:Math.round(number(row.impressions)),linkClicks:Math.round(number(row.inline_link_clicks)),purchases:actionValue(row.actions),purchaseValue:actionValue(row.action_values),purchasesClick:actionWindow(row.actions,'7d_click'),purchaseValueClick:actionWindow(row.action_values,'7d_click'),videoViews3s:actionCount(row.actions,'video_view'),thruplays:actionCount(row.video_thruplay_watched_actions,'video_view')})).filter(row=>row.adId&&row.spend>0).sort((a,b)=>b.spend-a.spend).slice(0,100);
   const details=new Map<string,UnknownRecord>();
   const retentionRequest=fetchRetention(selected.external_account_id,token,metrics.filter(row=>row.videoViews3s>0),{since,until});
+  const severalRequest=fetchSeveralVideos(selected.external_account_id,token,metrics.filter(row=>row.videoViews3s>0).map(row=>row.adId));
   for (let index=0;index<metrics.length;index+=50) {
     const ids=metrics.slice(index,index+50).map(row=>row.adId);
     // Mismo pedido que la revisión de UTMs (cuenta → anuncios), filtrado por los anuncios del período.
     const found=await fetchAll(`${selected.external_account_id}/ads`,token,{fields:'id,effective_status,adset{id,daily_budget,lifetime_budget},campaign{id,daily_budget,lifetime_budget},creative.thumbnail_width(480).thumbnail_height(480){thumbnail_url,image_url,object_type,video_id}',filtering:JSON.stringify([{field:'ad.id',operator:'IN',value:ids}]),limit:'50'},2).catch(()=>[] as UnknownRecord[]);
     for (const row of found) details.set(text(row.id),row);
   }
-  const retention=await retentionRequest;
+  const [retention,several]=await Promise.all([retentionRequest,severalRequest]);
   const ads=metrics.map((row):CreativeRow=>{
     const detail=details.get(row.adId)||{},creative=record(detail.creative);
     const video=row.videoViews3s>0||Boolean(text(creative.video_id))||text(creative.object_type).toUpperCase()==='VIDEO';
     // La imagen original si es un anuncio de imagen; si no, la miniatura grande del video.
     const thumbnail=text(creative.image_url)||text(creative.thumbnail_url);
-    return {...row,status:text(detail.effective_status),kind:video?'video':'imagen',thumbnail:/^https:\/\//.test(thumbnail)?thumbnail:null,budget:adBudget(detail),retention:retention.get(row.adId)||null};
+    return {...row,status:text(detail.effective_status),kind:video?'video':'imagen',thumbnail:/^https:\/\//.test(thumbnail)?thumbnail:null,budget:adBudget(detail),retention:retention.get(row.adId)||null,severalVideos:several.has(row.adId)};
   });
-  return {account:{id:selected.external_account_id,name:selected.name||selected.external_account_id},currency:selected.currency||'ARS',ads};
+  return {account:{id:selected.external_account_id,name:selected.name||selected.external_account_id,status:number(selected.account_status)},currency:selected.currency||'ARS',ads};
 }
 
 // Vista previa de un anuncio tal como lo muestra Meta (un iframe de facebook.com). Solo de la cuenta

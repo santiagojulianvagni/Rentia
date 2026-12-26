@@ -22,7 +22,7 @@ const ROWS=[
   {ad_id:'f1',ad_name:'Foto',campaign_name:'C',adset_name:'S',spend:'500',impressions:'4000'},
 ];
 
-async function creatives(t,answer) {
+async function creatives(t,answer,adsAnswer=()=>Response.json({data:[]})) {
   const {pg,driver}=await createTestDatabase();setDatabase(driver);
   await pg.query("INSERT INTO accounts (user_id,email,owner_name,store_name,trial_started_at,created_at,updated_at) VALUES ('s','s@example.invalid','Owner','Store','2026-08-01','2026-08-01','2026-08-01')");
   const token=await encryptToken('fake-token',KEY);
@@ -31,13 +31,13 @@ async function creatives(t,answer) {
   const asked=[];
   t.mock.method(globalThis,'fetch',async input=>{
     const url=new URL(input);
-    if(url.pathname.endsWith('/ads'))return Response.json({data:[]});
+    if(url.pathname.endsWith('/ads'))return adsAnswer(url.searchParams.get('fields'));
     if(!url.searchParams.get('fields').includes('video_play_curve_actions'))return Response.json({data:ROWS});
     asked.push(url.searchParams);
     return answer();
   });
   t.mock.method(console,'warn',()=>{});
-  return {ads:(await fetchMetaCreatives('s','2026-12-01','2026-12-25')).ads,asked};
+  return {...await fetchMetaCreatives('s','2026-12-01','2026-12-25'),asked};
 }
 
 test('each video brings its retention curve, asked only for the videos of the period',async t=>{
@@ -58,4 +58,22 @@ test('the ads are still listed when Meta does not give the curve',async t=>{
 test('without the number of plays, the 3-second views are used as the minimum',async t=>{
   const {ads}=await creatives(t,()=>Response.json({data:[{ad_id:'v1',video_play_curve_actions:action(CURVE)}]}));
   assert.deepEqual([ads[0].retention.plays,ads[0].retention.averageSeconds],[2700,null]);
+});
+
+test('an ad with several videos loaded is recognised in both Meta formats',async t=>{
+  const curve=()=>Response.json({data:[{ad_id:'v1',video_play_actions:action('8000'),video_play_curve_actions:action(CURVE)}]});
+  const flexible=await creatives(t,curve,fields=>Response.json({data:fields.includes('creative_asset_groups_spec')?[{id:'v1',creative_asset_groups_spec:{groups:[{videos:[{video_id:'1'},{video_id:'2'}]}]}}]:[]}));
+  assert.deepEqual(flexible.ads.map(ad=>ad.severalVideos),[true,false]);
+  assert.equal(flexible.account.status,0);
+  t.mock.restoreAll();
+  const dynamic=await creatives(t,curve,fields=>Response.json({data:fields.includes('asset_feed_spec')?[{id:'v1',creative:{asset_feed_spec:{videos:[{video_id:'1'},{video_id:'2'}]}}}]:[]}));
+  assert.equal(dynamic.ads[0].severalVideos,true);
+  t.mock.restoreAll();
+  const single=await creatives(t,curve,fields=>Response.json({data:fields.includes('creative_asset_groups_spec')?[{id:'v1',creative_asset_groups_spec:{groups:[{videos:[{video_id:'1'},{video_id:'1'}]}]}}]:[]}));
+  assert.equal(single.ads[0].severalVideos,false,'el mismo video repetido es uno solo');
+});
+
+test('if Meta refuses to say how many videos an ad has, nothing else is lost',async t=>{
+  const {ads}=await creatives(t,()=>Response.json({data:[{ad_id:'v1',video_play_actions:action('8000'),video_play_curve_actions:action(CURVE)}]}),fields=>/asset/.test(fields)?Response.json({error:{message:'campo no disponible'}},{status:400}):Response.json({data:[{id:'v1',effective_status:'ACTIVE'}]}));
+  assert.deepEqual([ads[0].severalVideos,ads[0].status,ads[0].retention.plays],[false,'ACTIVE',8000]);
 });
