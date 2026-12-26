@@ -1,6 +1,7 @@
 import { analyticsWindow, getProductAnalyticsData, listImports } from '../db/database';
 import { listStockLinks } from '../db/inventory-cash';
 import { listStockOrders } from '../db/stock-orders';
+import { listStockLocations } from '../db/stock-places';
 import { argentinaDay } from '../lib/local-date';
 import { incomingUnits } from '../lib/stock-orders';
 import { calculateVariableAdditionalCosts, calculateOrderCosts, type CostRule } from '../lib/cost-engine';
@@ -9,7 +10,7 @@ import {parseTaxHistory} from '../lib/tax-setup';
 
 // Ventas, costos y ganancia por variante en el período (antes de publicidad y gastos fijos).
 // La usan la sección Productos del panel y Renti con IA.
-type CatalogRow={product_id:number;rentia_archived:number;variant_id:number;provider:string;external_product_id:string;external_variant_id:string;sku:string|null;price:number;effective_cost:number;stock:number|null;product_name:string;image_url:string|null;cost_source:string};
+type CatalogRow={product_id:number;rentia_archived:number;variant_id:number;provider:string;external_product_id:string;external_variant_id:string;sku:string|null;price:number;effective_cost:number;stock:number|null;stock_places?:unknown;product_name:string;image_url:string|null;cost_source:string};
 type SaleRow={provider:string;order_cursor:number;order_gross:number;variant_id:number|null;external_order_id:string;quantity:number;unit_price:number;unit_cost:number;order_total:number;currency:string;payment_method:string|null;payment_type:string|null;payment_installments:number|null;source_shipping_cost:number|null;source_commission_cost:number|null;manual_commission_cost:number|null;source_created_at:string};
 
 export async function productAnalytics(userId:string,url:URL) {
@@ -18,6 +19,8 @@ export async function productAnalytics(userId:string,url:URL) {
   const links=listStockLinks(userId).catch(()=>[]);
   // Unidades ya pedidas que vienen en camino (pedidos e importaciones).
   const incoming=Promise.all([listStockOrders(userId,true),listImports(userId)]).then(([orders,imports])=>incomingUnits(orders,imports,argentinaDay(new Date().toISOString()))).catch(()=>[]);
+  // Nombres de los depósitos cargados en la tienda (Inventario · Depósitos).
+  const locations=listStockLocations(userId).catch(()=>[]);
   const data=await getProductAnalyticsData(userId,days,range);
   const catalog=data.catalog as unknown as CatalogRow[];
   const settings={shipping_cost_ars:Number(data.settings?.shipping_cost_ars||0),shipping_mode:data.settings?.shipping_mode||'average',commission_percent:Number(data.settings?.commission_percent||0),tax_percent:Number(data.settings?.tax_percent||0),tiendanube_plan_name:data.settings?.tiendanube_plan_name||null,pago_nube_plan_override:data.settings?.pago_nube_plan_override||null,pago_nube_payout_days:data.settings?.pago_nube_payout_days||null,tax_history:parseTaxHistory(data.settings?.tax_history)};
@@ -64,5 +67,5 @@ export async function productAnalytics(userId:string,url:URL) {
     row.sales_per_day=row.units_sold/days;
     row.days_stock=row.stock===null||row.sales_per_day<=0?null:Math.max(0,Number(row.stock))/row.sales_per_day;
   }
-  return {days,products:rows,stockLinks:await links,incoming:await incoming};
+  return {days,products:rows,stockLinks:await links,incoming:await incoming,stockLocations:await locations};
 }

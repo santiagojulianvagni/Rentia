@@ -1,3 +1,5 @@
+import {tiendanubeLocations,tiendanubePlaces} from './stock-places';
+import {saveStockLocations} from '../db/stock-places';
 import { env } from './env';
 import { archiveProduct, claimSourceCommissionCheck, claimWebhookEvent, countOrdersAwaitingSourceCommission, getKnownPaymentDetails, recordSourceCommissionMiss, disconnectIntegrationByStore, finishReconciliationRun, getIntegrationCredentials, getIntegrationUser, getOrderForCommissionLookup, getOrdersAwaitingSourceCommission, getRetryableWebhookEvents, getSyncStatus, getVariantStoreCosts, markSyncCompleted, markSyncFailed, markSyncStarted, markWebhookEventFailed, markWebhookEventProcessed, markWebhookFailed, markWebhookProcessed, markWebhooksRegistered, registerWebhookEvent, resetSourceCommissionChecks, saveSourceCommission, saveTiendanubePlan, startReconciliationRun, SyncedOrder, SyncedProduct, upsertOrders, upsertProducts } from '../db/database';
 import { decryptToken } from './token-crypto';
@@ -60,6 +62,17 @@ async function fetchCollection(storeId:string,token:string,path:string) {
     if (rows.length<200) break;
   }
   return output;
+}
+
+// Nombres de los depósitos de la tienda (Inventario · Depósitos). Es un dato de más: si la tienda no dio ese
+// permiso o falla, el resto de la sincronización sigue igual y la conexión no se toca.
+async function syncLocations(userId:string,storeId:string,token:string) {
+  try {
+    const response=await tiendanubeFetch(storeId,`https://api.tiendanube.com/2025-03/${storeId}/locations`,{headers:apiHeaders(token)});
+    if(!response.ok){await response.body?.cancel();return;}
+    const locations=tiendanubeLocations(await response.json());
+    if(locations.length)await saveStockLocations(userId,'tiendanube',locations);
+  } catch { /* se vuelve a intentar en la próxima sincronización */ }
 }
 
 class CollectionWindowTooLarge extends Error {}
@@ -159,7 +172,7 @@ function normalizeProducts(rows:UnknownRecord[]):SyncedProduct[] {
     categories:tiendanubeCategories(product),
     variants:list(product.variants).map(value=>{
       const variant=record(value);
-      return {externalId:text(variant.id),sku:text(variant.sku)||null,price:number(variant.price),cost:number(variant.cost),stock:nullableNumber(variant.stock),stockManagement:Boolean(variant.stock_management)};
+      return {externalId:text(variant.id),sku:text(variant.sku)||null,price:number(variant.price),cost:number(variant.cost),stock:nullableNumber(variant.stock),stockManagement:Boolean(variant.stock_management),places:nullableNumber(variant.stock)===null?null:tiendanubePlaces(variant.inventory_levels)};
     }).filter(variant=>Boolean(variant.externalId)),
   })).filter(product=>Boolean(product.externalId));
 }
@@ -506,7 +519,7 @@ export async function syncTiendanube(userId:string,automatic=false) {
     const token=await decryptToken(integration.encrypted_access_token,integration.token_iv,config.TOKEN_ENCRYPTION_KEY);
     if(!state.productsDone) {
       const query=new URLSearchParams({page:String(state.productsPage),per_page:String(IMPORT_PAGE_SIZE)});
-      if(state.since)query.set('updated_at_min',state.since);
+      if(state.since&&!state.allProducts)query.set('updated_at_min',state.since);
       query.set('updated_at_max',state.until);
       const raw=await fetchImportPage(integration.external_store_id,token,`products?${query}`);
       await upsertProducts(userId,'tiendanube',normalizeProducts(raw));
@@ -515,6 +528,7 @@ export async function syncTiendanube(userId:string,automatic=false) {
       if(state.productsPage===2) {
         const store=await fetchResource(integration.external_store_id,token,'store').catch(()=>({}));
         if(text(record(store).plan_name))await saveTiendanubePlan(userId,text(record(store).plan_name));
+        await syncLocations(userId,integration.external_store_id,token);
       }
       await checkpointImportJob(userId,'tiendanube',job.token,JSON.stringify(state));
     }

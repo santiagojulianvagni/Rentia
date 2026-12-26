@@ -40,6 +40,18 @@ export function normalizeMeliProduct(value:unknown,sellerId:string):SyncedProduc
   return {externalId:id,name:item.title.slice(0,500),imageUrl:image&&image.startsWith('https://')?image:null,published:item.status==='active',createdAt:date(item.date_created),updatedAt:date(item.last_updated),variants:variations.length?variations.map(row=>variant(row,true)):[variant(item,false)]};
 }
 
+// Variantes con inventario en Full. Varias publicaciones (la común y la de catálogo) pueden compartir el
+// mismo stock: ref lo identifica para no contarlo dos veces.
+export type MeliFullSlot={index:number;inventoryId:string;userProductId:string|null;ref:string;shippedByFull:boolean};
+export function meliFullSlots(value:unknown):MeliFullSlot[] {
+  const item=meliRecord(value),variations=meliList(item.variations),shippedByFull=meliRecord(item.shipping).logistic_type==='fulfillment';
+  return (variations.length?variations:[item]).flatMap((entry,index)=>{
+    const row=meliRecord(entry),inventoryId=String(row.inventory_id??''),userProduct=String(row.user_product_id??'');
+    if(!/^[A-Z0-9]{4,30}$/.test(inventoryId))return [];
+    return [{index,inventoryId,userProductId:/^[A-Z]{3}U\d+$/.test(userProduct)?userProduct:null,ref:inventoryId,shippedByFull}];
+  });
+}
+
 export type MeliOrder=SyncedOrder&{commissionCost:number|null;postSale?:import('./meli-post-sale').MeliPostSale};
 export function normalizeMeliOrder(value:unknown,sellerId:string,shippingCost:number|null,shippingStatus:string|null):MeliOrder {
   const order=meliRecord(value),id=meliId(order.id);

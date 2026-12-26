@@ -362,3 +362,30 @@
   .p-root .p-op-wayRow>span{justify-self:start}
   .p-root .p-op-wayRow>.p-op-comboAct{grid-column:1/-1;justify-content:flex-start}
 }
+
+/* Inventario · Depósitos */
+.p-root .p-op-inFull{display:block;margin-top:2px;color:var(--amber);font-size:11px;white-space:nowrap}
+.p-root .p-op-depots{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:16px;margin-bottom:16px}
+.p-root .p-op-depots small{display:flex;align-items:center;gap:9px;min-width:0}
+.p-root .p-op-depots small>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.p-root .p-op-dot{flex:0 0 9px;width:9px;height:9px;border-radius:3px}
+.p-root .p-op-where{display:flex;gap:2px;width:150px;height:9px;overflow:hidden;border-radius:5px;background:#16283a}
+.p-root .p-op-where i{min-width:3px;flex-basis:0}
+.p-root .p-op-fullDays{display:flex;align-items:center;gap:9px;color:var(--muted);font-size:13px}
+.p-root .p-op-fullDays select{height:36px;padding:0 10px;border:1px solid var(--line2);border-radius:10px;background:var(--bg);color:var(--text);font:inherit}
+.p-root .p-op-depotTable{margin-bottom:16px}
+.p-root .p-op-invTabs{max-width:100%;overflow-x:auto}
+.p-root .p-op-invTabs button{flex-shrink:0;white-space:nowrap}
+@media(max-width:760px){
+  .p-root .p-op-depots{grid-template-columns:minmax(0,1fr);gap:12px}
+  .p-root .p-op-depotTable table,.p-root .p-op-depotTable tbody{display:block}
+  .p-root .p-op-depotTable thead{display:none}
+  .p-root .p-op-depotTable tbody tr{display:flex;flex-wrap:wrap;gap:10px 22px;align-items:start;padding:14px;border-bottom:1px solid #142638}
+  .p-root .p-op-depotTable tbody td{display:block;padding:0;border:0;text-align:left;white-space:normal;max-width:none!important}
+  .p-root .p-op-depotTable tbody td:first-child,.p-root .p-op-depotTable .p-op-whereCell,.p-root .p-op-depotTable .p-op-do,.p-root .p-op-depotTable td[colspan]{flex:1 0 100%}
+  .p-root .p-op-depotTable td[data-label]::before{content:attr(data-label);display:block;margin-bottom:3px;color:var(--dim);font-family:var(--font,inherit);font-size:11px}
+  .p-root .p-op-depotTable .p-op-none{display:none}
+  .p-root .p-op-depotTable .p-clampWrap{width:auto;max-width:100%}
+  .p-root .p-op-where{width:100%}
+  .p-root .p-op-fullDays{justify-content:space-between;width:100%}
+}

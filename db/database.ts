@@ -1,3 +1,4 @@
+import type { StockPlace } from '../lib/stock-places';
 import { defaultAlertSettings, type AlertSettings } from '../lib/alerts';
 import { database, type Statement } from './client';
 import {SKU_COST_LOOKUP,ITEM_COST_JOINS,ITEM_UNIT_COST_SQL,ITEM_COST_SOURCE_SQL,ORDER_ANALYTICS_BATCH_SQL,ORDER_COUNT_SQL,ORDER_PAGE_SQL,PAID_TOTAL_SQL,PRODUCT_SALES_BATCH_SQL} from '../lib/commerce-queries';
@@ -27,7 +28,7 @@ export type SubscriptionRecord = {
 export type SyncedProduct = {
   externalId:string; name:string; imageUrl:string|null; published:boolean;
   createdAt:string|null; updatedAt:string|null; categories?:string[]|null;
-  variants:Array<{externalId:string;sku:string|null;price:number;cost:number;stock:number|null;stockManagement:boolean}>;
+  variants:Array<{externalId:string;sku:string|null;price:number;cost:number;stock:number|null;stockManagement:boolean;places?:StockPlace[]|null}>;
 };
 
 export type SyncedOrder = {
@@ -548,8 +549,8 @@ export async function upsertProducts(userId:string,provider:string,products:Sync
   for (const product of products) {
     statements.push(database().prepare("INSERT INTO products (user_id,provider,external_product_id,name,image_url,published,source_created_at,source_updated_at,synced_at,categories) VALUES (?,?,?,?,?,?,?,?,?,?) ON CONFLICT(user_id,provider,external_product_id) DO UPDATE SET categories=COALESCE(excluded.categories,products.categories),name=excluded.name,image_url=excluded.image_url,published=excluded.published,source_updated_at=excluded.source_updated_at,synced_at=excluded.synced_at")
       .bind(userId,provider,product.externalId,product.name,product.imageUrl,product.published?1:0,product.createdAt,product.updatedAt,now,product.categories?JSON.stringify(product.categories):null));
-    for (const variant of product.variants) statements.push(database().prepare("INSERT INTO product_variants (user_id,provider,external_product_id,external_variant_id,sku,price,cost,stock,stock_management,synced_at) VALUES (?,?,?,?,?,?,?,?,?,?) ON CONFLICT(user_id,provider,external_variant_id) DO UPDATE SET external_product_id=excluded.external_product_id,sku=excluded.sku,price=excluded.price,cost=CASE WHEN excluded.cost>0 THEN excluded.cost ELSE product_variants.cost END,stock=excluded.stock,stock_management=excluded.stock_management,synced_at=excluded.synced_at")
-      .bind(userId,provider,product.externalId,variant.externalId,variant.sku,variant.price,variant.cost,variant.stock,variant.stockManagement?1:0,now));
+    for (const variant of product.variants) statements.push(database().prepare("INSERT INTO product_variants (user_id,provider,external_product_id,external_variant_id,sku,price,cost,stock,stock_management,synced_at,stock_places) VALUES (?,?,?,?,?,?,?,?,?,?,?::jsonb) ON CONFLICT(user_id,provider,external_variant_id) DO UPDATE SET stock_places=CASE WHEN excluded.stock_places IS NOT NULL OR product_variants.stock IS DISTINCT FROM excluded.stock THEN excluded.stock_places ELSE product_variants.stock_places END,external_product_id=excluded.external_product_id,sku=excluded.sku,price=excluded.price,cost=CASE WHEN excluded.cost>0 THEN excluded.cost ELSE product_variants.cost END,stock=excluded.stock,stock_management=excluded.stock_management,synced_at=excluded.synced_at")
+      .bind(userId,provider,product.externalId,variant.externalId,variant.sku,variant.price,variant.cost,variant.stock,variant.stockManagement?1:0,now,variant.places?.length?JSON.stringify(variant.places):null));
   }
   await runInChunks(statements);
 }
@@ -1036,7 +1037,7 @@ export async function getProductAnalyticsData(userId:string,days:number,range?:A
   await ensureSchema();
   const {since,until}=analyticsWindow(days,0,range);
   const [catalog,totals,settings,costRules]=await Promise.all([
-    database().prepare(`SELECT p.id AS product_id,p.rentia_archived,pv.id AS variant_id,pv.provider,pv.external_product_id,pv.external_variant_id,pv.sku,pv.price,COALESCE(pv.manual_cost,NULLIF(pv.cost,0),sk.manual_cost,NULLIF(sk.cost,0),0) AS effective_cost,pv.stock,p.name AS product_name,p.image_url,p.categories,CASE WHEN pv.manual_cost IS NOT NULL THEN 'manual' WHEN pv.cost>0 THEN 'tiendanube' WHEN sk.manual_cost IS NOT NULL OR sk.cost>0 THEN 'mismo_sku' ELSE 'sin_costo' END AS cost_source FROM product_variants pv JOIN products p ON p.user_id=pv.user_id AND p.provider=pv.provider AND p.external_product_id=pv.external_product_id LEFT JOIN LATERAL (${SKU_COST_LOOKUP('pv.provider',"NULLIF(pv.sku,'')",'pv.user_id')}) sk ON TRUE WHERE pv.user_id=? ORDER BY p.name,pv.id`).bind(userId).all<Record<string,unknown>>(),
+    database().prepare(`SELECT p.id AS product_id,p.rentia_archived,pv.id AS variant_id,pv.provider,pv.external_product_id,pv.external_variant_id,pv.sku,pv.price,COALESCE(pv.manual_cost,NULLIF(pv.cost,0),sk.manual_cost,NULLIF(sk.cost,0),0) AS effective_cost,pv.stock,pv.stock_places,p.name AS product_name,p.image_url,p.categories,CASE WHEN pv.manual_cost IS NOT NULL THEN 'manual' WHEN pv.cost>0 THEN 'tiendanube' WHEN sk.manual_cost IS NOT NULL OR sk.cost>0 THEN 'mismo_sku' ELSE 'sin_costo' END AS cost_source FROM product_variants pv JOIN products p ON p.user_id=pv.user_id AND p.provider=pv.provider AND p.external_product_id=pv.external_product_id LEFT JOIN LATERAL (${SKU_COST_LOOKUP('pv.provider',"NULLIF(pv.sku,'')",'pv.user_id')}) sk ON TRUE WHERE pv.user_id=? ORDER BY p.name,pv.id`).bind(userId).all<Record<string,unknown>>(),
     database().prepare(PAID_TOTAL_SQL).bind(userId,since,until).first<{orders:number;revenue:number}>(),
     getSettings(userId),
     getCostRules(userId),

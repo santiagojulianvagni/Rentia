@@ -4,8 +4,9 @@
 // - Sus ventas suman al ritmo del producto del que sale (1 pack x4 vendido = 4 unidades).
 // - Rentia solo lee: no cambia el stock que figura en la tienda ni en Mercado Libre.
 import {nameWords,stockDuplicates,type StockLink} from './inventory-plan';
+import {fullPlace} from './stock-places';
 
-export type PackRow={variant_id:number;product_id?:number;provider:string;sku:string|null;product_name:string;stock:number|null;units_sold:number;effective_cost:number};
+export type PackRow={variant_id:number;product_id?:number;provider:string;sku:string|null;product_name:string;stock:number|null;units_sold:number;effective_cost:number;stock_places?:unknown};
 export const MAX_PACK_UNITS=1000;
 export const MAX_COMBO_PARTS=20;
 export const linkUnits=(link:Pick<StockLink,'units'>)=>Math.max(1,Math.round(Number(link.units)||1));
@@ -22,9 +23,24 @@ export function packUnits(name:string) {
 }
 
 type Part={variantId:number;units:number};
+type PlaceRow={variant_id:number;provider?:string;stock?:number|null;stock_places?:unknown};
+const fullOf=(row:PlaceRow)=>row.provider&&row.stock!==undefined?fullPlace({provider:row.provider,stock:row.stock,stock_places:row.stock_places}):null;
+// Publicaciones de Mercado Libre que comparten el mismo stock en Full (la común y la de catálogo): es un dato
+// de Mercado Libre, no hace falta preguntar. Todas salen de una sola, la que ya tenga un vínculo si lo hay.
+export function sameFullLinks(rows:PlaceRow[],links:StockLink[]):StockLink[] {
+  const groups=new Map<string,number[]>();
+  for(const row of rows){const ref=fullOf(row)?.ref;if(ref)groups.set(ref,[...(groups.get(ref)||[]),row.variant_id]);}
+  if(![...groups.values()].some(ids=>ids.length>1))return [];
+  const present=new Set(rows.map(row=>row.variant_id)),linked=new Set(links.filter(link=>link.same&&present.has(link.storeVariantId)).map(link=>link.meliVariantId));
+  return [...groups.values()].flatMap(ids=>{
+    const sorted=[...ids].sort((a,b)=>Number(linked.has(b))-Number(linked.has(a))||a-b);
+    return sorted.slice(1).filter(id=>!linked.has(id)).map(id=>({meliVariantId:id,storeVariantId:sorted[0],same:true,units:1}));
+  });
+}
 // De qué sale cada producto vinculado, hasta el final de la cadena (publicación → pack x4 → suelto).
 // Un producto que ya no está (borrado o archivado) o que vuelve sobre sí mismo no cuenta.
-export function stockParts(rows:Array<Pick<PackRow,'variant_id'>>,links:StockLink[]) {
+export function stockParts(rows:PlaceRow[],saved:StockLink[]) {
+  const links=[...saved,...sameFullLinks(rows,saved)];
   const present=new Set(rows.map(row=>row.variant_id));
   const direct=new Map<number,Part[]>();
   for(const link of links){
@@ -49,36 +65,52 @@ export function stockParts(rows:Array<Pick<PackRow,'variant_id'>>,links:StockLin
   return result;
 }
 
-export type LinkedProduct={variantId:number;name:string;provider:string;units:number};
+// Lo que está en Full está aparte de tu depósito: si una publicación sale del stock de un producto de la
+// tienda, sus unidades en Full se suman a las de la tienda (un pack x4 en Full son 4). Cada stock, una vez.
+export function linkedFullUnits(rows:PlaceRow[],parts:Map<number,Part[]>) {
+  const total=new Map<number,number>(),seen=new Map<number,Set<string>>();
+  for(const row of rows){const place=parts.has(row.variant_id)?null:fullOf(row);if(place?.ref)seen.set(row.variant_id,new Set([place.ref]));}
+  for(const row of rows)for(const part of parts.get(row.variant_id)||[]){
+    const place=fullOf(row);
+    if(!place)continue;
+    const refs=seen.get(part.variantId)||new Set<string>();
+    if(place.ref){if(refs.has(place.ref))continue;refs.add(place.ref);seen.set(part.variantId,refs);}
+    total.set(part.variantId,(total.get(part.variantId)||0)+place.units*part.units);
+  }
+  return total;
+}
+
+// auto: lo juntó Rentia porque Mercado Libre informa que es el mismo stock (no hay nada para revisar).
+export type LinkedProduct={variantId:number;name:string;provider:string;units:number;auto:boolean};
 // Inventario con los vínculos aplicados: lo que sale de otro stock no aparece aparte y sus ventas
 // (por las unidades que usa) suman al ritmo del producto del que sale.
-export function mergeLinkedStock<T extends Pick<PackRow,'variant_id'|'provider'|'product_name'|'units_sold'>>(rows:T[],links:StockLink[]) {
-  const parts=stockParts(rows,links);
+export function mergeLinkedStock<T extends Pick<PackRow,'variant_id'|'provider'|'product_name'|'units_sold'>&{stock?:number|null;stock_places?:unknown}>(rows:T[],links:StockLink[]) {
+  const parts=stockParts(rows,links),full=linkedFullUnits(rows,parts),confirmed=new Set(links.filter(link=>link.same).map(link=>link.meliVariantId));
   const extra=new Map<number,{units:number;names:LinkedProduct[]}>();
   for(const row of rows)for(const part of parts.get(row.variant_id)||[]){
     const entry=extra.get(part.variantId)||{units:0,names:[]};
     entry.units+=Math.max(0,Number(row.units_sold)||0)*part.units;
-    entry.names.push({variantId:row.variant_id,name:row.product_name,provider:row.provider,units:part.units});
+    entry.names.push({variantId:row.variant_id,name:row.product_name,provider:row.provider,units:part.units,auto:!confirmed.has(row.variant_id)});
     extra.set(part.variantId,entry);
   }
   return rows.filter(row=>!parts.has(row.variant_id)).map(row=>{
-    const entry=extra.get(row.variant_id);
-    return {...row,units_sold:entry?Number(row.units_sold||0)+entry.units:row.units_sold,linkedStock:entry?.names||[]};
+    const entry=extra.get(row.variant_id),added=full.get(row.variant_id)||0;
+    return {...row,...(added&&row.stock!==null&&row.stock!==undefined?{stock:Math.max(0,Number(row.stock))+added}:{}),fullUnits:(fullOf(row)?.units||0)+added,units_sold:entry?Number(row.units_sold||0)+entry.units:row.units_sold,linkedStock:entry?.names||[]};
   });
 }
 
 // Para los avisos y Renti: mismas filas, pero lo que sale de otro stock va sin stock propio (null) y el
 // producto del que sale lleva el ritmo de todas las ventas que lo usan.
 export function sharedStockRows<T extends Pick<PackRow,'variant_id'|'provider'|'product_name'|'units_sold'|'stock'>&{sales_per_day:number;days_stock:number|null}>(rows:T[],links:StockLink[]):T[] {
-  if(!links.some(link=>link.same))return rows;
-  const parts=stockParts(rows,links),pace=new Map<number,number>();
+  const parts=stockParts(rows,links),full=linkedFullUnits(rows,parts),pace=new Map<number,number>();
   for(const row of rows)for(const part of parts.get(row.variant_id)||[])pace.set(part.variantId,(pace.get(part.variantId)||0)+Math.max(0,Number(row.sales_per_day)||0)*part.units);
+  if(!parts.size)return rows;
   return rows.map(row=>{
     if(parts.has(row.variant_id))return {...row,stock:null,days_stock:null};
-    const added=pace.get(row.variant_id);
-    if(!added)return row;
-    const perDay=Number(row.sales_per_day||0)+added;
-    return {...row,sales_per_day:perDay,days_stock:row.stock===null?null:Math.max(0,Number(row.stock))/perDay};
+    const added=pace.get(row.variant_id)||0,extra=full.get(row.variant_id)||0;
+    if(!added&&!extra)return row;
+    const perDay=Number(row.sales_per_day||0)+added,stock=row.stock===null?null:Math.max(0,Number(row.stock))+extra;
+    return {...row,stock,sales_per_day:perDay,days_stock:stock===null||perDay<=0?null:stock/perDay};
   });
 }
 

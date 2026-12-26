@@ -7,6 +7,8 @@ import { DEFAULT_PLAN, INVENTORY_LABELS, OVERSTOCK_DAYS, PACE_DAYS, dayFromToday
 import { mergeLinkedStock, packSuggestions, type LinkedProduct } from '../../lib/stock-packs';
 import StockPacks from './stock-packs';
 import StockOrderBuilder from './stock-order';
+import StockDepots from './stock-depots';
+import type { StockLocation } from '../../lib/stock-places';
 import { incomingByProduct, incomingUnits, type Incoming, type ProductSupplier, type StockOrder } from '../../lib/stock-orders';
 import { stockOrderPayment, type PlannedPayment } from '../../lib/planned-payments';
 import type { ImportRecord } from '../../lib/imports';
@@ -16,7 +18,7 @@ import '../../app/panel/area-operacion.css';
 // Inventario: cuánta plata tenés en stock, cuánta está parada, qué sobra y cuándo y cuánto pedir.
 // El ritmo de venta se calcula siempre con los últimos 30 días (se piden aparte), así el estado no
 // cambia de un día para el otro si elegís "7 días" arriba.
-type Linked=ProductAnalyticsRow&{linkedStock:LinkedProduct[]};
+type Linked=ProductAnalyticsRow&{linkedStock:LinkedProduct[];fullUnits:number};
 type Row=PlannedRow<Linked>;
 const STATUS_CHIP:Record<InventoryStatus,string>={pedir:'p-r',pronto:'p-a',saludable:'p-g',sobrestock:'p-a',sin_movimiento:'p-r',sin_stock:'p-r',no_controla:'p-n'};
 const STATUS_COLOR:Record<InventoryStatus,string>={pedir:'#ff6678',pronto:'#f5c451',saludable:'#32d583',sobrestock:'#f5c451',sin_movimiento:'#ff6678',sin_stock:'#ff6678',no_controla:'#16283a'};
@@ -35,7 +37,7 @@ export function InventorySection({rows,periodDays,syncing,onSync,onLinksChange,o
   const money=useMoney();
   const [paceRows,setPaceRows]=useState<ProductAnalyticsRow[]|null>(null);
   const [paceError,setPaceError]=useState(false);
-  const [tab,setTab]=useState<'stock'|'pedido'|'packs'>('stock');
+  const [tab,setTab]=useState<'stock'|'pedido'|'depositos'|'packs'>('stock');
   const [query,setQuery]=useState('');
   const [filter,setFilter]=useState<'todos'|'pedir'|'sobre'|'sinmov'>('todos');
   const [settings,setSettings]=useState<PlanSettings>(DEFAULT_PLAN);
@@ -46,6 +48,7 @@ export function InventorySection({rows,periodDays,syncing,onSync,onLinksChange,o
   const [links,setLinks]=useState<StockLink[]>([]);
   const [payments,setPayments]=useState<PlannedPayment[]>([]);
   // Armar pedido: proveedor y caja de cada producto, y pedidos en camino.
+  const [locations,setLocations]=useState<StockLocation[]>([]);
   const [suppliers,setSuppliers]=useState<ProductSupplier[]>([]);
   const [orders,setOrders]=useState<StockOrder[]>([]);
   // Tiempo de llegada sacado de Importaciones (si el producto tiene una importación con fechas).
@@ -69,7 +72,7 @@ export function InventorySection({rows,periodDays,syncing,onSync,onLinksChange,o
     try{const raw=window.localStorage.getItem(PLAN_KEY);if(raw){const saved=JSON.parse(raw) as Partial<PlanSettings>;queueMicrotask(()=>{if(!cancelled)setSettings(current=>({...current,...saved}));});}}catch{/* sin guardado */}
     queueMicrotask(()=>{if(!cancelled)setNow(Date.now());});
     // Ritmo con los últimos 30 días, sea cual sea el período elegido arriba.
-    fetch(`/api/products/analytics?days=${PACE_DAYS}`,{cache:'no-store'}).then(response=>response.ok?response.json():Promise.reject(new Error('pace'))).then((data:{products?:ProductAnalyticsRow[]})=>{if(!cancelled)setPaceRows((data.products||[]).filter(row=>!row.rentia_archived));}).catch(()=>{if(!cancelled)setPaceError(true);});
+    fetch(`/api/products/analytics?days=${PACE_DAYS}`,{cache:'no-store'}).then(response=>response.ok?response.json():Promise.reject(new Error('pace'))).then((data:{products?:ProductAnalyticsRow[];stockLocations?:StockLocation[]})=>{if(cancelled)return;setPaceRows((data.products||[]).filter(row=>!row.rentia_archived));setLocations(data.stockLocations||[]);}).catch(()=>{if(!cancelled)setPaceError(true);});
     return ()=>{cancelled=true;};
   },[refresh]);
   const save=(next:PlanSettings)=>{setSettings(next);try{window.localStorage.setItem(PLAN_KEY,JSON.stringify(next));}catch{/* sin guardado */}};
@@ -145,8 +148,9 @@ export function InventorySection({rows,periodDays,syncing,onSync,onLinksChange,o
     {!rows.length&&!planned.length?<EmptyData syncing={syncing} onSync={onSync}/>
     :!source?<div className="p-empty">Calculando el ritmo de los últimos {PACE_DAYS} días…</div>
     :<>
-      <div className="p-tabs p-op-invTabs" role="group" aria-label="Partes de Inventario">{([['stock','Tu stock'],['pedido','Armar pedido'],['packs','Combos y packs']] as const).map(([id,label])=><button type="button" key={id} className={tab===id?'p-on':''} aria-pressed={tab===id} onClick={()=>setTab(id)}>{label}{(id==='packs'?toReview:id==='pedido'?lateOrders:0)>0&&<span className="p-op-tabCount">{id==='packs'?toReview:lateOrders}</span>}</button>)}</div>
+      <div className="p-tabs p-op-invTabs" role="group" aria-label="Partes de Inventario">{([['stock','Tu stock'],['pedido','Armar pedido'],['depositos','Depósitos'],['packs','Combos y packs']] as const).map(([id,label])=><button type="button" key={id} className={tab===id?'p-on':''} aria-pressed={tab===id} onClick={()=>setTab(id)}>{label}{(id==='packs'?toReview:id==='pedido'?lateOrders:0)>0&&<span className="p-op-tabCount">{id==='packs'?toReview:lateOrders}</span>}</button>)}</div>
       {tab==='packs'?<StockPacks rows={source} links={links} canManage={canManage} onLinks={next=>{setLinks(next);onLinksChange?.(next);}}/>
+      :tab==='depositos'?<StockDepots rows={source} links={links} locations={locations} paceDays={paceDays}/>
       :tab==='pedido'?<StockOrderBuilder rows={planned} suppliers={suppliers} orders={orders} canManage={canManage} settings={settings} onSettings={save} leadFor={leadFor} now={now} onSuppliers={setSuppliers} onOrders={(next,paid)=>{setOrders(next);if(paid)setPayments(paid);onIncomingChange?.(incomingUnits(next,imports,today));}}/>:<>
       {toReview>0&&<div className="p-note p-op-review"><span>Puede haber productos contados dos veces en este valor: packs o publicaciones que salen del mismo stock.</span><button type="button" className="p-btn p-small" onClick={()=>setTab('packs')}>Revisar</button></div>}
       <div className="p-grid p-g4" style={{marginBottom:16}}>
@@ -167,8 +171,8 @@ export function InventorySection({rows,periodDays,syncing,onSync,onLinksChange,o
         <tbody>{shown.map(row=>{
           const plan=row.plan,width=plan.days===null?0:Math.min(100,plan.days/BAR_DAYS*100);
           return <tr key={row.variant_id}>
-            <td style={{maxWidth:280}}><RpClamp text={row.product_name}/><br/><small className="p-sub">{row.sku||'Sin SKU'}</small>{row.linkedStock.length>0&&<small className="p-op-linked">{row.linkedStock.length===1?'Suma las ventas de 1 pack o publicación.':`Suma las ventas de ${row.linkedStock.length} packs o publicaciones.`} <button type="button" className="p-linkBtn" onClick={()=>setTab('packs')}>Ver cuáles</button></small>}</td>
-            <td className="p-r p-mono">{plan.stock===null?'—':num(plan.stock)}{plan.incoming>0&&<small className="p-op-way">{`+ ${num(plan.incoming)} en camino`}</small>}</td>
+            <td style={{maxWidth:280}}><RpClamp text={row.product_name}/><br/><small className="p-sub">{row.sku||'Sin SKU'}</small>{row.linkedStock.length>0&&<small className="p-op-linked">{row.linkedStock.length===1?'Suma las ventas de 1 pack o publicación.':`Suma las ventas de ${row.linkedStock.length} packs o publicaciones.`}{row.linkedStock.some(item=>!item.auto)&&<> <button type="button" className="p-linkBtn" onClick={()=>setTab('packs')}>Ver cuáles</button></>}</small>}</td>
+            <td className="p-r p-mono">{plan.stock===null?'—':num(plan.stock)}{plan.stock!==null&&row.fullUnits>0&&<small className="p-op-inFull">{`${num(row.fullUnits)} en Full`}</small>}{plan.incoming>0&&<small className="p-op-way">{`+ ${num(plan.incoming)} en camino`}</small>}</td>
             <td className="p-r p-mono">{plan.rate===0?'0':rateText(plan.rate)}</td>
             <td>{plan.status==='no_controla'?<span className="p-op-small">La tienda no lleva el stock</span>:plan.status==='sin_stock'?<span className="p-op-small">Sin stock</span>:plan.days===null?<span className="p-op-small">No se vendió en {PACE_DAYS} días</span>:
               <div className="p-op-dur" title="Las rayitas marcan 1 mes y 6 meses">

@@ -62,7 +62,7 @@ test('a confirmed link counts the stock once and adds Mercado Libre sales to the
   const rows=[row(1,'tiendanube','Desodorante corporal Deos™','DEOS-120',100,30,7000),row(3,'mercadolibre','Deos Pastillas',null,100,30,7000),row(9,'tiendanube','Otro','X',10,0,1000)];
   const merged=mergeLinkedStock(rows,[{meliVariantId:3,storeVariantId:1,same:true}]);
   assert.deepEqual(merged.map(item=>[item.variant_id,item.units_sold]),[[1,60],[9,0]]);
-  assert.deepEqual(merged[0].linkedStock,[{variantId:3,name:'Deos Pastillas',provider:'mercadolibre',units:1}]);
+  assert.deepEqual(merged[0].linkedStock,[{variantId:3,name:'Deos Pastillas',provider:'mercadolibre',units:1,auto:false}]);
   const planned=merged.map(item=>({...item,plan:inventoryPlan({stock:item.stock,unitsSold:item.units_sold,unitCost:item.effective_cost})}));
   // 100 u. × 7.000 una sola vez (no 1.400.000) y el ritmo es 2 por día (60 en 30 días): te alcanza para 50 días.
   assert.equal(inventoryTotals(planned).value,100*7000+10*1000);

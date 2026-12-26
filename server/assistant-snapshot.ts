@@ -6,6 +6,7 @@ import { dashboardPayload } from './dashboard-payload';
 import { planAnalyticsRange } from './analytics-window';
 import { productAnalytics } from './product-analytics';
 import { sharedStockRows } from '../lib/stock-packs';
+import { stockDepots } from '../lib/stock-depots';
 
 // Resumen en texto de los números de una tienda para Renti con IA. Usa los mismos cálculos que el
 // panel (dashboard, productos, campañas y cashflow), así Renti nunca dice algo distinto de lo que
@@ -142,8 +143,16 @@ export async function storeSnapshot(userId:string,now=new Date()) {
     channelBlock(current),
     campaignBlock(campaigns,{breakEven:brand.breakEven,roas:brand.roas}),
     productBlock(sharedStockRows(products.products,products.stockLinks) as unknown as ProductRow[]),
+    depotBlock(products),
     cashflowBlock(flow),
   ].filter(Boolean).join('\n\n');
+}
+
+// Solo si la tienda usa Full: cuánto hay ahí y qué conviene mandar (mismas cuentas que Inventario · Depósitos).
+function depotBlock(data:Awaited<ReturnType<typeof productAnalytics>>) {
+  const {depots,hasFull,toSend}=stockDepots(data.products.filter(row=>!row.rentia_archived),data.stockLinks,data.stockLocations,{paceDays:data.days});
+  if(!hasFull)return '';
+  return ['## Dónde está el stock',...depots.map(depot=>`- ${label(depot.name)}: ${depot.units} unidades, ${money(depot.value)} al costo`),toSend.length?`- Conviene mandar a Full: ${toSend.slice(0,5).map(item=>`${item.full!.send} u. de «${label(item.row.product_name)}» (en Full quedan ${item.full!.units})`).join('; ')}`:'- Hoy no hace falta mandar nada a Full'].join('\n');
 }
 
 // Unos minutos de memoria por tienda: preguntas seguidas usan el mismo resumen (y la IA lo reutiliza del caché).

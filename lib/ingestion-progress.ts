@@ -1,14 +1,17 @@
 import {importHistoryStart} from './import-history';
 
 export type ImportWindow={start:string;end:string;page:number};
-export type ImportProgress={version:number;since:string|null;until:string;productsPage:number;productsDone:boolean;windows:ImportWindow[];orders:number;products:number;done:boolean};
+export type ImportProgress={version:number;since:string|null;until:string;productsPage:number;productsDone:boolean;windows:ImportWindow[];orders:number;products:number;done:boolean;
+  // places: ya se leyó en qué depósito está cada producto. allProducts: esta vez se releen todos los
+  // productos (no solo los que cambiaron), una única vez, para traer ese dato sin reimportar las ventas.
+  places?:boolean;allProducts?:boolean};
 // 10: las órdenes traen cliente anónimo, provincia, ciudad, envío y canal; los productos, categorías.
 export const IMPORT_VERSION=10;
 export const IMPORT_PAGE_SIZE=50;
 
 export function newImportProgress(previous:ImportProgress|null,now=new Date()):ImportProgress {
   const since=previous?.done&&previous.version===IMPORT_VERSION?new Date(Date.parse(previous.until)-5*60*1000).toISOString():null;
-  return {version:IMPORT_VERSION,since,until:now.toISOString(),productsPage:1,productsDone:false,windows:[{start:since||importHistoryStart(now),end:now.toISOString(),page:1}],orders:0,products:0,done:false};
+  return {version:IMPORT_VERSION,since,until:now.toISOString(),productsPage:1,productsDone:false,windows:[{start:since||importHistoryStart(now),end:now.toISOString(),page:1}],orders:0,products:0,done:false,places:true,...(since&&!previous?.places?{allProducts:true}:{})};
 }
 
 export function splitImportWindow(progress:ImportProgress) {
