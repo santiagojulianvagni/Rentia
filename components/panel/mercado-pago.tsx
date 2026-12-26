@@ -209,10 +209,11 @@ export function MercadoPagoSummaryView({summary,connection,money,canManage,busy,
             <div className="p-kv"><span>Devoluciones de {month}<small>{summary.refunds.count?plural(summary.refunds.count,'devolución','devoluciones'):'Ninguna'}</small></span><b className="p-mono">{summary.refunds.amount?money(-summary.refunds.amount):money(0)}</b></div>
             <div className="p-kv" style={{borderBottom:0}}><span>Contracargos de {month}<small>{summary.chargebacks.count?`${plural(summary.chargebacks.count,'cobro','cobros')} que el comprador desconoció con su tarjeta`:'Ninguno'}</small></span><b className={`p-mono ${summary.chargebacks.amount?'p-neg':''}`}>{summary.chargebacks.amount?money(-summary.chargebacks.amount):money(0)}</b></div>
           </div>
-          {fees&&fees.releaseDays!==null&&fees.releaseDays<=2&&fees.rate!==null?<div className="p-mp-alert"><div><b>Cobrás rápido y eso tiene un costo</b><p>Tu plata tarda unos {oneDecimal(fees.releaseDays)} días en liberarse y la comisión fue de {pct(fees.rate)}. Mercado Pago cobra menos si elegís recibir la plata más tarde. Revisá los plazos en tu cuenta de Mercado Pago y fijate en <button type="button" className="p-linkBtn" onClick={()=>onNavigate?.('cashflow')}>Cashflow</button> si tu caja lo aguanta.</p></div></div>
+          {fees&&fees.releaseDays!==null&&fees.releaseDays<=2&&fees.rate!==null?<div className="p-mp-alert"><div><b>Cobrás rápido y eso tiene un costo</b><p>{fees.releaseDays<.5?'Tu plata se libera en el momento':`Tu plata tarda unos ${oneDecimal(fees.releaseDays)} días en liberarse`} y la comisión fue de {pct(fees.rate)}. Mercado Pago cobra menos si elegís recibir la plata más tarde. Revisá los plazos en tu cuenta de Mercado Pago y fijate en <button type="button" className="p-linkBtn" onClick={()=>onNavigate?.('cashflow')}>Cashflow</button> si tu caja lo aguanta.</p></div></div>
           :fees&&fees.releaseDays!==null?<p className="p-sub" style={{margin:'10px 0 0'}}>En promedio, tu plata tarda unos {oneDecimal(fees.releaseDays)} días en liberarse.</p>:null}
         </div>
       </div>
+      {summary.transfers&&summary.transfers.count>0&&<div className="p-note">Aparte te entraron {money(summary.transfers.amount)} en {plural(summary.transfers.count,'transferencia','transferencias')} de {month}. No son ventas: no las sumamos a estos números.</div>}
       {summary.otherCurrency>0&&<div className="p-note">{plural(summary.otherCurrency,'cobro en otra moneda no se suma','cobros en otra moneda no se suman')} a estos números (todo está en pesos).</div>}
       {summary.releases.estimated>0&&<div className="p-note">En {plural(summary.releases.estimated,'cobro','cobros')} Mercado Pago no informó lo que te queda: lo estimamos con el cobro menos las comisiones.</div>}
     </>}
@@ -225,6 +226,7 @@ export function MercadoPagoSummaryView({summary,connection,money,canManage,busy,
         <li><b>Comisiones:</b> cargos que pagás vos en los cobros aprobados este mes, por tipo. No cuenta las ventas de Mercado Libre (sus cargos están en Cargos de Mercado Libre) ni los cobros devueltos.</li>
         <li><b>Otros descuentos:</b> lo cobrado menos lo que te queda menos las comisiones.</li>
         <li><b>Devoluciones y contracargos:</b> los que pasaron este mes. <b>Reclamos:</b> cobros en mediación; esa plata queda retenida.</li>
+        <li><b>Transferencias:</b> la plata que te transfieren o que ingresás vos no es una venta. La mostramos aparte y no entra en los cobros ni en las comisiones.</li>
         <li><b>En Cashflow:</b> se suma lo que se libera desde mañana, sin las ventas de Mercado Libre (el Cashflow ya las cuenta al entregarse).</li>
         <li>Rentia lee Mercado Pago cuando tocás «Actualizar ahora» (como mucho cada 5 minutos) y una vez por día. Solo mira: no puede mover ni retirar plata.</li>
       </ul>

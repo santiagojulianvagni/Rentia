@@ -194,3 +194,28 @@ test('a key pasted with spaces around still connects',async()=>{
     assert.equal(new URL(oauth.mercadoPagoAuthorizeUrl('s','https://www.rentiaapp.com/x')).searchParams.get('client_id'),'123');
   } finally { for (const key of ['MP_OAUTH_CLIENT_ID','MP_OAUTH_CLIENT_SECRET','TOKEN_ENCRYPTION_KEY']) if (before[key]===undefined) delete process.env[key]; else process.env[key]=before[key]; }
 });
+
+test('incoming transfers and own deposits are not sales: shown apart, out of every other number',()=>{
+  const plain={fee_details:[],money_release_status:'released',money_release_date:'2026-12-10T12:00:00.000-03:00'};
+  const transfer=(amount,over={})=>pay({...plain,transaction_amount:amount,transaction_details:{net_received_amount:amount},description:'Bank Transfer',...over});
+  const sale=pay({money_release_status:'released',money_release_date:'2026-12-10T12:00:00.000-03:00',description:'Desodorante'});
+  const result=summary([
+    sale,
+    transfer(250000,{operation_type:'money_transfer'}),
+    transfer(25000,{operation_type:'account_fund',description:null}),
+    // Sin un tipo de operación claro: se reconoce por el nombre y porque no tiene cargos.
+    transfer(28000,{operation_type:'regular_payment'}),
+    // Todavía sin liberar, rechazada o del mes pasado: tampoco ensucian los números.
+    transfer(7000,{operation_type:'money_transfer',money_release_date:'2026-12-24T12:00:00.000-03:00',money_release_status:'pending'}),
+    transfer(9000,{operation_type:'money_transfer',status:'rejected'}),
+    transfer(9000,{operation_type:'money_transfer',date_approved:'2026-11-29T12:00:00.000-03:00'}),
+  ]);
+  assert.deepEqual(result.transfers,{amount:310000,count:4});
+  assert.equal(result.fees.collected,10000);assert.equal(result.fees.payments,1);assert.equal(result.fees.rate,0.1);
+  assert.deepEqual(result.released,{amount:9000,payments:1});
+  assert.equal(result.releases.total,0);
+  assert.deepEqual(result.recent.map(item=>item.id),[String(sale.id)]);
+  // Una venta de la tienda pagada con transferencia tiene cargos: sigue siendo venta.
+  const paidByTransfer=summary([pay({description:'Bank Transfer',operation_type:'regular_payment'})]);
+  assert.equal(paidByTransfer.fees.payments,1);assert.deepEqual(paidByTransfer.transfers,{amount:0,count:0});
+});

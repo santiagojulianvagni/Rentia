@@ -2,6 +2,8 @@
 // Sin base de datos ni red, para probarlo solo (tests/mercadopago-money.test.mjs).
 // Reglas de cada número (las mismas que se explican en el panel):
 // - Solo pesos (ARS). Los pagos en otra moneda se cuentan aparte y no se suman.
+// - Transferencias: la plata que te transfieren o que ingresás vos no es una venta. No entra en ningún
+//   número de cobros ni de comisiones: se cuenta aparte (transfers).
 // - A liberar: pagos aprobados con fecha de liberación (money_release_date) después de ahora y
 //   hasta 30 días, que Mercado Pago todavía no liberó. Monto = lo que te queda (net_received_amount)
 //   menos lo ya devuelto. Se agrupa por día argentino.
@@ -31,6 +33,7 @@ export type MpSummary={
   released:{amount:number;payments:number};
   fees:{collected:number;payments:number;byType:Array<{type:MpFeeType;amount:number}>;total:number;otherDeductions:number;rate:number|null;releaseDays:number|null};
   refunds:{amount:number;count:number};chargebacks:{amount:number;count:number};mediations:{amount:number;count:number};
+  transfers?:{amount:number;count:number};// las fotos viejas no lo tienen
   recent:Array<{id:string;date:string;description:string;amount:number;net:number|null;meli:boolean;status:string}>;
   scanned:number;partial:boolean;otherCurrency:number;
 };
@@ -128,6 +131,12 @@ export function parseBalance(value:unknown):MpBalance|null {
   return {available:cents(available),unavailable:cents(unavailable),total:cents(maybeNum(raw.total_amount)??available+unavailable)};
 }
 
+// Plata que entra sin ser una venta: transferencias recibidas e ingresos de dinero propios. Se reconoce
+// por el tipo de operación; si Mercado Pago no lo aclara, por «Bank Transfer» sin ningún cargo (una
+// venta de la tienda pagada con transferencia sí tiene cargos, y sigue contando como venta).
+const TRANSFER_OPERATIONS=new Set(['money_transfer','account_fund','partition_transfer','money_exchange','investment']);
+export const isTransfer=(payment:MpPayment)=>!payment.meli&&(TRANSFER_OPERATIONS.has(payment.operation)||(/^bank transfer$/i.test(payment.description.trim())&&!payment.fees.length));
+
 // Si llega el mismo pago en las dos búsquedas, queda el más actualizado.
 export function dedupePayments(payments:MpPayment[]) {
   const byId=new Map<string,MpPayment>();
@@ -152,10 +161,11 @@ export function summarizeMercadoPago(input:{payments:MpPayment[];now:Date;balanc
   let releaseTotal=0,meliTotal=0,releasePayments=0,estimated=0,releasedAmount=0,releasedPayments=0,otherCurrency=0;
   let collected=0,feePayments=0,otherDeductions=0,weightedDays=0,weightedBase=0;
   const byType=new Map<MpFeeType,number>();
-  const refunds={amount:0,count:0},chargebacks={amount:0,count:0},mediations={amount:0,count:0};
+  const refunds={amount:0,count:0},chargebacks={amount:0,count:0},mediations={amount:0,count:0},transfers={amount:0,count:0};
   const payments=dedupePayments(input.payments);
   for(const payment of payments) {
     if(payment.currency!=='ARS'){otherCurrency++;continue;}
+    if(isTransfer(payment)){if(payment.status==='approved'&&inMonth(payment.approved)){transfers.amount+=payment.amount;transfers.count++;}continue;}
     const release=Date.parse(payment.releaseDate||'');
     // A liberar y liberado: plata de pagos aprobados.
     if(payment.status==='approved'&&Number.isFinite(release)) {
@@ -189,7 +199,7 @@ export function summarizeMercadoPago(input:{payments:MpPayment[];now:Date;balanc
   }
   const feeRows=[...byType.entries()].map(([type,amount])=>({type,amount:cents(amount)})).filter(row=>row.amount>0).sort((a,b)=>b.amount-a.amount);
   const feeTotal=cents(feeRows.reduce((sum,row)=>sum+row.amount,0));
-  const recent=payments.filter(payment=>payment.currency==='ARS'&&COUNTED.has(payment.status)&&payment.approved)
+  const recent=payments.filter(payment=>payment.currency==='ARS'&&!isTransfer(payment)&&COUNTED.has(payment.status)&&payment.approved)
     .sort((a,b)=>Date.parse(b.approved!)-Date.parse(a.approved!)).slice(0,6)
     .map(payment=>({id:payment.id,date:payment.approved!,description:payment.description,amount:cents(payment.amount),net:payment.net===null?null:cents(payment.net),meli:payment.meli,status:payment.status}));
   return {
@@ -198,6 +208,7 @@ export function summarizeMercadoPago(input:{payments:MpPayment[];now:Date;balanc
     released:{amount:cents(releasedAmount),payments:releasedPayments},
     fees:{collected:cents(collected),payments:feePayments,byType:feeRows,total:feeTotal,otherDeductions:cents(otherDeductions),rate:collected>0?feeTotal/collected:null,releaseDays:weightedBase>0?Math.round(weightedDays/weightedBase*10)/10:null},
     refunds:{amount:cents(refunds.amount),count:refunds.count},chargebacks:{amount:cents(chargebacks.amount),count:chargebacks.count},mediations:{amount:cents(mediations.amount),count:mediations.count},
+    transfers:{amount:cents(transfers.amount),count:transfers.count},
     recent,scanned:payments.length,partial:Boolean(input.partial),otherCurrency,
   };
 }
