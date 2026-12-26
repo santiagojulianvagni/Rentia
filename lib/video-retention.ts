@@ -28,6 +28,9 @@ export function parseCurve(value:unknown):number[]|null {
 
 export const hasCurve=(value:VideoRetention|null|undefined):value is VideoRetention&{curve:number[]}=>Boolean(value?.curve&&value.plays>=MIN_PLAYS);
 
+// Si la curva sigue después de que el video terminó, el anuncio mostró también otros videos más largos.
+export const outlastsVideo=(curve:number[],length:number)=>length>0&&CURVE_SECONDS[curve.length-1]>length+2;
+
 // Promedio de los otros videos. Cada segundo parte del anterior y solo mira los videos que siguen: así
 // la línea no sube cuando termina uno corto. Corta donde ya terminó más de la mitad.
 export function averageRetention(others:Array<VideoRetention|null|undefined>):{curve:number[];averageSeconds:number|null}|null {

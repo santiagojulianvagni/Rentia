@@ -15,7 +15,7 @@ import { decryptToken } from './token-crypto';
 import { getIncludedMetaAccountIds } from '../db/ad-spend';
 import {importHistoryStart} from './import-history';
 import type {CreativeBudget,CreativeRow} from './creative-analysis';
-import { parseCurve, type VideoRetention } from './video-retention';
+import { outlastsVideo, parseCurve, type VideoRetention } from './video-retention';
 
 type UnknownRecord=Record<string,unknown>;
 type MetaPage={data?:unknown[];paging?:{next?:string}};
@@ -271,6 +271,23 @@ async function fetchSeveralVideos(account:string,token:string,ids:string[]) {
   return several;
 }
 
+// Duración de los videos, para saber si la curva de un anuncio junta varios. Primero la biblioteca de la
+// cuenta y después, uno por uno, los que no estén ahí. Tolerante: sin la duración no se aclara nada.
+async function fetchVideoLibrary(account:string,token:string) {
+  const rows=await fetchAll(`${account}/advideos`,token,{fields:'id,length',limit:'100'},5).catch(error=>{
+    console.warn('meta_video_library_unavailable',error instanceof Error?error.message:'unknown');
+    return [] as UnknownRecord[];
+  });
+  return new Map(rows.map(row=>[text(row.id),number(row.length)]));
+}
+async function completeVideoLengths(lengths:Map<string,number>,token:string,ids:string[]) {
+  const missing=[...new Set(ids)].filter(id=>id&&!lengths.get(id)).slice(0,30);
+  await Promise.all(missing.map(async id=>{
+    try { lengths.set(id,number((await metaFetch(id,token,{fields:'length'})).length)); }
+    catch (error) { console.warn('meta_video_length_unavailable',error instanceof Error?error.message:'unknown'); }
+  }));
+}
+
 export async function fetchMetaCreatives(userId:string,since:string,until:string) {
   const runtime=metaRuntime();
   const integration=await getIntegrationCredentials(userId,'meta');
@@ -291,6 +308,7 @@ export async function fetchMetaCreatives(userId:string,since:string,until:string
   const metrics=rows.map(row=>({adId:text(row.ad_id),name:text(row.ad_name)||'Anuncio sin nombre',campaign:text(row.campaign_name),adset:text(row.adset_name),spend:number(row.spend),impressions:Math.round(number(row.impressions)),linkClicks:Math.round(number(row.inline_link_clicks)),purchases:actionValue(row.actions),purchaseValue:actionValue(row.action_values),purchasesClick:actionWindow(row.actions,'7d_click'),purchaseValueClick:actionWindow(row.action_values,'7d_click'),videoViews3s:actionCount(row.actions,'video_view'),thruplays:actionCount(row.video_thruplay_watched_actions,'video_view')})).filter(row=>row.adId&&row.spend>0).sort((a,b)=>b.spend-a.spend).slice(0,100);
   const details=new Map<string,UnknownRecord>();
   const retentionRequest=fetchRetention(selected.external_account_id,token,metrics.filter(row=>row.videoViews3s>0),{since,until});
+  const libraryRequest=fetchVideoLibrary(selected.external_account_id,token);
   const severalRequest=fetchSeveralVideos(selected.external_account_id,token,metrics.filter(row=>row.videoViews3s>0).map(row=>row.adId));
   for (let index=0;index<metrics.length;index+=50) {
     const ids=metrics.slice(index,index+50).map(row=>row.adId);
@@ -298,7 +316,12 @@ export async function fetchMetaCreatives(userId:string,since:string,until:string
     const found=await fetchAll(`${selected.external_account_id}/ads`,token,{fields:'id,effective_status,adset{id,daily_budget,lifetime_budget},campaign{id,daily_budget,lifetime_budget},creative.thumbnail_width(480).thumbnail_height(480){thumbnail_url,image_url,object_type,video_id}',filtering:JSON.stringify([{field:'ad.id',operator:'IN',value:ids}]),limit:'50'},2).catch(()=>[] as UnknownRecord[]);
     for (const row of found) details.set(text(row.id),row);
   }
-  const [retention,several]=await Promise.all([retentionRequest,severalRequest]);
+  const [retention,several,lengths]=await Promise.all([retentionRequest,severalRequest,libraryRequest]);
+  const videoOf=(adId:string)=>text(record(details.get(adId)?.creative).video_id);
+  // Solo hace falta la duración de los que siguen después del segundo 10: casi todos los demás ya se sabe que no.
+  const long=metrics.filter(row=>(retention.get(row.adId)?.curve?.length||0)>11&&!several.has(row.adId));
+  await completeVideoLengths(lengths,token,long.map(row=>videoOf(row.adId)));
+  for (const row of long) if (outlastsVideo(retention.get(row.adId)?.curve||[],lengths.get(videoOf(row.adId))||0)) several.add(row.adId);
   const ads=metrics.map((row):CreativeRow=>{
     const detail=details.get(row.adId)||{},creative=record(detail.creative);
     const video=row.videoViews3s>0||Boolean(text(creative.video_id))||text(creative.object_type).toUpperCase()==='VIDEO';

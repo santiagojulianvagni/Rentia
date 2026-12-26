@@ -22,7 +22,7 @@ const ROWS=[
   {ad_id:'f1',ad_name:'Foto',campaign_name:'C',adset_name:'S',spend:'500',impressions:'4000'},
 ];
 
-async function creatives(t,answer,adsAnswer=()=>Response.json({data:[]})) {
+async function creatives(t,answer,adsAnswer=()=>Response.json({data:[]}),videos={}) {
   const {pg,driver}=await createTestDatabase();setDatabase(driver);
   await pg.query("INSERT INTO accounts (user_id,email,owner_name,store_name,trial_started_at,created_at,updated_at) VALUES ('s','s@example.invalid','Owner','Store','2026-08-01','2026-08-01','2026-08-01')");
   const token=await encryptToken('fake-token',KEY);
@@ -31,6 +31,8 @@ async function creatives(t,answer,adsAnswer=()=>Response.json({data:[]})) {
   const asked=[];
   t.mock.method(globalThis,'fetch',async input=>{
     const url=new URL(input);
+    if(url.pathname.endsWith('/advideos'))return videos.library?Response.json({data:videos.library}):Response.json({error:{message:'sin permiso'}},{status:400});
+    if(url.searchParams.get('fields')==='length')return videos.single?Response.json({id:'x',length:videos.single}):Response.json({error:{message:'sin permiso'}},{status:400});
     if(url.pathname.endsWith('/ads'))return adsAnswer(url.searchParams.get('fields'));
     if(!url.searchParams.get('fields').includes('video_play_curve_actions'))return Response.json({data:ROWS});
     asked.push(url.searchParams);
@@ -76,4 +78,15 @@ test('an ad with several videos loaded is recognised in both Meta formats',async
 test('if Meta refuses to say how many videos an ad has, nothing else is lost',async t=>{
   const {ads}=await creatives(t,()=>Response.json({data:[{ad_id:'v1',video_play_actions:action('8000'),video_play_curve_actions:action(CURVE)}]}),fields=>/asset/.test(fields)?Response.json({error:{message:'campo no disponible'}},{status:400}):Response.json({data:[{id:'v1',effective_status:'ACTIVE'}]}));
   assert.deepEqual([ads[0].severalVideos,ads[0].status,ads[0].retention.plays],[false,'ACTIVE',8000]);
+});
+
+test('a curve that goes on after the video ends means the ad showed other videos too',async t=>{
+  const long=[100,85,53,41,34,30,26,22,20,18,16,15,14,13,12,13,10,8,9,5,2,2];
+  const curve=()=>Response.json({data:[{ad_id:'v1',video_play_actions:action('3334'),video_play_curve_actions:action(long)}]});
+  const detail=()=>Response.json({data:[{id:'v1',effective_status:'ACTIVE',creative:{video_id:'77'}}]});
+  const several=async videos=>{const {ads}=await creatives(t,curve,detail,videos);t.mock.restoreAll();return ads[0].severalVideos;};
+  assert.equal(await several({library:[{id:'77',length:10.04}]}),true);
+  assert.equal(await several({library:[{id:'77',length:64}]}),false,'un video largo de verdad');
+  assert.equal(await several({library:[],single:10}),true,'si no está en la biblioteca, se pide solo');
+  assert.equal(await several({}),false,'sin la duración no se afirma nada');
 });
