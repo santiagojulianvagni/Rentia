@@ -95,7 +95,7 @@ test('starting a connection sets a short-lived HttpOnly cookie per provider boun
   const raw=(await metaStart.GET(new Request(`${origin}/api/integrations/meta/start`))).headers.getSetCookie().join('\n');
   delete process.env.META_APP_ID;delete process.env.META_APP_SECRET;
   assert.match(raw,/HttpOnly; Secure; SameSite=Lax/);
-  assert.match(raw,/Max-Age=600/);
+  assert.match(raw,/Max-Age=1800/);
   assert.ok(!cookies[0].includes(state),'the cookie does not reveal the state');
   assert.notEqual(binding.oauthBindingCookieName('meta'),binding.oauthBindingCookieName('tiktok'));
 });

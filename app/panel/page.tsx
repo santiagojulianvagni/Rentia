@@ -524,7 +524,7 @@ function PanelApp() {
       if (params.has('error')) {
         const meliErrors:Record<string,string>={
           oauth_session:'Tu sesión de Rentia cambió durante la autorización. Volvé a ingresar e iniciá la conexión nuevamente.',
-          meta_state:'No pudimos validar el retorno de Meta. Iniciá una nueva conexión desde Rentia.',
+          meta_state:'No llegamos a guardar lo que aceptaste en Meta: pasó demasiado tiempo o se abrió en otro navegador. Volvé a empezar desde Rentia.',
           shopify_not_configured:'La conexión con Shopify todavía no está habilitada.',
           tiktok_not_configured:'La conexión con TikTok Ads todavía no está habilitada.',
           tiktok_denied:'No se autorizó el acceso a TikTok Ads. Podés iniciar la conexión nuevamente cuando quieras.',

@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { Pause, Play, ShieldCheck } from 'lucide-react';
-import { adActionFor, adConfirmText, adControlError, type AdControl } from '../../lib/ad-control';
+import { adActionFor, adConfirmText, adControlError, type AdControl, type AdRefusal } from '../../lib/ad-control';
 import { dateTimeLabel } from '../../lib/local-date';
 import { confirmDialog } from './rp-confirm';
 import '../../app/panel/area-publicidad.css';
@@ -13,17 +13,18 @@ export type CampaignSwitchProps={campaignId:string;name:string;status:string|nul
 export function CampaignSwitch({campaignId,name,status,profit,dailyBudget,period,money,onChanged}:CampaignSwitchProps) {
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState('');
+  const [refusal,setRefusal]=useState<AdRefusal|null>(null);
   const action=adActionFor(status);
   if(!action)return null;
   async function run() {
     if(busy||!action)return;
-    setError('');
+    setError('');setRefusal(null);
     if(!await confirmDialog({...adConfirmText({action,name,profit,dailyBudget,period,money}),danger:action==='pause'}))return;
     setBusy(true);
     try {
       const response=await fetch('/api/ads/control',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({campaignId,action})});
-      const result=await response.json().catch(()=>({})) as {ok?:boolean;error?:string;control?:AdControl};
-      if(!response.ok||!result.ok||!result.control)setError(adControlError(result.error));
+      const result=await response.json().catch(()=>({})) as {ok?:boolean;error?:string;meta?:AdRefusal;control?:AdControl};
+      if(!response.ok||!result.ok||!result.control){setError(adControlError(result.error));setRefusal(result.meta||null);}
       else await onChanged(result.control);
     } catch { setError('No sabemos si el cambio llegó a Meta. Fijate en el Administrador de anuncios antes de volver a intentar.'); }
     setBusy(false);
@@ -31,6 +32,7 @@ export function CampaignSwitch({campaignId,name,status,profit,dailyBudget,period
   return <span className="p-pg-switch">
     <button type="button" className="p-btn p-small" disabled={busy} onClick={()=>void run()} aria-label={`${action==='pause'?'Pausar':'Activar'}: ${name}`}>{action==='pause'?<Pause aria-hidden="true"/>:<Play aria-hidden="true"/>}{busy?'Cambiando…':action==='pause'?'Pausar':'Activar'}</button>
     {error&&<small className="p-neg" role="alert">{error}</small>}
+    {error&&refusal&&(refusal.message||refusal.code)&&<small className="p-muted">{refusal.message&&<><b>Respuesta de Meta:</b> <span>{refusal.message}</span> </>}{refusal.code&&<span>Código {refusal.code}</span>}</small>}
   </span>;
 }
 

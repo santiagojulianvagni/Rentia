@@ -1,4 +1,4 @@
-import { consumeOAuthState, createOAuthState } from '../db/database';
+import { consumeOAuthState, createOAuthState, OAUTH_STATE_SECONDS } from '../db/database';
 import { env } from './env';
 import { getRentiaUser, type RentiaUser } from './session';
 import { canEditArea } from '../server/team-permissions';
@@ -11,7 +11,7 @@ import { canEditArea } from '../server/team-permissions';
 // quedarse con la tienda o las campañas de ella.
 
 export type OAuthProvider='tiendanube'|'meta'|'google_ads'|'tiktok'|'mercadopago';
-export const OAUTH_BINDING_SECONDS=10*60;
+export const OAUTH_BINDING_SECONDS=OAUTH_STATE_SECONDS;
 const COOKIE_PREFIX='__Host-rentia_oauth_';
 
 export const oauthBindingCookieName=(provider:OAuthProvider)=>`${COOKIE_PREFIX}${provider}`;

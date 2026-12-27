@@ -2,11 +2,11 @@ import { NextResponse } from 'next/server';
 import { metaRedirectUri, metaRuntime } from '../../../../../lib/meta';
 import { getRentiaUser } from '../../../../../lib/session';
 import { canEditArea } from '../../../../../server/team-permissions';
-import { startOAuthBinding } from '../../../../../lib/oauth-binding';
+import { OAUTH_BINDING_SECONDS, startOAuthBinding } from '../../../../../lib/oauth-binding';
 import { META_CONTROL_SCOPE } from '../../../../../lib/ad-control';
 import { adControlAllowed } from '../../../../../server/ad-control';
 
-const metaControlCookie=(on:boolean)=>`__Host-rentia_meta_control=${on?'1':''}; Path=/; Max-Age=${on?600:0}; HttpOnly; Secure; SameSite=Lax`;
+const metaControlCookie=(on:boolean)=>`__Host-rentia_meta_control=${on?'1':''}; Path=/; Max-Age=${on?OAUTH_BINDING_SECONDS:0}; HttpOnly; Secure; SameSite=Lax`;
 
 export async function GET(request:Request) {
   const user=await getRentiaUser();

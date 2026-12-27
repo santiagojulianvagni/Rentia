@@ -35,7 +35,7 @@ globalThis.fetch=async(input,init={})=>{
   if(id==='me/permissions')return Response.json({data:[{permission:'ads_read',status:'granted'},{permission:'ads_management',status:'declined'}]});
   if(init.method==='POST'){
     writes.push([id,Object.fromEntries(init.body)]);
-    if(failWith)return Response.json({error:{message:'no',code:failWith}},{status:400});
+    if(failWith)return Response.json({error:{message:'no',code:failWith,...(failWith===200?{error_subcode:77,error_user_msg:'Tu cuenta está frenada'}:{})}},{status:400});
     if(!ignoreWrites)Object.assign(campaigns[id],{status:init.body.get('status'),effective_status:'IN_PROCESS'});
     return Response.json({success:true});
   }
@@ -108,6 +108,8 @@ test('when Meta refuses or does not confirm, nothing is recorded and the reason 
   for(const [code,error] of [[200,'meta_permission'],[190,'meta_reconnect'],[17,'meta_busy'],[1,'meta_error']]){
     failWith=code;assert.deepEqual([(await call('11','pause')).error],[error]);
   }
+  // La explicación y el código de Meta llegan a la persona.
+  failWith=200;assert.deepEqual((await call('11','pause')).meta,{message:'Tu cuenta está frenada',code:'200-77'});
   failWith=null;ignoreWrites=true;assert.equal((await call('11','pause')).error,'not_confirmed');
   assert.deepEqual(await stored(pg,'11'),{status:'ACTIVE',effective_status:'ACTIVE'});
   assert.equal(Number((await pg.query('SELECT COUNT(*) AS n FROM ad_changes')).rows[0].n),0);

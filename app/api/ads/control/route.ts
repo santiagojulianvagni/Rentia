@@ -8,7 +8,7 @@ export const POST=route({access:'manager',origin:'configured',body:z.object({cam
     const result=await changeCampaign(user,body.campaignId,body.action);
     return {ok:true,...result,control:await getAdControl(user)};
   } catch(error) {
-    if(error instanceof AdControlError)throw new HttpError(error.message==='unknown_campaign'?404:409,error.message);
+    if(error instanceof AdControlError)throw new HttpError(error.message==='unknown_campaign'?404:409,error.message,error.detail?{meta:error.detail}:undefined);
     throw error;
   }
 });

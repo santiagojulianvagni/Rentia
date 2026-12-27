@@ -288,10 +288,12 @@ export async function saveCostSettings(userId:string,input:{shipping:number;ship
     .bind(userId,input.shipping,input.shippingMode,input.fees,input.taxes,input.pagoNubePayoutDays,input.pagoNubePlan,now).run();
 }
 
+// Cuánto espera Rentia a que la persona acepte en la otra plataforma (elegir negocio, cuentas, código al celular).
+export const OAUTH_STATE_SECONDS=30*60;
 export async function createOAuthState(userId:string, provider:string, state:string) {
   await ensureSchema();
   const created = new Date();
-  const expires = new Date(created.getTime()+10*60*1000);
+  const expires = new Date(created.getTime()+OAUTH_STATE_SECONDS*1000);
   await database().prepare("DELETE FROM oauth_states WHERE expires_at < ?").bind(created.toISOString()).run();
   await database().prepare("INSERT INTO oauth_states (state,user_id,provider,expires_at,created_at) VALUES (?,?,?,?,?)").bind(state,userId,provider,expires.toISOString(),created.toISOString()).run();
 }

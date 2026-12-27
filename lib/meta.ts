@@ -44,9 +44,12 @@ async function appSecretProof(token:string,secret:string) {
 }
 
 // Error de la API de Meta con su código, para poder explicar el motivo (el mensaje es el de Meta).
+// userMessage es la explicación que Meta escribe para la persona, cuando la manda.
 export class MetaApiError extends Error {
   code:number;
-  constructor(message:string,code=0) { super(message);this.code=code; }
+  subcode:number;
+  userMessage:string;
+  constructor(message:string,code=0,subcode=0,userMessage='') { super(message);this.code=code;this.subcode=subcode;this.userMessage=userMessage; }
 }
 
 // Con `body`, el pedido es un cambio (POST); sin él, una lectura.
@@ -61,7 +64,7 @@ async function metaFetch(path:string,token:string,params:Record<string,string>={
   const result=await response.json().catch(()=>({})) as UnknownRecord;
   if (!response.ok) {
     const apiError=record(result.error);
-    throw new MetaApiError(text(apiError.message)||`Meta respondió ${response.status}`,number(apiError.code));
+    throw new MetaApiError(text(apiError.message)||`Meta respondió ${response.status}`,number(apiError.code),number(apiError.error_subcode),text(apiError.error_user_msg));
   }
   return result;
 }

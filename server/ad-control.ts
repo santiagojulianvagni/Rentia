@@ -1,6 +1,6 @@
 import { getIntegrationCredentials } from '../db/database';
 import { getControllableCampaign, listAdChanges, logAdChange, saveCampaignStatus } from '../db/ad-changes';
-import { adControlState, metaErrorReason, type AdAction, type AdControl } from '../lib/ad-control';
+import { adControlState, metaErrorReason, type AdAction, type AdControl, type AdRefusal } from '../lib/ad-control';
 import { isRentiaOwnerEmail } from '../lib/billing-checkout';
 import { readMetaCampaign, setMetaCampaignStatus, MetaApiError } from '../lib/meta';
 import type { RentiaUser } from '../lib/session';
@@ -18,8 +18,19 @@ export async function getAdControl(user:AdControlUser):Promise<AdControl> {
   return {state,changes:state==='off'?[]:await listAdChanges(user.id)};
 }
 
-export class AdControlError extends Error {}
-const reason=(error:unknown)=>new AdControlError(error instanceof MetaApiError?metaErrorReason(error.code):'meta_error');
+export class AdControlError extends Error {
+  detail:AdRefusal|undefined;
+  constructor(code:string,detail?:AdRefusal) { super(code);this.detail=detail; }
+}
+// Lo que contestó Meta queda en los registros y también se le muestra a la persona. Nunca incluye el token.
+function reason(error:unknown,step:'read'|'change') {
+  if(!(error instanceof MetaApiError)){
+    console.error(JSON.stringify({level:'error',route:'ads/control',step,message:error instanceof Error?error.message.slice(0,300):'unknown'}));
+    return new AdControlError('meta_error');
+  }
+  console.error(JSON.stringify({level:'error',route:'ads/control',step,code:error.code,subcode:error.subcode,message:error.message.slice(0,300),userMessage:error.userMessage.slice(0,300)}));
+  return new AdControlError(metaErrorReason(error.code),{message:error.userMessage.slice(0,400),code:[error.code,error.subcode].filter(Boolean).join('-')});
+}
 
 export async function changeCampaign(user:AdControlUser,campaignId:string,action:AdAction) {
   const integration=await getIntegrationCredentials(user.id,'meta');
@@ -27,13 +38,13 @@ export async function changeCampaign(user:AdControlUser,campaignId:string,action
   const campaign=await getControllableCampaign(user.id,campaignId);
   if(!campaign)throw new AdControlError('unknown_campaign');
   const target=action==='pause'?'PAUSED':'ACTIVE';
-  const before=await readMetaCampaign(user.id,campaignId).catch(error=>{throw reason(error);});
+  const before=await readMetaCampaign(user.id,campaignId).catch(error=>{throw reason(error,'read');});
   // La campaña tiene que ser de esa misma cuenta publicitaria también según Meta.
   if(before.accountId!==campaign.external_account_id)throw new AdControlError('unknown_campaign');
   if(!['ACTIVE','PAUSED'].includes(before.status))throw new AdControlError('campaign_closed');
   let after=before;
   if(before.status!==target){
-    await setMetaCampaignStatus(user.id,campaignId,target).catch(error=>{throw reason(error);});
+    await setMetaCampaignStatus(user.id,campaignId,target).catch(error=>{throw reason(error,'change');});
     // No alcanza con que Meta diga "ok": se vuelve a leer para mostrar lo que de verdad quedó.
     after=await readMetaCampaign(user.id,campaignId).catch(()=>{throw new AdControlError('not_confirmed');});
     if(after.status!==target)throw new AdControlError('not_confirmed');

@@ -8241,4 +8241,8 @@
 "Le pedimos el cambio a Meta, pero todavía no lo confirmó. Fijate en el Administrador de anuncios antes de volver a intentar.":"We asked Meta for the change, but it hasn't confirmed it yet. Check Ads Manager before trying again.",
 "No se pudo cambiar la campaña en Meta. No tocamos nada más: probá de nuevo en un rato.":"The campaign couldn't be changed in Meta. Nothing else was touched: try again in a while.",
 "Listo: ya podés pausar y activar tus campañas de Meta desde acá.":"Done: you can now pause and activate your Meta campaigns from here.",
-"Meta sigue conectada, pero no diste el permiso para pausar campañas. Podés darlo cuando quieras.":"Meta is still connected, but you didn't grant the permission to pause campaigns. You can grant it whenever you want."}
+"Meta sigue conectada, pero no diste el permiso para pausar campañas. Podés darlo cuando quieras.":"Meta is still connected, but you didn't grant the permission to pause campaigns. You can grant it whenever you want.",
+"Meta no nos dejó cambiar esta campaña y quedó como estaba. Puede ser por tu rol en la cuenta publicitaria o porque Meta tiene frenada la cuenta.":"Meta didn't let us change this campaign and it stayed as it was. It may be your role in the ad account, or that Meta has the account on hold.",
+"Respuesta de Meta:":"Meta's response:",
+"Código {0}":"Code {0}",
+"No llegamos a guardar lo que aceptaste en Meta: pasó demasiado tiempo o se abrió en otro navegador. Volvé a empezar desde Rentia.":"We couldn't save what you accepted in Meta: too much time passed or it was opened in another browser. Start again from Rentia."}

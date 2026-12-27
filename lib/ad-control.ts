@@ -28,8 +28,11 @@ export function adConfirmText({action,name,profit,dailyBudget,period,money}:AdCo
   return {title:'¿Volver a activar esta campaña?',message:[`“${name}”`,profit!==null&&profit<0?result:'',budget].filter(Boolean).join('\n\n'),confirmLabel:'Activar en Meta'};
 }
 
+// Lo que contestó Meta al rechazar un cambio: su explicación (si la mandó) y el código, para poder ayudar.
+export type AdRefusal={message:string;code:string};
+
 const ERRORS:Record<string,string>={
-  meta_permission:'Meta no nos dejó cambiar esta campaña. Volvé a dar el permiso y fijate que tu usuario de Meta pueda administrar esta cuenta publicitaria.',
+  meta_permission:'Meta no nos dejó cambiar esta campaña y quedó como estaba. Puede ser por tu rol en la cuenta publicitaria o porque Meta tiene frenada la cuenta.',
   meta_reconnect:'La conexión con Meta venció. Volvé a dar el permiso y probá de nuevo.',
   meta_busy:'Meta está recibiendo muchos pedidos. Esperá unos minutos y probá de nuevo.',
   campaign_closed:'Esta campaña está archivada o eliminada en Meta: ya no se puede prender ni apagar.',
