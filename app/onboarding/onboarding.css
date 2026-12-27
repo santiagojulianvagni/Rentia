@@ -153,3 +153,5 @@
 .nobRange div{gap:6px}
 @media (min-width:1101px) and (max-width:1440px){.nobGrid{grid-template-columns:minmax(0,1fr) 300px;gap:28px}.nobMain{padding-inline:36px}.nobBar{margin-inline:-36px}.nobRange div button{font-size:10.5px}}
 @media (min-width:1101px) and (max-width:1240px){.nobCats{grid-template-columns:repeat(2,minmax(0,1fr))}}
+/* Autocompletado del navegador: sin el fondo blanco (se recorta a las letras y el color del campo va en una sombra interior). */
+.nob input:-webkit-autofill,.nob input:-webkit-autofill:hover,.nob input:-webkit-autofill:focus{-webkit-text-fill-color:var(--text)!important;-webkit-background-clip:text!important;background-clip:text!important;box-shadow:0 0 0 60px #0b1828 inset;caret-color:var(--text)}

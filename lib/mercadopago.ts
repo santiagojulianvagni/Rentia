@@ -106,7 +106,18 @@ export async function updatePreapprovalAmount(token:string,id:string,amount:numb
 
 // Cobro de una suscripción (subscription_authorized_payment): aprobado, rechazado, etc.
 export async function getAuthorizedPayment(token:string,id:string) {
-  const body=await request(`/authorized_payments/${encodeURIComponent(id)}`,{method:'GET',token});
+  return parseAuthorizedPayment(await request(`/authorized_payments/${encodeURIComponent(id)}`,{method:'GET',token}),id);
+}
+
+// Todos los cobros de una suscripción, para no depender solo de los avisos (webhook). Los que todavía
+// no se intentaron cobrar no traen pago y no se devuelven.
+export async function listAuthorizedPayments(token:string,preapprovalId:string) {
+  const body=await request(`/authorized_payments/search?preapproval_id=${encodeURIComponent(preapprovalId)}`,{method:'GET',token});
+  const results=Array.isArray(body.results)?body.results as Record<string,unknown>[]:[];
+  return results.map(item=>parseAuthorizedPayment(item)).filter(item=>item.id&&item.paymentId&&item.preapprovalId===preapprovalId);
+}
+
+function parseAuthorizedPayment(body:Record<string,unknown>,id='') {
   const payment=(body.payment||{}) as Record<string,unknown>;
   return {id:String(body.id||id),preapprovalId:String(body.preapproval_id||''),amount:Number(body.transaction_amount||0),currency:String(body.currency_id||'ARS'),status:String(payment.status||body.status||''),date:String(body.debit_date||body.date_created||new Date().toISOString()),paymentId:payment.id?String(payment.id):null};
 }

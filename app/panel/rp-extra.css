@@ -228,7 +228,8 @@
 .p-root input[type=number]{-moz-appearance:textfield;appearance:textfield}
 .p-root input[type=number]::-webkit-inner-spin-button,.p-root input[type=number]::-webkit-outer-spin-button{-webkit-appearance:none;appearance:none;margin:0}
 .p-root input::-webkit-calendar-picker-indicator{display:none}
-.p-root input:-webkit-autofill,.p-root input:-webkit-autofill:hover,.p-root input:-webkit-autofill:focus{-webkit-text-fill-color:var(--text);-webkit-box-shadow:0 0 0 1000px var(--bg) inset;caret-color:var(--text);transition:background-color 9999s}
+/* Autocompletado del navegador: su fondo blanco se recorta a las letras. Antes dependía de una transición, que no corre con las animaciones de Windows apagadas. */
+.p-root input:-webkit-autofill,.p-root input:-webkit-autofill:hover,.p-root input:-webkit-autofill:focus{-webkit-text-fill-color:var(--text)!important;-webkit-background-clip:text!important;background-clip:text!important;caret-color:var(--text)}
 .p-root input[type=checkbox]{-webkit-appearance:none;appearance:none;display:inline-grid;place-items:center;width:18px;height:18px;flex:0 0 18px;margin:1px 0 0;border:2px solid var(--line2);border-radius:6px;background:var(--bg);cursor:pointer;transition:background .2s,border-color .2s}
 .p-root input[type=checkbox]::after{content:'';width:5px;height:9px;margin-top:-2px;border:solid var(--cyanInk);border-width:0 2px 2px 0;transform:rotate(45deg) scale(0);transition:transform .15s}
 .p-root input[type=checkbox]:checked{border-color:var(--cyan);background:var(--cyan)}

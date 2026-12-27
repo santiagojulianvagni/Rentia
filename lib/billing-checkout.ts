@@ -1,8 +1,8 @@
-import { applyPlanChange, applyPreapprovalStatus, clearPendingPlanChange, expireLapsedSubscriptions, findSubscriptionByPendingChange, findSubscriptionByPreapproval, recordError, lastApprovedPayment, recordSubscriptionPayment, saveProviderAmount, subscriptionsToReprice, type SubscriptionRecord } from '../db/database';
+import { applyPlanChange, applyPreapprovalStatus, clearPendingPlanChange, expireLapsedSubscriptions, findSubscriptionByPendingChange, findSubscriptionByPreapproval, recordError, lastApprovedPayment, recordSubscriptionPayment, saveProviderAmount, subscriptionsToCheck, subscriptionsToReprice, type SubscriptionRecord } from '../db/database';
 import { applyDueScheduledChanges, applyScheduledPlanChange, approvedPaymentCount, clearScheduledPlanChange, findSubscriptionByScheduled, refundExists, saveScheduledAmount, scheduledToReprice, schedulePlanChange } from '../db/billing';
 import { changeKind, firstChargeArs, periodStartOf, scheduledStart, upgradeCredit, type BillingChangeQuote } from './billing-changes';
 import { getLiveRates } from './exchange-rate-provider';
-import { GRACE_DAYS, arsAmount, getAuthorizedPayment, getPreapproval, mercadoPagoToken, planUsd, updatePreapprovalAmount, type BillingCycle } from './mercadopago';
+import { GRACE_DAYS, arsAmount, getAuthorizedPayment, getPreapproval, listAuthorizedPayments, mercadoPagoToken, planUsd, updatePreapprovalAmount, type BillingCycle } from './mercadopago';
 import { getPlan } from './plans';
 import { notify, storeName } from './notifications';
 import { paymentFailedEmail, planExpiredEmail, priceIncreaseEmail, subscriptionActiveEmail } from './email/templates';
@@ -162,6 +162,21 @@ async function applyMercadoPagoPlanChange(userId:string,preapproval:{id:string;s
   return updated;
 }
 
+// Respaldo de los avisos: lee la suscripción y sus cobros directo de Mercado Pago. Se usa al volver de
+// pagar, al abrir Plan y facturación con un pago pendiente y en la tarea diaria.
+export async function refreshPreapproval(preapprovalId:string,expectedUserId?:string) {
+  const updated=await syncPreapproval(preapprovalId,expectedUserId);
+  const stored=await findSubscriptionByPreapproval(preapprovalId);
+  if(!stored||(expectedUserId&&stored.user_id!==expectedUserId))return updated;
+  try {
+    for(const payment of await listAuthorizedPayments(mercadoPagoToken(),preapprovalId))
+      await recordSubscriptionPayment(stored.user_id,{id:payment.id,preapprovalId,amount:payment.amount,currency:payment.currency,status:payment.status||'pendiente',date:payment.date,mpPaymentId:payment.paymentId});
+  } catch(error) {
+    await recordError({source:'server',path:'mercadopago payments',message:`No se pudieron leer los cobros de ${preapprovalId}: ${error instanceof Error?error.message:String(error)}`}).catch(()=>undefined);
+  }
+  return updated;
+}
+
 // Aviso de un cobro: se guarda en el historial y se vuelve a leer la suscripción, que trae
 // el próximo vencimiento (o queda pausada si el cobro no pasó).
 export async function syncAuthorizedPayment(paymentId:string) {
@@ -191,7 +206,12 @@ export async function syncAuthorizedPayment(paymentId:string) {
 // pasa a Gratis las que terminaron su período o su gracia (sin borrar datos).
 export async function dailyBillingMaintenance() {
   const token=mercadoPagoToken();
-  const result={repriced:0,failed:0,expired:0};
+  const result={checked:0,repriced:0,failed:0,expired:0};
+  // Antes que nada se lee el estado real: si se perdió un aviso, acá se activa el plan o se nota el cobro rechazado.
+  if(token) for(const item of await subscriptionsToCheck()) {
+    try {await refreshPreapproval(item.id,item.user_id);result.checked++;}
+    catch(error) {result.failed++;await recordError({source:'server',path:'mercadopago daily check',message:`${item.id}: ${error instanceof Error?error.message:String(error)}`}).catch(()=>undefined);}
+  }
   // Primero rigen las bajadas cuyo período pagado terminó (así se ajusta el débito que corresponde).
   await applyDueScheduledChanges();
   if(token) {

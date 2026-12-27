@@ -1497,6 +1497,13 @@ export async function listSubscriptionPayments(userId:string) {
   return rows.results.map(row=>({id:row.provider_payment_id,amount:Number(row.amount),currency:row.currency,status:row.status,paidAt:row.paid_at}));
 }
 
+// Suscripciones de Mercado Pago que la tarea diaria vuelve a leer: las vigentes, los pagos nuevos sin
+// confirmar y los cambios de plan pendientes.
+export async function subscriptionsToCheck() {
+  const rows=await database().prepare("SELECT user_id,provider_subscription_id AS id FROM subscriptions WHERE provider='mercadopago' AND provider_subscription_id IS NOT NULL AND provider_status IN ('pending','authorized','paused') UNION SELECT user_id,pending_subscription_id AS id FROM subscriptions WHERE provider='mercadopago' AND pending_subscription_id IS NOT NULL").all<{user_id:string;id:string}>();
+  return rows.results;
+}
+
 // Suscripciones vigentes en Mercado Pago, para actualizar el monto en pesos con el dólar del día.
 export async function subscriptionsToReprice() {
   const rows=await database().prepare("SELECT user_id,plan_id,requested_plan_id,billing_cycle,provider_subscription_id,provider_amount,current_period_end,checkout_subscription_id,checkout_amount,checkout_list_amount FROM subscriptions WHERE provider='mercadopago' AND provider_subscription_id IS NOT NULL AND provider_status IN ('authorized','paused')").all<{user_id:string;plan_id:string;requested_plan_id:string|null;billing_cycle:string;provider_subscription_id:string;provider_amount:number|null;current_period_end:string|null;checkout_subscription_id:string|null;checkout_amount:number|null;checkout_list_amount:number|null}>();

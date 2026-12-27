@@ -10,7 +10,9 @@ export async function POST(request:Request) {
   const body=await request.json().catch(()=>({})) as {type?:string;topic?:string;data?:{id?:string|number}};
   const type=url.searchParams.get('type')||body.type||url.searchParams.get('topic')||body.topic||'';
   const dataId=url.searchParams.get('data.id')||(body.data?.id!==undefined?String(body.data.id):null);
-  const valid=verifyWebhookSignature({signature:request.headers.get('x-signature'),requestId:request.headers.get('x-request-id'),dataId,secret:process.env.MERCADOPAGO_WEBHOOK_SECRET});
+  const valid=verifyWebhookSignature({signature:request.headers.get('x-signature'),requestId:request.headers.get('x-request-id'),dataId,secret:process.env.MERCADOPAGO_WEBHOOK_SECRET?.trim()});
+  // Si esto aparece en los registros con avisos reales, la clave de Vercel no es la de la app que cobra.
+  if(!valid)console.error('rentia-mp-webhook firma inválida',type,request.headers.get('x-signature')?'no coincide':'sin firma');
   if(!valid)return NextResponse.json({error:'invalid_signature'},{status:401});
   try {
     if(type==='subscription_preapproval'||type==='preapproval')await syncPreapproval(dataId!);

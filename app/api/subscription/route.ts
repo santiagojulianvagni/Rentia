@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { getIntegrations, applyPreapprovalStatus, cancelSubscription, savePendingPlanChange, listEmailLog, getOrderQuota, getOrderUsageLast30Days, getOrCreateSubscription, listSubscriptionPayments, recordError, savePendingCheckout, saveRequestedPlan } from '../../../db/database';
-import { billingTestMode, cancelPreapprovalQuietly, checkoutEnabledFor, planAmountArs, quotePlanChange, syncPreapproval } from '../../../lib/billing-checkout';
+import { billingTestMode, cancelPreapprovalQuietly, checkoutEnabledFor, planAmountArs, quotePlanChange, refreshPreapproval } from '../../../lib/billing-checkout';
 import { annualCancelInfo, createAnnualCancelRefund } from '../../../lib/billing-refunds';
 import { clearScheduledPlanChange } from '../../../db/billing';
 import { longDate } from '../../../lib/email/templates';
@@ -182,7 +182,7 @@ export const POST=route({access:'manager',body:PlanBody,invalidBody:'invalid_pla
     }
     const preapprovalId=typeof body.preapprovalId==='string'&&body.preapprovalId?body.preapprovalId:current?.provider_subscription_id;
     if (!preapprovalId) throw new HttpError(404,'no_checkout');
-    try { await syncPreapproval(preapprovalId,user.id); } catch { throw new HttpError(502,'sync_failed'); }
+    try { await refreshPreapproval(preapprovalId,user.id); } catch { throw new HttpError(502,'sync_failed'); }
     const subscription=await getOrCreateSubscription(user.id);
     const orders=await getOrderUsageLast30Days(user.id);
     const message=subscription?.status==='active'?`¡Listo! Tu plan ${getPlan(subscription.plan_id).name} ya está activo.`:subscription?.provider_status==='pending'?'Mercado Pago todavía no confirmó el pago. Si ya lo hiciste, se activa solo en unos minutos.':'No se completó el pago en Mercado Pago.';
