@@ -126,7 +126,7 @@ export default function IncomeStatement({money,storeName,loadMonth=getMonth,init
         <TaxToggle on={showEst} onChange={setShowEst} label={`Ver la tabla con ${pctShort(example)} estimado`}/>
       </TaxWarn>:<TaxConfirmedLine setup={taxSetup} money={money}/>)}
       <div className="p-card p-reveal">
-      <div className="p-cardHead"><div><span className="p-eyebrowS">ESTADO DE RESULTADOS</span><h3>{monthLabel(month)}{partial?' · en curso':''}</h3></div><span className="p-sub">{state.current.metrics.orders.toLocaleString('es-AR')} órdenes</span></div>
+      <div className="p-cardHead"><div><span className="p-eyebrowS">ESTADO DE RESULTADOS</span><h3>{monthLabel(month)}{partial?' · en curso':''}</h3></div><span className="p-sub">{state.current.metrics.orders.toLocaleString('es-AR')} {state.current.metrics.orders===1?'orden':'órdenes'}</span></div>
       <div className="p-tableWrap p-stWrap"><table className="p-statement">
         <thead><tr><th>Concepto</th><th className="p-r p-stPct">% de facturación</th><th className="p-r">{monthLabel(month)}</th><th className="p-r">{monthLabel(previousMonth(month))}</th></tr></thead>
         <tbody>{shownLines.map(line=><tr key={line.key} className={`p-st-${line.kind}${currentMissing&&line.key==='ads'?' p-pg-flag':''}`}>

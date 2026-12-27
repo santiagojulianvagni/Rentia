@@ -5,7 +5,7 @@ import { FormEvent, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { ArrowLeft, ArrowRight, BadgeCheck, CalendarDays, Check, Cpu, Dumbbell, Home, Loader2, Lock, Megaphone, Package, Shirt, ShieldCheck, Sparkles, Store, Wallet, Zap, type LucideIcon } from 'lucide-react';
 import { onboardingRequest, OnboardingRequestError } from '../../lib/onboarding-request';
-import { BUSINESS_CATEGORIES, GOAL_SECTION, MAIN_GOALS, MONTHLY_ORDERS, SUGGESTED_PLAN, TAX_CONDITIONS, validCuitDigits } from '../../lib/business-profile';
+import { BUSINESS_CATEGORIES, GOAL_SECTION, MAIN_GOALS, MONTHLY_ORDERS, missingStoreFields, SUGGESTED_PLAN, TAX_CONDITIONS, validCuitDigits } from '../../lib/business-profile';
 import SignedOutCard, { StatusCard } from '../../components/signed-out-card';
 import { Mascot } from '../../components/panel/mascot';
 import { NEXT_KEY } from '../../lib/after-onboarding';
@@ -53,7 +53,10 @@ export default function Onboarding() {
   const [phone,setPhone]=useState('');
   const [category,setCategory]=useState('');
   const [categoryDetail,setCategoryDetail]=useState('');
-  const [monthlyOrders,setMonthlyOrders]=useState('');
+  // La barra arranca en "Hasta 100" y ese valor ya cuenta como elegido.
+  const [monthlyOrders,setMonthlyOrders]=useState<string>(MONTHLY_ORDERS[0][0]);
+  // Lo que falta completar, uno por uno, para que "Continuar" siempre diga qué hacer.
+  const [missing,setMissing]=useState<string[]>([]);
   const [taxCondition,setTaxCondition]=useState('');
   const [goal,setGoal]=useState('');
   const [acceptTerms,setAcceptTerms]=useState(false);
@@ -186,14 +189,15 @@ export default function Onboarding() {
   }
 
   async function createStore(event:FormEvent<HTMLFormElement>) {
-    event.preventDefault();if (saving) return;setSaving(true);setError('');
+    event.preventDefault();if (saving) return;
+    const pending=missingStoreFields({name,store,category,monthlyOrders,taxCondition,acceptTerms});
+    setMissing(pending);setError('');
+    if (pending.length) return;
+    setSaving(true);
     const phoneDigits=phone.trim().replace(/^\+54/,'').replace(/\D/g,'');
     try {
-      if (!name.trim()||!store.trim()) {setError('Completá tu nombre y el nombre de la tienda.');return;}
-      if (!category||!monthlyOrders||!taxCondition) {setError('Elegí tu rubro, cuántas órdenes tenés por mes y tu condición fiscal.');return;}
       if (cuit&&!validCuitDigits(cuit)) {setError('Revisá el CUIT o dejalo vacío: tiene que tener 11 números válidos.');return;}
       if (phoneDigits&&(phoneDigits.length<6||phoneDigits.length>13)) {setError('Revisá el celular: ingresá entre 6 y 13 números, sin el código +54.');return;}
-      if (!acceptTerms) {setError('Para seguir, aceptá los Términos y condiciones y la Política de privacidad.');return;}
       const data=await onboardingRequest<BootstrapResult>('/api/account/bootstrap',{name:name.trim(),store:store.trim(),phone:phoneDigits,category,categoryDetail:category==='otro'?categoryDetail.trim():undefined,monthlyOrders,taxCondition,goal:goal||undefined,cuit:cuit||undefined,acceptTerms:true});
       await activateStore(data);
       if (await finishInstall(data.needsChannels)) return;
@@ -250,6 +254,8 @@ export default function Onboarding() {
     return <main className="onboardingPage">{nav}<StatusCard tone={installError?'error':'default'} tag="TIENDA EN ESPERA" title="¿Conectamos esta tienda a tu cuenta?" text={installError||`Instalaste Rentia en ${installChoice.storeName||'una tienda'} desde ${label}. Conectala solo si es tu tienda: Rentia va a leer sus ventas, productos y costos en esta cuenta.`} actions={<><button type="button" className="signedOutPrimary" disabled={saving} onClick={()=>void confirmInstall()}>{saving?'Conectando…':'Conectar esta tienda'}</button><button type="button" className="signedOutSecondary" disabled={saving} onClick={()=>void skipInstall()}>Ahora no</button></>}/></main>;
   }
 
+  // Después del primer intento, la lista se va achicando a medida que se completa.
+  const missingNow=missing.length?missingStoreFields({name,store,category,monthlyOrders,taxCondition,acceptTerms}):[];
   const stepIndex=RAIL.findIndex(([id])=>id===step);
   const firstName=name.trim().split(/\s+/)[0]||'';
   const ordersIndex=MONTHLY_ORDERS.findIndex(([id])=>id===monthlyOrders);
@@ -282,7 +288,7 @@ export default function Onboarding() {
       <div className="nobGrid">
         <div className="nobContent" key={step}>
           {step==='store'&&<form onSubmit={createStore} noValidate>
-            <span className="nobTag">{`Paso 1 de ${RAIL.length}`}</span>
+            <span className="nobTag">{`Paso 2 de ${RAIL.length+1}`}</span>
             <h1>Contanos sobre <em>tu tienda</em></h1>
             <p className="nobLead">{installStore!==null?`Instalaste Rentia en ${installStore||'tu tienda'} desde ${installLabel}. Completá estos datos y después confirmás la conexión.`:'Con esto adaptamos el panel, los ejemplos y el plan a tu negocio.'}</p>
             <div className="nobTwo">
@@ -321,12 +327,13 @@ export default function Onboarding() {
             <label className="nobLabel" htmlFor="nob-phone">Celular <em className="nobOpt">opcional · solo para avisos importantes de tu cuenta</em></label>
             <div className="nobPhone"><span>+54</span><input id="nob-phone" value={phone} inputMode="tel" onChange={event=>setPhone(event.target.value)} placeholder="11 5555 5555" autoComplete="tel-national"/></div>
             <label style={{display:'flex',alignItems:'flex-start',gap:10,marginTop:24,fontSize:14,lineHeight:1.5,color:'var(--text)',cursor:'pointer'}}><input type="checkbox" checked={acceptTerms} onChange={event=>setAcceptTerms(event.target.checked)} required style={{marginTop:3,width:16,height:16,accentColor:'var(--cyan)'}}/> <span>Leí y acepto los <a href="/terminos" target="_blank" rel="noopener noreferrer" style={{color:'var(--cyan)'}}>Términos y condiciones</a> y la <a href="/privacidad" target="_blank" rel="noopener noreferrer" style={{color:'var(--cyan)'}}>Política de privacidad</a>.</span></label>
+            {missingNow.length>0&&<div className="nobError" role="alert"><b>Para seguir te falta:</b><ul>{missingNow.map(item=><li key={item}>{item}</li>)}</ul></div>}
             {error&&<p className="nobError" role="alert">{error}</p>}
-            <div className="nobFoot"><span/><button className="nobPrimary" disabled={saving||!acceptTerms}>{saving?'Creando tu espacio…':'Continuar'}<ArrowRight aria-hidden="true"/></button></div>
+            <div className="nobFoot"><span/><button className="nobPrimary" disabled={saving}>{saving?'Creando tu espacio…':'Continuar'}<ArrowRight aria-hidden="true"/></button></div>
           </form>}
 
           {step==='channels'&&<>
-            <span className="nobTag">{`Paso 2 de ${RAIL.length}`}</span>
+            <span className="nobTag">{`Paso 3 de ${RAIL.length+1}`}</span>
             <h1>¿Dónde <em>vendés hoy?</em></h1>
             <p className="nobLead">Elegí todos los que uses. Juntamos las ventas sin duplicar nada.</p>
             <div className="nobChannels">{CHANNELS.map(item=><button type="button" key={item.id} disabled={saving} aria-pressed={channels.includes(item.id)} className={channels.includes(item.id)?'on':''} onClick={()=>toggleChannel(item.id)}>
@@ -334,11 +341,11 @@ export default function Onboarding() {
             <span className="nobLabel">¿Invertís en publicidad? <em className="nobOpt">opcional</em></span>
             <div className="nobAds">{ADS.filter(item=>adsOpen[item.id]).map(item=><button type="button" key={item.id} aria-pressed={ads.includes(item.id)} className={ads.includes(item.id)?'on':''} onClick={()=>toggleAd(item.id)}><img src={item.logo} alt=""/>{item.label}{ads.includes(item.id)&&<Check aria-hidden="true"/>}</button>)}</div>
             {error&&<p className="nobError" role="alert">{error}</p>}
-            <div className="nobFoot"><span/><button type="button" className="nobPrimary" disabled={saving||!channels.length} onClick={()=>void persistChannels('connections')}>{saving?'Guardando…':'Continuar'}<ArrowRight aria-hidden="true"/></button></div>
+            <div className="nobFoot"><span/><button type="button" className="nobPrimary" disabled={saving} onClick={()=>{if(!channels.length){setError('Elegí al menos un lugar donde vendés. Si todavía no vendés online, tocá «Saltar por ahora».');return;}void persistChannels('connections');}}>{saving?'Guardando…':'Continuar'}<ArrowRight aria-hidden="true"/></button></div>
           </>}
 
           {step==='connections'&&<>
-            <span className="nobTag">{`Paso 3 de ${RAIL.length}`}</span>
+            <span className="nobTag">{`Paso 4 de ${RAIL.length+1}`}</span>
             <h1>Conectá y <em>miramos tus números</em></h1>
             <p className="nobLead">Autorizás en la página oficial de cada plataforma y volvés a tu panel. Rentia lee tus datos; no cambia productos, precios, stock ni campañas.</p>
             <div className="nobConnect">{connectList.map(item=>{

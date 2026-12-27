@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useReverification } from '@clerk/nextjs';
 import { isReverificationCancelledError } from '@clerk/nextjs/errors';
 import { CalendarDays, ShieldCheck, X } from 'lucide-react';
@@ -31,7 +31,7 @@ function changeText(from:string,to:string,annual:boolean,shopify:boolean,quote:C
   return `Pasás a ${to} apenas lo autorices en Mercado Pago, por ${pesos(quote.price)} ${every}. Damos de baja el débito anterior para que no se cobren los dos.`;
 }
 
-export function ConfirmPlanDialog({plan,annual,saving,officialRate=null,checkout=null,onConfirm,onClose}:{plan:Plan;annual:boolean;saving:boolean;officialRate?:OfficialRate|null;checkout?:{payerEmail:string;testMode:boolean;provider?:'mercadopago'|'shopify';changeFrom?:string|null;nextPaymentDate?:string|null}|null;onConfirm:(payerEmail?:string)=>void;onClose:()=>void}) {
+export function ConfirmPlanDialog({plan,annual,saving,officialRate=null,checkout=null,error='',onConfirm,onClose}:{plan:Plan;annual:boolean;saving:boolean;error?:string;officialRate?:OfficialRate|null;checkout?:{trialDays?:number;payerEmail:string;testMode:boolean;provider?:'mercadopago'|'shopify';changeFrom?:string|null;nextPaymentDate?:string|null}|null;onConfirm:(payerEmail?:string)=>void;onClose:()=>void}) {
   const [accepted,setAccepted]=useState(false);
   const [payerEmail,setPayerEmail]=useState(checkout?.payerEmail||'');
   const price=plan.monthlyPrice===null?null:annual?plan.monthlyPrice*10:plan.monthlyPrice;
@@ -50,25 +50,36 @@ export function ConfirmPlanDialog({plan,annual,saving,officialRate=null,checkout
     return ()=>{cancelled=true;};
   },[needsQuote,plan.id,annual]);
   const quoteMissing=needsQuote&&!quote;
+  // El botón no se apaga sin explicación: si falta algo, al tocarlo se dice qué.
+  const [tried,setTried]=useState(false);
+  const emailOk=/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(payerEmail.trim());
+  const blocked=!accepted?'Para seguir, tildá que aceptás los Términos y condiciones.':checkout&&!shopify&&!emailOk?'Escribí el email de tu cuenta de Mercado Pago.':'';
+  const problem=tried?blocked:'';
+  // La ventana es larga: se baja hasta lo que hay que completar o corregir.
+  const termsRef=useRef<HTMLLabelElement>(null),emailRef=useRef<HTMLLabelElement>(null);
+  const show=(target:React.RefObject<HTMLLabelElement|null>)=>target.current?.scrollIntoView({block:'center',behavior:'smooth'});
+  useEffect(()=>{if(error)emailRef.current?.scrollIntoView({block:'center',behavior:'smooth'});},[error]);
   return <><button type="button" className="p-scrim p-open" onClick={onClose} aria-label="Cerrar"/>
     <div className="p-modal p-open" role="dialog" aria-modal="true" aria-labelledby="confirm-plan-title">
       <div className="p-drawerHead"><div><span className="p-eyebrowS">CONFIRMAR PLAN</span><h3 id="confirm-plan-title">{plan.name} · {annual?'anual':'mensual'}</h3><span className="p-sub">{price===null?'Precio a medida':`USD ${usd(price)} ${annual?'por año':'por mes'}${shopify?', cobrado por Shopify en dólares':', cobrado en pesos al dólar oficial del día'}`}</span></div><button type="button" className="p-iconBtn" onClick={onClose} aria-label="Cerrar"><X className="p-i" aria-hidden="true"/></button></div>
       <div className="p-drawerBody">
+        {checkout&&!shopify&&(checkout.trialDays||0)>0&&<p className="p-note p-warn" style={{margin:'0 0 14px'}}>{checkout.trialDays===1?'Todavía te queda 1 día de prueba gratis.':`Todavía te quedan ${checkout.trialDays} días de prueba gratis.`} Si pagás ahora, el primer cobro se hace en el momento y la prueba termina. Si preferís usarla completa, volvé cuando termine.</p>}
         {price!==null&&officialRate&&!shopify&&<div className="p-arsCalc"><span>Referencia de hoy</span><b className="p-mono">USD {usd(price)} × ${formatArs(officialRate.sell)} = ARS {formatArs(price*officialRate.sell)}</b><small>Dólar oficial, venta{rateDate(officialRate.updatedAt)?`, del ${rateDate(officialRate.updatedAt)}`:''}. Cada cobro usa la cotización del día anterior, así que el monto en pesos puede variar.</small></div>}
         <b style={{display:'block',marginBottom:8}}>Antes de confirmar</b>
         <ul className="p-incl">{subscriptionSummary(checkout?.provider).map(item=><li key={item}><ShieldCheck aria-hidden="true"/>{item}</li>)}</ul>
-        <label className="p-check"><input type="checkbox" checked={accepted} onChange={event=>setAccepted(event.target.checked)}/> <span>Leí y acepto los <a href="/terminos" target="_blank" rel="noopener noreferrer" style={{color:'var(--cyan)'}}>Términos y condiciones</a> y la <a href="/privacidad" target="_blank" rel="noopener noreferrer" style={{color:'var(--cyan)'}}>Política de privacidad</a>.</span></label>
+        <label className="p-check" ref={termsRef}><input type="checkbox" checked={accepted} onChange={event=>setAccepted(event.target.checked)}/> <span>Leí y acepto los <a href="/terminos" target="_blank" rel="noopener noreferrer" style={{color:'var(--cyan)'}}>Términos y condiciones</a> y la <a href="/privacidad" target="_blank" rel="noopener noreferrer" style={{color:'var(--cyan)'}}>Política de privacidad</a>.</span></label>
         {checkout?.changeFrom&&<p className="p-note" style={{margin:'14px 0 0'}}><b>Cambio de plan.</b> {quoteMissing?(quoteError?'No pudimos calcular el monto del cambio. Probá de nuevo en unos minutos.':'Calculando el monto del cambio…'):changeText(checkout.changeFrom,plan.name,annual,shopify,quote)}</p>}
         {checkout&&shopify?<>
           <p className="p-note" style={{margin:'14px 0 0'}}>Te llevamos a Shopify para aprobar el cobro. Se suma a tu factura de Shopify, en dólares, y se renueva solo {annual?'cada año':'cada mes'}. Si todavía te quedan días de prueba, el primer cobro llega cuando terminan. Podés darte de baja cuando quieras desde acá.</p>
           {checkout.testMode&&<p className="p-note p-warn" style={{margin:'10px 0 0'}}><b>Modo prueba:</b> es una tienda de prueba de Shopify. No se cobra plata real.</p>}
         </>:checkout?<>
-          <label className="p-field" style={{marginTop:14}}><span className="p-fieldLabel">Email de tu cuenta de Mercado Pago</span><span className="p-input"><input type="email" value={payerEmail} onChange={event=>setPayerEmail(event.target.value)} autoComplete="email" style={{flex:1,border:0,outline:0,background:'none',color:'var(--text)',font:'inherit'}}/></span><small className="p-sub">Con ese email vas a entrar a Mercado Pago para cargar la tarjeta.</small></label>
+          <label className="p-field" ref={emailRef} style={{marginTop:14}}><span className="p-fieldLabel">Email de tu cuenta de Mercado Pago</span><span className="p-input"><input type="email" value={payerEmail} onChange={event=>setPayerEmail(event.target.value)} autoComplete="email" style={{flex:1,border:0,outline:0,background:'none',color:'var(--text)',font:'inherit'}}/></span><small className="p-sub">Con ese email vas a entrar a Mercado Pago para cargar la tarjeta.</small></label>
           <p className="p-note" style={{margin:'12px 0 0'}}>Te llevamos a Mercado Pago para cargar la tarjeta. El plan se activa cuando Mercado Pago confirma el pago, y después se renueva solo {annual?'cada año':'cada mes'}. Podés darte de baja cuando quieras desde acá.</p>
           {checkout.testMode&&<p className="p-note p-warn" style={{margin:'10px 0 0'}}><b>Modo prueba:</b> usá la cuenta compradora de prueba y una tarjeta de prueba. No se cobra plata real.</p>}
-        </>:<p className="p-note" style={{margin:'12px 0 0'}}>Todavía no hay cobros activos en Rentia: hoy se guarda tu elección y no se te cobra nada. Antes del primer cobro te vamos a pedir confirmarlo.</p>}
+        </>:plan.monthlyPrice===null?<p className="p-note" style={{margin:'12px 0 0'}}>Enterprise tiene un precio a medida. Hoy guardamos tu elección y no se te cobra nada: escribinos a hola@rentiaapp.com y armamos la propuesta.</p>:<p className="p-note" style={{margin:'12px 0 0'}}>Todavía no hay cobros activos en Rentia: hoy se guarda tu elección y no se te cobra nada. Antes del primer cobro te vamos a pedir confirmarlo.</p>}
       </div>
-      <div className="p-drawerFoot"><button type="button" className="p-btn p-ghost" onClick={onClose}>Cancelar</button><button type="button" className="p-btn p-primary" disabled={!accepted||saving||quoteMissing||(Boolean(checkout)&&!shopify&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(payerEmail.trim()))} onClick={()=>onConfirm(checkout&&!shopify?payerEmail.trim():undefined)}>{saving?(checkout?`Abriendo ${shopify?'Shopify':'Mercado Pago'}…`:'Guardando…'):checkout?`Ir a ${shopify?'Shopify':'Mercado Pago'}`:`Elegir ${plan.name}`}</button></div>
+      {(problem||error)&&<p className="p-warnLine" role="alert" style={{margin:0,padding:'12px 20px 0'}}>{problem||error}</p>}
+      <div className="p-drawerFoot"><button type="button" className="p-btn p-ghost" onClick={onClose}>Cancelar</button><button type="button" className="p-btn p-primary" disabled={saving||quoteMissing} onClick={()=>{setTried(true);if(blocked)show(accepted?emailRef:termsRef);else onConfirm(checkout&&!shopify?payerEmail.trim():undefined);}}>{saving?(checkout?`Abriendo ${shopify?'Shopify':'Mercado Pago'}…`:'Guardando…'):checkout?`Ir a ${shopify?'Shopify':'Mercado Pago'}`:`Elegir ${plan.name}`}</button></div>
     </div></>;
 }
 

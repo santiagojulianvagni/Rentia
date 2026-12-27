@@ -16,17 +16,21 @@ export function Mascot({pose,size,className='',label}:{pose:MascotPose;size:numb
 
 // Un solo pedido del historial, compartido por el saludo y el festejo.
 let historyRequest:Promise<SalesDay[]>|null=null;
-export function useSalesHistory() {
+let historyKey='';
+// refreshKey: la última venta que muestra el panel. Cuando entra una nueva, el historial se vuelve a pedir.
+export function useSalesHistory(refreshKey='') {
   const [days,setDays]=useState<SalesDay[]|null>(null);
   // En la demo de la página principal no hay cuenta: sin historial no aparecen el saludo ni el festejo.
   const demo=useContext(PanelDemoContext);
   useEffect(()=>{
     if(demo)return;
+    if(refreshKey&&historyKey&&refreshKey!==historyKey)historyRequest=null;
+    if(refreshKey)historyKey=refreshKey;
     historyRequest??=fetch('/api/insights/records',{cache:'no-store'}).then(response=>response.ok?response.json():null).then(data=>Array.isArray(data?.days)?data.days as SalesDay[]:[]).catch(()=>{historyRequest=null;return [];});
     let alive=true;
     historyRequest.then(value=>{if(alive)setDays(value);});
     return ()=>{alive=false;};
-  },[demo]);
+  },[demo,refreshKey]);
   return days;
 }
 
@@ -50,8 +54,8 @@ const INTRO:Record<Lang,Piece[]>={
 };
 
 // Saludo de Renti, el cangurito, debajo del "Buen día". Se cierra hasta el día siguiente.
-export function MascotGreeting({lang,money}:{lang:Lang;money:(value:number)=>string}) {
-  const days=useSalesHistory();
+export function MascotGreeting({lang,money,refreshKey}:{lang:Lang;money:(value:number)=>string;refreshKey?:string}) {
+  const days=useSalesHistory(refreshKey);
   // La hora y la fecha se toman en el navegador, después de cargar, igual que el "Buen día".
   const [now,setNow]=useState<Date|null>(null);
   const [closed,setClosed]=useState(false);

@@ -216,7 +216,9 @@ test('main chart: a period with only losses still draws the line instead of the 
   assert.equal(hasHeroPlot(30,false,Array(30).fill(-1000)),true,'solo gastos fijos o publicidad: se ve la pérdida');
   assert.equal(hasHeroPlot(30,false,Array(30).fill(0)),false);
   assert.equal(hasHeroPlot(30,false,[]),false,'facturación u órdenes sin ventas');
-  assert.equal(hasHeroPlot(1,true,[-1000]),false,'un solo punto no alcanza para una curva');
+  assert.equal(hasHeroPlot(1,true,[1000]),true,'un solo día se dibuja como barra');
+  assert.equal(hasHeroPlot(1,false,[0]),false);
+  assert.equal(hasHeroPlot(0,false,[]),false);
   assert.equal(hasHeroPlot(30,true,[]),true);
   const {readFile}=await import('node:fs/promises');
   const chart=await readFile(new URL('../app/panel/sections/hero-chart.tsx',import.meta.url),'utf8');

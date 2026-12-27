@@ -148,7 +148,7 @@ export default function TaxSetup({money,onSaved}:{money:(value:number)=>string;o
 
     <div className="p-card p-tax-impact">
       <div className="p-tax-eyebrow">CÓMO TE CAMBIA LA GANANCIA</div>
-      {period&&<div className="p-sub" style={{marginTop:4}}>Últimos 30 días · {period.orders.toLocaleString('es-AR')} órdenes · facturaste {money(period.revenue)}</div>}
+      {period&&<div className="p-sub" style={{marginTop:4}}>Últimos 30 días · {period.orders.toLocaleString('es-AR')} {period.orders===1?'orden':'órdenes'} · facturaste {money(period.revenue)}</div>}
       {regime==='nose'||!plan?<p className="p-sub" style={{marginTop:18}}>Elegí cómo estás inscripto (o buscalo en ARCA) y acá ves al instante cuánto te queda de verdad.</p>:<>
         {preview&&period?<>
           <div className="p-tax-impBig"><s>{money(period.profit)}</s><span style={{color:'var(--dim)'}}>→</span><b className={preview.after<0?'p-neg':'p-pos'}>{money(preview.after)}</b></div>

@@ -154,8 +154,27 @@ test('daily alerts keep only valid items, at most 3',()=>{
   assert.deepEqual(alertsModule.cleanAlerts('nada'),[]);
 });
 
+const sale=pg=>pg.query("INSERT INTO orders (user_id,provider,external_order_id,status,payment_status,total,source_created_at,synced_at) VALUES ('a','tiendanube','v1','open','paid',1000,'2026-12-10T15:00:00.000Z','2026-12-10T15:00:00.000Z')");
+const withSale=async plan=>{const pg=await setup(plan);await sale(pg);return pg;};
+
+test('daily alerts wait for the first sales: a store that is empty or still importing does not spend the day’s alerts',async()=>{
+  const pg=await setup('pro');
+  let calls=0;
+  const deps={env:ENV,now:NOW,snapshot:async()=>'x',claude:async()=>{calls++;return {alerts:alertsModule.cleanAlerts(sampleAlerts),usage};}};
+  assert.deepEqual(await alertsModule.dailyAlerts(owner,{lang:'es'},deps),{visible:false});
+  await sale(pg);
+  await pg.query("INSERT INTO sync_status (user_id,provider,status) VALUES ('a','tiendanube','running')");
+  assert.deepEqual(await alertsModule.dailyAlerts(owner,{lang:'es'},deps),{visible:false});
+  assert.equal(calls,0);
+  assert.equal((await pg.query('SELECT count(*)::int AS n FROM ai_daily_alerts')).rows[0].n,0);
+  // Terminó la primera importación: se arman ese mismo día. Las actualizaciones siguientes ya no frenan.
+  await pg.query("UPDATE sync_status SET last_completed_at='2026-12-16T14:00:00Z'");
+  assert.equal((await alertsModule.dailyAlerts(owner,{lang:'es'},deps)).visible,true);
+  assert.equal(calls,1);
+});
+
 test('daily alerts are built once a day for paid plans and do not use the question quota',async()=>{
-  const pg=await setup('growth');
+  const pg=await withSale('growth');
   let calls=0;
   const deps={env:ENV,now:NOW,snapshot:async()=>'# Tienda',claude:async()=>{calls++;return {alerts:alertsModule.cleanAlerts(sampleAlerts),usage};}};
   const first=await alertsModule.dailyAlerts(owner,{lang:'es'},deps);
@@ -177,7 +196,7 @@ test('daily alerts: free plan gets none, a second tab waits and a failure retrie
   const deps={env:ENV,now:NOW,snapshot:async()=>'x',claude:async()=>({alerts:[],usage})};
   assert.deepEqual(await alertsModule.dailyAlerts(owner,{},deps),{visible:false});
 
-  const pg=await setup('pro');
+  const pg=await withSale('pro');
   // Otra pestaña lo está armando hace un minuto.
   await pg.query(`INSERT INTO ai_daily_alerts (user_id,day,lang,status,created_at,updated_at) VALUES ('a','2026-12-16','es','pending','2026-12-16T14:59:00Z','2026-12-16T14:59:00Z')`);
   assert.deepEqual(await alertsModule.dailyAlerts(owner,{lang:'es'},{...deps,claude:async()=>{throw new Error('no debería');}}),{visible:true,pending:true});
@@ -224,7 +243,7 @@ test('only the owner or an admin can turn Renti off; turning it off deletes stor
 });
 
 test('alerts that finish after Renti was turned off are not stored nor served',async()=>{
-  const pg=await setup('pro');
+  const pg=await withSale('pro');
   // Se apaga mientras Claude arma los avisos: no se guardan y no se muestran.
   const deps={env:ENV,now:NOW,snapshot:async()=>'x',claude:async()=>{await assistant.setAssistantEnabled(owner,false);return {alerts:alertsModule.cleanAlerts(sampleAlerts),usage};}};
   assert.deepEqual(await alertsModule.dailyAlerts(owner,{lang:'es'},deps),{visible:false});

@@ -3,24 +3,10 @@
 import { useMemo, useRef, useState } from 'react';
 import { FileSpreadsheet, Upload } from 'lucide-react';
 import RpSelect from './rp-select';
-import { aggregateDays, columnLabel, findHeaderRow, guessMapping, parseCsv, type Cell, type Mapping } from '../../lib/sales-import';
+import { aggregateDays, columnLabel, findHeaderRow, guessMapping, type Cell, type Mapping } from '../../lib/sales-import';
+import { MAX_SPREADSHEET_BYTES, readSpreadsheet } from '../../lib/spreadsheet-file';
 
 const date=(value:string)=>new Intl.DateTimeFormat('es-AR',{day:'2-digit',month:'2-digit',year:'numeric',timeZone:'UTC'}).format(new Date(`${value}T12:00:00Z`));
-const MAX_BYTES=15*1024*1024;
-
-async function readFile(file:File):Promise<Cell[][]> {
-  const name=file.name.toLowerCase();
-  if(name.endsWith('.xlsx')) {
-    const {default:readXlsxFile}=await import('read-excel-file');
-    return await readXlsxFile(file) as Cell[][];
-  }
-  if(name.endsWith('.xls')) throw new Error('xls');
-  const buffer=await file.arrayBuffer();
-  // Los sistemas de caja viejos exportan en Windows-1252: si UTF-8 trae caracteres rotos, se relee.
-  let text=new TextDecoder('utf-8').decode(buffer);
-  if(text.includes('�')) text=new TextDecoder('windows-1252').decode(buffer);
-  return parseCsv(text);
-}
 
 // Importa las ventas de un local desde el Excel o CSV que exporta su sistema de caja.
 export default function StoreImport({storeId,storeName,canManage,money,onImported}:{storeId:number;storeName:string;canManage:boolean;money:(value:number)=>string;onImported:()=>Promise<unknown>|void}) {
@@ -35,9 +21,9 @@ export default function StoreImport({storeId,storeName,canManage,money,onImporte
   async function choose(file:File|undefined) {
     if(!file)return;
     setError('');setDone('');setRows(null);setMapping(null);setFileName(file.name);
-    if(file.size>MAX_BYTES){setError('El archivo pesa más de 15 MB. Exportá un rango de fechas más corto.');return;}
+    if(file.size>MAX_SPREADSHEET_BYTES){setError('El archivo pesa más de 15 MB. Exportá un rango de fechas más corto.');return;}
     try {
-      const data=await readFile(file);
+      const data=await readSpreadsheet(file);
       if(!data.length){setError('El archivo está vacío.');return;}
       setRows(data);
       const guess=guessMapping(data);

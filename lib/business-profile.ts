@@ -3,6 +3,17 @@
 export const BUSINESS_CATEGORIES=[['indumentaria','Indumentaria y calzado'],['cosmetica','Cosmética y cuidado personal'],['suplementos','Suplementos y salud'],['hogar','Hogar y deco'],['electronica','Electrónica'],['otro','Otro rubro']] as const;
 // Un tramo por plan de Rentia, para que el plan sugerido salga directo de la respuesta.
 export const MONTHLY_ORDERS=[['0-100','Hasta 100'],['100-300','100 a 300'],['300-1000','300 a 1.000'],['1000-5000','1.000 a 5.000'],['5000-10000','5.000 a 10.000'],['10000+','Más de 10.000']] as const;
+// Lo que falta en "Contanos sobre tu tienda" (el registro lo muestra como lista).
+export function missingStoreFields(form:{name:string;store:string;category:string;monthlyOrders:string;taxCondition:string;acceptTerms:boolean}) {
+  return [
+    !form.name.trim()&&'Escribir tu nombre',
+    !form.store.trim()&&'Escribir el nombre de la tienda',
+    !form.category&&'Elegir qué vendés',
+    !form.monthlyOrders&&'Elegir cuántas órdenes tenés por mes',
+    !form.taxCondition&&'Elegir tu condición fiscal',
+    !form.acceptTerms&&'Aceptar los Términos y la Política de privacidad',
+  ].filter((item):item is string=>Boolean(item));
+}
 export const TAX_CONDITIONS=[['monotributo','Monotributo'],['responsable_inscripto','Responsable inscripto'],['exento','Exento'],['no_se','Todavía no sé']] as const;
 export const MAIN_GOALS=[['ganancia','Saber cuánto gano de verdad'],['publicidad','Controlar mi publicidad'],['costos','Ordenar costos y stock'],['planificar','Planificar el mes']] as const;
 

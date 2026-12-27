@@ -7,6 +7,7 @@ import { longDate } from '../../../lib/email/templates';
 import { hasShopifyOrigin } from '../../../db/database';
 import { billingProviderFor, createShopifyCheckout, shopifyCheckoutAccess, syncShopifyCharge, type BillingProvider } from '../../../lib/shopify-billing';
 import { createPreapproval, mercadoPagoToken } from '../../../lib/mercadopago';
+import { checkoutReason } from '../../../lib/checkout-problem';
 import { publicOrigin } from '../../../lib/public-origin';
 import { billingEnforced } from '../../../lib/billing';
 import { cancelProviderSubscription } from '../../../lib/payments';
@@ -162,7 +163,8 @@ export const POST=route({access:'manager',body:PlanBody,invalidBody:'invalid_pla
       const detail=error instanceof Error?error.message:String(error);
       await recordError({source:'server',path:'/api/subscription checkout',message:detail}).catch(()=>undefined);
       // En modo prueba se muestra el motivo de Mercado Pago para poder corregirlo.
-      throw new HttpError(502,'checkout_failed',billingTestMode()?{detail}:undefined);
+      console.error('rentia-checkout',detail);
+      throw new HttpError(502,'checkout_failed',{reason:checkoutReason(detail),...(billingTestMode()?{detail}:{})});
     }
   }
   if (body.action==='sync') {

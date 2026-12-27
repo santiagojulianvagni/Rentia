@@ -20,8 +20,8 @@ export function deductionBar(row:HeroRealRow|undefined) {
   return taken?{from:row.profit,to:row.profit+taken}:null;
 }
 
-// Hay gráfico si hay más de un punto y algo para dibujar: colores de canales o una línea que no sea cero
+// Hay gráfico si hay algo para dibujar (con un solo día se dibuja una barra en vez de una curva): colores de canales o una línea que no sea cero
 // (por ejemplo, un período sin ventas pero con gastos fijos o publicidad: solo pérdidas).
 export function hasHeroPlot(points:number,hasAreas:boolean,real:number[]) {
-  return points>1&&(hasAreas||real.some(value=>value!==0));
+  return points>0&&(hasAreas||real.some(value=>value!==0));
 }

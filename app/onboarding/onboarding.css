@@ -133,6 +133,8 @@
 
 .nobSet{margin:22px 0 0;padding:0;border:0;min-width:0}.nobSet legend.nobLabel{margin:0 0 10px;padding:0}
 .nobPhone{display:flex;max-width:320px;border:1px solid var(--line2);border-radius:14px;background:#0b1828;overflow:hidden}.nobPhone span{display:grid;place-items:center;padding:0 14px;border-right:1px solid var(--line2);color:var(--muted);font-weight:700}.nobPhone input{flex:1;min-width:0;height:50px;padding:0 14px;border:0;background:none;color:var(--text);font-size:16px;outline:none}.nobPhone:focus-within{border-color:var(--cyan);box-shadow:0 0 0 4px rgba(33,212,194,.12)}
+.nobError ul{margin:6px 0 0;padding-left:18px;list-style:disc}.nobError li{margin:2px 0}
+.nobPrimary:disabled{opacity:.6;cursor:default;box-shadow:none}
 .nobError{margin-top:18px!important;padding:12px 14px;border:1px solid rgba(255,107,107,.4);border-radius:12px;background:rgba(255,107,107,.08);color:#ffb4b4;font-size:14px}
 .nobCuitMsg.bad{color:#ffb4b4}.nobCuit.invalid input,.nobCuit.not_found input{border-color:rgba(255,107,107,.55)}
 .nobSkip{margin-top:-14px;padding:0;border:0;background:none;color:var(--dim)!important;font-size:13px;text-decoration:underline;text-underline-offset:3px;text-align:left}.nobSkip:hover{color:var(--muted)!important}

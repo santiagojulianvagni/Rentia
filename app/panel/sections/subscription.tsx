@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { Mail, CalendarDays, Coins, CreditCard, ShieldCheck, Sparkles } from 'lucide-react';
 import type { LiveRates } from '../../../lib/exchange-rates';
 import { planUsage, recommendedForUsage } from '../../../lib/plan-usage';
+import { checkoutProblem } from '../../../lib/checkout-problem';
 import { PlanConfigurator, ConfirmPlanDialog, CancelSubscriptionDialog, SubscriptionData } from '../shared';
 import { PgTip } from '../../../components/panel/ad-breakeven';
 import '../area-cuenta.css';
@@ -13,6 +14,8 @@ export function SubscriptionSection() {
   const [annual,setAnnual]=useState(false);
   const [message,setMessage]=useState('');
   const [saving,setSaving]=useState<string|null>(null);
+  // El motivo de un pago que no se pudo abrir, dentro de la misma ventana (arriba de la página no se veía).
+  const [checkoutError,setCheckoutError]=useState('');
   const [pendingPlan,setPendingPlan]=useState<string|null>(null);
   const [cancelOpen,setCancelOpen]=useState(false);
   const [officialRate,setOfficialRate]=useState<{sell:number;updatedAt:string|null}|null>(null);
@@ -58,13 +61,13 @@ export function SubscriptionSection() {
 
   const payer=data?.billingProvider==='shopify'?'Shopify':'Mercado Pago';
   async function goToCheckout(planId:string,payerEmail?:string) {
-    setSaving(planId);setMessage('');
+    setSaving(planId);setMessage('');setCheckoutError('');
     try {
       const response=await fetch('/api/subscription',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'checkout',planId,billingCycle:annual?'annual':'monthly',acceptTerms:true,payerEmail})});
-      const result=await response.json().catch(()=>({})) as {initPoint?:string;error?:string;detail?:string};
+      const result=await response.json().catch(()=>({})) as {initPoint?:string;error?:string;reason?:string};
       if(response.ok&&result.initPoint){window.location.assign(result.initPoint);return;}
-      setMessage(result.error==='exchange_rate_unavailable'?'No pudimos obtener el dólar oficial de hoy. Probá de nuevo en unos minutos.':result.error==='already_subscribed'?'Ya tenés este plan activo.':`No pudimos abrir ${payer}. Probá de nuevo en unos minutos.${result.detail?` (${payer}: ${result.detail})`:''}`);setPendingPlan(null);
-    } catch {setMessage(`No pudimos abrir ${payer}. Revisá tu conexión e intentá nuevamente.`);}
+      setCheckoutError(result.error==='exchange_rate_unavailable'?'No pudimos obtener el dólar oficial de hoy. Probá de nuevo en unos minutos.':result.error==='already_subscribed'?'Ya tenés este plan activo.':checkoutProblem(result.reason,payer));
+    } catch {setCheckoutError(`No pudimos abrir ${payer}. Revisá tu conexión e intentá nuevamente.`);}
     setSaving(null);
   }
 
@@ -83,7 +86,8 @@ export function SubscriptionSection() {
 
   async function choosePlan(planId:string,payerEmail?:string) {
     if (!data?.canManage) return;
-    if (data.checkoutEnabled) {await goToCheckout(planId,payerEmail);return;}
+    // Enterprise no se paga acá: se registra el interés y se conversa la propuesta.
+    if (data.checkoutEnabled&&planId!=='enterprise') {await goToCheckout(planId,payerEmail);return;}
     setSaving(planId);setMessage('');
     try {
       const response=await fetch('/api/subscription',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({planId,billingCycle:annual?'annual':'monthly',acceptTerms:true})});
@@ -165,7 +169,7 @@ export function SubscriptionSection() {
     {(data.payments?.length||0)>0&&<div className="p-card p-reveal" style={{marginBottom:16}}><div className="p-cardHead"><div><span className="p-eyebrowS">PAGOS</span><h3>Historial de cobros</h3><span className="p-sub">Los cobros de tu suscripción en Mercado Pago.</span></div></div><ul className="p-weekList">{data.payments!.map(payment=><li key={payment.id}><span>{new Intl.DateTimeFormat('es-AR',{dateStyle:'long'}).format(new Date(payment.paidAt))}</span><span className={`p-chip ${payment.status==='approved'?'p-g':payment.status==='rejected'?'p-r':'p-n'}`}>{payment.status==='approved'?'Aprobado':payment.status==='rejected'?'Rechazado':'En proceso'}</span><b className="p-mono">ARS {new Intl.NumberFormat('es-AR').format(payment.amount)}</b></li>)}</ul></div>}
     {(data.emails?.length||0)>0&&<div className="p-card p-reveal" style={{marginBottom:16}}><div className="p-cardHead"><div><span className="p-eyebrowS"><Mail size={14} aria-hidden="true"/> AVISOS</span><h3>Mails que te mandamos</h3><span className="p-sub">Los avisos de tu cuenta, al email del propietario.</span></div></div><ul className="p-weekList">{data.emails!.slice(0,10).map(email=><li key={email.kind+email.sentAt}><span>{({welcome:'Bienvenida',trial_ending:'Tu prueba está por terminar',trial_ended:'Terminó tu prueba',subscription_active:'Plan activado',payment_failed:'Cobro rechazado',subscription_canceled:'Baja confirmada',plan_expired:'Pasaste al plan Gratis',price_increase:'Ajuste por el dólar',customer_data_request:'Pedido de datos de un comprador',weekly_summary:'Resumen semanal'} as Record<string,string>)[email.kind]||email.kind}</span><span className="p-sub">{new Intl.DateTimeFormat('es-AR',{dateStyle:'medium',timeStyle:'short'}).format(new Date(email.sentAt))}</span></li>)}</ul></div>}
     {(()=>{const sub=data.subscription;const paid=sub.status==='active';const chosen=data.plans.find(plan=>plan.id===(paid?sub.planId:requested));if((!paid&&!chosen)||sub.complimentary)return null;const until=sub.currentPeriodEnd?new Intl.DateTimeFormat('es-AR',{dateStyle:'long'}).format(new Date(sub.currentPeriodEnd)):null;return <div className="p-card p-reveal p-mySub" style={{marginBottom:16}}>
-      <div className="p-cardHead"><div><span className="p-eyebrowS">TU SUSCRIPCIÓN</span><h3 style={{margin:'4px 0 2px'}}>{chosen?.name||data.currentPlan.name} · {sub.complimentary?'sin cargo':sub.billingCycle==='annual'?'anual':'mensual'}</h3><span className="p-sub">{sub.complimentary?'Plan sin cargo: no vence y no se cobra nada.':paid?(sub.cancelAtPeriodEnd?`Baja confirmada: no se te va a cobrar más. Tenés acceso hasta el ${until||'final del período pagado'}.`:scheduledChange?`Desde el ${until||'próximo vencimiento'} pasás a ${scheduledChange.name}. Podés darte de baja cuando quieras.`:`Se renueva automáticamente${until?` el ${until}`:''}. Podés darte de baja cuando quieras.`):'Elegiste este plan. Todavía no hay cobros activos: lo vas a confirmar antes del primer cobro.'}</span></div>
+      <div className="p-cardHead"><div><span className="p-eyebrowS">TU SUSCRIPCIÓN</span><h3 style={{margin:'4px 0 2px'}}>{chosen?.name||data.currentPlan.name} · {sub.complimentary?'sin cargo':sub.billingCycle==='annual'?'anual':'mensual'}</h3><span className="p-sub">{sub.complimentary?'Plan sin cargo: no vence y no se cobra nada.':paid?(sub.cancelAtPeriodEnd?`Baja confirmada: no se te va a cobrar más. Tenés acceso hasta el ${until||'final del período pagado'}.`:scheduledChange?`Desde el ${until||'próximo vencimiento'} pasás a ${scheduledChange.name}. Podés darte de baja cuando quieras.`:`Se renueva automáticamente${until?` el ${until}`:''}. Podés darte de baja cuando quieras.`):data.checkoutEnabled?'Elegiste este plan, pero falta completar el pago. Todavía no se te cobró nada.':'Elegiste este plan. Todavía no hay cobros activos: lo vas a confirmar antes del primer cobro.'}</span></div>
         {/* Un anual con el débito ya cancelado (sin baja pedida) todavía puede darse de baja con devolución. */}
         {data.canManage&&!sub.complimentary&&(!(paid&&sub.cancelAtPeriodEnd)||Boolean(data.annualRefund))&&<button type="button" className="p-btn p-dangerGhost" onClick={()=>setCancelOpen(true)}>{paid?(sub.cancelAtPeriodEnd?'Dar de baja con devolución':'Dar de baja'):'Quitar mi elección'}</button>}</div>
       {!sub.complimentary&&<p className="p-sub" style={{margin:0,fontSize:12.5}}>Darte de baja es inmediato y sin penalidades: lo hacés vos desde acá, sin llamar ni escribir a nadie. Los detalles están en los <a href="/terminos" target="_blank" rel="noopener noreferrer" style={{color:'var(--cyan)'}}>Términos y condiciones</a>.</p>}
@@ -175,7 +179,7 @@ export function SubscriptionSection() {
     {!data.subscription.complimentary&&<div className="p-grid p-g3" style={{marginBottom:16}}>{([[ShieldCheck,'14 días de prueba','Acceso completo, sin tarjeta.'],[CalendarDays,'Renovación transparente','Vas a ver el monto antes de pagar.'],[Coins,'Sin costos escondidos','El precio depende del volumen.']] as const).map(([Icon,title,detail],index)=><div className="p-card p-reveal p-roleCard" style={{'--i':index} as React.CSSProperties} key={title}><Icon className="p-i" aria-hidden="true"/><div><b>{title}</b><p className="p-sub">{detail}</p></div></div>)}</div>}
     {noStore&&<div className="p-card p-reveal" style={{marginBottom:16}}><span className="p-eyebrowS">PRÓXIMO PASO</span><h3 style={{margin:'4px 0 6px'}}>Conectá tu tienda para elegir un plan</h3><p className="p-sub" style={{margin:'0 0 12px'}}>{trial?'Mientras tanto usás Rentia con la prueba gratis.':'Mientras tanto seguís con el plan Gratis.'} Cuando conectes tu tienda vas a poder elegir el plan.</p><a className="p-btn p-primary p-small" href="/panel?section=integraciones">Ir a Integraciones</a></div>}
     {!noStore&&!data.checkoutEnabled&&!data.subscription.complimentary&&<div className="p-card p-reveal" aria-labelledby="billing-roadmap-title"><div className="p-grid p-g2"><div><span className="p-eyebrowS">PRÓXIMO PASO</span><h3 id="billing-roadmap-title" style={{margin:'4px 0 6px'}}>Cobros simples dentro de Rentia</h3><p className="p-sub">La opción recomendada para comenzar en Argentina es integrar pagos recurrentes. Hasta que esté conectada, esta pantalla solo guarda tu preferencia y no solicita una tarjeta.</p><div className="p-note" style={{margin:0}}><CreditCard className="p-i" aria-hidden="true"/> <b>Integración de cobro pendiente</b> · Ningún plan genera cargos hoy</div></div><div>{([['Elegís el plan','Según el volumen real de tu tienda.'],['Confirmás el pago','En un checkout seguro y fuera de Rentia.'],['Rentia se actualiza','Plan, vencimiento y estado quedan sincronizados.']] as const).map(([title,detail],index)=><div className="p-stepRow" key={title}><span>{index+1}</span><div><b>{title}</b><small>{detail}</small></div></div>)}</div></div></div>}
-    {pendingPlan&&(()=>{const plan=data.plans.find(item=>item.id===pendingPlan);return plan?<ConfirmPlanDialog plan={plan} annual={annual} saving={saving===plan.id} officialRate={rate} checkout={data.checkoutEnabled?{payerEmail:data.payerEmail||'',testMode:Boolean(data.testMode),provider:data.billingProvider==='shopify'?'shopify':'mercadopago',changeFrom:paidPlan?data.currentPlan.name:null,nextPaymentDate:paidPlan?data.subscription.currentPeriodEnd??null:null}:null} onConfirm={payerEmail=>void choosePlan(plan.id,payerEmail)} onClose={()=>setPendingPlan(null)}/>:null;})()}
+    {pendingPlan&&(()=>{const plan=data.plans.find(item=>item.id===pendingPlan);return plan?<ConfirmPlanDialog plan={plan} annual={annual} saving={saving===plan.id} officialRate={rate} error={checkoutError} checkout={data.checkoutEnabled&&plan.id!=='enterprise'?{trialDays:trial?data.subscription.trialDaysRemaining:0,payerEmail:data.payerEmail||'',testMode:Boolean(data.testMode),provider:data.billingProvider==='shopify'?'shopify':'mercadopago',changeFrom:paidPlan?data.currentPlan.name:null,nextPaymentDate:paidPlan?data.subscription.currentPeriodEnd??null:null}:null} onConfirm={payerEmail=>void choosePlan(plan.id,payerEmail)} onClose={()=>{setPendingPlan(null);setCheckoutError('');}}/>:null;})()}
     {cancelOpen&&<CancelSubscriptionDialog planName={(data.plans.find(plan=>plan.id===(data.subscription.status==='active'?data.subscription.planId:requested))||data.currentPlan).name} paid={data.subscription.status==='active'} periodEnd={data.subscription.currentPeriodEnd??null} onClose={()=>setCancelOpen(false)} onDone={result=>{setCancelOpen(false);if(result.subscription)setData(result as SubscriptionData);setMessage(result.message||'Baja confirmada.');}}/>}
   </section>;
 }

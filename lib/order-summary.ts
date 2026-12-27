@@ -13,7 +13,7 @@ export async function summarizeOrders(source:AsyncIterable<AnalyticsOrder>,setti
   const channels=new Map<string,SalesChannelTotals>();
   // adsDeducted y fixedCosts: la publicidad y los gastos fijos que ya se restaron de profit ese día (el gráfico principal
   // los usa para mostrar la cuenta: antes de publicidad − publicidad − gastos fijos = ganancia real).
-  const timeline=new Map<string,{date:string;orders:number;storeRevenue:number;externalRevenue:number;profit:number;adSpend:number;operatingCosts:number;adsDeducted?:number;fixedCosts?:number}>();
+  const timeline=new Map<string,{date:string;orders:number;storeRevenue:number;externalRevenue:number;profit:number;adSpend:number;operatingCosts:number;adsDeducted?:number;fixedCosts?:number;pendingProfit?:number}>();
   const channelTimelines=new Map<string,typeof timeline>();
   const postSaleOrders:Array<{provider:string;externalOrderId:string;date:string;total:number;currency:string;refundAmount:number|null;state:string;tone:string;loss:number|null}>=[];
   let openClaims=0,refundOrders=0,refundPending=0,claimsUnchecked=0;
@@ -59,7 +59,10 @@ export async function summarizeOrders(source:AsyncIterable<AnalyticsOrder>,setti
     point.orders++;point.storeRevenue+=Number(order.total||0);point.profit+=order.profit;point.operatingCosts+=order.product_cost+order.shipping_cost+order.commission_cost+order.tax_cost+order.additional_cost;timeline.set(date,point);
     const series=channelTimelines.get(order.provider)||new Map();
     const channelPoint=series.get(date)||{date,orders:0,storeRevenue:0,externalRevenue:0,profit:0,adSpend:0,operatingCosts:0};
-    channelPoint.orders++;channelPoint.storeRevenue+=Number(order.total||0);channelPoint.profit+=missing.length?0:order.profit;channelPoint.operatingCosts+=order.product_cost+order.shipping_cost+order.commission_cost+order.tax_cost+order.additional_cost;series.set(date,channelPoint);channelTimelines.set(order.provider,series);
+    channelPoint.orders++;channelPoint.storeRevenue+=Number(order.total||0);channelPoint.profit+=missing.length?0:order.profit;
+    // Ganancia de las ventas a las que les falta algún costo: va aparte, para que el gráfico principal cierre con el total.
+    if(missing.length)channelPoint.pendingProfit=(channelPoint.pendingProfit||0)+order.profit;
+    channelPoint.operatingCosts+=order.product_cost+order.shipping_cost+order.commission_cost+order.tax_cost+order.additional_cost;series.set(date,channelPoint);channelTimelines.set(order.provider,series);
   }
   // Los gastos fijos se reparten parejo entre los días del período en la evolución diaria,
   // para que la suma del gráfico coincida con la ganancia total.

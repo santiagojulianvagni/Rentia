@@ -102,6 +102,14 @@ async function claim(userId:string,day:string,lang:string,now:Date) {
 
 const parseAlerts=(value:unknown)=>cleanAlerts({alerts:typeof value==='string'?JSON.parse(value):value});
 
+// Se arman una sola vez por día: con la tienda vacía o a mitad de la primera importación quedarían mal
+// todo el día ("Conectá tu tienda" con la tienda ya conectada). Se espera a que haya ventas y termine de importar.
+async function readyForAlerts(userId:string) {
+  const row=await database().prepare("SELECT (EXISTS(SELECT 1 FROM orders WHERE user_id=?) OR EXISTS(SELECT 1 FROM external_revenue WHERE user_id=?)) AS has_orders,EXISTS(SELECT 1 FROM sync_status WHERE user_id=? AND provider IN ('tiendanube','shopify','mercadolibre') AND status IN ('running','pending') AND last_completed_at IS NULL) AS importing").bind(userId,userId,userId).first<{has_orders:unknown;importing:unknown}>();
+  const yes=(value:unknown)=>value===true||Number(value)===1;
+  return yes(row?.has_orders)&&!yes(row?.importing);
+}
+
 export async function dailyAlerts(user:RentiaUser,input:{lang?:unknown},deps:{env?:Env;now?:Date;claude?:AlertsCall;snapshot?:(userId:string)=>Promise<string>}={}):Promise<DailyAlertsResult> {
   const env=deps.env??process.env,now=deps.now??new Date();
   // Antes de claim(): apagado en la tienda, tampoco se muestran los avisos ya guardados.
@@ -109,6 +117,7 @@ export async function dailyAlerts(user:RentiaUser,input:{lang?:unknown},deps:{en
   if (await planKey(user.id,now.getTime())==='free') return {visible:false};
   const lang=typeof input.lang==='string'&&input.lang.slice(0,2) in LANGUAGE?input.lang.slice(0,2):'es';
   const day=argentinaDay(now.toISOString());
+  if (!await readyForAlerts(user.id)) return {visible:false};
   const taken=await claim(user.id,day,lang,now);
   if (!taken.claimed) {
     if (taken.row?.status==='ready') return {visible:true,pending:false,day,alerts:parseAlerts(taken.row.alerts)};

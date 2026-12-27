@@ -52,3 +52,8 @@
   .p-root .p-cmp-weekAlerts li>span:first-child{flex:1 1 100%;white-space:normal}
   .p-root .p-cmp-weekAlerts li>.p-btn{white-space:normal;text-align:left;height:auto;min-height:32px}
 }
+
+/* Ganancia con costos sin cargar: ámbar y con el motivo al lado, para que no se lea como definitiva. */
+.p-root .p-heroValue b.p-heroPending{color:#f5c451}
+.p-root.p-glass .p-heroValue b.p-heroPending{background:linear-gradient(180deg,#ffe6a8,#f5c451);-webkit-background-clip:text;background-clip:text;color:transparent}
+.p-root .p-heroPendingNote{margin:6px 0 2px;max-width:560px;color:#e7d7a6;font-size:13px;line-height:1.45}
