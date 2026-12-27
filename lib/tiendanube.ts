@@ -347,6 +347,15 @@ export async function tiendanubeStoreName(storeId:string,token:string) {
   return value.trim().slice(0,80)||null;
 }
 
+// Link público de un producto en la tienda, para usarlo en un anuncio.
+export async function tiendanubeProductLink(userId:string,productId:string) {
+  const integration=await getIntegrationCredentials(userId,'tiendanube'),config=runtime();
+  if(!integration||!config.TOKEN_ENCRYPTION_KEY)return '';
+  const token=await decryptToken(integration.encrypted_access_token,integration.token_iv,config.TOKEN_ENCRYPTION_KEY);
+  const link=text((await fetchResource(integration.external_store_id,token,`products/${productId}?fields=id,canonical_url`)).canonical_url);
+  return link.replace(/^http:/,'https:');
+}
+
 // Link a la pantalla de aplicaciones del Administrador Nube de la tienda conectada (para desinstalar Rentia).
 export async function tiendanubeAppsAdminUrl(userId:string) {
   const integration=await getIntegrationCredentials(userId,'tiendanube');

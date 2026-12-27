@@ -6,7 +6,8 @@ export type AdAction='pause'|'resume';
 // off: la tienda no tiene la función; needs-permission: falta el permiso de Meta; ready: se puede usar.
 export type AdControlState='off'|'needs-permission'|'ready';
 export type AdChange={id:number;at:string;actor:string;campaignId:string;name:string;action:AdAction};
-export type AdControl={state:AdControlState;changes:AdChange[]};
+// launch: lo mismo, para crear anuncios (pide más permisos).
+export type AdControl={state:AdControlState;changes:AdChange[];launch:AdControlState};
 
 export function adControlState(allowed:boolean,scopes:string|null|undefined):AdControlState {
   if(!allowed||!scopes)return 'off';

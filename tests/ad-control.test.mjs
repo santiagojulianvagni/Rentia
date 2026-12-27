@@ -89,7 +89,7 @@ test('refuses other stores, other ad accounts, closed campaigns and bad requests
 
 test('only the owner of Rentia, as owner of the store and with the extra permission',async()=>{
   await seed('ads_read,business_management');
-  assert.deepEqual(await server.getAdControl(globalThis.testUser),{state:'needs-permission',changes:[]});
+  assert.deepEqual(await server.getAdControl(globalThis.testUser),{state:'needs-permission',changes:[],launch:'needs-permission'});
   assert.equal((await call('11','pause')).error,'meta_permission');
   await seed();
   for(const user of [{id:'u',email:'otra@example.invalid',role:'owner',name:'X'},{id:'u',email:OWNER,role:'admin',name:'X'}]){

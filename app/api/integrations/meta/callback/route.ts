@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { saveIntegration, upsertMetaAdAccounts } from '../../../../../db/database';
 import { fetchMetaAdAccounts, fetchMetaScopes, metaRedirectUri, metaRuntime, syncMetaAds } from '../../../../../lib/meta';
 import { META_CONTROL_SCOPE } from '../../../../../lib/ad-control';
+import { META_LAUNCH_SCOPES } from '../../../../../lib/ad-launch';
 import { encryptToken } from '../../../../../lib/token-crypto';
 import { clearOAuthBindingCookie, logOAuthBindingFailure, oauthBindingError, verifyOAuthBinding } from '../../../../../lib/oauth-binding';
 
@@ -60,13 +61,15 @@ async function handle(request:Request) {
     const encrypted=await encryptToken(accessToken,runtime.TOKEN_ENCRYPTION_KEY);
     // Se guardan los permisos que dio de verdad. Si Meta no los informa, quedan los de lectura.
     const granted=await fetchMetaScopes(accessToken).catch(()=>[] as string[]);
-    const scopes=['ads_read','business_management',...granted.filter(scope=>scope===META_CONTROL_SCOPE)].join(',');
+    const scopes=['ads_read','business_management',...granted.filter(scope=>META_LAUNCH_SCOPES.includes(scope))].join(',');
     await saveIntegration({userId,provider:'meta',storeId:profile.id,encryptedToken:encrypted.encryptedToken,iv:encrypted.iv,scopes});
     const accounts=await fetchMetaAdAccounts(accessToken);
     await upsertMetaAdAccounts(userId,accounts);
     await syncMetaAds(userId);
     // Vino a dar el permiso para pausar campañas: vuelve a Publicidad, no a Integraciones.
-    if (/(?:^|;\s*)__Host-rentia_meta_control=1(?:;|$)/.test(request.headers.get('cookie')||'')) return NextResponse.redirect(new URL(`/panel?section=publicidad&meta_control=${granted.includes(META_CONTROL_SCOPE)?'ready':'missing'}`,request.url));
+    const asked=/(?:^|;\s*)__Host-rentia_meta_control=(1|launch)(?:;|$)/.exec(request.headers.get('cookie')||'')?.[1];
+    if (asked==='launch') return NextResponse.redirect(new URL(`/panel?section=publicidad&meta_launch=${META_LAUNCH_SCOPES.every(scope=>granted.includes(scope))?'ready':'missing'}`,request.url));
+    if (asked) return NextResponse.redirect(new URL(`/panel?section=publicidad&meta_control=${granted.includes(META_CONTROL_SCOPE)?'ready':'missing'}`,request.url));
     return NextResponse.redirect(new URL('/panel?section=integraciones&connected=meta',request.url));
   } catch (error) {
     // Meta's own message (permissions, app mode, expired code) is the only way

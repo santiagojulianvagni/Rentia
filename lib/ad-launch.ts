@@ -1,0 +1,103 @@
+// Lanzador de anuncios de Meta: qué hace falta para crear un anuncio, qué conjuntos sirven y cuánto se
+// puede pagar por venta. Cálculo puro. El anuncio siempre se crea pausado: no gasta hasta que lo active una persona.
+import type { AdControlState } from './ad-control';
+
+// Para publicar con la página de la marca, Meta pide además leer la lista de páginas y su contenido.
+export const META_LAUNCH_SCOPES=['ads_management','pages_show_list','pages_read_engagement'];
+export type AdFormat='image'|'video';
+export type LaunchAdset={id:string;name:string;campaign:string;active:boolean;dailyBudget:number|null};
+export type AdLaunch={id:number;at:string;actor:string;name:string;format:AdFormat;adId:string;accountId:string};
+export type LaunchOptions={state:AdControlState;account:{id:string;name:string;currency:string}|null;adsets:LaunchAdset[];hidden:number;launches:AdLaunch[]};
+export type LaunchIdentity={pageName:string;instagram:boolean};
+export type LibraryItem={kind:AdFormat;id:string;name:string;picture:string};
+export type LaunchDraft={adsetId:string;format:AdFormat;imageHash:string;videoId:string;name:string;message:string;title:string;link:string};
+
+export function adLaunchState(allowed:boolean,scopes:string|null|undefined):AdControlState {
+  if(!allowed||!scopes)return 'off';
+  const granted=scopes.split(',').map(scope=>scope.trim());
+  return META_LAUNCH_SCOPES.every(scope=>granted.includes(scope))?'ready':'needs-permission';
+}
+
+// Conjuntos donde entra un anuncio común que lleva a la tienda. Quedan afuera los cerrados, los de contenido
+// dinámico, los de catálogo y los que llevan a mensajes, formularios o apps.
+export type AdsetRow={status:string;campaignStatus:string;dynamic:boolean;destination:string;catalog:boolean};
+export function adsetAccepts(row:AdsetRow) {
+  const open=(value:string)=>['ACTIVE','PAUSED'].includes(value.toUpperCase());
+  return open(row.status)&&open(row.campaignStatus)&&!row.dynamic&&!row.catalog&&['','UNDEFINED','WEBSITE'].includes(row.destination.toUpperCase());
+}
+
+export const LIMITS={name:100,message:2000,title:100,link:1000,imageBytes:3_500_000,chunkBytes:4_000_000,videoBytes:300_000_000};
+export function validLink(value:string) {
+  try { const url=new URL(value.trim());return url.protocol==='https:'&&url.hostname.includes('.')&&!url.username&&!url.password; } catch { return false; }
+}
+// Lo que falta completar, en el orden de la pantalla.
+export type DraftProblem='adset'|'media'|'message'|'title'|'link'|'name';
+export function draftProblems(draft:LaunchDraft):DraftProblem[] {
+  const problems:DraftProblem[]=[];
+  if(!draft.adsetId)problems.push('adset');
+  if(draft.format==='video'?!draft.videoId:!draft.imageHash)problems.push('media');
+  if(!draft.message.trim()||draft.message.length>LIMITS.message)problems.push('message');
+  if(!draft.title.trim()||draft.title.length>LIMITS.title)problems.push('title');
+  if(!validLink(draft.link)||draft.link.length>LIMITS.link)problems.push('link');
+  if(!draft.name.trim()||draft.name.length>LIMITS.name)problems.push('name');
+  return problems;
+}
+export const PROBLEM_TEXT:Record<DraftProblem,string>={
+  adset:'Elegí dónde va el anuncio.',media:'Elegí una foto o un video.',message:'Escribí el texto principal.',
+  title:'Escribí el título.',link:'Poné el link completo de tu producto, con https://',name:'Ponele un nombre al anuncio.',
+};
+
+export function suggestedAdName(product:string,format:AdFormat,day:string) {
+  const tail=` · ${format==='video'?'Video':'Foto'} · ${day.split('-').reverse().slice(0,2).join('/')}`;
+  return `${(product.trim()||'Anuncio').slice(0,LIMITS.name-tail.length)}${tail}`;
+}
+
+export function fileProblem(type:string,size:number):string|null {
+  if(['image/jpeg','image/png'].includes(type))return null;
+  if(['video/mp4','video/quicktime'].includes(type))return size>LIMITS.videoBytes?'El video pesa más de 300 MB. Subilo a Meta y elegilo desde tu biblioteca.':null;
+  return 'Ese archivo no sirve para un anuncio. Usá una foto JPG o PNG, o un video MP4 o MOV.';
+}
+
+// Parte del video que sigue: Meta dice desde dónde quiere seguir y hasta dónde; cada envío lleva como mucho 4 MB.
+export function nextChunk(startOffset:number,endOffset:number,size:number) {
+  const end=Math.min(size,endOffset>startOffset?endOffset:size,startOffset+LIMITS.chunkBytes);
+  return startOffset>=0&&startOffset<end?{start:startOffset,end}:null;
+}
+
+// Números de un producto para el anuncio, con las ventas del período: lo que deja cada unidad antes de
+// publicidad es lo máximo que se puede pagar por conseguir esa venta.
+export type ProductSalesRow={provider:string;external_product_id:string;product_name:string;rentia_archived:number;units_sold:number;revenue:number;profit:number;stock:number|null;cost_source:string};
+export type LaunchProduct={key:string;provider:string;id:string;name:string;units:number;maxPerSale:number|null;minRoas:number|null;stock:number|null;stockDays:number|null;missingCost:boolean};
+export function launchProducts(rows:ProductSalesRow[],days:number):LaunchProduct[] {
+  const products=new Map<string,{provider:string;id:string;name:string;units:number;revenue:number;profit:number;stock:number|null;missingCost:boolean}>();
+  for(const row of rows){
+    if(row.rentia_archived||!['tiendanube','shopify'].includes(row.provider))continue;
+    const key=`${row.provider}:${row.external_product_id}`,item=products.get(key)||{provider:row.provider,id:row.external_product_id,name:row.product_name,units:0,revenue:0,profit:0,stock:0,missingCost:false};
+    item.units+=Number(row.units_sold||0);item.revenue+=Number(row.revenue||0);item.profit+=Number(row.profit||0);
+    item.stock=item.stock===null||row.stock===null?null:item.stock+Math.max(0,Number(row.stock));
+    if(row.cost_source==='sin_costo')item.missingCost=true;
+    products.set(key,item);
+  }
+  return [...products].map(([key,item])=>{
+    const known=item.units>0&&item.revenue>0&&!item.missingCost;
+    return {key,provider:item.provider,id:item.id,name:item.name,units:item.units,stock:item.stock,missingCost:item.missingCost,
+      maxPerSale:known?Math.max(0,item.profit/item.units):null,minRoas:known&&item.profit>0?item.revenue/item.profit:null,
+      stockDays:item.stock!==null&&item.units>0?Math.floor(item.stock/(item.units/days)):null};
+  }).sort((a,b)=>b.units-a.units||a.name.localeCompare(b.name,'es'));
+}
+
+const ERRORS:Record<string,string>={
+  meta_permission:'Meta no nos dejó crear el anuncio. Puede ser por tu rol en la cuenta publicitaria o en la página, o porque Meta tiene frenada la cuenta.',
+  meta_reconnect:'La conexión con Meta venció. Volvé a dar el permiso y probá de nuevo.',
+  meta_busy:'Meta está recibiendo muchos pedidos. Esperá unos minutos y probá de nuevo.',
+  unknown_adset:'No encontramos ese conjunto en tu cuenta publicitaria. Volvé a abrir esta pantalla y elegilo de nuevo.',
+  adset_not_supported:'Ese conjunto no acepta un anuncio común que lleve a tu tienda. Elegí otro.',
+  no_page:'No encontramos con qué página publicás. Creá en Meta el primer anuncio de esa cuenta y después seguí desde acá.',
+  video_processing:'Meta todavía está preparando el video. Esperá un minuto y probá de nuevo.',
+  video_failed:'Meta no pudo procesar ese video. Probá con otro archivo.',
+  not_confirmed:'Le pedimos el anuncio a Meta, pero no nos confirmó si lo creó. Fijate en el Administrador de anuncios antes de volver a intentar, así no queda repetido.',
+  too_many:'Creaste muchos anuncios seguidos. Esperá una hora y seguí.',
+};
+export const adLaunchError=(code:string|undefined)=>ERRORS[code||'']||'Meta no aceptó el pedido. No se creó ningún anuncio.';
+
+export const adsManagerAdUrl=(accountId:string,adId:string)=>`https://adsmanager.facebook.com/adsmanager/manage/ads?act=${accountId.replace(/^act_/,'')}&selected_ad_ids=${adId}`;

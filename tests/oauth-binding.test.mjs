@@ -232,11 +232,13 @@ test('the permission to pause campaigns is only asked for when the Rentia owner 
   as('user_a','org_a');
   const start=async query=>{const response=await metaStart.GET(new Request(`${origin}/api/integrations/meta/start${query}`));return new URL(response.headers.get('location')).searchParams;};
   // Una tienda cualquiera sigue con los permisos de lectura aunque escriba la dirección a mano.
-  for(const query of ['','?control=1']){const params=await start(query);assert.equal(params.get('scope'),'ads_read,business_management');assert.equal(params.get('config_id'),'55');}
+  for(const query of ['','?control=1','?control=launch']){const params=await start(query);assert.equal(params.get('scope'),'ads_read,business_management');assert.equal(params.get('config_id'),'55');}
   process.env.RENTIA_ADS_CONTROL_PUBLIC='1';
   try {
     const params=await start('?control=1');
     assert.equal(params.get('scope'),'ads_read,business_management,ads_management');assert.equal(params.get('config_id'),null);
+    // Para crear anuncios, además, ver las páginas con las que se publica.
+    assert.equal((await start('?control=launch')).get('scope'),'ads_read,business_management,ads_management,pages_show_list,pages_read_engagement');
     assert.equal((await start('')).get('scope'),'ads_read,business_management');
   } finally { delete process.env.RENTIA_ADS_CONTROL_PUBLIC;delete process.env.META_LOGIN_CONFIG_ID; }
   await pg.close?.();

@@ -53,14 +53,14 @@ export class MetaApiError extends Error {
 }
 
 // Con `body`, el pedido es un cambio (POST); sin él, una lectura.
-async function metaFetch(path:string,token:string,params:Record<string,string>={},body?:Record<string,string>) {
+export async function metaFetch(path:string,token:string,params:Record<string,string>={},body?:Record<string,string>|FormData) {
   const runtime=metaRuntime();
   if (!runtime.META_APP_SECRET) throw new Error('Falta configurar META_APP_SECRET');
   const url=new URL(path.startsWith('https://')?path:`https://graph.facebook.com/${runtime.version}/${path.replace(/^\//,'')}`);
   url.searchParams.set('access_token',token);
   url.searchParams.set('appsecret_proof',await appSecretProof(token,runtime.META_APP_SECRET));
   for (const [key,value] of Object.entries(params)) url.searchParams.set(key,value);
-  const response=await fetch(url,{headers:{accept:'application/json'},...(body?{method:'POST',body:new URLSearchParams(body)}:{})});
+  const response=await fetch(url,{headers:{accept:'application/json'},...(body?{method:'POST',body:body instanceof FormData?body:new URLSearchParams(body)}:{})});
   const result=await response.json().catch(()=>({})) as UnknownRecord;
   if (!response.ok) {
     const apiError=record(result.error);
@@ -69,7 +69,7 @@ async function metaFetch(path:string,token:string,params:Record<string,string>={
   return result;
 }
 
-async function fetchAll(path:string,token:string,params:Record<string,string>,maxPages=20) {
+export async function fetchAll(path:string,token:string,params:Record<string,string>,maxPages=20) {
   const rows:UnknownRecord[]=[];
   let next:string|null=path;
   let first=true;
@@ -185,7 +185,7 @@ async function syncMetaAccount(userId:string,token:string,accountId:string,fromD
   return {campaigns:campaigns.length,insights:insights.length};
 }
 
-async function metaToken(userId:string) {
+export async function metaToken(userId:string) {
   const runtime=metaRuntime();
   const integration=await getIntegrationCredentials(userId,'meta');
   if (!integration||!runtime.TOKEN_ENCRYPTION_KEY) throw new MetaApiError('Meta Ads no está conectado',190);
@@ -204,7 +204,7 @@ export async function readMetaCampaign(userId:string,campaignId:string) {
   return {name:text(row.name),status:text(row.status).toUpperCase(),effectiveStatus:text(row.effective_status).toUpperCase(),accountId:`act_${text(row.account_id).replace(/^act_/,'')}`};
 }
 
-// Único cambio que Rentia hace en Meta: prender o apagar una campaña que eligió la persona.
+// Rentia no cambia campañas por su cuenta: prender o apagar una campaña que eligió la persona.
 export async function setMetaCampaignStatus(userId:string,campaignId:string,status:'ACTIVE'|'PAUSED') {
   await metaFetch(campaignId,await metaToken(userId),{}, {status});
 }

@@ -4,9 +4,10 @@ import { getRentiaUser } from '../../../../../lib/session';
 import { canEditArea } from '../../../../../server/team-permissions';
 import { OAUTH_BINDING_SECONDS, startOAuthBinding } from '../../../../../lib/oauth-binding';
 import { META_CONTROL_SCOPE } from '../../../../../lib/ad-control';
+import { META_LAUNCH_SCOPES } from '../../../../../lib/ad-launch';
 import { adControlAllowed } from '../../../../../server/ad-control';
 
-const metaControlCookie=(on:boolean)=>`__Host-rentia_meta_control=${on?'1':''}; Path=/; Max-Age=${on?OAUTH_BINDING_SECONDS:0}; HttpOnly; Secure; SameSite=Lax`;
+const metaControlCookie=(kind:string)=>`__Host-rentia_meta_control=${kind}; Path=/; Max-Age=${kind?OAUTH_BINDING_SECONDS:0}; HttpOnly; Secure; SameSite=Lax`;
 
 export async function GET(request:Request) {
   const user=await getRentiaUser();
@@ -21,9 +22,9 @@ export async function GET(request:Request) {
   authorize.searchParams.set('client_id',runtime.META_APP_ID);
   authorize.searchParams.set('redirect_uri',metaRedirectUri(request.url));
   authorize.searchParams.set('state',binding.state);
-  // Para pausar campañas hace falta un permiso más. Solo se pide si la persona tocó «Dar permiso».
-  const control=new URL(request.url).searchParams.get('control')==='1'&&adControlAllowed(user);
-  authorize.searchParams.set('scope',control?`ads_read,business_management,${META_CONTROL_SCOPE}`:'ads_read,business_management');
+  // Para pausar campañas hace falta un permiso más, y para crear anuncios, tres. Solo se piden si la persona tocó «Dar permiso».
+  const asked=new URL(request.url).searchParams.get('control')||'',control=['1','launch'].includes(asked)&&adControlAllowed(user);
+  authorize.searchParams.set('scope',['ads_read','business_management',...(!control?[]:asked==='launch'?META_LAUNCH_SCOPES:[META_CONTROL_SCOPE])].join(','));
   // Si antes lo rechazó, Meta no lo vuelve a preguntar salvo que se lo pidamos.
   if (control) authorize.searchParams.set('auth_type','rerequest');
   authorize.searchParams.set('response_type','code');
@@ -35,6 +36,6 @@ export async function GET(request:Request) {
   const response=NextResponse.redirect(authorize);
   response.headers.set('cache-control','no-store');
   response.headers.append('set-cookie',binding.cookie);
-  response.headers.append('set-cookie',metaControlCookie(control));
+  response.headers.append('set-cookie',metaControlCookie(control?asked:''));
   return response;
 }
