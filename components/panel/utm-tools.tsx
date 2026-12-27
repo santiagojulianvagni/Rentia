@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Check, Copy, Plus, RefreshCw, X } from 'lucide-react';
-import { DEFAULT_META_TAGS, DEFAULT_NAMING_RULE, ISSUE_LABELS, SEPARATORS, buildName, buildTrackedUrl, metaUrlTags, type AdIssue, type MetaTagOptions, type NamingRule } from '../../lib/utm';
+import { DEFAULT_META_TAGS, DEFAULT_NAMING_RULE, SEPARATORS, buildName, buildTrackedUrl, metaUrlTags, type AdIssue, type MetaTagOptions, type NamingRule } from '../../lib/utm';
 import CardTable from './card-table';
 
 type AuditRow={id:string;name:string;campaignName:string;adsetName:string;link:string;issues:AdIssue[];params:Record<string,string>;missing:string[]};
@@ -28,6 +28,9 @@ function CopyButton({text,label='Copiar'}:{text:string;label?:string}) {
   }
   return <button type="button" className="p-btn p-small" onClick={()=>void copy()} disabled={!text}>{copied?<><Check className="p-i" aria-hidden="true"/>Copiado</>:<><Copy className="p-i" aria-hidden="true"/>{label}</>}</button>;
 }
+
+// Los avisos, en palabras simples (la landing usa los nombres técnicos de lib/utm.ts).
+const ISSUE_TEXT:Record<AdIssue,string>={sin_utm:'Sin marca',utm_incompleta:'Marca incompleta',utm_fija:'Marca vieja',sin_link:'Sin link a la tienda',nombre_campana:'Nombre fuera de la regla'};
 
 // UTMs y nombres de campañas: generador para Meta, regla de nombres, revisión de los anuncios
 // activos (solo lectura) y links con UTMs para otros canales.
@@ -73,21 +76,50 @@ export default function UtmTools({canManage,onConnect}:{canManage:boolean;onConn
   const rows=useMemo(()=>(audit?.ads||[]).filter(ad=>filter==='all'||ad.issues.length),[audit,filter]);
 
   return <>
-    <div className="p-head"><div><div className="p-eyebrow">PUBLICIDAD · SEGUIMIENTO</div><h1>UTMs y nombres</h1><p>Con UTMs en cada anuncio, tu tienda y Google Analytics saben de qué campaña vino cada venta. Con nombres ordenados, encontrás todo más rápido.</p></div></div>
+    <div className="p-head"><div><div className="p-eyebrow">META ADS · SEGUIMIENTO</div><h1>Revisar links</h1><p>Cada anuncio tiene que llevar una marca en su link (se llama UTM). Con esa marca sabemos qué anuncio trajo cada venta, y la ves en «Por dónde llegaron».</p></div></div>
+
+    <div className="p-card p-reveal" style={{marginBottom:16}}>
+      <div className="p-cardHead"><div><span className="p-eyebrowS">REVISIÓN</span><h3>Tus anuncios activos en Meta</h3><span className="p-sub">{audit?.account?`Cuenta ${audit.account.name}. `:''}Solo leemos: Rentia no cambia nada en tus anuncios.</span></div>
+        <div className="p-actions"><div className="p-tabs" style={{flexWrap:'nowrap'}}><button type="button" className={filter==='issues'?'p-on':undefined} onClick={()=>setFilter('issues')}>Con avisos</button><button type="button" className={filter==='all'?'p-on':undefined} onClick={()=>setFilter('all')}>Todos</button></div><button type="button" className="p-btn p-small" onClick={()=>void load()} disabled={loading}><RefreshCw className="p-i" aria-hidden="true"/>{loading?'Revisando…':'Revisar de nuevo'}</button></div></div>
+      {auditError?<div className="p-notice p-warning" role="alert"><div><b>No pudimos leer tus anuncios de Meta</b><p>Puede ser un corte momentáneo de Meta o que haya que reconectar la cuenta. Probá de nuevo en unos minutos.</p></div></div>
+      :loading&&!audit?<div className="p-empty">Revisando tus anuncios…</div>
+      :audit&&!audit.connected?<div className="p-soon"><div><h2>Conectá Meta Ads</h2><p className="p-sub">Así revisamos la marca y los nombres de tus anuncios activos.</p><button type="button" className="p-btn p-primary" onClick={onConnect}>Ir a integraciones</button></div></div>
+      :audit&&!audit.account?<div className="p-empty">Elegí una cuenta publicitaria en la pestaña Campañas para revisar sus anuncios.</div>
+      :audit?.summary&&<>
+        <div className="p-grid p-g4" style={{marginBottom:14}}>
+          <div className="p-card p-kpi"><small>Anuncios activos</small><b className="p-mono">{audit.summary.total}</b></div>
+          <div className={`p-card p-kpi ${audit.summary.total&&audit.summary.withUtm===audit.summary.total?'p-tone-g':''}`}><small>Con la marca completa</small><b className="p-mono">{audit.summary.withUtm}</b><span className="p-sub">{audit.summary.total?`${Math.round(audit.summary.withUtm/audit.summary.total*100)}% de los activos`:'—'}</span></div>
+          <div className={`p-card p-kpi ${audit.summary.withoutUtm+audit.summary.incomplete?'p-tone-r':''}`}><small>Sin marca o incompleta</small><b className="p-mono">{audit.summary.withoutUtm+audit.summary.incomplete}</b><span className="p-sub">No sabemos qué ventas traen</span></div>
+          <div className="p-card p-kpi"><small>Fuera de la regla</small><b className="p-mono">{ruleSaved?audit.summary.badNames:'—'}</b><span className="p-sub">{ruleSaved?'Campañas con otro formato':'Guardá una regla para revisarlo'}</span></div>
+        </div>
+        {!audit.summary.total?<div className="p-empty">No hay anuncios activos en esta cuenta.</div>
+        :!rows.length?<div className="p-empty">Todo en orden: tus anuncios activos tienen la marca{ruleSaved?' y siguen la regla':''}.</div>
+        :<CardTable><table>
+          <thead><tr><th>Anuncio</th><th>Campaña</th><th>Marca</th><th>Avisos</th></tr></thead>
+          <tbody>{rows.slice(0,100).map(ad=><tr key={ad.id}>
+            <td><b className="p-campaignName" title={ad.name}>{ad.name}</b><br/><small className="p-sub">{ad.adsetName}</small></td>
+            <td><span className="p-campaignName" title={ad.campaignName}>{ad.campaignName}</span></td>
+            <td><small className="p-mono p-sub">{!['utm_source','utm_medium','utm_campaign'].some(key=>ad.params[key])?'—':['utm_source','utm_medium','utm_campaign'].map(key=>`${key.slice(4)}: ${ad.params[key]||'—'}`).join(' · ')}</small></td>
+            <td>{ad.issues.length?<span className="p-chips">{ad.issues.map(issue=><span key={issue} className={`p-chip ${issueTone[issue]}`}>{ISSUE_TEXT[issue]}</span>)}</span>:<span className="p-chip p-g">En orden</span>}</td>
+          </tr>)}</tbody>
+        </table></CardTable>}
+        {audit.summary.fixed>0&&<p className="p-sub" style={{marginTop:10}}><b>Marca vieja:</b> el anuncio tiene escrito a mano el nombre de otra campaña (pasa al duplicar). Usá la marca de abajo y se completa sola.</p>}
+      </>}
+    </div>
 
     <div className="p-grid p-g2 p-utmGrid" style={{marginBottom:16}}>
       <div className="p-card p-reveal">
-        <div className="p-cardHead"><div><span className="p-eyebrowS">PASO 1 · META ADS</span><h3>Parámetros de URL para tus anuncios</h3><span className="p-sub">Copiá esto y pegalo en cada anuncio, en <b>Seguimiento → Parámetros de URL</b>. Meta completa solo el nombre de la campaña, el conjunto y el anuncio, así que sirve también cuando duplicás.</span></div></div>
+        <div className="p-cardHead"><div><span className="p-eyebrowS">SI TE FALTA LA MARCA</span><h3>Ponésela a tus anuncios</h3><span className="p-sub">Copiá esto y pegalo en cada anuncio, en <b>Seguimiento → Parámetros de URL</b>. Meta completa solo el nombre de la campaña, el conjunto y el anuncio, así que sirve también cuando duplicás.</span></div></div>
         <div className="p-simChips" style={{marginBottom:10}}>
           {([['site','Fuente automática (fb / ig)'],['facebook','Siempre "facebook"'],['meta','Siempre "meta"']] as const).map(([value,label])=><button type="button" key={value} className={options.source===value?'p-on':undefined} onClick={()=>setOptions({...options,source:value})}>{label}</button>)}
         </div>
         <label className="p-check" style={{marginBottom:10}}><input type="checkbox" checked={options.includeIds} onChange={event=>setOptions({...options,includeIds:event.target.checked})}/><span>Incluir el ID de la campaña (recomendado: no cambia si renombrás)</span></label>
         <pre className="p-codeBox">{tags}</pre>
-        <div style={{marginTop:10}}><CopyButton text={tags} label="Copiar parámetros"/></div>
+        <div style={{marginTop:10}}><CopyButton text={tags} label="Copiar la marca"/></div>
       </div>
 
       <div className="p-card p-reveal" style={{'--i':1} as React.CSSProperties}>
-        <div className="p-cardHead"><div><span className="p-eyebrowS">PASO 2 · ORDEN</span><h3>Regla de nombres de campañas</h3><span className="p-sub">Elegí las partes del nombre. Rentia arma el nombre y avisa qué campañas no la siguen.</span></div></div>
+        <div className="p-cardHead"><div><span className="p-eyebrowS">PARA ENCONTRAR TODO RÁPIDO</span><h3>Regla de nombres de campañas</h3><span className="p-sub">Elegí las partes del nombre. Rentia arma el nombre y avisa qué campañas no la siguen.</span></div></div>
         <div className="p-simChips" style={{marginBottom:10}} role="group" aria-label="Separador">{SEPARATORS.map(separator=><button type="button" key={separator} className={rule.separator===separator?'p-on':undefined} disabled={!canManage} onClick={()=>setRule({...rule,separator})}>Separar con {separator}</button>)}</div>
         <div className="p-namingParts">
           {rule.segments.map((segment,index)=><div className="p-namingPart" key={index}>
@@ -107,37 +139,8 @@ export default function UtmTools({canManage,onConnect}:{canManage:boolean;onConn
       </div>
     </div>
 
-    <div className="p-card p-reveal" style={{marginBottom:16}}>
-      <div className="p-cardHead"><div><span className="p-eyebrowS">PASO 3 · REVISIÓN</span><h3>Tus anuncios activos en Meta</h3><span className="p-sub">{audit?.account?`Cuenta ${audit.account.name}. `:''}Solo leemos: Rentia no cambia nada en tus anuncios.</span></div>
-        <div className="p-actions"><div className="p-tabs"><button type="button" className={filter==='issues'?'p-on':undefined} onClick={()=>setFilter('issues')}>Con avisos</button><button type="button" className={filter==='all'?'p-on':undefined} onClick={()=>setFilter('all')}>Todos</button></div><button type="button" className="p-btn p-small" onClick={()=>void load()} disabled={loading}><RefreshCw className="p-i" aria-hidden="true"/>{loading?'Revisando…':'Revisar de nuevo'}</button></div></div>
-      {auditError?<div className="p-notice p-warning" role="alert"><div><b>No pudimos leer tus anuncios de Meta</b><p>Puede ser un corte momentáneo de Meta o que haya que reconectar la cuenta. Probá de nuevo en unos minutos.</p></div></div>
-      :loading&&!audit?<div className="p-empty">Revisando tus anuncios…</div>
-      :audit&&!audit.connected?<div className="p-soon"><div><h2>Conectá Meta Ads</h2><p className="p-sub">Así revisamos las UTMs y los nombres de tus anuncios activos.</p><button type="button" className="p-btn p-primary" onClick={onConnect}>Ir a integraciones</button></div></div>
-      :audit&&!audit.account?<div className="p-empty">Elegí una cuenta publicitaria de Meta en la pestaña Meta Ads para revisar sus anuncios.</div>
-      :audit?.summary&&<>
-        <div className="p-grid p-g4" style={{marginBottom:14}}>
-          <div className="p-card p-kpi"><small>Anuncios activos</small><b className="p-mono">{audit.summary.total}</b></div>
-          <div className={`p-card p-kpi ${audit.summary.total&&audit.summary.withUtm===audit.summary.total?'p-tone-g':''}`}><small>Con UTMs completas</small><b className="p-mono">{audit.summary.withUtm}</b><span className="p-sub">{audit.summary.total?`${Math.round(audit.summary.withUtm/audit.summary.total*100)}% de los activos`:'—'}</span></div>
-          <div className={`p-card p-kpi ${audit.summary.withoutUtm+audit.summary.incomplete?'p-tone-r':''}`}><small>Sin UTMs o incompletas</small><b className="p-mono">{audit.summary.withoutUtm+audit.summary.incomplete}</b><span className="p-sub">Sus ventas no se pueden atribuir</span></div>
-          <div className="p-card p-kpi"><small>Fuera de la regla</small><b className="p-mono">{ruleSaved?audit.summary.badNames:'—'}</b><span className="p-sub">{ruleSaved?'Campañas con otro formato':'Guardá una regla para revisarlo'}</span></div>
-        </div>
-        {!audit.summary.total?<div className="p-empty">No hay anuncios activos en esta cuenta.</div>
-        :!rows.length?<div className="p-empty">Todo en orden: tus anuncios activos tienen UTMs{ruleSaved?' y siguen la regla':''}.</div>
-        :<CardTable><table>
-          <thead><tr><th>Anuncio</th><th>Campaña</th><th>UTMs</th><th>Avisos</th></tr></thead>
-          <tbody>{rows.slice(0,100).map(ad=><tr key={ad.id}>
-            <td><b className="p-campaignName" title={ad.name}>{ad.name}</b><br/><small className="p-sub">{ad.adsetName}</small></td>
-            <td><span className="p-campaignName" title={ad.campaignName}>{ad.campaignName}</span></td>
-            <td><small className="p-mono p-sub">{['utm_source','utm_medium','utm_campaign'].map(key=>`${key.slice(4)}: ${ad.params[key]||'—'}`).join(' · ')}</small></td>
-            <td>{ad.issues.length?<span className="p-chips">{ad.issues.map(issue=><span key={issue} className={`p-chip ${issueTone[issue]}`}>{ISSUE_LABELS[issue]}</span>)}</span>:<span className="p-chip p-g">En orden</span>}</td>
-          </tr>)}</tbody>
-        </table></CardTable>}
-        {audit.summary.fixed>0&&<p className="p-sub" style={{marginTop:10}}><b>UTM de campaña fija:</b> el anuncio tiene escrito a mano un nombre de campaña distinto al real (pasa al duplicar). Usá los parámetros del paso 1 para que se complete solo.</p>}
-      </>}
-    </div>
-
     <div className="p-card p-reveal">
-      <div className="p-cardHead"><div><span className="p-eyebrowS">OTROS CANALES</span><h3>Links con UTMs</h3><span className="p-sub">Para la bio de Instagram, WhatsApp, emails o influencers: así sabés qué ventas trajo cada uno.</span></div></div>
+      <div className="p-cardHead"><div><span className="p-eyebrowS">PARA LO QUE NO ES UN ANUNCIO</span><h3>Armá un link con marca</h3><span className="p-sub">Para la bio de Instagram, WhatsApp, emails o influencers: así sabés qué ventas trajo cada uno.</span></div></div>
       <div className="p-utmLink">
         <div className="p-field"><label htmlFor="utm-base">Link de tu tienda o producto</label><div className="p-input"><input id="utm-base" value={link.base} onChange={event=>setLink({...link,base:event.target.value})} placeholder="mitienda.com.ar/productos/remera"/></div></div>
         <div className="p-field"><label htmlFor="utm-campaign">Nombre de la acción</label><div className="p-input"><input id="utm-campaign" value={link.campaign} maxLength={60} onChange={event=>setLink({...link,campaign:event.target.value})} placeholder="hot sale"/></div></div>

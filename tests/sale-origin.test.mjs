@@ -67,6 +67,14 @@ test('ad spend is shared in the store currency and ads without sales appear',()=
   assert.deepEqual(ads.map(ad=>[ad.name,ad.orders,ad.spend]),[['UGC',1,6000],['Pack',0,3000]]);
 });
 
+test('a loss that unnamed ad sales could cover is unknown, not a loss, and it asks for the mark',()=>{
+  const blind=Array.from({length:4},()=>sale('utm_source=ig&utm_medium=paid_social',1000,400));
+  const input={orders:blind,campaigns:[{channel:'meta',id:'1',name:'A',spend:1500},{channel:'meta',id:'2',name:'B',spend:5000}],spend:{...none,meta:spend(6500,0,true)}};
+  const report=run(input),groups=report.rows[0].groups.filter(group=>group.kind==='campaign');
+  assert.deepEqual(groups.map(group=>[group.name,group.result,group.unsure]),[['B',-5000,false],['A',-1500,true]]);
+  assert.deepEqual(arrivalTips(report).map(tip=>[tip.kind,tip.name??tip.orders]),[['unnamed',4],['losing','B']]);
+});
+
 test('tips: the campaign that loses most, the best unpaid source and missing data',()=>{
   const free=Array.from({length:3},()=>sale('utm_source=ig&utm_medium=bio',1000,400)),blind=Array.from({length:7},()=>sale('',1000,400));
   const report=run({orders:[...free,...blind],campaigns:[{channel:'meta',id:'1',name:'A',spend:100},{channel:'meta',id:'2',name:'B',spend:500}],spend:{...none,meta:spend(600,0,true)}});

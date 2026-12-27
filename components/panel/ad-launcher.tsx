@@ -305,7 +305,7 @@ export default function AdLauncher({money,margin,averageTicket,results,period}:{
         {plan?.start.mode==='campaign'&&count(result=>result.state==='paused')>0&&<p className="p-warnText">{`Quedaron pausados: ${count(result=>result.state==='paused')}. Activalos desde la lista de abajo.`}</p>}
         {asleep>0&&<p className="p-warnText">{`Están en una campaña pausada: ${asleep}. No van a salir hasta que la actives.`}</p>}
         {live>0&&<p className="p-warnText" role="alert">No pudimos confirmar que hayan quedado sin gastar: {live}. Fijate ahora en Meta para que no gasten sin querer.</p>}
-        {untracked>0&&<p className="p-warnText">Sin el seguimiento del link: {untracked}. Agregalo en Meta con el texto de la pestaña «UTMs y nombres».</p>}
+        {untracked>0&&<p className="p-warnText">Sin el seguimiento del link: {untracked}. Agregalo en Meta con el texto de la pestaña «Revisar links».</p>}
         {noVertical>0&&<p className="p-warnText">Meta no aceptó la versión vertical: {noVertical}. Salieron solo con la del inicio.</p>}
         {touched>0&&<p className="p-warnText">Meta no dejó apagar sus retoques: {touched}. Podés apagarlos en Meta, dentro de cada anuncio.</p>}
         <div className="p-lz-actions">{retryable.length>0&&<button type="button" className="p-btn p-primary p-small" onClick={()=>void send(jobsFor(key=>retryable.includes(key)),plan!)}>Probar de nuevo los que fallaron</button>}{made.length===0&&<button type="button" className="p-btn p-small" onClick={()=>{setRows(null);setCampaignRun(null);}}>Volver a revisar</button>}<button type="button" className="p-btn p-small" onClick={another}>Crear más</button></div>

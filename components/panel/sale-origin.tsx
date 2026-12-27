@@ -4,7 +4,7 @@ import { Fragment, useCallback, useEffect, useState } from 'react';
 import { ChevronRight } from 'lucide-react';
 import RpSelect from './rp-select';
 import CustomerOrigin from './customer-origin';
-import { ARRIVAL_INFO, ARRIVAL_KEYS, MAX_SALES, arrivalTips, withAdSpend, type AdSpendRow, type ArrivalGroup, type ArrivalReport, type ArrivalRow } from '../../lib/sale-origin';
+import { ARRIVAL_INFO, ARRIVAL_KEYS, MAX_SALES, arrivalTips, maybeCovered, unnamedProfit, withAdSpend, type AdSpendRow, type ArrivalGroup, type ArrivalReport, type ArrivalRow } from '../../lib/sale-origin';
 import '../../app/panel/area-llegada.css';
 
 // Por dónde llegaron las ventas del período (lib/sale-origin.ts): qué vende cada canal, campaña y anuncio,
@@ -15,15 +15,15 @@ const TABS:Array<[Tab,string]>=[['vende','Qué te vende'],['ventas','Cada venta'
 const PAGE=20;
 const count=(value:number)=>value.toLocaleString('es-AR');
 
-type Line={orders:number;revenue:number;profit:number;spend:number|null;result:number|null};
+type Line={orders:number;revenue:number;profit:number;spend:number|null;result:number|null;unsure?:boolean};
 function Cells({line,money,paid}:{line:Line;money:Money;paid:boolean}) {
-  const tone=line.result===null?'p-sub':line.result<0?'p-neg':'p-pos';
+  const tone=line.result===null||line.unsure?'p-sub':line.result<0?'p-neg':'p-pos';
   return <>
     <td className="p-r p-mono" data-label="Ventas">{count(line.orders)}</td>
     <td className="p-r p-mono" data-label="Vendiste">{money(line.revenue)}</td>
     <td className="p-r p-mono" data-label="Te dejaron">{money(line.profit)}</td>
     <td className="p-r p-mono" data-label="Gastaste">{line.spend===null?<span className="p-sub">{paid?'Falta el dato':'—'}</span>:money(line.spend)}</td>
-    <td className="p-r p-mono" data-label="Resultado"><b className={tone}>{line.result===null?'—':money(line.result)}</b></td>
+    <td className="p-r p-mono" data-label="Resultado"><b className={tone}>{line.unsure?'No se sabe':line.result===null?'—':money(line.result)}</b></td>
   </>;
 }
 
@@ -36,12 +36,14 @@ function GroupRows({row,group,money,adSpend,onOpen}:{row:ArrivalRow;group:Arriva
   const label=name?<span translate={group.name&&row.key!=='social'?'no':undefined}>{name}</span>:<span>Sin nombre</span>;
   const live=row.key==='meta_ads'&&group.ids.length>0;
   const ads=Array.isArray(adSpend)?withAdSpend(group,adSpend):group.ads;
+  // Las ventas sin campaña o sin anuncio también podrían ser de cualquiera de estos anuncios.
+  const hidden=unnamedProfit(row.groups)+ads.reduce((sum,ad)=>sum+(ad.name?0:ad.profit),0);
   const canOpen=group.kind==='campaign'&&(live||ads.some(ad=>ad.name));
   return <>
-    <tr className="p-lle-l1"><td>{canOpen?<Toggle open={open} onClick={()=>{setOpen(value=>!value);if(live)onOpen();}}>{label}</Toggle>:<span className="p-lle-name">{label}</span>}</td><Cells line={group} money={money} paid={paid}/></tr>
+    <tr className="p-lle-l1"><td>{canOpen?<Toggle open={open} onClick={()=>{setOpen(value=>!value);if(live)onOpen();}}>{label}</Toggle>:<span className="p-lle-name">{label}</span>}</td><Cells line={group} money={money} paid={paid&&group.kind!=='noName'}/></tr>
     {open&&live&&adSpend==='loading'&&<tr className="p-lle-l2 p-lle-wide"><td colSpan={6} className="p-sub">Buscando en Meta cuánto gastó cada anuncio…</td></tr>}
     {open&&live&&adSpend==='error'&&<tr className="p-lle-l2 p-lle-wide"><td colSpan={6} className="p-sub">Meta no nos respondió cuánto gastó cada anuncio. Probá de nuevo en un rato.</td></tr>}
-    {open&&ads.map(ad=><tr className="p-lle-l2" key={ad.key}><td>{ad.name?<span translate="no">{ad.name}</span>:<span>El link no dice el anuncio</span>}</td><Cells line={{...ad,result:ad.spend===null?null:ad.profit-ad.spend}} money={money} paid={paid}/></tr>)}
+    {open&&ads.map(ad=>{const result=ad.spend===null?null:ad.profit-ad.spend;return <tr className="p-lle-l2" key={ad.key}><td>{ad.name?<span translate="no">{ad.name}</span>:<span>El link no dice el anuncio</span>}</td><Cells line={{...ad,result,unsure:maybeCovered(result,hidden)}} money={money} paid={paid}/></tr>;})}
     {open&&!ads.length&&Array.isArray(adSpend)&&<tr className="p-lle-l2 p-lle-wide"><td colSpan={6} className="p-sub">No hay anuncios con gasto ni ventas en este período.</td></tr>}
   </>;
 }
@@ -75,7 +77,7 @@ function Sells({report,query,money,onNavigate}:{report:ArrivalReport;query:strin
           {isOpen&&row.groups.map(group=><GroupRows key={group.key} row={row} group={group} money={money} adSpend={adSpend} onOpen={loadAds}/>)}
         </Fragment>;})}</tbody>
       </table></div>
-      <p className="p-lle-foot">“Te dejaron” es la ganancia de esas ventas antes de pagar los anuncios. El resultado le resta lo que gastaste.{report.unknown>0?' Las ventas que no sabemos de dónde llegaron no se le suman a ninguna campaña, así que alguna puede haber vendido más.':''}</p>
+      <p className="p-lle-foot">“Te dejaron” es la ganancia de esas ventas antes de pagar los anuncios. El resultado le resta lo que gastaste.{report.unknown>0?' Las ventas que no sabemos de dónde llegaron no se le suman a ninguna campaña, así que alguna puede haber vendido más.':''}{report.rows.some(row=>row.groups.some(group=>group.unsure))?' Donde dice “No se sabe”, puede haber traído alguna de las ventas que no dicen de qué campaña vinieron.':''}</p>
       {report.costsMissing>0&&<p className="p-warnLine">{report.costsMissing===1?'A 1 venta le falta el costo de algún producto: lo que te dejó puede ser menos.':`A ${count(report.costsMissing)} ventas les falta el costo de algún producto: lo que te dejaron puede ser menos.`} <button type="button" className="p-linkBtn" onClick={()=>onNavigate('costos')}>Completar costos</button></p>}
     </div>
 
@@ -87,6 +89,7 @@ function Sells({report,query,money,onNavigate}:{report:ArrivalReport;query:strin
       </div>}
       {tips.length>0&&<div className="p-card p-reveal"><div className="p-cardHead"><h3>Para mirar</h3></div><ul className="p-lle-tips">{tips.map(tip=>tip.kind==='losing'
         ?<li key={tip.kind}><b translate="no">{tip.name}</b> <span>{`gastó ${money(tip.spend)} y las ventas que vimos llegar dejaron ${money(tip.profit)}.`}</span> <button type="button" className="p-linkBtn" onClick={()=>onNavigate('publicidad:ganancia')}>Ver la campaña</button></li>
+        :tip.kind==='unnamed'?<li key={tip.kind}><span>{`${count(tip.orders)} ventas de tus anuncios no dicen de qué campaña vinieron. Poneles la marca a tus anuncios y lo vas a saber en las próximas.`}</span> <button type="button" className="p-linkBtn" onClick={()=>onNavigate('publicidad:utm')}>Revisar mis anuncios</button></li>
         :tip.kind==='free'?<li key={tip.kind}><b>{tip.name}</b> <span>{`te dejó ${money(tip.profit)} en ${count(tip.orders)} ventas, sin gastar en anuncios.`}</span></li>
         :<li key={tip.kind}><span>{`De ${count(tip.orders)} ventas no sabemos por dónde llegaron. Revisá que tus anuncios y links lleven la marca que nos lo dice.`}</span> <button type="button" className="p-linkBtn" onClick={()=>onNavigate('publicidad:utm')}>Revisar mis anuncios</button></li>)}</ul></div>}
     </div>

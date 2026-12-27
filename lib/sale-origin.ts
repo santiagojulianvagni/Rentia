@@ -44,13 +44,17 @@ export type ArrivalCampaign={channel:AdChannel;id:string;name:string;spend:numbe
 export type ArrivalSpend={spend:number;manual:number;connected:boolean};
 type Sum={orders:number;revenue:number;profit:number};
 export type ArrivalAd=Sum&{key:string;name:string|null;spend:number|null};
-export type ArrivalGroup=Sum&{key:string;kind:'campaign'|'noName'|'manual'|'source';name:string|null;ids:string[];spend:number|null;result:number|null;ads:ArrivalAd[]};
+export type ArrivalGroup=Sum&{key:string;kind:'campaign'|'noName'|'manual'|'source';name:string|null;ids:string[];spend:number|null;result:number|null;unsure:boolean;ads:ArrivalAd[]};
 export type ArrivalRow=Sum&{key:ArrivalKey;label:string;color:string;ad:AdChannel|null;spend:number|null;result:number|null;groups:ArrivalGroup[]};
 export type ArrivalSale={id:string;provider:string;number:string|null;at:string;total:number;profit:number;costsMissing:boolean;arrival:Arrival};
 export const MAX_SALES=300;
 
 const add=(sum:Sum,order:ArrivalOrder)=>{sum.orders++;sum.revenue+=order.total;sum.profit+=order.profit;};
 const byWeight=(a:Sum&{spend:number|null},b:Sum&{spend:number|null})=>b.orders-a.orders||(b.spend||0)-(a.spend||0)||b.revenue-a.revenue;
+
+// Una pérdida que podrían tapar las ventas que no dicen de qué campaña (o anuncio) vinieron no es una pérdida: no se sabe.
+export const maybeCovered=(result:number|null,hidden:number)=>result!==null&&result<0&&hidden>0&&result+hidden>=0;
+export const unnamedProfit=(groups:Iterable<Pick<ArrivalGroup,'kind'|'profit'>>)=>[...groups].reduce((sum,group)=>sum+(group.kind==='noName'?group.profit:0),0);
 
 export function arrivalReport(input:{orders:ArrivalOrder[];sourceMap?:SourceMap;spend:Record<AdChannel,ArrivalSpend>;campaigns:ArrivalCampaign[];metaPurchases:number|null}) {
   const rows=new Map<ArrivalKey,ArrivalRow&{byKey:Map<string,ArrivalGroup&{byAd:Map<string,ArrivalAd>}>}>();
@@ -62,7 +66,7 @@ export function arrivalReport(input:{orders:ArrivalOrder[];sourceMap?:SourceMap;
   const groupOf=(row:ReturnType<typeof rowOf>,kind:ArrivalGroup['kind'],name:string|null)=>{
     const key=`${kind}:${name?nameKey(name):''}`;
     let group=row.byKey.get(key);
-    if(!group){group={key,kind,name,ids:[],orders:0,revenue:0,profit:0,spend:null,result:null,ads:[],byAd:new Map()};row.byKey.set(key,group);}
+    if(!group){group={key,kind,name,ids:[],orders:0,revenue:0,profit:0,spend:null,result:null,unsure:false,ads:[],byAd:new Map()};row.byKey.set(key,group);}
     return group;
   };
   // Las campañas con el mismo nombre van juntas: el link puede traer solo el nombre, no cuál de las dos es.
@@ -101,6 +105,7 @@ export function arrivalReport(input:{orders:ArrivalOrder[];sourceMap?:SourceMap;
     for(const group of row.byKey.values()){
       // Campaña que vendió pero no aparece entre las que gastaron en el período (o es de otra cuenta).
       if(group.spend!==null)group.result=group.profit-group.spend;
+      if(group.kind==='campaign')group.unsure=maybeCovered(group.result,unnamedProfit(row.byKey.values()));
     }
   }
   const list=ARRIVAL_KEYS.flatMap(key=>{
@@ -131,11 +136,13 @@ export function withAdSpend(group:Pick<ArrivalGroup,'ids'|'spend'|'ads'>,rows:Ad
   return [...ads.values()].sort(byWeight);
 }
 
-export type ArrivalTip={kind:'losing';name:string;spend:number;profit:number;orders:number}|{kind:'free';name:string;profit:number;orders:number}|{kind:'unknown';orders:number;total:number};
+export type ArrivalTip={kind:'losing';name:string;spend:number;profit:number;orders:number}|{kind:'free';name:string;profit:number;orders:number}|{kind:'unknown';orders:number;total:number}|{kind:'unnamed';orders:number};
 // Lo más útil para mirar: la campaña que más pierde, lo que más dejó sin pagar y si falta mucho dato.
 export function arrivalTips(report:Pick<ArrivalReport,'rows'|'total'|'unknown'>):ArrivalTip[] {
   const tips:ArrivalTip[]=[];
-  const losing=report.rows.flatMap(row=>row.groups).filter(group=>group.kind==='campaign'&&group.result!==null&&group.result<0).sort((a,b)=>a.result!-b.result!)[0];
+  const unnamed=report.rows.reduce((sum,row)=>sum+row.groups.reduce((orders,group)=>orders+(group.kind==='noName'?group.orders:0),0),0),fromAds=report.rows.reduce((sum,row)=>sum+(row.ad?row.orders:0),0);
+  if(unnamed>=3&&unnamed/fromAds>=0.25)tips.push({kind:'unnamed',orders:unnamed});
+  const losing=report.rows.flatMap(row=>row.groups).filter(group=>group.kind==='campaign'&&!group.unsure&&group.result!==null&&group.result<0).sort((a,b)=>a.result!-b.result!)[0];
   if(losing)tips.push({kind:'losing',name:losing.name!,spend:losing.spend!,profit:losing.profit,orders:losing.orders});
   const free=report.rows.filter(row=>row.key==='social'||row.key==='email').flatMap(row=>row.key==='email'?[{name:row.label,profit:row.profit,orders:row.orders}]:row.groups.map(group=>({name:group.name||row.label,profit:group.profit,orders:group.orders}))).filter(item=>item.orders>=3&&item.profit>0).sort((a,b)=>b.profit-a.profit)[0];
   if(free)tips.push({kind:'free',...free});

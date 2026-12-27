@@ -108,7 +108,7 @@ export default function MetaCreatives({money,margin,averageTicket,onConnect}:{mo
   if(failed)return <div className="p-card">{head}<div className="p-note p-warn">No pudimos consultar tus anuncios en Meta. Probá de nuevo en unos minutos.</div></div>;
   if(!data||!analysis)return <div className="p-card">{head}<div className="p-empty">Consultando tus anuncios en Meta…</div></div>;
   if(!data.connected)return <div className="p-card">{head}<div className="p-empty"><p>Conectá Meta Ads para ver qué creativos te dejan ganancia.</p><button type="button" className="p-btn p-primary p-small" onClick={onConnect}>Conectar Meta Ads</button></div></div>;
-  if(!data.account)return <div className="p-card">{head}<div className="p-empty">Elegí tu cuenta publicitaria en la pestaña Meta Ads.</div></div>;
+  if(!data.account)return <div className="p-card">{head}<div className="p-empty">Elegí tu cuenta publicitaria en la pestaña Campañas.</div></div>;
   if(!data.ads.length)return <div className="p-card">{head}<div className="p-empty">No hubo anuncios con inversión en este período.</div></div>;
 
   const {summary}=analysis;
@@ -130,7 +130,7 @@ export default function MetaCreatives({money,margin,averageTicket,onConnect}:{mo
       <div><small>Hook rate promedio</small><b>{percent(summary.hookRate)}</b></div>
     </div>
     {!analysis.breakEven&&<div className="p-note p-warn">Todavía no sabemos tu margen: cargá el costo de tus productos para calcular la ganancia real de cada anuncio.</div>}
-    {data.store&&data.store.ordersWithUtm===0&&<div className="p-note">Para confirmar desde tu tienda qué anuncio trajo cada venta, pegá los parámetros de URL de Rentia en tus anuncios (Publicidad → UTMs y nombres). Las ventas que entren desde ahora con esos parámetros aparecen como “Confirmadas por tu tienda”.</div>}
+    {data.store&&data.store.ordersWithUtm===0&&<div className="p-note">Para confirmar desde tu tienda qué anuncio trajo cada venta, poneles la marca de Rentia a tus anuncios (Meta Ads → Revisar links). Las ventas que entren desde ahora con esa marca aparecen como “Confirmadas por tu tienda”.</div>}
     {analysis.insights.map(text=><div className="p-crInsight" key={text}><Lightbulb className="p-i" aria-hidden="true"/><span>{text}</span></div>)}
     <div className="p-crTools">
       <div className="p-simChips" role="group" aria-label="Tipo de creativo">{(['todos','video','imagen'] as const).map(value=><button type="button" key={value} className={kind===value?'p-on':undefined} aria-pressed={kind===value} onClick={()=>setKind(value)}>{value==='todos'?'Todos':value==='video'?'Videos':'Imágenes'}</button>)}</div>
