@@ -9,7 +9,7 @@ function ConfirmDialog({title,message,confirmLabel='Confirmar',cancelLabel='Canc
   const dialog=useRef<HTMLDialogElement>(null);
   useEffect(()=>{dialog.current?.showModal();},[]);
   return <dialog ref={dialog} className="p-confirm" aria-labelledby="p-confirm-title" onCancel={event=>{event.preventDefault();onClose(false);}} onClick={event=>{if(event.target===dialog.current)onClose(false);}}>
-    <div className="p-confirmBody"><h3 id="p-confirm-title">{title}</h3>{message&&<p>{message}</p>}</div>
+    <div className="p-confirmBody"><h3 id="p-confirm-title">{title}</h3>{message?.split('\n\n').map(part=><p key={part}>{part}</p>)}</div>
     <div className="p-confirmFoot"><button type="button" className="p-confirmCancel" onClick={()=>onClose(false)}>{cancelLabel}</button><button type="button" className={`p-confirmOk ${danger?'p-danger':''}`} autoFocus onClick={()=>onClose(true)}>{confirmLabel}</button></div>
   </dialog>;
 }

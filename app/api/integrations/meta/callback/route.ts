@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { saveIntegration, upsertMetaAdAccounts } from '../../../../../db/database';
-import { fetchMetaAdAccounts, metaRedirectUri, metaRuntime, syncMetaAds } from '../../../../../lib/meta';
+import { fetchMetaAdAccounts, fetchMetaScopes, metaRedirectUri, metaRuntime, syncMetaAds } from '../../../../../lib/meta';
+import { META_CONTROL_SCOPE } from '../../../../../lib/ad-control';
 import { encryptToken } from '../../../../../lib/token-crypto';
 import { clearOAuthBindingCookie, logOAuthBindingFailure, oauthBindingError, verifyOAuthBinding } from '../../../../../lib/oauth-binding';
 
@@ -20,6 +21,7 @@ export async function GET(request:Request) {
   const response=await handle(request);
   response.headers.set('cache-control','no-store');
   response.headers.append('set-cookie',clearOAuthBindingCookie('meta'));
+  response.headers.append('set-cookie','__Host-rentia_meta_control=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=Lax');
   return response;
 }
 
@@ -56,10 +58,15 @@ async function handle(request:Request) {
     const profile=await profileResponse.json() as ProfileResponse;
     if (!profileResponse.ok||!profile.id) throw new Error(profile.error?.message||'No pudimos identificar la cuenta de Meta');
     const encrypted=await encryptToken(accessToken,runtime.TOKEN_ENCRYPTION_KEY);
-    await saveIntegration({userId,provider:'meta',storeId:profile.id,encryptedToken:encrypted.encryptedToken,iv:encrypted.iv,scopes:'ads_read,business_management'});
+    // Se guardan los permisos que dio de verdad. Si Meta no los informa, quedan los de lectura.
+    const granted=await fetchMetaScopes(accessToken).catch(()=>[] as string[]);
+    const scopes=['ads_read','business_management',...granted.filter(scope=>scope===META_CONTROL_SCOPE)].join(',');
+    await saveIntegration({userId,provider:'meta',storeId:profile.id,encryptedToken:encrypted.encryptedToken,iv:encrypted.iv,scopes});
     const accounts=await fetchMetaAdAccounts(accessToken);
     await upsertMetaAdAccounts(userId,accounts);
     await syncMetaAds(userId);
+    // Vino a dar el permiso para pausar campañas: vuelve a Publicidad, no a Integraciones.
+    if (/(?:^|;\s*)__Host-rentia_meta_control=1(?:;|$)/.test(request.headers.get('cookie')||'')) return NextResponse.redirect(new URL(`/panel?section=publicidad&meta_control=${granted.includes(META_CONTROL_SCOPE)?'ready':'missing'}`,request.url));
     return NextResponse.redirect(new URL('/panel?section=integraciones&connected=meta',request.url));
   } catch (error) {
     // Meta's own message (permissions, app mode, expired code) is the only way

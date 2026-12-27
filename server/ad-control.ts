@@ -1,0 +1,46 @@
+import { getIntegrationCredentials } from '../db/database';
+import { getControllableCampaign, listAdChanges, logAdChange, saveCampaignStatus } from '../db/ad-changes';
+import { adControlState, metaErrorReason, type AdAction, type AdControl } from '../lib/ad-control';
+import { isRentiaOwnerEmail } from '../lib/billing-checkout';
+import { readMetaCampaign, setMetaCampaignStatus, MetaApiError } from '../lib/meta';
+import type { RentiaUser } from '../lib/session';
+
+// Prender y apagar campañas de Meta. Hasta que Meta apruebe el permiso ads_management para cualquier
+// cuenta, solo lo ven los dueños de Rentia en su propia tienda. Con RENTIA_ADS_CONTROL_PUBLIC=1 se abre
+// a todas (antes hay que cambiar la política de privacidad y las páginas que dicen que Rentia solo lee).
+export type AdControlUser=Pick<RentiaUser,'id'|'email'|'role'|'name'>;
+export const adControlAllowed=(user:AdControlUser,env:Record<string,string|undefined>=process.env)=>env.RENTIA_ADS_CONTROL_PUBLIC==='1'||(user.role==='owner'&&isRentiaOwnerEmail(user.email));
+
+export async function getAdControl(user:AdControlUser):Promise<AdControl> {
+  if(!adControlAllowed(user))return {state:'off',changes:[]};
+  const integration=await getIntegrationCredentials(user.id,'meta');
+  const state=adControlState(true,integration?.scopes);
+  return {state,changes:state==='off'?[]:await listAdChanges(user.id)};
+}
+
+export class AdControlError extends Error {}
+const reason=(error:unknown)=>new AdControlError(error instanceof MetaApiError?metaErrorReason(error.code):'meta_error');
+
+export async function changeCampaign(user:AdControlUser,campaignId:string,action:AdAction) {
+  const integration=await getIntegrationCredentials(user.id,'meta');
+  if(adControlState(adControlAllowed(user),integration?.scopes)!=='ready')throw new AdControlError('meta_permission');
+  const campaign=await getControllableCampaign(user.id,campaignId);
+  if(!campaign)throw new AdControlError('unknown_campaign');
+  const target=action==='pause'?'PAUSED':'ACTIVE';
+  const before=await readMetaCampaign(user.id,campaignId).catch(error=>{throw reason(error);});
+  // La campaña tiene que ser de esa misma cuenta publicitaria también según Meta.
+  if(before.accountId!==campaign.external_account_id)throw new AdControlError('unknown_campaign');
+  if(!['ACTIVE','PAUSED'].includes(before.status))throw new AdControlError('campaign_closed');
+  let after=before;
+  if(before.status!==target){
+    await setMetaCampaignStatus(user.id,campaignId,target).catch(error=>{throw reason(error);});
+    // No alcanza con que Meta diga "ok": se vuelve a leer para mostrar lo que de verdad quedó.
+    after=await readMetaCampaign(user.id,campaignId).catch(()=>{throw new AdControlError('not_confirmed');});
+    if(after.status!==target)throw new AdControlError('not_confirmed');
+    await logAdChange({userId:user.id,actor:user.name||'Rentia',accountId:campaign.external_account_id,campaignId,name:after.name||campaign.name,action,before:before.status,after:after.status});
+  }
+  // Recién cambiada, Meta puede informar "en proceso": se muestra el estado que se pidió.
+  const effective=after.effectiveStatus==='IN_PROCESS'||!after.effectiveStatus?after.status:after.effectiveStatus;
+  await saveCampaignStatus(user.id,campaign.external_account_id,campaignId,after.status,effective);
+  return {status:after.status,effectiveStatus:effective,changed:before.status!==target};
+}

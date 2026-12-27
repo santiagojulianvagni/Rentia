@@ -3,6 +3,10 @@ import { metaRedirectUri, metaRuntime } from '../../../../../lib/meta';
 import { getRentiaUser } from '../../../../../lib/session';
 import { canEditArea } from '../../../../../server/team-permissions';
 import { startOAuthBinding } from '../../../../../lib/oauth-binding';
+import { META_CONTROL_SCOPE } from '../../../../../lib/ad-control';
+import { adControlAllowed } from '../../../../../server/ad-control';
+
+const metaControlCookie=(on:boolean)=>`__Host-rentia_meta_control=${on?'1':''}; Path=/; Max-Age=${on?600:0}; HttpOnly; Secure; SameSite=Lax`;
 
 export async function GET(request:Request) {
   const user=await getRentiaUser();
@@ -17,14 +21,20 @@ export async function GET(request:Request) {
   authorize.searchParams.set('client_id',runtime.META_APP_ID);
   authorize.searchParams.set('redirect_uri',metaRedirectUri(request.url));
   authorize.searchParams.set('state',binding.state);
-  authorize.searchParams.set('scope','ads_read,business_management');
+  // Para pausar campañas hace falta un permiso más. Solo se pide si la persona tocó «Dar permiso».
+  const control=new URL(request.url).searchParams.get('control')==='1'&&adControlAllowed(user);
+  authorize.searchParams.set('scope',control?`ads_read,business_management,${META_CONTROL_SCOPE}`:'ads_read,business_management');
+  // Si antes lo rechazó, Meta no lo vuelve a preguntar salvo que se lo pidamos.
+  if (control) authorize.searchParams.set('auth_type','rerequest');
   authorize.searchParams.set('response_type','code');
-  if (runtime.META_LOGIN_CONFIG_ID) {
+  // La configuración guardada en Meta fija sus propios permisos (los de lectura).
+  if (runtime.META_LOGIN_CONFIG_ID&&!control) {
     authorize.searchParams.set('config_id',runtime.META_LOGIN_CONFIG_ID);
     authorize.searchParams.set('override_default_response_type','true');
   }
   const response=NextResponse.redirect(authorize);
   response.headers.set('cache-control','no-store');
   response.headers.append('set-cookie',binding.cookie);
+  response.headers.append('set-cookie',metaControlCookie(control));
   return response;
 }

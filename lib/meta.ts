@@ -43,20 +43,27 @@ async function appSecretProof(token:string,secret:string) {
   return Array.from(new Uint8Array(signature),byte=>byte.toString(16).padStart(2,'0')).join('');
 }
 
-async function metaFetch(path:string,token:string,params:Record<string,string>={}) {
+// Error de la API de Meta con su código, para poder explicar el motivo (el mensaje es el de Meta).
+export class MetaApiError extends Error {
+  code:number;
+  constructor(message:string,code=0) { super(message);this.code=code; }
+}
+
+// Con `body`, el pedido es un cambio (POST); sin él, una lectura.
+async function metaFetch(path:string,token:string,params:Record<string,string>={},body?:Record<string,string>) {
   const runtime=metaRuntime();
   if (!runtime.META_APP_SECRET) throw new Error('Falta configurar META_APP_SECRET');
   const url=new URL(path.startsWith('https://')?path:`https://graph.facebook.com/${runtime.version}/${path.replace(/^\//,'')}`);
   url.searchParams.set('access_token',token);
   url.searchParams.set('appsecret_proof',await appSecretProof(token,runtime.META_APP_SECRET));
   for (const [key,value] of Object.entries(params)) url.searchParams.set(key,value);
-  const response=await fetch(url,{headers:{accept:'application/json'}});
-  const body=await response.json().catch(()=>({})) as UnknownRecord;
+  const response=await fetch(url,{headers:{accept:'application/json'},...(body?{method:'POST',body:new URLSearchParams(body)}:{})});
+  const result=await response.json().catch(()=>({})) as UnknownRecord;
   if (!response.ok) {
-    const apiError=record(body.error);
-    throw new Error(text(apiError.message)||`Meta respondió ${response.status}`);
+    const apiError=record(result.error);
+    throw new MetaApiError(text(apiError.message)||`Meta respondió ${response.status}`,number(apiError.code));
   }
-  return body;
+  return result;
 }
 
 async function fetchAll(path:string,token:string,params:Record<string,string>,maxPages=20) {
@@ -173,6 +180,30 @@ async function syncMetaAccount(userId:string,token:string,accountId:string,fromD
   })).filter(insight=>Boolean(insight.campaignId&&insight.date));
   await replaceMetaCampaignsAndInsights(userId,accountId,campaigns,insights,fromDate);
   return {campaigns:campaigns.length,insights:insights.length};
+}
+
+async function metaToken(userId:string) {
+  const runtime=metaRuntime();
+  const integration=await getIntegrationCredentials(userId,'meta');
+  if (!integration||!runtime.TOKEN_ENCRYPTION_KEY) throw new MetaApiError('Meta Ads no está conectado',190);
+  return decryptToken(integration.encrypted_access_token,integration.token_iv,runtime.TOKEN_ENCRYPTION_KEY);
+}
+
+// Permisos que la persona dio de verdad: en la ventana de Meta puede sacar alguno de los pedidos.
+export async function fetchMetaScopes(token:string) {
+  const rows=await fetchAll('me/permissions',token,{limit:'100'},2);
+  return rows.filter(row=>text(row.status)==='granted').map(row=>text(row.permission)).filter(Boolean);
+}
+
+// Estado de una campaña en este momento, directo de Meta.
+export async function readMetaCampaign(userId:string,campaignId:string) {
+  const row=await metaFetch(campaignId,await metaToken(userId),{fields:'id,name,status,effective_status,account_id'});
+  return {name:text(row.name),status:text(row.status).toUpperCase(),effectiveStatus:text(row.effective_status).toUpperCase(),accountId:`act_${text(row.account_id).replace(/^act_/,'')}`};
+}
+
+// Único cambio que Rentia hace en Meta: prender o apagar una campaña que eligió la persona.
+export async function setMetaCampaignStatus(userId:string,campaignId:string,status:'ACTIVE'|'PAUSED') {
+  await metaFetch(campaignId,await metaToken(userId),{}, {status});
 }
 
 // Anuncios activos con sus parámetros de URL, para revisar UTMs y nombres. Solo lectura

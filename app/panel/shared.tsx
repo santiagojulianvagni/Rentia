@@ -1,6 +1,7 @@
 'use client';
 
 // Panel de Rentia: tipos, preferencias, helpers y componentes chicos que usan varias secciones.
+import type { AdControl } from '../../lib/ad-control';
 import type { MeliPostSale } from '../../lib/meli-post-sale';
 import { fileNameIn, panelLanguage, sayIn, type Say } from '../../lib/download-language';
 import type { PanelChannel } from '../../lib/panel-channels';
@@ -106,7 +107,7 @@ export type SyncReliability={events:{total:number;processed:number;failed:number
 export type SyncState=null|{status:string;last_started_at:string|null;last_completed_at:string|null;last_error:string|null;orders_synced:number;products_synced:number;details_version:number;webhook_status:string;last_webhook_at:string|null;webhooks_registered_at:string|null;webhook_error:string|null;reliability?:SyncReliability};
 export type MetaAccount={external_account_id:string;name:string;currency:string;timezone_name:string|null;account_status:number;selected:number;synced_at:string};
 export type MetaCampaign={external_campaign_id:string;name:string;status:string|null;effective_status:string|null;daily_budget:number;lifetime_budget:number;objective?:string|null;bid_strategy?:string|null;start_time?:string|null;stop_time?:string|null;adset_daily_budget?:number;adset_lifetime_budget?:number;active_adsets?:number;spend:number;impressions:number;clicks:number;purchases:number;purchase_value:number;reported_roas:number;cpa:number};
-export type MetaAdsData={accounts:MetaAccount[];selected:MetaAccount|null;sync:SyncState;summary:{spend:number;impressions:number;clicks:number;purchases:number;purchaseValue:number;reportedRoas:number;cpa:number;ctr:number;cpc:number};campaigns:MetaCampaign[];daily:Array<{date:string;spend:number;impressions:number;clicks:number;purchases:number;purchase_value:number}>;pacing?:MetaPacing|null};
+export type MetaAdsData={accounts:MetaAccount[];selected:MetaAccount|null;sync:SyncState;summary:{spend:number;impressions:number;clicks:number;purchases:number;purchaseValue:number;reportedRoas:number;cpa:number;ctr:number;cpc:number};campaigns:MetaCampaign[];daily:Array<{date:string;spend:number;impressions:number;clicks:number;purchases:number;purchase_value:number}>;pacing?:MetaPacing|null;control?:AdControl};
 // Ritmo de gasto de Meta: siempre de las últimas semanas, no del período elegido.
 export type MetaPacing={today:number;yesterday:number;average:number;recentDays:number;recentAverage:number;min:number;max:number;days:number;vsAverage:number|null;activeBudget:number;budgetUse:number|null;monthToDate:number;projection:number|null;todayDate:string;activeCampaigns:number;streaks:Record<string,number>;series:Array<{date:string;spend:number}>;averages:Record<string,number>};
 export type TiktokAccount={external_account_id:string;name:string;currency:string;timezone_name:string|null;account_status:string|null;selected:number;history_synced_at:string|null;synced_at:string};

@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { getMetaAnalyticsData } from '../../../db/database';
 import {planAnalyticsRange} from '../../../server/analytics-window';
 import { route } from '../../../server/http/route';
+import { getAdControl } from '../../../server/ad-control';
 import {campaignAverages,campaignDailyBudget,campaignIsActive,dailySeries,dayInZone,overBudgetStreak,spendPacing} from '../../../lib/ad-pacing';
 
 // Ritmo de gasto (hoy, ayer, promedio, mes) y racha de días por encima del presupuesto de cada
@@ -38,5 +39,6 @@ function normalized(data:Awaited<ReturnType<typeof getMetaAnalyticsData>>) {
 
 export const GET=route({},async({user,request})=>{
   const {days,range}=await planAnalyticsRange(user.id,new URL(request.url));
-  return NextResponse.json(normalized(await getMetaAnalyticsData(user.id,days,0,range)));
+  const [data,control]=await Promise.all([getMetaAnalyticsData(user.id,days,0,range),getAdControl(user)]);
+  return NextResponse.json({...normalized(data),control});
 });

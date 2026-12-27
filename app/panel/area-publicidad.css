@@ -135,3 +135,23 @@
 .p-root .p-pg-foldBtn svg{width:15px;height:15px;transition:transform .2s}
 .p-root .p-pg-foldInfo span+span::before{content:' · '}
 .p-root .p-pg-fold:focus-visible{outline:2px solid var(--accent,#2dd4bf);outline-offset:4px;border-radius:8px}
+
+/* Pausar o volver a activar una campaña de Meta. */
+.p-root .p-pg-switch{display:inline-grid;gap:5px;justify-items:start}
+.p-root .p-pg-switch .p-btn{gap:6px;white-space:nowrap}
+.p-root .p-pg-switch .p-btn svg{width:13px;height:13px;flex:none}
+.p-root .p-pg-switch small{max-width:230px;font-size:12px;line-height:1.4;white-space:normal;text-align:left}
+.p-root .p-pg-permission>div{flex:1;min-width:0}
+.p-root .p-pg-permission p{margin:2px 0 0;color:var(--muted);font-size:13px;line-height:1.45}
+.p-root .p-pg-permission>svg{width:22px;height:22px}
+.p-root .p-pg-changes{margin-top:16px}
+.p-root .p-pg-changes ul{display:grid;gap:10px;margin:12px 0 0;padding:0;list-style:none}
+.p-root .p-pg-changes li{display:grid;grid-template-columns:auto minmax(0,1fr);gap:10px;align-items:start}
+.p-root .p-pg-changes b,.p-root .p-pg-changes small{display:block;overflow-wrap:anywhere}
+@media (max-width:640px){
+  .p-root .p-pg-permission{flex-wrap:wrap}
+  .p-root .p-pg-permission .p-btn{width:100%;justify-content:center}
+  .p-root .p-pg-switchCell:empty{display:none}
+  .p-root .p-pg-switch,.p-root .p-pg-switch .p-btn{width:100%;justify-content:center}
+  .p-root .p-pg-switch small{max-width:none}
+}

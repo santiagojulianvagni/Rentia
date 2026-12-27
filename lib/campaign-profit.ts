@@ -12,7 +12,9 @@ export type GoogleAdsCampaignInput={external_campaign_id:string;name:string;stat
 export type CampaignChannel='meta'|'mercadolibre'|'tiktok'|'google_ads';
 // gana = rentable (ROAS 15 % o más arriba del equilibrio); limite = entre el equilibrio −5 % y +15 %.
 export type CampaignVerdict='gana'|'limite'|'pierde'|'sin-margen';
-export type CampaignProfitRow={key:string;channel:CampaignChannel;name:string;active:boolean;spend:number;revenue:number;roas:number;breakEvenRoas:number|null;margin:number|null;profit:number|null;verdict:CampaignVerdict;dailyBudget:number|null};
+export type CampaignProfitRow={key:string;channel:CampaignChannel;name:string;active:boolean;spend:number;revenue:number;roas:number;breakEvenRoas:number|null;margin:number|null;profit:number|null;verdict:CampaignVerdict;dailyBudget:number|null;
+  // Interruptor de la campaña en Meta (solo Meta): para saber si se puede pausar o volver a activar.
+  switchStatus?:string|null};
 
 // Margen antes de publicidad sobre la facturación de las órdenes con costos completos.
 // Sin órdenes completas no hay margen confiable y devolvemos null.
@@ -42,7 +44,7 @@ export function campaignProfits(input:{meta?:MetaCampaignInput[];mercadolibre?:M
   const rows:CampaignProfitRow[]=[];
   for(const campaign of input.meta||[]) {
     if(campaign.spend<=0&&campaign.purchase_value<=0)continue;
-    rows.push(row(`meta:${campaign.external_campaign_id}`,'meta',campaign.name,(campaign.effective_status||campaign.status)==='ACTIVE',campaign.spend,campaign.purchase_value,input.metaMargin,Number(campaign.daily_budget)>0?Number(campaign.daily_budget):Number(campaign.adset_daily_budget)>0?Number(campaign.adset_daily_budget):null));
+    rows.push({...row(`meta:${campaign.external_campaign_id}`,'meta',campaign.name,(campaign.effective_status||campaign.status)==='ACTIVE',campaign.spend,campaign.purchase_value,input.metaMargin,Number(campaign.daily_budget)>0?Number(campaign.daily_budget):Number(campaign.adset_daily_budget)>0?Number(campaign.adset_daily_budget):null),switchStatus:campaign.status});
   }
   for(const campaign of input.mercadolibre||[]) {
     if(campaign.spend<=0&&campaign.attributedRevenue<=0)continue;

@@ -226,3 +226,18 @@ test('pending installs are claimed only after an explicit confirmation',async()=
   }
   assert.ok(!panel.includes("then(async data=>{if(!data?.pending)return;const response=await fetch('/api/integrations/tiendanube/claim',{method:'POST'})"),'the panel no longer claims on load');
 });
+
+test('the permission to pause campaigns is only asked for when the Rentia owner requests it',async()=>{
+  const pg=await seed();process.env.META_APP_ID='1';process.env.META_APP_SECRET='secret';process.env.META_LOGIN_CONFIG_ID='55';
+  as('user_a','org_a');
+  const start=async query=>{const response=await metaStart.GET(new Request(`${origin}/api/integrations/meta/start${query}`));return new URL(response.headers.get('location')).searchParams;};
+  // Una tienda cualquiera sigue con los permisos de lectura aunque escriba la dirección a mano.
+  for(const query of ['','?control=1']){const params=await start(query);assert.equal(params.get('scope'),'ads_read,business_management');assert.equal(params.get('config_id'),'55');}
+  process.env.RENTIA_ADS_CONTROL_PUBLIC='1';
+  try {
+    const params=await start('?control=1');
+    assert.equal(params.get('scope'),'ads_read,business_management,ads_management');assert.equal(params.get('config_id'),null);
+    assert.equal((await start('')).get('scope'),'ads_read,business_management');
+  } finally { delete process.env.RENTIA_ADS_CONTROL_PUBLIC;delete process.env.META_LOGIN_CONFIG_ID; }
+  await pg.close?.();
+});
