@@ -119,10 +119,11 @@ function ConnectButton({label='Conectar Mercado Pago'}:{label?:string}) {
 }
 
 // Tarjeta de Integraciones. Sin las credenciales de la app de Mercado Pago en el servidor, «Próximamente».
-export function MercadoPagoIntegrationCard({canManage,index=6,onOpen}:{canManage:boolean;index?:number;onOpen?:()=>void}) {
+export function MercadoPagoIntegrationCard({canManage,index=6,onOpen,onConnection}:{canManage:boolean;index?:number;onOpen?:()=>void;onConnection?:(connected:boolean)=>void}) {
   const {view,message,disconnect}=useMercadoPagoStatus();
   const style={'--i':index} as CSSProperties;
   const connection=view?.connection||null;
+  useEffect(()=>{if(view)onConnection?.(Boolean(view.connection));},[view,onConnection]);
   const logo=<img className="p-logo32 p-lg p-mp-logo" src="/brands/mercado-pago.svg" alt=""/>;
   if(!view?.available&&!connection)return <div className="p-card p-reveal p-integCard p-integSoon" style={style}><div className="p-integ">{logo}<div className="p-meta"><b>Mercado Pago</b><span className="p-chip p-n">Próximamente</span><p>Tu plata disponible, lo que se libera cada día y las comisiones reales de tus cobros.</p></div><div className="p-actions"><button type="button" className="p-btn" disabled>Próximamente</button></div></div></div>;
   return <div className="p-card p-reveal p-integCard" style={style}><div className="p-integ">{logo}

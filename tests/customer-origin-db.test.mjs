@@ -158,3 +158,27 @@ test('completes the origin of old Tiendanube sales without touching anything els
     assert.equal(await countPendingOrigins('other'),1);
   } finally {globalThis.fetch=realFetch;await db.close();}
 });
+
+test('arrivals of the period match the profit of Órdenes and never expose the entry link',async()=>{
+  const db=await fixture();
+  try {
+    await db.pg.query("INSERT INTO meta_campaigns (user_id,external_account_id,external_campaign_id,name,synced_at) VALUES ('s','act_1','c1','DEOS','2026-12-01')");
+    await db.pg.query("UPDATE meta_insights_daily SET purchases=9");
+    const arrivals=await import('../app/api/insights/arrivals/route.ts'),orders=await import('../app/api/orders/route.ts');
+    globalThis.__originUser={id:'s',role:'member',email:'x@example.invalid'};
+    const read=async(route,path)=>{const response=await route.GET(new Request(`http://localhost${path}`));assert.equal(response.status,200);return response.json();};
+    const report=await read(arrivals,'/api/insights/arrivals?days=365');
+    // 6 de Meta, 1 del cliente viejo (también con UTM de Meta) y 1 sin UTM; la cancelada no cuenta.
+    assert.deepEqual([report.total,report.known,report.unknown],[8,7,1]);
+    const meta=report.rows.find(row=>row.key==='meta_ads');
+    close(meta.spend,15000);
+    assert.deepEqual(meta.groups.map(group=>[group.kind,group.name,group.orders,Math.round(group.spend)]),[['campaign','DEOS',7,10000],['manual',null,0,5000]]);
+    assert.deepEqual(report.meta,{claimed:9,arrived:7});
+    const page=await read(orders,'/api/orders?days=365');
+    const paid=page.orders.filter(order=>order.payment_status==='paid'&&order.status!=='cancelled');
+    close(report.rows.reduce((sum,row)=>sum+row.profit,0),paid.reduce((sum,order)=>sum+order.profit,0),'profit');
+    const first=page.orders.find(order=>order.external_order_id==='o1');
+    assert.deepEqual([first.arrival.label,first.arrival.campaign],['Anuncio de Meta','DEOS']);
+    assert.ok(!('landing_utm' in first)&&!('synced_at' in first));
+  } finally {await db.close();}
+});

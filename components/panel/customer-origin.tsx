@@ -176,7 +176,7 @@ export default function CustomerOrigin({money,canManage,onNavigate}:{money:(valu
   ]:[];
 
   return <>
-    <div className="p-head"><div><div className="p-eyebrow">CLIENTES · SEGÚN DE DÓNDE VINO</div><h1>Valor por origen</h1><p>Cuánto te deja un cliente según por dónde llegó a comprar la primera vez, cuánto te costó conseguirlo y en cuánto tiempo lo recuperás.</p></div>
+    <div className="p-head"><div><div className="p-eyebrow">CLIENTES · SEGÚN DE DÓNDE VINO</div><h1>Valor por cliente</h1><p>Cuánto te deja un cliente según por dónde llegó a comprar la primera vez, cuánto te costó conseguirlo y en cuánto tiempo lo recuperás.</p></div>
       <div className={`${S}window`}><small>Clientes nuevos de los últimos</small><div className="p-tabs" role="tablist" aria-label="Plazo">{WINDOW_MONTHS.map(value=><button key={value} type="button" role="tab" aria-selected={activeMonths===value} className={activeMonths===value?'p-on':undefined} disabled={saving} onClick={()=>chooseWindow(value)}>{value} meses</button>)}</div></div>
     </div>
     {error&&<div className="p-notice p-warning" role="alert"><div><b>No pudimos calcular el valor por origen</b><p>Recargá la página para intentar de nuevo.</p></div></div>}

@@ -7,6 +7,7 @@ import { spreadManualAds } from '../lib/manual-ads';
 import { allocateOrderCosts, costSettings, orderCosts } from '../lib/order-calculations';
 import { calculateVariableAdditionalCosts, type CostRule } from '../lib/cost-engine';
 import { customerOrigins, originReport, windowStartDay, type AdChannel, type OriginOrder } from '../lib/customer-origin';
+import type { ArrivalCampaign } from '../lib/sale-origin';
 import { argentinaDay, argentinaDayStart } from '../lib/local-date';
 import { billingEnforced } from '../lib/billing';
 import { historyEntitlement, historyStartDate } from '../lib/plans';
@@ -16,20 +17,26 @@ type ChannelSpend={spend:number;platform:number;manual:number;connected:boolean;
 
 // Lo invertido en cada plataforma entre dos días (Argentina), en la moneda de la tienda: las mismas cuentas
 // y el mismo dólar que descuenta el Dashboard, más lo cargado a mano para ese canal.
-export async function adSpendBetween(userId:string,startDay:string,endDay:string,storeCurrency:string):Promise<Record<AdChannel,ChannelSpend>> {
+export async function adSpendBetween(userId:string,startDay:string,endDay:string,storeCurrency:string):Promise<Record<AdChannel,ChannelSpend>> {return (await adSpendDetail(userId,startDay,endDay,storeCurrency)).spend;}
+
+// Lo mismo, con el gasto de cada campaña (en la moneda de la tienda) y las compras que se atribuye Meta
+// (null sin cuenta de Meta).
+export async function adSpendDetail(userId:string,startDay:string,endDay:string,storeCurrency:string):Promise<{spend:Record<AdChannel,ChannelSpend>;campaigns:ArrivalCampaign[];metaPurchases:number|null}> {
   const empty=():ChannelSpend=>({spend:0,platform:0,manual:0,connected:false,missingDays:0});
-  if(startDay>endDay)return {meta:empty(),google:empty(),tiktok:empty()};
+  if(startDay>endDay)return {spend:{meta:empty(),google:empty(),tiktok:empty()},campaigns:[],metaPurchases:null};
   const range={start:startDay,end:endDay},window=analyticsWindow(1,0,range);
   const [tiktok,google,entries]=await Promise.all([getTiktokAdsData(userId,1,0,range),getGoogleAdsData(userId,1,0,range),listManualAdSpend(userId,startDay.slice(0,7),endDay.slice(0,7))]);
   const counted=await countedMetaAds(userId,window.sinceDate,window.untilDate,storeCurrency,[tiktok.selected?.currency,google.selected?.currency]);
   const platform=(selected:{currency?:string|null}|null|undefined,daily:Array<{date:string;spend:number}>)=>countPlatformAds({currency:selected?.currency,daily:selected?daily.map(row=>({date:row.date,spend:row.spend})):[],storeCurrency,points:counted.rates.points,kind:counted.rates.kind,today:counted.today});
   const manual=(channel:AdChannel)=>spreadManualAds({entries:entries.filter(entry=>entry.channel===channel),since:window.sinceDate,until:window.untilDate,today:counted.today,storeCurrency,points:counted.rates.points,kind:counted.rates.kind});
   const build=(connected:boolean,fromPlatform:{spend:number;missingDays:number},channel:AdChannel):ChannelSpend=>{const hand=manual(channel);return {spend:fromPlatform.spend+hand.spend,platform:fromPlatform.spend,manual:hand.spend,connected,missingDays:fromPlatform.missingDays+hand.missingDays};};
-  return {
+  const googleAds=platform(google.selected,google.daily),tiktokAds=platform(tiktok.selected,tiktok.daily);
+  const list=(channel:AdChannel,rows:Array<{external_campaign_id:string;name:string;spend:number}>,factor:number|null=1):ArrivalCampaign[]=>factor===null?[]:rows.map(row=>({channel,id:row.external_campaign_id,name:row.name,spend:row.spend*factor}));
+  return {spend:{
     meta:build(counted.accounts.length>0,{spend:counted.spend,missingDays:counted.missingDays},'meta'),
-    google:build(Boolean(google.selected),platform(google.selected,google.daily),'google'),
-    tiktok:build(Boolean(tiktok.selected),platform(tiktok.selected,tiktok.daily),'tiktok'),
-  };
+    google:build(Boolean(google.selected),googleAds,'google'),
+    tiktok:build(Boolean(tiktok.selected),tiktokAds,'tiktok'),
+  },campaigns:[...list('meta',counted.campaigns),...list('google',google.selected?google.campaigns:[],googleAds.factors.spend),...list('tiktok',tiktok.selected?tiktok.campaigns:[],tiktokAds.factors.spend)],metaPurchases:counted.accounts.length?counted.purchases:null};
 }
 
 // Valor por origen de los clientes nuevos de los últimos N meses (lo guardado por la tienda, o months si

@@ -12,7 +12,7 @@ export function losingAdsEmail(input:{ownerName:string|null;storeName:string;cur
   const blocks:Block[]=[
     {kind:'p',text:`Estos anuncios de ${input.storeName} ya gastaron más de lo que dejaron sus ventas:`},
     {kind:'rows',rows:ads.slice(0,8).map(ad=>[ad.name,`gastó ${money(ad.spend)} y pierde ${money(ad.lost)}`] as [string,string])},
-    {kind:'p',text:'Los podés pausar desde Rentia, en Publicidad, dentro de «Crear anuncios». Rentia no pausa nada por su cuenta.'},
+    {kind:'p',text:'Los podés pausar desde Rentia, en Publicidad, dentro de «Meta Ads», en «Crear anuncios». Rentia no pausa nada por su cuenta.'},
   ];
   return {subject:title,...render({
     preheader:'Fijate si conviene pausarlos.',eyebrow:'Publicidad',title,greeting:hello(input.ownerName),blocks,

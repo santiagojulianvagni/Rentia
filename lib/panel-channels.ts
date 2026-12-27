@@ -64,3 +64,11 @@ export function dashboardSections<T extends LayoutSection>(sections:T[],connecte
   }
   return visible;
 }
+
+// Orden de las tarjetas de Integraciones: primero lo conectado, después lo que se puede conectar y al final
+// lo que viene. En cada grupo, primero las tiendas, después Mercado Libre con Mercado Pago y los anuncios.
+const INTEGRATION_ORDER=['tiendanube','shopify','mercadolibre','mercadopago','meta','tiktok','google'];
+export function sortIntegrations<T extends {key:string;state:'connected'|'available'|'soon'}>(cards:T[]):T[] {
+  const rank={connected:0,available:1,soon:2};
+  return [...cards].sort((a,b)=>rank[a.state]-rank[b.state]||INTEGRATION_ORDER.indexOf(a.key)-INTEGRATION_ORDER.indexOf(b.key));
+}

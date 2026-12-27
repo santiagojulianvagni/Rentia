@@ -1070,3 +1070,8 @@ dialog.p-confirm::backdrop{background:rgba(3,8,15,.6);backdrop-filter:blur(3px)}
   .p-root .p-askTopics{grid-template-columns:1fr;padding-left:0}
 }
 @media (prefers-reduced-motion:reduce){.p-root .p-askList{transition:none}}
+
+/* Segunda fila de pestañas, dentro de una pestaña (Publicidad → Meta Ads) */
+.p-root .p-subTabs{display:flex;flex-wrap:wrap;gap:4px 20px;margin-top:12px;border-bottom:1px solid var(--line)}
+.p-root .p-subTabs button{min-height:36px;margin-bottom:-1px;padding:0 2px;border:0;border-bottom:2px solid transparent;background:none;color:var(--muted);font-size:13px;font-weight:700;cursor:pointer}
+.p-root .p-subTabs button[aria-selected=true]{border-color:var(--cyan);color:var(--text)}

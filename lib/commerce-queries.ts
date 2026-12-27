@@ -27,7 +27,8 @@ export const ORDER_ANALYTICS_SELECT=`SELECT o.id AS cursor_id,o.provider,o.exter
 export const ORDER_SCOPE='o.user_id=? AND o.source_created_at>=? AND o.source_created_at<?';
 export const ORDER_SEARCH="strpos(lower(COALESCE(o.order_number,'') || ' ' || o.external_order_id || ' ' || COALESCE(o.payment_method,'')),lower(?::text))>0";
 export const ORDER_ANALYTICS_BATCH_SQL=`${ORDER_ANALYTICS_SELECT} WHERE ${ORDER_SCOPE} AND ${ORDER_SEARCH} AND (o.source_created_at>? OR (o.source_created_at=? AND o.id>?)) GROUP BY o.id ORDER BY o.source_created_at,o.id LIMIT ?`;
-export const ORDER_PAGE_SQL=`${ORDER_ANALYTICS_SELECT} WHERE ${ORDER_SCOPE} AND ${ORDER_SEARCH} GROUP BY o.id ORDER BY o.source_created_at DESC,o.id DESC LIMIT ? OFFSET ?`;
+// La página de Órdenes también trae por dónde llegó la venta (lib/sale-origin.ts).
+export const ORDER_PAGE_SQL=`${ORDER_ANALYTICS_SELECT.replace('SELECT o.id AS cursor_id,','SELECT o.id AS cursor_id,o.landing_utm,o.storefront,o.synced_at,')} WHERE ${ORDER_SCOPE} AND ${ORDER_SEARCH} GROUP BY o.id ORDER BY o.source_created_at DESC,o.id DESC LIMIT ? OFFSET ?`;
 export const ORDER_COUNT_SQL=`SELECT COUNT(*) AS total FROM orders o WHERE ${ORDER_SCOPE} AND ${ORDER_SEARCH}`;
 export const PAID_TOTAL_SQL=`SELECT COUNT(*) AS orders,COALESCE(SUM(o.total),0) AS revenue FROM orders o WHERE ${ORDER_SCOPE} AND o.payment_status='paid' AND o.status!='cancelled'`;
 export const PRODUCT_SALES_BATCH_SQL=`SELECT o.provider,o.id AS order_cursor,oi.id AS line_cursor,COALESCE(pv.id,base.id) AS variant_id,oi.external_order_id,oi.quantity,oi.unit_price,${ITEM_UNIT_COST_SQL} AS unit_cost,o.total AS order_total,o.currency,o.payment_method,o.payment_type,o.payment_installments,o.source_shipping_cost,o.source_commission_cost,o.manual_commission_cost,o.source_created_at,

@@ -12,7 +12,7 @@ import {
   upsertMetaAdAccounts,
 } from '../db/database';
 import { decryptToken } from './token-crypto';
-import { getIncludedMetaAccountIds } from '../db/ad-spend';
+import { getCountedMetaAccounts, getIncludedMetaAccountIds } from '../db/ad-spend';
 import {importHistoryStart} from './import-history';
 import type {CreativeBudget,CreativeRow} from './creative-analysis';
 import { parseCurve, type VideoRetention } from './video-retention';
@@ -383,6 +383,18 @@ export async function fetchMetaCreatives(userId:string,since:string,until:string
     return {...row,status:text(detail.effective_status),kind:video?'video':'imagen',thumbnail:/^https:\/\//.test(thumbnail)?thumbnail:null,budget:adBudget(detail),retention:retention.get(row.adId)||null,severalVideos:byAd.has(row.adId),videos:[...(byAd.get(row.adId)?.values()||[])].filter(item=>item.spend>0).map(({videoId,...item}):CreativeVideo=>{const look=looks.get(videoId)||looks.get(item.id);return {...item,name:item.name||look?.name||null,thumbnail:item.thumbnail||look?.thumbnail||null};})};
   });
   return {account:{id:selected.external_account_id,name:selected.name||selected.external_account_id,status:number(selected.account_status)},currency:selected.currency||'ARS',ads};
+}
+
+// Lo que gastó cada anuncio entre dos días, de todas las cuentas que cuenta la tienda (en la moneda de cada una).
+export async function fetchMetaAdSpend(userId:string,since:string,until:string) {
+  const runtime=metaRuntime();
+  const integration=await getIntegrationCredentials(userId,'meta');
+  if (!integration) throw new Error('meta_not_connected');
+  if (!runtime.TOKEN_ENCRYPTION_KEY) throw new Error('Falta la clave de cifrado del servidor');
+  const token=await decryptToken(integration.encrypted_access_token,integration.token_iv,runtime.TOKEN_ENCRYPTION_KEY);
+  const accounts=await getCountedMetaAccounts(userId);
+  const rows=await Promise.all(accounts.map(account=>fetchAll(`${account.external_account_id}/insights`,token,{level:'ad',fields:'ad_name,campaign_id,spend',time_range:JSON.stringify({since,until}),limit:'500'},10)));
+  return rows.flat().map(row=>({campaignId:text(row.campaign_id),ad:text(row.ad_name),spend:number(row.spend)})).filter(row=>row.ad&&row.spend>0);
 }
 
 // Vista previa de un anuncio tal como lo muestra Meta (un iframe de facebook.com). Solo de la cuenta
