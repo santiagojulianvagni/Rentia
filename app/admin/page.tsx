@@ -1,15 +1,17 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { xlsxFile } from '../../lib/xlsx-file';
 import { date } from './format';
 import { RefundsSection, type BillingData } from './refunds';
+import { LogSection, realProblems, StatusSection, type StatusData } from './status';
 import { StoreDetail } from './store-detail';
 import { PaymentsSection, SummarySection, type SummaryData } from './summary';
 
 // Panel interno de Rentia: tiendas, planes sin cargo y lugares de equipo. La API solo responde a los dueños.
 type Row={user_id:string;email:string;owner_name:string|null;store_name:string|null;created_at:string;plan_id:string|null;status:string|null;provider:string|null;trial_ends_at:string|null;current_period_end:string|null;cancel_at_period_end:boolean;has_charge:boolean;is_test:boolean;organization_id:string|null;channels:string|null;team_limit:number|null};
 type Filter='all'|'trial'|'ended'|'paying'|'canceled'|'complimentary'|'free'|'problem';
-type Tab='resumen'|'tiendas'|'cobros'|'devoluciones'|'mails';
+type Tab='resumen'|'tiendas'|'cobros'|'devoluciones'|'estado'|'cambios'|'mails';
 type Tone='teal'|'green'|'amber'|'red'|'gray';
 
 const PLAN_NAMES:Record<string,string>={free:'Gratis',starter:'Starter',growth:'Growth',pro:'Pro',scale:'Scale',enterprise:'Enterprise'};
@@ -18,7 +20,7 @@ const CHANNELS:Record<string,[string,string]>={tiendanube:['Tiendanube','#4f8cff
 const TEST_EMAILS=[['welcome','Bienvenida'],['trial_ending','Prueba por terminar'],['trial_ended','Prueba terminada'],['subscription_active','Plan activado'],['payment_failed','Cobro rechazado'],['subscription_canceled','Baja confirmada'],['plan_expired','Pasó a Gratis'],['price_increase','Aumento por dólar'],['weekly_summary','Resumen semanal'],['customer_data_request','Pedido de datos'],['withdrawal','Arrepentimiento recibido'],['withdrawal_resolved','Arrepentimiento resuelto'],['refund_done','Devolución hecha']] as const;
 
 const MAIL_NAMES:Record<string,string>=Object.fromEntries(TEST_EMAILS);
-const TABS:[Tab,string][]=[['resumen','Resumen'],['tiendas','Tiendas'],['cobros','Cobros'],['devoluciones','Devoluciones'],['mails','Mails']];
+const TABS:[Tab,string][]=[['resumen','Resumen'],['tiendas','Tiendas'],['cobros','Cobros'],['devoluciones','Devoluciones'],['estado','Estado'],['cambios','Cambios'],['mails','Mails']];
 const DAY=24*60*60*1000;
 const planName=(id:string|null)=>PLAN_NAMES[id||'free']||(id||'free');
 const daysUntil=(iso:string|null)=>iso?Math.ceil((new Date(iso).getTime()-Date.now())/DAY):null;
@@ -58,6 +60,18 @@ function situation(row:Row):{label:string;detail:string;tone:Tone} {
 }
 
 const FILTERS:[Filter,string][]=[['all','Todas'],['trial','En prueba'],['paying','Pagando'],['canceled','Se dieron de baja'],['complimentary','Sin cargo'],['free','Gratis'],['ended','Prueba vencida'],['problem','Cobro rechazado']];
+
+// La lista tal como se ve (con la búsqueda y el filtro puestos).
+function downloadStores(rows:Row[]) {
+  const when=(iso:string|null)=>iso?new Date(iso):null;
+  const file=xlsxFile('Tiendas',['Tienda','Dueño','Email','Situación','Plan','Alta','Fin de la prueba','Vence o se renueva','Le cobra','Canales','Cuenta de prueba'],rows.map(row=>[
+    row.store_name,row.owner_name,row.email,situation(row).label,planName(row.plan_id),when(row.created_at),when(row.trial_ends_at),when(row.current_period_end),
+    row.has_charge?(row.provider==='shopify'?'Shopify':'Mercado Pago'):null,(row.channels||'').split(',').filter(Boolean).map(id=>CHANNELS[id]?.[0]||id).join(', '),row.is_test?'Sí':'No',
+  ]));
+  const url=URL.createObjectURL(new Blob([file],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));
+  const link=document.createElement('a');link.href=url;link.download=`rentia-tiendas-${new Intl.DateTimeFormat('en-CA').format(new Date())}.xlsx`;
+  document.body.appendChild(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
+}
 
 const css=`
 .own{min-height:100vh;background:#07111c;color:#e8f0f6;font:15px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;padding:36px 16px 60px}
@@ -125,6 +139,26 @@ const css=`
 .own-list li+li{border-top:1px solid #15283a}
 .own-list em{font-style:normal}
 .own-kvRow{display:contents}
+.own-row.own-issue{grid-template-columns:minmax(0,1.1fr) minmax(0,1.6fr) auto}
+.own-sit .own-code{color:#7d93a5;font-family:ui-monospace,Consolas,monospace;font-size:11px;overflow-wrap:anywhere}
+.own-row.own-error,.own-row.own-log{grid-template-columns:minmax(0,1fr) 170px}
+.own-row.own-error,.own-row.own-log.still{cursor:default}
+.own-row.own-error:hover,.own-row.own-log.still:hover{background:transparent}
+.own-error .own-when,.own-log .own-when{text-align:right}
+.own-error .own-when small,.own-log .own-when small{display:block;color:#8ea6b8;font-size:12px}
+.own-store b.own-wrap{white-space:normal;overflow-wrap:anywhere;font-weight:600}
+.own-error .own-store small{white-space:normal;overflow-wrap:anywhere}
+.own-headRow{display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin-bottom:10px}
+.own-headRow .own-h2{margin:0}
+.own-meter{height:10px;margin:14px 0 4px;border-radius:99px;background:#16293a;overflow:hidden}
+.own-meter i{display:block;height:100%;min-width:3px;border-radius:99px;background:#21d4c2}
+.own-meter i.amber{background:#ffd23f}
+.own-meter i.red{background:#ff8f80}
+.own-stat .own-list{margin-top:10px}
+.own-list.spend li b{display:inline;font-size:14px;letter-spacing:0;min-width:74px;text-align:right}
+.own-list.spend li span{font-size:14px;color:inherit}
+.own-list.spend li .own-muted{color:#8ea6b8;font-size:13px}
+.own-export{margin-left:auto}
 .own-muted{color:#8ea6b8;font-size:13px}
 .own-warnText{color:#ffd23f}
 .own-note{display:block;width:100%;margin-bottom:10px;resize:vertical;font-size:14px}
@@ -168,6 +202,10 @@ const css=`
   .own-row{grid-template-columns:minmax(0,1fr) auto;gap:8px 12px}
   .own-row.own-line{grid-template-columns:minmax(0,1fr) auto}
   .own-line .own-when{display:block;grid-column:1/-1;order:3}
+  .own-row.own-issue{grid-template-columns:minmax(0,1fr) auto}
+  .own-row.own-error,.own-row.own-log{grid-template-columns:minmax(0,1fr)}
+  .own-error .own-when,.own-log .own-when{display:block;text-align:left}
+  .own-error .own-when small,.own-log .own-when small{display:inline;margin-left:8px}
   .own-months th,.own-months td{padding:10px 7px;font-size:13px}
   .own-months thead th{font-size:10px;letter-spacing:0}
   .own-months tr>:first-child{padding-left:14px}
@@ -199,6 +237,8 @@ export default function AdminPage() {
   const [tab,setTab]=useState<Tab>('resumen');
   const [summary,setSummary]=useState<SummaryData|null>(null);
   const [summaryFailed,setSummaryFailed]=useState(false);
+  const [status,setStatus]=useState<StatusData|null>(null);
+  const [statusFailed,setStatusFailed]=useState(false);
   const [trialDays,setTrialDays]=useState('14');
   const [billing,setBilling]=useState<BillingData|null>(null);
   const [showTests,setShowTests]=useState(false);
@@ -229,6 +269,13 @@ export default function AdminPage() {
     setSummary(await response.json() as SummaryData);setSummaryFailed(false);
   },[]);
   useEffect(()=>{ const timer=window.setTimeout(()=>void loadSummary(),0); return ()=>window.clearTimeout(timer); },[loadSummary]);
+
+  const loadStatus=useCallback(async()=>{
+    const response=await fetch('/api/admin/status',{cache:'no-store'}).catch(()=>null);
+    if (!response?.ok) { setStatusFailed(true); return; }
+    setStatus(await response.json() as StatusData);setStatusFailed(false);
+  },[]);
+  useEffect(()=>{ const timer=window.setTimeout(()=>void loadStatus(),0); return ()=>window.clearTimeout(timer); },[loadStatus]);
 
   // El mail interno lleva a /admin#devoluciones.
   useEffect(()=>{
@@ -263,7 +310,7 @@ export default function AdminPage() {
   }
   function openById(userId:string) { const row=everyone?.find(item=>item.user_id===userId); if (row) openStore(row); }
   // Después de un cambio: la lista, los números y el resumen.
-  function refresh() { void load(query); if (query) void load(''); void loadSummary(); }
+  function refresh() { void load(query); if (query) void load(''); void loadSummary(); void loadStatus(); }
   useEffect(()=>{
     if (!openId) return;
     const onKey=(event:KeyboardEvent)=>{ if (event.key==='Escape') setOpenId(null); };
@@ -326,22 +373,26 @@ export default function AdminPage() {
   if (forbidden) return <main className="own"><style>{css}</style><div className="own-box"><h1>Administración</h1><p className="own-sub">No tenés acceso a esta página. Entrá a Rentia con el email de un dueño y volvé a abrirla.</p></div></main>;
 
   const stats:[string,number,string][]=[['Tiendas',totals.all,'#8ea6b8'],['En prueba',totals.trial,'#ffd23f'],['Pagando',totals.paying,'#5be08f'],['Se dieron de baja',totals.canceled,'#ff8f80'],['Sin cargo',totals.complimentary,'#5fe8d9']];
+  const problems=realProblems(status);
   const pending=(billing?.refunds.length||0)+(billing?.withdrawals.length||0);
 
   return <main className="own"><style>{css}</style><div className="own-box">
     <h1>Administración</h1>
     <p className="own-sub">Cómo viene Rentia y las tiendas que la usan.</p>
 
-    <nav className="own-tabs" aria-label="Secciones">{TABS.map(([id,label])=><button type="button" key={id} className={`own-tab ${tab===id?'on':''}`} aria-current={tab===id?'page':undefined} onClick={()=>goTo(id)}>{label}{id==='devoluciones'&&pending>0&&<i>{pending}</i>}</button>)}</nav>
+    <nav className="own-tabs" aria-label="Secciones">{TABS.map(([id,label])=><button type="button" key={id} className={`own-tab ${tab===id?'on':''}`} aria-current={tab===id?'page':undefined} onClick={()=>goTo(id)}>{label}{id==='devoluciones'&&pending>0&&<i>{pending}</i>}{id==='estado'&&problems>0&&<i>{problems}</i>}</button>)}</nav>
 
     {tab==='resumen'&&<SummarySection data={summary} failed={summaryFailed} stats={stats.map(([label,value,color])=>[label,everyone===null?null:value,color])} pendingRefunds={pending} onRefunds={()=>goTo('devoluciones')} onStore={openById}/>}
+    {tab==='estado'&&<StatusSection data={status} failed={statusFailed} channelName={id=>CHANNELS[id]?.[0]||id} onStore={openById}/>}
+    {tab==='cambios'&&<LogSection data={status} failed={statusFailed} onStore={openById}/>}
     {tab==='cobros'&&<PaymentsSection data={summary} failed={summaryFailed} onStore={openById}/>}
-    {tab==='devoluciones'&&<RefundsSection data={billing} reload={async()=>{await loadBilling();void loadSummary();}}/>}
+    {tab==='devoluciones'&&<RefundsSection data={billing} reload={async()=>{await loadBilling();void loadSummary();void loadStatus();}}/>}
 
     {tab==='tiendas'&&<>
     <div className="own-bar">
       <input className="own-input own-search" placeholder="Buscar por tienda, dueño o email" value={query} onChange={event=>setQuery(event.target.value)} aria-label="Buscar tiendas"/>
       <div className="own-chips" role="group" aria-label="Filtrar tiendas">{FILTERS.filter(([id])=>id==='all'||counts[id]>0||filter===id).map(([id,label])=><button type="button" key={id} className={`own-chip ${filter===id?'on':''}`} aria-pressed={filter===id} onClick={()=>setFilter(id)}>{label}<small>{counts[id]}</small></button>)}</div>
+      {visible.length>0&&<button type="button" className="own-btn own-export" onClick={()=>downloadStores(visible)}>Descargar en Excel</button>}
     </div>
 
     {error&&!open&&<p role="alert" className="own-alert">{error}</p>}
