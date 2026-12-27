@@ -104,6 +104,8 @@ function translateNumber(text:string,lang:UiLanguage) {
   const trimmed=text.trim();
   const money=englishMoney(trimmed);
   if (money!==null) return money===trimmed?null:text.replace(trimmed,()=>money);
+  // "1,600" ya viene en formato inglés: como decimal en español quedaría 1.600.
+  if (/^[+\-−]?[1-9]\d{0,2}(?:,\d{3})+$/.test(trimmed)) return null;
   if (!/^[+\-−]?[\d.]*\d,\d+\s?(%|pp|x|p\.p\.)?$/.test(trimmed)) return null;
   return text.replace(trimmed,trimmed.replace(/\./g,'§').replace(',','.').replace(/§/g,',').replace('p.p.','pp'));
 }

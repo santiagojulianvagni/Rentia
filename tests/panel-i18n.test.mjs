@@ -83,7 +83,7 @@ test('en inglés los importes en formato argentino pasan a "ARS 110,000"',()=>{
   ];
   for(const [es,en] of cases)assert.equal(translateText(dictionary.en,es),en);
   // Lo que ya está en inglés, los nombres de los productos y los números sueltos (un código) no se tocan.
-  for(const text of ['ARS 79,000','USD 1,234.50','$1,200','Gift Card $ 10.000','79.000'])assert.equal(translateText(dictionary.en,text),null,text);
+  for(const text of ['1,600','-12,345','1,234,567','ARS 79,000','USD 1,234.50','$1,200','Gift Card $ 10.000','79.000'])assert.equal(translateText(dictionary.en,text),null,text);
   // En portugués el formato es el mismo que en español.
   assert.equal(translateText(dictionary.pt,'$ 110.000'),null);
 });
