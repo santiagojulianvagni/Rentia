@@ -1794,7 +1794,7 @@ export async function deleteDirectSale(userId:string,externalOrderId:string) {
 // cliente, para confirmar desde la tienda qué anuncio trajo cada venta.
 export async function getOrdersWithLandingUtm(userId:string,sinceDay:string,untilDay:string) {
   const next=new Date(`${untilDay}T12:00:00Z`);next.setUTCDate(next.getUTCDate()+1);
-  const rows=await database().prepare("SELECT landing_utm,total FROM orders WHERE user_id=? AND provider='tiendanube' AND payment_status='paid' AND status!='cancelled' AND source_created_at>=? AND source_created_at<? AND landing_utm IS NOT NULL").bind(userId,argentinaDayStart(sinceDay),argentinaDayStart(next.toISOString().slice(0,10))).all<{landing_utm:string;total:number}>();
+  const rows=await database().prepare("SELECT landing_utm,total FROM orders WHERE user_id=? AND provider='tiendanube' AND payment_status='paid' AND status!='cancelled' AND source_created_at>=? AND source_created_at<? AND landing_utm<>''").bind(userId,argentinaDayStart(sinceDay),argentinaDayStart(next.toISOString().slice(0,10))).all<{landing_utm:string;total:number}>();
   return rows.results.map(row=>({utm:row.landing_utm,total:Number(row.total||0)}));
 }
 

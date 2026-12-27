@@ -1,7 +1,7 @@
 import {orderLocations,tiendanubeLocations,tiendanubePlaces} from './stock-places';
 import {placedLocations,saveStockLocations} from '../db/stock-places';
 import { env } from './env';
-import { archiveProduct, claimSourceCommissionCheck, claimWebhookEvent, countOrdersAwaitingSourceCommission, getKnownPaymentDetails, recordSourceCommissionMiss, disconnectIntegrationByStore, finishReconciliationRun, getIntegrationCredentials, getIntegrationUser, getOrderForCommissionLookup, getOrdersAwaitingSourceCommission, getRetryableWebhookEvents, getSyncStatus, getVariantStoreCosts, markSyncCompleted, markSyncFailed, markSyncStarted, markWebhookEventFailed, markWebhookEventProcessed, markWebhookFailed, markWebhookProcessed, markWebhooksRegistered, registerWebhookEvent, resetSourceCommissionChecks, saveSourceCommission, saveTiendanubePlan, startReconciliationRun, SyncedOrder, SyncedProduct, upsertOrders, upsertProducts } from '../db/database';
+import { archiveProduct, claimSourceCommissionCheck, claimWebhookEvent, countOrdersAwaitingSourceCommission, getKnownPaymentDetails, recordSourceCommissionMiss, disconnectIntegrationByStore, finishReconciliationRun, getIntegrationCredentials, getIntegrationUser, getOrderForCommissionLookup, getOrdersAwaitingSourceCommission, getRetryableWebhookEvents, getSyncStatus, getVariantStoreCosts, markSyncCompleted, markSyncFailed, markSyncStarted, markWebhookEventFailed, markWebhookEventProcessed, markWebhookFailed, markWebhookProcessed, markWebhooksRegistered, registerWebhookEvent, resetSourceCommissionChecks, saveSourceCommission, saveTiendanubePlan, startReconciliationRun, type SyncedOrder, type SyncedProduct, upsertOrders, upsertProducts } from '../db/database';
 import { decryptToken } from './token-crypto';
 import { merchantShippingCost } from './tiendanube-shipping';
 import { tiendanubeCategories, tiendanubeOrderExtras } from './order-customer';
@@ -10,6 +10,8 @@ import { purgeOldCartContacts, upsertAbandonedCarts } from '../db/database';
 import { encryptToken } from './token-crypto';
 import { merchantCommissionCost } from './tiendanube-commissions';
 import { tiendanubeFetch, tiendanubeRetryDelay } from './tiendanube-http';
+import { countPendingOrigins, markOriginsChecked, newestPendingOrigin, saveOrderOrigins } from '../db/customer-origin';
+import { landingUtm } from './order-customer';
 import { TIENDANUBE_LOGIN_URL, tiendanubeAppsAdminLink } from './tiendanube-admin';
 import {claimImportJob,checkpointImportJob,releaseImportJob,markSyncPending,recoverableSkippedOrders,forgetSkippedOrder} from '../db/database';
 import {IMPORT_PAGE_SIZE,IMPORT_VERSION,advanceImportWindow,importOrdersPath,newImportProgress,parseImportProgress,splitImportWindow} from './ingestion-progress';
@@ -513,6 +515,36 @@ export async function reconcileTiendanube(userId:string,requestUrl:string,trigge
     await finishReconciliationRun(runId,'failed',{},message);
     throw error;
   }
+}
+
+// Valor por origen: busca por dónde llegaron las compras que Rentia leyó antes de guardar las UTM. Va de la
+// más nueva a la más vieja, de a 15 días, y solo guarda ese dato: no reimporta ni cambia las ventas.
+export async function completeTiendanubeOrigins(userId:string,budgetMs=20_000) {
+  const integration=await getIntegrationCredentials(userId,'tiendanube'),config=runtime();
+  if(!integration||!config.TOKEN_ENCRYPTION_KEY)throw new Error('tiendanube_not_connected');
+  const token=await decryptToken(integration.encrypted_access_token,integration.token_iv,config.TOKEN_ENCRYPTION_KEY);
+  const deadline=Date.now()+budgetMs;
+  let found=0,days=15;
+  for(;;) {
+    const newest=await newestPendingOrigin(userId);
+    if(!newest||Date.now()>=deadline)break;
+    const end=Date.parse(newest),since=new Date(end-days*86_400_000).toISOString();
+    if(!Number.isFinite(end))break;
+    try {
+      for(let page=1;;page++) {
+        const query=new URLSearchParams({created_at_min:since,created_at_max:new Date(end+1000).toISOString(),page:String(page),per_page:String(IMPORT_PAGE_SIZE)});
+        const orders=await fetchImportPage(integration.external_store_id,token,`orders?${query}`);
+        // Si Tiendanube no informa la página de entrada, no se sabe: no es lo mismo que "sin UTM".
+        found+=await saveOrderOrigins(userId,orders.filter(order=>order.landing_url!==undefined).map(order=>({id:text(order.id),utm:landingUtm(text(order.landing_url))||''})));
+        if(orders.length<IMPORT_PAGE_SIZE)break;
+      }
+    } catch(error) {
+      if(!(error instanceof CollectionWindowTooLarge)||days===1)throw error;
+      days=1;continue;
+    }
+    await markOriginsChecked(userId,since,newest);
+  }
+  return {found,left:await countPendingOrigins(userId)};
 }
 
 export async function syncTiendanube(userId:string,automatic=false) {

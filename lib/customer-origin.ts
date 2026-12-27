@@ -61,13 +61,15 @@ export type OriginInput={provider:string;storefront:string|null;landingUtm:strin
 // 1. Mercado Libre (o una venta de Mercado Libre que entró por Tiendanube) → Mercado Libre.
 // 2. Venta directa de Rentia, punto de venta, borrador o formulario → Local y ventas a mano.
 // 3. Con UTM: la elección de la tienda para esa utm_source; si no, por la fuente y el medio.
-// 4. Sin UTM: "Llegaron sin UTM" si la venta se leyó cuando Rentia ya guardaba UTM; si no, sin dato.
+// 4. Sin UTM: "Llegaron sin UTM" si la venta se leyó cuando Rentia ya guardaba UTM o si se volvió a
+//    consultar y no tenía (landingUtm vacío, no null); si no, sin dato.
 export function classifyOrigin(order:OriginInput,options:{sourceMap?:SourceMap;captureSince?:string}={}):{key:OriginKey;source:string|null} {
   const provider=String(order.provider||'').toLowerCase(),storefront=String(order.storefront||'').toLowerCase();
   if(provider==='mercadolibre'||storefront==='meli')return {key:'mercadolibre',source:null};
   if(provider.startsWith('directa_')||['pos','form','shopify_draft_order'].includes(storefront))return {key:'manual',source:null};
   const utm=String(order.landingUtm||'').trim();
   if(!utm){
+    if(order.landingUtm==='')return {key:'untagged',source:null};
     const capture=Date.parse(options.captureSince||UTM_CAPTURE_SINCE),synced=order.syncedAt?Date.parse(order.syncedAt):NaN;
     return {key:!Number.isNaN(synced)&&synced>=capture?'untagged':'unknown',source:null};
   }

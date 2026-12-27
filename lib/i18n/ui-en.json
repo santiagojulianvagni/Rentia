@@ -8245,4 +8245,11 @@
 "Meta no nos dejó cambiar esta campaña y quedó como estaba. Puede ser por tu rol en la cuenta publicitaria o porque Meta tiene frenada la cuenta.":"Meta didn't let us change this campaign and it stayed as it was. It may be your role in the ad account, or that Meta has the account on hold.",
 "Respuesta de Meta:":"Meta's response:",
 "Código {0}":"Code {0}",
-"No llegamos a guardar lo que aceptaste en Meta: pasó demasiado tiempo o se abrió en otro navegador. Volvé a empezar desde Rentia.":"We couldn't save what you accepted in Meta: too much time passed or it was opened in another browser. Start again from Rentia."}
+"No llegamos a guardar lo que aceptaste en Meta: pasó demasiado tiempo o se abrió en otro navegador. Volvé a empezar desde Rentia.":"We couldn't save what you accepted in Meta: too much time passed or it was opened in another browser. Start again from Rentia.",
+"Buscar el origen de las ventas anteriores":"Find the origin of earlier sales",
+"Buscando… faltan {0}":"Searching… {0} left",
+"Le preguntamos a Tiendanube por dónde llegó cada compra. Tus ventas, costos y ganancia no cambian.":"We ask Tiendanube how each purchase arrived. Your sales, costs and profit don't change.",
+"Listo: revisamos tus ventas anteriores y ninguna había llegado con UTM.":"Done: we checked your earlier sales and none had arrived with UTMs.",
+"Listo: encontramos el origen de 1 venta anterior.":"Done: we found the origin of 1 earlier sale.",
+"Listo: encontramos el origen de {0} ventas anteriores.":"Done: we found the origin of {0} earlier sales.",
+"No pudimos terminar de buscar en Tiendanube. Lo que encontramos quedó guardado: probá de nuevo en un rato.":"We couldn't finish searching in Tiendanube. What we found was saved: try again in a while."}

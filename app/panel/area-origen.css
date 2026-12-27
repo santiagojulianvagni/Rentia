@@ -17,6 +17,8 @@
 .p-root .p-org-facts{display:grid;gap:6px;margin-top:12px}
 .p-root .p-org-facts p{margin:0;color:var(--muted);font-size:12.5px;line-height:1.5}
 .p-root .p-org-facts b{color:var(--text)}
+.p-root .p-org-complete{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin:4px 0}
+.p-root .p-org-complete span{color:var(--muted);font-size:12.5px;line-height:1.5}
 .p-root .p-org-warn{padding:8px 10px;border:1px solid rgba(245,196,81,.35);border-radius:10px;background:rgba(245,196,81,.06)}
 .p-root .p-org-link{padding:0;border:0;background:none;color:var(--cyan);font:inherit;font-weight:700;text-decoration:underline;cursor:pointer}
 

@@ -1,5 +1,5 @@
-import { analyticsWindow, getAccount, getCostRules, getGoogleAdsData, getOrCreateSubscription, getSettings, getTiktokAdsData } from '../db/database';
-import { getOriginSettings, getPaidTotals, getPriorCustomerKeys, iterateOriginOrders } from '../db/customer-origin';
+import { analyticsWindow, getAccount, getCostRules, getGoogleAdsData, getIntegrationCredentials, getOrCreateSubscription, getSettings, getTiktokAdsData } from '../db/database';
+import { countPendingOrigins, getOriginSettings, getPaidTotals, getPriorCustomerKeys, iterateOriginOrders } from '../db/customer-origin';
 import { listManualAdSpend } from '../db/ad-spend';
 import { countedMetaAds } from './counted-ads';
 import { countPlatformAds } from '../lib/counted-ads';
@@ -52,13 +52,15 @@ export async function customerOriginPayload(userId:string,monthsOverride?:number
   const orders:OriginOrder[]=[];
   for await(const raw of iterateOriginOrders(userId,since,until)){
     const order=allocateOrderCosts(orderCosts(raw,cost,ruleList),paid.revenue,paid.orders,additionalTotal);
-    orders.push({provider:String(raw.provider),storefront:raw.storefront?String(raw.storefront):null,landingUtm:raw.landing_utm?String(raw.landing_utm):null,syncedAt:raw.synced_at?String(raw.synced_at):null,customerKey:raw.customer_key?String(raw.customer_key):null,createdAt:String(raw.source_created_at),total:Number(raw.total||0),profit:order.profit,costsMissing:!(Number(raw.item_count)>0&&Number(raw.missing_product_costs)===0)});
+    orders.push({provider:String(raw.provider),storefront:raw.storefront?String(raw.storefront):null,landingUtm:raw.landing_utm===null||raw.landing_utm===undefined?null:String(raw.landing_utm),syncedAt:raw.synced_at?String(raw.synced_at):null,customerKey:raw.customer_key?String(raw.customer_key):null,createdAt:String(raw.source_created_at),total:Number(raw.total||0),profit:order.profit,costsMissing:!(Number(raw.item_count)>0&&Number(raw.missing_product_costs)===0)});
   }
   const data=customerOrigins({orders,priorCustomers:prior,windowStart:since,now:until,sourceMap:settings.sourceMap});
   const storeCurrency=String(account?.currency||'ARS').toUpperCase();
   const spend=await adSpendBetween(userId,data.costSince,today,storeCurrency);
   const report=originReport(data,{meta:spend.meta.spend,google:spend.google.spend,tiktok:spend.tiktok.spend},{meta:spend.meta.connected,google:spend.google.connected,tiktok:spend.tiktok.connected});
-  return {settings:{windowMonths:settings.windowMonths,sourceMap:settings.sourceMap},months,historyFrom,storeCurrency,spend,...report};
+  // Ventas viejas a las que todavía se les puede buscar el origen (hace falta la tienda conectada).
+  const pendingOrigins=report.coverage.unknown&&await getIntegrationCredentials(userId,'tiendanube')?await countPendingOrigins(userId):0;
+  return {pendingOrigins,settings:{windowMonths:settings.windowMonths,sourceMap:settings.sourceMap},months,historyFrom,storeCurrency,spend,...report};
 }
 
 export type CustomerOriginPayload=Awaited<ReturnType<typeof customerOriginPayload>>;

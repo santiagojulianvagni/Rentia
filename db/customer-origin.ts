@@ -1,7 +1,7 @@
 import { database } from './client';
 import { ORDER_ANALYTICS_SELECT } from '../lib/commerce-queries';
 import type { AnalyticsOrder } from '../lib/order-calculations';
-import { DEFAULT_WINDOW_MONTHS, normalizeSourceMap, normalizeWindowMonths, type SourceMap } from '../lib/customer-origin';
+import { DEFAULT_WINDOW_MONTHS, normalizeSourceMap, normalizeWindowMonths, UTM_CAPTURE_SINCE, type SourceMap } from '../lib/customer-origin';
 
 // Valor por origen: lo que guarda la tienda (plazo y mapeo de utm_source, tabla customer_origin_settings)
 // y las ventas pagas con su origen y su costo (la misma consulta que usa el Dashboard para la ganancia).
@@ -52,4 +52,30 @@ export async function getPriorCustomerKeys(userId:string,before:string) {
 export async function getPaidTotals(userId:string,since:string,until:string) {
   const row=await database().prepare("SELECT COUNT(*) AS orders,COALESCE(SUM(total),0) AS revenue FROM orders WHERE user_id=? AND source_created_at>=? AND source_created_at<? AND payment_status='paid' AND status!='cancelled'").bind(userId,since,until).first<{orders:number;revenue:number}>();
   return {orders:Number(row?.orders||0),revenue:Number(row?.revenue||0)};
+}
+
+// Ventas pagas de Tiendanube que Rentia leyó antes de guardar las UTM y todavía no se volvieron a consultar.
+const PENDING_ORIGIN="user_id=? AND provider='tiendanube' AND payment_status='paid' AND status!='cancelled' AND landing_utm IS NULL AND landing_checked_at IS NULL AND (synced_at IS NULL OR synced_at<?) AND COALESCE(storefront,'') NOT IN ('meli','pos','form')";
+
+export async function countPendingOrigins(userId:string) {
+  const row=await database().prepare(`SELECT COUNT(*) AS total FROM orders WHERE ${PENDING_ORIGIN}`).bind(userId,UTM_CAPTURE_SINCE).first<{total:number}>();
+  return Number(row?.total||0);
+}
+
+export async function newestPendingOrigin(userId:string) {
+  const row=await database().prepare(`SELECT source_created_at FROM orders WHERE ${PENDING_ORIGIN} ORDER BY source_created_at DESC LIMIT 1`).bind(userId,UTM_CAPTURE_SINCE).first<{source_created_at:string}>();
+  return row?.source_created_at||null;
+}
+
+// Guarda solo el origen (utm '' = llegó sin UTM). No pisa uno que ya estaba ni toca otro dato de la venta.
+export async function saveOrderOrigins(userId:string,rows:Array<{id:string;utm:string}>,now=new Date()) {
+  if(!rows.length)return 0;
+  const saved=await database().prepare("UPDATE orders SET landing_utm=v.utm,landing_checked_at=? FROM jsonb_to_recordset(?::jsonb) AS v(id text,utm text) WHERE orders.user_id=? AND orders.provider='tiendanube' AND orders.external_order_id=v.id AND orders.landing_utm IS NULL RETURNING orders.landing_utm")
+    .bind(now.toISOString(),JSON.stringify(rows),userId).all<{landing_utm:string}>();
+  return saved.results.filter(row=>row.landing_utm).length;
+}
+
+// Las que Tiendanube no devolvió (por ejemplo, borradas) quedan sin dato y no se vuelven a pedir.
+export async function markOriginsChecked(userId:string,since:string,until:string,now=new Date()) {
+  await database().prepare(`UPDATE orders SET landing_checked_at=? WHERE ${PENDING_ORIGIN} AND source_created_at>=? AND source_created_at<=?`).bind(now.toISOString(),userId,UTM_CAPTURE_SINCE,since,until).run();
 }

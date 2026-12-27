@@ -111,3 +111,50 @@ test('the endpoint reads for the area and saves window and UTM sources only for 
     assert.equal((await post({windowMonths:3})).status,403);
   } finally {globalThis.__originUser=null;await db.close();}
 });
+
+test('completes the origin of old Tiendanube sales without touching anything else, and never asks twice',async()=>{
+  const db=await fixture(),realFetch=globalThis.fetch;
+  try {
+    process.env.TOKEN_ENCRYPTION_KEY=Buffer.alloc(32,5).toString('base64');
+    const {encryptToken}=await import('../lib/token-crypto.ts'),{saveIntegration}=await import('../db/database.ts'),{completeTiendanubeOrigins}=await import('../lib/tiendanube.ts');
+    const {countPendingOrigins}=await import('../db/customer-origin.ts');
+    const old='2026-11-01T00:00:00.000Z';
+    const add=(user,id,back,extra={})=>db.pg.query("INSERT INTO orders (user_id,provider,external_order_id,status,payment_status,total,source_created_at,synced_at,customer_key,landing_utm,storefront) VALUES ($1,'tiendanube',$2,'open',$3,1000,$4,$5,$2,$6,$7)",[user,id,extra.payment||'paid',`${day(back)}T15:00:00+0000`,old,extra.utm??null,extra.storefront||'store']);
+    // Viejas: con UTM, sin UTM, borrada en Tiendanube, sin el dato, con origen ya guardado, de Mercado Libre y sin pagar.
+    await add('s','c1',60);await add('s','c2',61);await add('s','c3',62);await add('s','c4',300);await add('s','c5',63,{utm:'utm_source=google'});await add('s','c6',64,{storefront:'meli'});await add('s','c7',65,{payment:'pending'});
+    await add('other','c1',60);
+    await assert.rejects(completeTiendanubeOrigins('s'),/tiendanube_not_connected/);
+    assert.equal((await customerOriginPayload('s')).pendingOrigins,0);
+    const secret=await encryptToken('synthetic',process.env.TOKEN_ENCRYPTION_KEY);
+    await saveIntegration({userId:'s',provider:'tiendanube',storeId:'77',encryptedToken:secret.encryptedToken,iv:secret.iv,scopes:''});
+    const before=await customerOriginPayload('s');
+    assert.equal(before.pendingOrigins,4);
+    const snapshot=async()=>(await db.pg.query("SELECT external_order_id,user_id,total,status,payment_status,synced_at,customer_key FROM orders ORDER BY user_id,external_order_id")).rows;
+    const sales=await snapshot(),items=(await db.pg.query('SELECT * FROM order_items ORDER BY external_line_id')).rows;
+    const remote=[{id:1,external:'c1',back:60,landing_url:'https://t.test/p?utm_source=ig&utm_medium=paid_social&email=x'},{external:'c2',back:61,landing_url:'https://t.test/'},{external:'c4',back:300},{external:'c5',back:63,landing_url:'https://t.test/?utm_source=otra'}];
+    let calls=0;
+    globalThis.fetch=async input=>{
+      const url=new URL(String(input));calls++;
+      assert.equal(url.pathname,'/v1/77/orders');
+      const min=Date.parse(url.searchParams.get('created_at_min')),max=Date.parse(url.searchParams.get('created_at_max'));
+      return Response.json(remote.filter(row=>{const time=Date.parse(at(row.back));return time>=min&&time<=max;}).map(row=>({id:row.external,...('landing_url' in row?{landing_url:row.landing_url}:{})})));
+    };
+    assert.deepEqual(await completeTiendanubeOrigins('s'),{found:1,left:0});
+    const utm=async(user,id)=>(await db.pg.query("SELECT landing_utm FROM orders WHERE user_id=$1 AND external_order_id=$2",[user,id])).rows[0].landing_utm;
+    assert.equal(await utm('s','c1'),'utm_source=ig&utm_medium=paid_social');
+    assert.equal(await utm('s','c2'),'');
+    assert.equal(await utm('s','c3'),null);assert.equal(await utm('s','c4'),null);
+    assert.equal(await utm('s','c5'),'utm_source=google');
+    assert.equal(await utm('other','c1'),null);
+    // Ni las ventas ni sus productos cambiaron.
+    assert.deepEqual(await snapshot(),sales);
+    assert.deepEqual((await db.pg.query('SELECT * FROM order_items ORDER BY external_line_id')).rows,items);
+    const after=await customerOriginPayload('s');
+    assert.equal(after.pendingOrigins,0);
+    assert.equal(after.coverage.unknown,before.coverage.unknown-2);
+    assert.equal(after.coverage.withUtm,before.coverage.withUtm+1);
+    // Otra vuelta no vuelve a pedir nada.
+    const done=calls;assert.deepEqual(await completeTiendanubeOrigins('s'),{found:0,left:0});assert.equal(calls,done);
+    assert.equal(await countPendingOrigins('other'),1);
+  } finally {globalThis.fetch=realFetch;await db.close();}
+});

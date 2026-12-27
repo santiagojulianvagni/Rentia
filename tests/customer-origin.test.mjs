@@ -43,6 +43,8 @@ test('classifies the origin of a sale by channel, UTM source and medium',()=>{
   assert.equal(key(web(null,'2026-11-01T00:00:00Z')),'unknown');
   assert.equal(key(web(null,null)),'unknown');
   assert.equal(key(web('', UTM_CAPTURE_SINCE)),'untagged');
+  // Se volvió a consultar y no tenía UTM: ya no falta el dato, aunque la venta sea vieja.
+  assert.equal(key(web('','2026-11-01T00:00:00Z')),'untagged');
 });
 
 // Ventas de prueba. A los "te deja" (ganancia) les ponemos números redondos para seguir la cuenta a mano.

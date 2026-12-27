@@ -8245,4 +8245,11 @@
 "Meta no nos dejó cambiar esta campaña y quedó como estaba. Puede ser por tu rol en la cuenta publicitaria o porque Meta tiene frenada la cuenta.":"A Meta não nos deixou alterar esta campanha e ela ficou como estava. Pode ser o seu papel na conta de anúncios ou porque a Meta bloqueou a conta.",
 "Respuesta de Meta:":"Resposta da Meta:",
 "Código {0}":"Código {0}",
-"No llegamos a guardar lo que aceptaste en Meta: pasó demasiado tiempo o se abrió en otro navegador. Volvé a empezar desde Rentia.":"Não conseguimos salvar o que você aceitou na Meta: passou tempo demais ou foi aberto em outro navegador. Comece de novo pela Rentia."}
+"No llegamos a guardar lo que aceptaste en Meta: pasó demasiado tiempo o se abrió en otro navegador. Volvé a empezar desde Rentia.":"Não conseguimos salvar o que você aceitou na Meta: passou tempo demais ou foi aberto em outro navegador. Comece de novo pela Rentia.",
+"Buscar el origen de las ventas anteriores":"Buscar a origem das vendas anteriores",
+"Buscando… faltan {0}":"Buscando… faltam {0}",
+"Le preguntamos a Tiendanube por dónde llegó cada compra. Tus ventas, costos y ganancia no cambian.":"Perguntamos à Tiendanube por onde chegou cada compra. Suas vendas, custos e lucro não mudam.",
+"Listo: revisamos tus ventas anteriores y ninguna había llegado con UTM.":"Pronto: revisamos suas vendas anteriores e nenhuma tinha chegado com UTM.",
+"Listo: encontramos el origen de 1 venta anterior.":"Pronto: encontramos a origem de 1 venda anterior.",
+"Listo: encontramos el origen de {0} ventas anteriores.":"Pronto: encontramos a origem de {0} vendas anteriores.",
+"No pudimos terminar de buscar en Tiendanube. Lo que encontramos quedó guardado: probá de nuevo en un rato.":"Não conseguimos terminar de buscar na Tiendanube. O que encontramos ficou salvo: tente de novo daqui a pouco."}

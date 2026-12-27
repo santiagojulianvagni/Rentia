@@ -114,6 +114,8 @@ export default function CustomerOrigin({money,canManage,onNavigate}:{money:(valu
   const [saving,setSaving]=useState(false);
   const [message,setMessage]=useState<string|null>(null);
   const [reload,setReload]=useState(0);
+  const [completing,setCompleting]=useState<number|null>(null);
+  const [completed,setCompleted]=useState<string|null>(null);
   useEffect(()=>{
     let cancelled=false;
     void Promise.resolve().then(()=>{if(!cancelled)setError(false);});
@@ -137,6 +139,24 @@ export default function CustomerOrigin({money,canManage,onNavigate}:{money:(valu
       setReload(value=>value+1);
     } catch {setMessage('No pudimos guardar. Probá de nuevo en un momento.');}
     finally {setSaving(false);}
+  };
+  // Busca en Tiendanube el origen de las ventas viejas, de a tandas, hasta que no queda ninguna.
+  const complete=async()=>{
+    if(completing!==null||!data)return;
+    let left=data.pendingOrigins,found=0;
+    setCompleting(left);setCompleted(null);
+    try {
+      while(left>0){
+        const response=await fetch('/api/insights/origin/complete',{method:'POST'});
+        if(!response.ok)throw new Error();
+        const result=await response.json() as {found:number;left:number};
+        found+=result.found;
+        if(result.left>=left)throw new Error();
+        left=result.left;setCompleting(left);
+      }
+      setCompleted(found===0?'Listo: revisamos tus ventas anteriores y ninguna había llegado con UTM.':found===1?'Listo: encontramos el origen de 1 venta anterior.':`Listo: encontramos el origen de ${found.toLocaleString('es-AR')} ventas anteriores.`);
+    } catch {setCompleted('No pudimos terminar de buscar en Tiendanube. Lo que encontramos quedó guardado: probá de nuevo en un rato.');}
+    setCompleting(null);setReload(value=>value+1);
   };
   const chooseWindow=(value:number)=>{
     if(canManage){setMonths(null);void save({windowMonths:value});}
@@ -173,6 +193,11 @@ export default function CustomerOrigin({money,canManage,onNavigate}:{money:(valu
         </>}
         <div className={`${S}facts`}>
           {cov.unknown>0&&<p><b>Sin dato de origen:</b> ventas que Rentia leyó antes del 30 de noviembre de 2026, cuando empezó a guardar las UTM. Esos clientes no entran en las tarjetas.</p>}
+          {canManage&&data.pendingOrigins>0&&<div className={`${S}complete`}>
+            <button type="button" className="p-btn p-small" disabled={completing!==null} onClick={()=>void complete()}>{completing!==null?`Buscando… faltan ${completing.toLocaleString('es-AR')}`:'Buscar el origen de las ventas anteriores'}</button>
+            <span>Le preguntamos a Tiendanube por dónde llegó cada compra. Tus ventas, costos y ganancia no cambian.</span>
+          </div>}
+          {completed&&<p role="status"><b>{completed}</b></p>}
           {cov.untagged>0&&<p><b>Llegaron sin UTM:</b> la tienda no nos dice si vinieron de Google sin pagar, de Instagram, recomendados o de un anuncio sin UTM. <button type="button" className={S+'link'} onClick={()=>onNavigate?.('publicidad')}>Poné UTM en tus anuncios</button> para separarlos.</p>}
           {cov.anonymous>0&&<p><b>{cov.anonymous.toLocaleString('es-AR')} ventas sin cliente identificado</b> (Mercado Libre o el local): no sabemos si son clientes nuevos ni si vuelven.</p>}
           {cov.costsMissing>0&&<p className={S+'warn'}><b>{cov.costsMissing.toLocaleString('es-AR')} ventas de estos clientes no tienen el costo de algún producto:</b> lo que te dejan puede ser menos. <button type="button" className={S+'link'} onClick={()=>onNavigate?.('costos')}>Completar costos</button></p>}
