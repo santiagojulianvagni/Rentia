@@ -17,6 +17,8 @@ const SAMPLES:Record<string,(name:string)=>templates.Email>={
   price_increase:name=>templates.priceIncreaseEmail({ownerName:name,storeName:'Tu tienda',planName:'Growth',previous:56000,next:63000,rate:1650}),
   weekly_summary:name=>templates.weeklySummaryEmail({ownerName:name,storeName:'Tu tienda',from:'2026-11-02',to:'2026-11-08',current:{revenue:1850000,profit:412000,margin:22.3,orders:46,aov:40217,adSpend:210000},previous:{revenue:1520000,profit:365000,margin:24,orders:39,aov:38974,adSpend:180000}}),
   customer_data_request:name=>templates.customerDataRequestEmail({ownerName:name,storeName:'Tu tienda',requestId:'456',orders:3,carts:1,cartContacts:1}),
+  withdrawal_resolved:name=>templates.withdrawalResolvedEmail({ownerName:name,storeName:'Tu tienda',code:'ARR-PRUEBA23',refund:{amount:24825,currency:'ARS',done:true}}),
+  refund_done:name=>templates.refundDoneEmail({ownerName:name,storeName:'Tu tienda',amount:180000,currency:'ARS',provider:'mercadopago',manual:false}),
   withdrawal:()=>templates.withdrawalReceivedEmail({code:'ARR-PRUEBA23'}),
 };
 

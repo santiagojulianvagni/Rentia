@@ -119,6 +119,20 @@ export async function listOpenBillingRefunds() {
   return rows.results.map(row=>({...refundRow(row)!,email:row.email??null,store_name:row.store_name??null}));
 }
 
+// Historial de la administración: devoluciones cerradas y pedidos de arrepentimiento que terminaron sin
+// devolución (no había cobro para devolver, o se cerraron sin cambios), del más nuevo al más viejo.
+export type RefundHistoryRow={key:string;reason:'annual_cancel'|'withdrawal';status:'done'|'manual'|'cancelled'|'no_refund'|'closed';code:string|null;store_name:string|null;email:string|null;provider:string|null;amount:number|null;currency:string|null;resolved_at:string;resolved_by:string|null};
+export async function listRefundHistory(limit=100):Promise<RefundHistoryRow[]> {
+  const [refunds,withdrawals]=await Promise.all([
+    database().prepare('SELECT r.id,r.reason,r.status,r.provider,r.refund_amount,r.currency,r.resolved_at,r.resolved_by,a.email,a.store_name,w.code,w.email AS request_email,w.store AS request_store FROM billing_refunds r LEFT JOIN accounts a ON a.user_id=r.user_id LEFT JOIN withdrawal_requests w ON w.id=r.withdrawal_id WHERE r.resolved_at IS NOT NULL ORDER BY r.resolved_at DESC LIMIT ?').bind(limit).all<{id:number;reason:string;status:string;provider:string;refund_amount:number|string;currency:string;resolved_at:string;resolved_by:string|null;email:string|null;store_name:string|null;code:string|null;request_email:string|null;request_store:string|null}>(),
+    database().prepare('SELECT w.id,w.code,w.name,w.email,w.store,w.status,w.resolved_at,a.store_name FROM withdrawal_requests w LEFT JOIN accounts a ON a.user_id=w.user_id WHERE w.resolved_at IS NOT NULL AND NOT EXISTS (SELECT 1 FROM billing_refunds r WHERE r.withdrawal_id=w.id) ORDER BY w.resolved_at DESC LIMIT ?').bind(limit).all<{id:number;code:string;name:string;email:string;store:string|null;status:string;resolved_at:string;store_name:string|null}>(),
+  ]);
+  return [
+    ...refunds.results.map(row=>({key:`r${row.id}`,reason:row.reason as RefundHistoryRow['reason'],status:row.status as RefundHistoryRow['status'],code:row.code??null,store_name:row.store_name??row.request_store??null,email:row.email??row.request_email??null,provider:row.provider,amount:Number(row.refund_amount),currency:row.currency,resolved_at:row.resolved_at,resolved_by:row.resolved_by??null})),
+    ...withdrawals.results.map(row=>({key:`w${row.id}`,reason:'withdrawal' as const,status:row.status==='closed'?'closed' as const:'no_refund' as const,code:row.code,store_name:row.store_name??row.store??null,email:row.email,provider:null,amount:null,currency:null,resolved_at:row.resolved_at,resolved_by:null})),
+  ].sort((a,b)=>b.resolved_at.localeCompare(a.resolved_at)).slice(0,limit);
+}
+
 // Cierra una devolución: hecha por Mercado Pago (done), a mano (manual) o anota el error (failed, sigue abierta).
 export async function resolveBillingRefund(id:number,input:{status:'done'|'manual'|'failed';error?:string|null;actor?:string|null}) {
   const now=new Date().toISOString();

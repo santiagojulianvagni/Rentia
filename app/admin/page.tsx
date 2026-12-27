@@ -1,17 +1,18 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { RefundsSection } from './refunds';
+import { RefundsSection, type BillingData } from './refunds';
 
 // Panel interno de Rentia: tiendas, planes sin cargo y lugares de equipo. La API solo responde a los dueños.
-type Row={user_id:string;email:string;owner_name:string|null;store_name:string|null;created_at:string;plan_id:string|null;status:string|null;provider:string|null;trial_ends_at:string|null;current_period_end:string|null;organization_id:string|null;channels:string|null;team_limit:number|null};
-type Filter='all'|'trial'|'paying'|'complimentary'|'free'|'problem';
+type Row={user_id:string;email:string;owner_name:string|null;store_name:string|null;created_at:string;plan_id:string|null;status:string|null;provider:string|null;trial_ends_at:string|null;current_period_end:string|null;cancel_at_period_end:boolean;is_test:boolean;organization_id:string|null;channels:string|null;team_limit:number|null};
+type Filter='all'|'trial'|'ended'|'paying'|'canceled'|'complimentary'|'free'|'problem';
+type Tab='tiendas'|'devoluciones'|'mails';
 type Tone='teal'|'green'|'amber'|'red'|'gray';
 
 const PLAN_NAMES:Record<string,string>={free:'Gratis',starter:'Starter',growth:'Growth',pro:'Pro',scale:'Scale',enterprise:'Enterprise'};
 const GRANTABLE=['starter','growth','pro','scale','enterprise'] as const;
-const CHANNELS:Record<string,[string,string]>={tiendanube:['Tiendanube','#4f8cff'],mercadolibre:['Mercado Libre','#ffd23f'],mercadolibre_ads:['Mercado Ads','#ffd23f'],meta:['Meta Ads','#ff6fae'],mercadopago:['Mercado Pago','#5fb7ff']};
-const TEST_EMAILS=[['welcome','Bienvenida'],['trial_ending','Prueba por terminar'],['trial_ended','Prueba terminada'],['subscription_active','Plan activado'],['payment_failed','Cobro rechazado'],['subscription_canceled','Baja confirmada'],['plan_expired','Pasó a Gratis'],['price_increase','Aumento por dólar'],['weekly_summary','Resumen semanal'],['customer_data_request','Pedido de datos'],['withdrawal','Arrepentimiento']] as const;
+const CHANNELS:Record<string,[string,string]>={tiendanube:['Tiendanube','#4f8cff'],mercadolibre:['Mercado Libre','#ffd23f'],mercadolibre_ads:['Mercado Ads','#ffd23f'],meta:['Meta Ads','#ff6fae'],mercadopago:['Mercado Pago','#5fb7ff'],shopify:['Shopify','#95bf47'],google_ads:['Google Ads','#fbbc04'],tiktok:['TikTok Ads','#25f4ee']};
+const TEST_EMAILS=[['welcome','Bienvenida'],['trial_ending','Prueba por terminar'],['trial_ended','Prueba terminada'],['subscription_active','Plan activado'],['payment_failed','Cobro rechazado'],['subscription_canceled','Baja confirmada'],['plan_expired','Pasó a Gratis'],['price_increase','Aumento por dólar'],['weekly_summary','Resumen semanal'],['customer_data_request','Pedido de datos'],['withdrawal','Arrepentimiento recibido'],['withdrawal_resolved','Arrepentimiento resuelto'],['refund_done','Devolución hecha']] as const;
 
 const DAY=24*60*60*1000;
 const planName=(id:string|null)=>PLAN_NAMES[id||'free']||(id||'free');
@@ -28,8 +29,8 @@ function ago(iso:string) {
 
 function kind(row:Row):Filter {
   if (row.provider==='complimentary') return 'complimentary';
-  if (row.status==='trialing') return 'trial';
-  if (row.status==='active') return 'paying';
+  if (row.status==='trialing') { const left=daysUntil(row.trial_ends_at); return left!==null&&left<=0?'ended':'trial'; }
+  if (row.status==='active') return row.cancel_at_period_end?'canceled':'paying';
   if (row.status==='past_due') return 'problem';
   return 'free';
 }
@@ -42,16 +43,17 @@ function situation(row:Row):{label:string;detail:string;tone:Tone} {
     case 'trial': {
       const left=daysUntil(row.trial_ends_at);
       if (left===null) return {label:'Prueba gratis',detail:'Sin fecha de fin',tone:'amber'};
-      if (left<=0) return {label:'Prueba gratis · terminó',detail:`Terminó el ${date(row.trial_ends_at)}`,tone:'red'};
       return {label:`Prueba gratis · ${left===1?'vence mañana':`vence en ${left} días`}`,detail:`Hasta el ${date(row.trial_ends_at)}`,tone:left<=3?'amber':'gray'};
     }
+    case 'ended': return {label:'Prueba vencida',detail:`Terminó el ${date(row.trial_ends_at)} y no eligió un plan`,tone:'gray'};
+    case 'canceled': return {label:`${plan} · se dio de baja`,detail:row.current_period_end?`Tiene acceso hasta el ${date(row.current_period_end)}`:'Tiene acceso hasta el final del período pagado',tone:'amber'};
     case 'paying': return {label:`${plan} · pagando`,detail:row.current_period_end?`Se renueva el ${date(row.current_period_end)}`:'Suscripción activa',tone:'green'};
-    case 'problem': return {label:`${plan} · cobro rechazado`,detail:'Mercado Pago no pudo cobrar',tone:'red'};
+    case 'problem': return {label:`${plan} · cobro rechazado`,detail:`${row.provider==='shopify'?'Shopify':'Mercado Pago'} no pudo cobrar`,tone:'red'};
     default: return {label:row.status==='canceled'?'Canceló · Gratis':'Gratis',detail:row.status==='canceled'?'Dio de baja su plan':'Sin plan pago',tone:'gray'};
   }
 }
 
-const FILTERS:[Filter,string][]=[['all','Todas'],['trial','En prueba'],['paying','Pagando'],['complimentary','Sin cargo'],['free','Gratis'],['problem','Cobro rechazado']];
+const FILTERS:[Filter,string][]=[['all','Todas'],['trial','En prueba'],['paying','Pagando'],['canceled','Se dieron de baja'],['complimentary','Sin cargo'],['free','Gratis'],['ended','Prueba vencida'],['problem','Cobro rechazado']];
 
 const css=`
 .own{min-height:100vh;background:#07111c;color:#e8f0f6;font:15px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;padding:36px 16px 60px}
@@ -59,7 +61,7 @@ const css=`
 .own-box{max-width:1100px;margin:0 auto}
 .own h1{margin:0;font-size:28px;letter-spacing:-.02em}
 .own-sub{margin:4px 0 24px;color:#9bb0c3}
-.own-stats{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:24px}
+.own-stats{display:grid;grid-template-columns:repeat(5,1fr);gap:12px;margin-bottom:24px}
 .own-stat{padding:16px 18px;border:1px solid #1b3346;border-radius:16px;background:#0b1826}
 .own-stat b{display:block;font-size:30px;line-height:1.1;letter-spacing:-.02em}
 .own-stat span{color:#9bb0c3;font-size:13px}
@@ -93,8 +95,26 @@ const css=`
 .own-btn.danger{color:#ff9d90;border-color:#5a2a2a;background:transparent}
 .own-empty{padding:28px 18px;color:#9bb0c3;text-align:center}
 .own-alert{margin:0 0 14px;padding:12px 14px;border-radius:12px;background:#3a1616;color:#ffc2b8}
-.own-tools{margin-top:36px}
-.own-tools h2{font-size:15px;margin:0 0 10px;color:#c4d3df}
+.own-alert.ok{background:#0f3532;color:#9ff3e9}
+.own-tabs{display:flex;gap:4px;margin:0 0 22px;border-bottom:1px solid #1b3346;overflow-x:auto}
+.own-tab{padding:10px 16px;border:0;border-bottom:2px solid transparent;margin-bottom:-1px;background:transparent;color:#9bb0c3;font:inherit;font-weight:600;white-space:nowrap;cursor:pointer}
+.own-tab:hover{color:#e8f0f6}
+.own-tab.on{color:#e8f0f6;border-bottom-color:#21d4c2}
+.own-tab i{margin-left:7px;padding:1px 7px;border-radius:99px;background:#ff8f80;color:#2a0d0d;font-style:normal;font-size:12px}
+.own-todo{display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin:0 0 20px;padding:13px 18px;border:1px solid #5a4a1a;border-radius:16px;background:#17170f;color:#ffd23f}
+.own-hidden{margin:12px 4px 0;color:#9bb0c3;font-size:13px}
+.own-link{padding:0;border:0;background:transparent;color:#7fe9dd;font:inherit;text-decoration:underline;cursor:pointer}
+.own-test{margin-left:8px;padding:2px 8px;border-radius:99px;background:#15222f;color:#a9bccb;font-size:11px;font-weight:600;vertical-align:1px}
+.own-h2{font-size:15px;margin:0 0 10px;color:#c4d3df}
+.own-tools{margin-top:32px}
+.own-row.own-refund,.own-row.own-past{cursor:default}
+.own-row.own-refund:hover,.own-row.own-past:hover{background:transparent}
+.own-row.own-refund{grid-template-columns:minmax(0,1.3fr) minmax(0,1.5fr) 215px}
+.own-row.own-refund .own-inline{flex-direction:column;align-items:stretch}
+.own-row.own-past{grid-template-columns:minmax(0,1.8fr) minmax(0,1fr) 110px 200px}
+.own-past .own-when small{display:block;color:#8ea6b8;font-size:12px}
+.own-past .own-tag{justify-self:end}
+.own-amount{white-space:nowrap;text-align:right}
 .own-card{display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:16px 18px;border:1px solid #1b3346;border-radius:16px;background:#0b1826}
 .own-card p{margin:0 0 4px;flex:1 1 100%;color:#9bb0c3;font-size:13px}
 .own-shade{position:fixed;inset:0;background:rgba(2,8,14,.6);z-index:20;animation:adFade .15s ease}
@@ -122,6 +142,10 @@ const css=`
   .own-row.head{display:none}
   .own-sit{grid-column:1/-1;order:3}
   .own-when{display:none}
+  .own-row.own-refund{grid-template-columns:minmax(0,1fr)}
+  .own-row.own-refund .own-sit{grid-column:auto;order:0}
+  .own-row.own-past{grid-template-columns:minmax(0,1fr) auto}
+  .own-past .own-when{display:block}
 }
 `;
 
@@ -139,22 +163,53 @@ export default function AdminPage() {
   const [memberCap,setMemberCap]=useState(5);
   const [testKind,setTestKind]=useState('trial_ending');
   const [testState,setTestState]=useState('');
+  const [tab,setTab]=useState<Tab>('tiendas');
+  const [billing,setBilling]=useState<BillingData|null>(null);
+  const [showTests,setShowTests]=useState(false);
+  // Los números de arriba son de todas las tiendas, aunque haya una búsqueda.
+  const [everyone,setEveryone]=useState<Row[]|null>(null);
 
   const load=useCallback(async(q:string)=>{
     const response=await fetch(`/api/admin/accounts?q=${encodeURIComponent(q)}`,{cache:'no-store'});
     if (response.status===403) { setForbidden(true); setRows([]); return; }
     const data=await response.json().catch(()=>({})) as {accounts?:Row[];clerkMemberCap?:number};
     setRows(data.accounts||[]);
+    if (!q) setEveryone(data.accounts||[]);
     if (data.clerkMemberCap) setMemberCap(data.clerkMemberCap);
   },[]);
   useEffect(()=>{ const timer=window.setTimeout(()=>void load(query),300); return ()=>window.clearTimeout(timer); },[query,load]);
 
+  const loadBilling=useCallback(async()=>{
+    const response=await fetch('/api/admin/billing',{cache:'no-store'});
+    if (!response.ok) { if (response.status!==403) setBilling({refunds:[],withdrawals:[],history:[]}); return; }
+    const data=await response.json().catch(()=>({})) as Partial<BillingData>;
+    setBilling({refunds:data.refunds||[],withdrawals:data.withdrawals||[],history:data.history||[]});
+  },[]);
+  useEffect(()=>{ const timer=window.setTimeout(()=>void loadBilling(),0); return ()=>window.clearTimeout(timer); },[loadBilling]);
+
+  // El mail interno lleva a /admin#devoluciones.
+  useEffect(()=>{
+    const read=()=>{ const hash=window.location.hash.slice(1); setTab(hash==='devoluciones'||hash==='mails'?hash:'tiendas'); };
+    const timer=window.setTimeout(read,0);
+    window.addEventListener('hashchange',read);
+    return ()=>{ window.clearTimeout(timer); window.removeEventListener('hashchange',read); };
+  },[]);
+  function goTo(next:Tab) { setTab(next);window.history.replaceState(null,'',next==='tiendas'?'/admin':`/admin#${next}`); }
+
+  // Buscando, las cuentas de prueba también aparecen.
+  const listed=useMemo(()=>(rows||[]).filter(row=>showTests||query.trim()!==''||!row.is_test),[rows,showTests,query]);
+  const hiddenTests=(rows||[]).length-listed.length;
+  const totals=useMemo(()=>{
+    const real=(everyone||[]).filter(row=>!row.is_test);
+    const of=(wanted:Filter)=>real.filter(row=>kind(row)===wanted).length;
+    return {all:real.length,trial:of('trial'),paying:of('paying'),canceled:of('canceled'),complimentary:of('complimentary')};
+  },[everyone]);
   const counts=useMemo(()=>{
-    const result:Record<Filter,number>={all:0,trial:0,paying:0,complimentary:0,free:0,problem:0};
-    for (const row of rows||[]) { result.all++; result[kind(row)]++; }
+    const result:Record<Filter,number>={all:0,trial:0,ended:0,paying:0,canceled:0,complimentary:0,free:0,problem:0};
+    for (const row of listed) { result.all++; result[kind(row)]++; }
     return result;
-  },[rows]);
-  const visible=useMemo(()=>(rows||[]).filter(row=>filter==='all'||kind(row)===filter),[rows,filter]);
+  },[listed]);
+  const visible=useMemo(()=>listed.filter(row=>filter==='all'||kind(row)===filter),[listed,filter]);
   const open=rows?.find(row=>row.user_id===openId)||null;
 
   function openStore(row:Row) {
@@ -200,6 +255,13 @@ export default function AdminPage() {
     setSaved(value===null?'Listo: quedó sin lugares definidos.':`Listo: ${value} ${value===1?'persona':'personas'} pueden entrar a la tienda.`);
     void load(query);
   }
+  async function markTest(row:Row,test:boolean) {
+    const result=await post({userId:row.user_id,action:'test',test});
+    if (!result.ok) { setError('No se pudo guardar. Probá de nuevo.'); return; }
+    setSaved(test?'Listo: es una cuenta de prueba y ya no cuenta en los números.':'Listo: vuelve a contar como cliente.');
+    void load(query);
+    if (query) void load('');
+  }
   async function sendTest() {
     setTestState('Enviando…');
     const response=await fetch('/api/admin/test-email',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({kind:testKind})});
@@ -209,13 +271,22 @@ export default function AdminPage() {
 
   if (forbidden) return <main className="own"><style>{css}</style><div className="own-box"><h1>Administración</h1><p className="own-sub">No tenés acceso a esta página. Entrá a Rentia con el email de un dueño y volvé a abrirla.</p></div></main>;
 
-  const stats:[string,number,string][]=[['Tiendas',counts.all,'#8ea6b8'],['En prueba',counts.trial,'#ffd23f'],['Pagando',counts.paying,'#5be08f'],['Sin cargo',counts.complimentary,'#5fe8d9']];
+  const stats:[string,number,string][]=[['Tiendas',totals.all,'#8ea6b8'],['En prueba',totals.trial,'#ffd23f'],['Pagando',totals.paying,'#5be08f'],['Se dieron de baja',totals.canceled,'#ff8f80'],['Sin cargo',totals.complimentary,'#5fe8d9']];
+  const pending=(billing?.refunds.length||0)+(billing?.withdrawals.length||0);
+  const tabs:[Tab,string][]=[['tiendas','Tiendas'],['devoluciones','Devoluciones'],['mails','Mails']];
 
   return <main className="own"><style>{css}</style><div className="own-box">
     <h1>Administración</h1>
     <p className="own-sub">Las tiendas que usan Rentia, en qué plan están y quién puede entrar.</p>
 
-    <div className="own-stats">{stats.map(([label,value,color])=><div className="own-stat" key={label}><b>{rows===null?'…':value}</b><span><i style={{background:color}}/>{label}</span></div>)}</div>
+    <nav className="own-tabs" aria-label="Secciones">{tabs.map(([id,label])=><button type="button" key={id} className={`own-tab ${tab===id?'on':''}`} aria-current={tab===id?'page':undefined} onClick={()=>goTo(id)}>{label}{id==='devoluciones'&&pending>0&&<i>{pending}</i>}</button>)}</nav>
+
+    {tab==='devoluciones'&&<RefundsSection data={billing} reload={loadBilling}/>}
+
+    {tab==='tiendas'&&<>
+    {pending>0&&<div className="own-todo"><b>{pending===1?'Tenés 1 devolución para resolver':`Tenés ${pending} devoluciones para resolver`}</b><button type="button" className="own-btn primary" onClick={()=>goTo('devoluciones')}>Ver</button></div>}
+
+    <div className="own-stats">{stats.map(([label,value,color])=><div className="own-stat" key={label}><b>{everyone===null?'…':value}</b><span><i style={{background:color}}/>{label}</span></div>)}</div>
 
     <div className="own-bar">
       <input className="own-input own-search" placeholder="Buscar por tienda, dueño o email" value={query} onChange={event=>setQuery(event.target.value)} aria-label="Buscar tiendas"/>
@@ -228,31 +299,32 @@ export default function AdminPage() {
       <div className="own-row head"><span>Tienda</span><span>Situación</span><span>Alta</span><span/></div>
       {rows===null?<div className="own-empty">Cargando…</div>:visible.length===0?<div className="own-empty">{query||filter!=='all'?'No hay tiendas con ese filtro.':'Todavía no hay tiendas.'}</div>:
       visible.map(row=>{const info=situation(row);return <div className="own-row" key={row.user_id} onClick={()=>openStore(row)}>
-        <div className="own-store"><b>{row.store_name||'Sin nombre'}</b><small>{[row.owner_name,row.email].filter(Boolean).join(' · ')}</small></div>
+        <div className="own-store"><b>{row.store_name||'Sin nombre'}{row.is_test&&<span className="own-test">De prueba</span>}</b><small>{[row.owner_name,row.email].filter(Boolean).join(' · ')}</small></div>
         <div className="own-sit"><span className={`own-tag ${info.tone}`}>{info.label}</span><small>{info.detail}</small></div>
         <div className="own-when" title={date(row.created_at)}>{ago(row.created_at)}</div>
         <button type="button" className="own-btn" onClick={event=>{event.stopPropagation();openStore(row);}}>Gestionar</button>
       </div>;})}
     </div>
 
-    <RefundsSection/>
+    {rows!==null&&(hiddenTests>0||showTests)&&<p className="own-hidden">{showTests?'Estás viendo también las cuentas de prueba.':hiddenTests===1?'1 cuenta de prueba oculta.':`${hiddenTests} cuentas de prueba ocultas.`} <button type="button" className="own-link" onClick={()=>setShowTests(value=>!value)}>{showTests?'Ocultar':'Mostrar'}</button></p>}
+    </>}
 
-    <section className="own-tools">
-      <h2>Herramientas</h2>
+    {tab==='mails'&&<section>
+      <h2 className="own-h2">Mails de prueba</h2>
       <div className="own-card">
         <p>Mandate a vos mismo cualquiera de los mails que reciben las tiendas, para ver cómo llegan.</p>
         <select className="own-input" value={testKind} onChange={event=>setTestKind(event.target.value)} aria-label="Mail de prueba">{TEST_EMAILS.map(([id,label])=><option key={id} value={id}>{label}</option>)}</select>
         <button type="button" className="own-btn" onClick={()=>void sendTest()}>Mandarme este mail</button>
         <span style={{color:'#9bb0c3',fontSize:13}}>{testState}</span>
       </div>
-    </section>
+    </section>}
   </div>
 
-  {open&&<StoreDrawer row={open} busy={busy} error={error} saved={saved} memberCap={memberCap} grantPlan={grantPlan} setGrantPlan={setGrantPlan} seatDraft={seatDraft} setSeatDraft={setSeatDraft} onGrant={()=>void grant(open)} onRevoke={()=>void revoke(open)} onSeats={()=>void saveSeats(open)} onClose={()=>setOpenId(null)}/>}
+  {open&&<StoreDrawer row={open} busy={busy} error={error} saved={saved} memberCap={memberCap} grantPlan={grantPlan} setGrantPlan={setGrantPlan} seatDraft={seatDraft} setSeatDraft={setSeatDraft} onGrant={()=>void grant(open)} onRevoke={()=>void revoke(open)} onSeats={()=>void saveSeats(open)} onTest={test=>void markTest(open,test)} onClose={()=>setOpenId(null)}/>}
   </main>;
 }
 
-function StoreDrawer({row,busy,error,saved,memberCap,grantPlan,setGrantPlan,seatDraft,setSeatDraft,onGrant,onRevoke,onSeats,onClose}:{row:Row;busy:boolean;error:string;saved:string;memberCap:number;grantPlan:string;setGrantPlan:(value:string)=>void;seatDraft:string;setSeatDraft:(value:string)=>void;onGrant:()=>void;onRevoke:()=>void;onSeats:()=>void;onClose:()=>void}) {
+function StoreDrawer({row,busy,error,saved,memberCap,grantPlan,setGrantPlan,seatDraft,setSeatDraft,onGrant,onRevoke,onSeats,onTest,onClose}:{row:Row;busy:boolean;error:string;saved:string;memberCap:number;grantPlan:string;setGrantPlan:(value:string)=>void;seatDraft:string;setSeatDraft:(value:string)=>void;onGrant:()=>void;onRevoke:()=>void;onSeats:()=>void;onTest:(test:boolean)=>void;onClose:()=>void}) {
   const info=situation(row);
   const type=kind(row);
   const channels=(row.channels||'').split(',').filter(Boolean);
@@ -283,7 +355,7 @@ function StoreDrawer({row,busy,error,saved,memberCap,grantPlan,setGrantPlan,seat
           <p className="note" style={{marginTop:10}}>Si lo quitás, pasa a Gratis. No se borra ningún dato.</p>
         </>:<>
           <p>Le das un plan completo sin cobrarle. No pasa por Mercado Pago y no vence hasta que lo quites.</p>
-          {(type==='paying'||type==='problem')&&<p className="warn">Esta tienda tiene una suscripción en Mercado Pago. Darle un plan sin cargo no la cancela allá: cancelala primero para que no se le siga cobrando.</p>}
+          {(type==='paying'||type==='problem')&&<p className="warn">Esta tienda tiene una suscripción en {row.provider==='shopify'?'Shopify':'Mercado Pago'}. Darle un plan sin cargo no la cancela allá: cancelala primero para que no se le siga cobrando.</p>}
           <div className="own-inline">
             <select className="own-input" value={grantPlan} onChange={event=>setGrantPlan(event.target.value)} aria-label="Plan a regalar">{GRANTABLE.map(id=><option key={id} value={id}>{PLAN_NAMES[id]}</option>)}</select>
             <button type="button" className="own-btn primary" disabled={busy} onClick={onGrant}>Dar sin cargo</button>
@@ -305,6 +377,13 @@ function StoreDrawer({row,busy,error,saved,memberCap,grantPlan,setGrantPlan,seat
           <p className="note" style={{marginTop:10}}>El dueño cuenta como una. Dejalo vacío para que no pueda invitar.</p>
           {draftNumber>memberCap&&<p className="warn">Con el plan actual de Clerk entran como máximo {memberCap} personas por tienda. Podés guardar {draftNumber}, pero no van a poder entrar más de {memberCap} hasta ampliarlo.</p>}
         </>}
+      </section>
+
+      <section className="own-sec">
+        <h3>Cuenta de prueba</h3>
+        <p>{row.is_test?'No cuenta como cliente en los números y queda oculta en la lista.':'Cuenta como cliente en los números.'}</p>
+        <button type="button" className="own-btn" disabled={busy} onClick={()=>onTest(!row.is_test)}>{row.is_test?'Es un cliente de verdad':'Marcar como cuenta de prueba'}</button>
+        <p className="note" style={{marginTop:10}}>Solo cambia lo que ves acá. La tienda sigue funcionando igual.</p>
       </section>
     </aside>
   </>;

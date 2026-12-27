@@ -203,6 +203,42 @@ export function withdrawalInternalEmail(input:{code:string;name:string;email:str
   })};
 }
 
+const refundMoney=(amount:number,currency:string)=>currency==='USD'?`USD ${new Intl.NumberFormat('es-AR',{maximumFractionDigits:2}).format(amount)}`:pesos(amount);
+const MP_REFUND_TEXT='Va por Mercado Pago, al mismo medio con el que pagaste. Si pagaste con tarjeta, puede tardar unos días en aparecer.';
+
+// Arrepentimiento resuelto: es el aviso que promete el mail del pedido.
+export function withdrawalResolvedEmail(input:{ownerName:string|null;storeName:string;code:string;refund:{amount:number;currency:string;done:boolean}|null}):Email {
+  const amount=input.refund?refundMoney(input.refund.amount,input.refund.currency):'';
+  const box:Block=!input.refund?{kind:'box',tone:'info',title:'No encontramos un cobro para devolver',text:'No hay cobros de una contratación de los últimos 10 días. Si creés que falta algo, respondé este mail con tu código.'}
+    :input.refund.done?{kind:'box',tone:'ok',title:`Te devolvimos ${amount}`,text:MP_REFUND_TEXT}
+    :{kind:'box',tone:'info',title:`Falta devolverte ${amount}`,text:'La estamos haciendo a mano. Te avisamos por mail cuando esté lista.'};
+  return {subject:`Resolvimos tu pedido de arrepentimiento (${input.code})`,...render({
+    preheader:!input.refund?'Tu plan quedó cancelado.':input.refund.done?`Te devolvimos ${amount}.`:`Tu plan quedó cancelado. Falta devolverte ${amount}.`,
+    eyebrow:'Botón de arrepentimiento',title:'Tu pedido está resuelto',greeting:hello(input.ownerName),
+    blocks:[
+      box,
+      {kind:'p',text:`El plan de ${input.storeName} quedó cancelado y la cuenta pasó al plan Gratis. No se te va a cobrar más y tus datos siguen guardados.`},
+      {kind:'rows',rows:[['Código de trámite',input.code]]},
+    ],
+    cta:{label:'Ver mi cuenta',url:PLAN_URL},
+    note:'Si no fuiste vos, respondé este mail y lo revisamos enseguida.',
+  })};
+}
+
+// Devolución hecha después: la de un plan anual, o una de arrepentimiento que quedó para hacer a mano.
+export function refundDoneEmail(input:{ownerName:string|null;storeName:string;amount:number;currency:string;provider:string;manual:boolean}):Email {
+  const amount=refundMoney(input.amount,input.currency);
+  return {subject:`Te devolvimos ${amount}`,...render({
+    preheader:`La devolución de ${input.storeName} está hecha.`,
+    eyebrow:'Devolución hecha',title:`Te devolvimos ${amount}`,greeting:hello(input.ownerName),
+    blocks:[
+      {kind:'p',text:`La devolución de ${input.storeName} está hecha.`},
+      {kind:'box',tone:'ok',title:'Cómo la recibís',text:input.provider==='shopify'?'La hicimos por Shopify. Si no la ves en unos días, respondé este mail.':input.manual?'La hicimos a mano, por fuera de Mercado Pago. Si no la ves en unos días, respondé este mail.':MP_REFUND_TEXT},
+    ],
+    cta:{label:'Ver mi cuenta',url:PLAN_URL},
+  })};
+}
+
 // Aviso interno: una devolución espera la aprobación de un dueño en /admin.
 export function refundInternalEmail(input:{id:number;email:string;store:string|null;provider:string;reason:string;paid:number;refund:number;currency:string;monthsUsed:number|null}):Email {
   const money=(value:number)=>input.currency==='USD'?`USD ${new Intl.NumberFormat('es-AR',{maximumFractionDigits:2}).format(value)}`:pesos(value);

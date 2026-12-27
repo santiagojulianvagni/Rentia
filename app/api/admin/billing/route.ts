@@ -1,7 +1,7 @@
 import { currentUser } from '@clerk/nextjs/server';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
-import { listOpenBillingRefunds, listOpenWithdrawals } from '../../../../db/billing';
+import { listOpenBillingRefunds, listOpenWithdrawals, listRefundHistory } from '../../../../db/billing';
 import { isRentiaOwnerEmail } from '../../../../lib/billing-checkout';
 import { closeWithdrawalRequest, executeRefund, markRefundManual, resolveWithdrawalRequest, withdrawalRefunds } from '../../../../lib/billing-refunds';
 
@@ -16,11 +16,13 @@ async function owner() {
 }
 
 export async function GET() {
-  if (!await owner()) return NextResponse.json({error:'forbidden'},{status:403});
-  const [refunds,open]=await Promise.all([listOpenBillingRefunds(),listOpenWithdrawals()]);
+  const viewer=await owner();
+  if (!viewer) return NextResponse.json({error:'forbidden'},{status:403});
+  const [refunds,open,closed]=await Promise.all([listOpenBillingRefunds(),listOpenWithdrawals(),listRefundHistory()]);
+  const history=closed.map(({resolved_by,...item})=>({...item,by:resolved_by===viewer?'vos':resolved_by}));
   // Qué se devolvería al resolver cada pedido (monto y fecha del cobro), para mostrarlo antes de confirmar.
   const withdrawals=await Promise.all(open.map(async item=>({...item,refund_preview:await withdrawalRefunds(item).catch(()=>null)})));
-  return NextResponse.json({refunds,withdrawals},{headers:{'cache-control':'no-store'}});
+  return NextResponse.json({refunds,withdrawals,history},{headers:{'cache-control':'no-store'}});
 }
 
 const Body=z.object({action:z.enum(['refund','mark_manual','resolve_withdrawal','close_withdrawal']),id:z.number().int().positive()});

@@ -3,8 +3,9 @@ import { getAccount, getOrCreateSubscription, lastApprovedPayment, recordError, 
 import { annualCancelQuote, periodStartOf } from './billing-changes';
 import { cancelPreapprovalQuietly } from './billing-checkout';
 import { EMAIL_REPLY_TO, sendEmail } from './email/send';
-import { refundInternalEmail } from './email/templates';
+import { refundDoneEmail, refundInternalEmail, withdrawalResolvedEmail } from './email/templates';
 import { mercadoPagoToken, planUsd, refundPayment } from './mercadopago';
+import { notify, storeName } from './notifications';
 import { cancelProviderSubscription } from './payments';
 import { getPlan } from './plans';
 
@@ -54,9 +55,17 @@ export async function createAnnualCancelRefund(userId:string,info:AnnualCancelIn
   return refund;
 }
 
+// Aviso al cliente cuando la devolución está hecha (por Mercado Pago o a mano). Sale una sola vez.
+async function notifyRefundDone(refund:BillingRefund) {
+  if(!refund.user_id)return false;
+  const sent=await notify(refund.user_id,'refund_done',String(refund.id),account=>refundDoneEmail({ownerName:account.owner_name,storeName:storeName(account),amount:refund.refund_amount,currency:refund.currency,provider:refund.provider,manual:refund.status==='manual'}));
+  return sent.sent;
+}
+
 // Un dueño aprueba la devolución: se pide a Mercado Pago, a la misma tarjeta. La clave de
 // idempotencia es fija por devolución, así repetir el pedido nunca devuelve dos veces.
-export async function executeRefund(id:number,actor:string|null) {
+// notifyCustomer: falso cuando el aviso va dentro del mail del arrepentimiento resuelto.
+export async function executeRefund(id:number,actor:string|null,notifyCustomer=true) {
   const refund=await getBillingRefund(id);
   if(!refund)throw new Error('refund_not_found');
   if(refund.resolved_at)throw new Error('already_resolved');
@@ -66,7 +75,9 @@ export async function executeRefund(id:number,actor:string|null) {
   if(!token)return resolveBillingRefund(id,{status:'failed',error:'payments_not_configured'});
   try {
     await refundPayment(token,refund.mp_payment_id,refund.refund_amount>=refund.paid_amount?null:refund.refund_amount,`rentia-refund-${refund.id}`);
-    return resolveBillingRefund(id,{status:'done',actor});
+    const done=await resolveBillingRefund(id,{status:'done',actor});
+    if(done&&notifyCustomer)return {...done,emailed:await notifyRefundDone(done)};
+    return done;
   } catch(error) {
     const message=error instanceof Error?error.message:String(error);
     await recordError({source:'server',path:'billing refund',message:`Devolución ${refund.id}: ${message}`}).catch(()=>undefined);
@@ -79,7 +90,8 @@ export async function markRefundManual(id:number,actor:string|null) {
   const refund=await getBillingRefund(id);
   if(!refund)throw new Error('refund_not_found');
   if(refund.resolved_at)throw new Error('already_resolved');
-  return resolveBillingRefund(id,{status:'manual',actor,error:refund.error});
+  const done=await resolveBillingRefund(id,{status:'manual',actor,error:refund.error});
+  return done?{...done,emailed:await notifyRefundDone(done)}:done;
 }
 
 // Botón de arrepentimiento: se devuelve el total de lo cobrado en los 10 días corridos anteriores al
@@ -160,12 +172,20 @@ export async function resolveWithdrawalRequest(id:number,actor:string) {
       if(!created)continue;
       // La devolución total reemplaza a la de una baja anual del mismo cobro que siguiera abierta.
       await voidOpenAnnualRefunds({userId,mpPaymentId:item.mpPaymentId,subscriptionId:item.provider==='shopify'?item.subscriptionId:null,actor});
-      const done=item.provider==='mercadopago'?await executeRefund(created.id,actor):created;
+      const done=item.provider==='mercadopago'?await executeRefund(created.id,actor,false):created;
       if(done)refunds.push(done);
     }
   }
   const refund=refunds.find(item=>item.status==='failed')??refunds[0]??null;
-  return {withdrawal:await resolveWithdrawal(id),refund,refunds};
+  const resolved=await resolveWithdrawal(id);
+  // El mail del pedido promete avisar cuando esté hecho. Sin cuenta asociada (o con plan regalado) no se cambió nada.
+  let emailed=false;
+  if(subscription&&subscription.provider!=='complimentary') {
+    const total=Math.round(refunds.reduce((sum,item)=>sum+item.refund_amount,0)*100)/100;
+    const info=refund?{amount:total,currency:refund.currency,done:refunds.every(item=>item.status==='done')}:null;
+    emailed=(await notify(subscription.user_id,'withdrawal_resolved',withdrawal.code,account=>withdrawalResolvedEmail({ownerName:account.owner_name,storeName:storeName(account),code:withdrawal.code,refund:info}))).sent;
+  }
+  return {withdrawal:resolved,refund,refunds,emailed};
 }
 
 // Cerrar sin cambios: el pedido no corresponde (fuera de plazo, o el titular de la cuenta no lo confirmó).
