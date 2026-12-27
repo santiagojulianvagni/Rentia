@@ -249,7 +249,11 @@ export function translateDocument(dictionary:Dictionary,root:Element=document.bo
     applied.set(node,value);touchedText.add(node);
     if (node.nodeValue!==value) node.nodeValue=value;
   };
-  const skip=(element:Element|null)=>!element||Boolean(element.closest(SKIP_SELECTOR));
+  // La marca «no traducir» en <html> es para el traductor del navegador (no-browser-translate.tsx), no para este.
+  const skip=(element:Element|null)=>{
+    const marked=element?.closest(SKIP_SELECTOR);
+    return !element||Boolean(marked&&marked!==document.documentElement);
+  };
 
   // Títulos partidos palabra por palabra (para animarlos): se traducen como una sola frase.
   const processGroup=(group:Element)=>{
