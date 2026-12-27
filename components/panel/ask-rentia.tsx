@@ -115,6 +115,14 @@ function useFabAway(active:boolean) {
   return away;
 }
 
+const panelLanguage=()=>(document.documentElement.lang||'es').slice(0,2);
+// Texto fijo de Rentia en el idioma del panel (para lo que no pasa por el traductor de la pantalla).
+async function inPanelLanguage(text:string) {
+  const lang=panelLanguage();
+  if(lang!=='en'&&lang!=='pt')return text;
+  return loadDictionary(lang).then(dictionary=>translateText(dictionary,text)||text).catch(()=>text);
+}
+
 // hidden: con el menú lateral del celular abierto, el botón no tapa el menú.
 export default function AskRentia({hidden=false}:{hidden?:boolean}) {
   const [status,setStatus]=useState<Status|null>(null);
@@ -202,11 +210,12 @@ export default function AskRentia({hidden=false}:{hidden?:boolean}) {
     } catch { if(view.current===current) setChatState('error'); }
   }
 
+  // Las preguntas sugeridas se mandan como se ven, en el idioma del panel.
+  async function askSuggested(text:string,topic?:Topic) { await ask(await inPanelLanguage(text),topic); }
+
   async function removeChat(chat:ChatSummary) {
     // El aviso del navegador no pasa por el traductor de la pantalla: se traduce acá.
-    const question='¿Borrar este chat? No se puede recuperar.',lang=(document.documentElement.lang||'es').slice(0,2);
-    const translated=lang==='en'||lang==='pt'?await loadDictionary(lang).then(dictionary=>translateText(dictionary,question)).catch(()=>null):null;
-    if(!window.confirm(translated||question))return;
+    if(!window.confirm(await inPanelLanguage('¿Borrar este chat? No se puede recuperar.')))return;
     setListError('');
     try {
       const response=await fetch(`/api/assistant/chats/${encodeURIComponent(chat.id)}`,{method:'DELETE'});
@@ -227,7 +236,7 @@ export default function AskRentia({hidden=false}:{hidden?:boolean}) {
     setBusy(true);
     const show=(message:Message)=>{ if(view.current===current) setMessages(list=>[...list,message]); };
     try {
-      const response=await fetch('/api/assistant',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({question,chatId,topic:chatId?undefined:topic,lang:(document.documentElement.lang||'es').slice(0,2)})});
+      const response=await fetch('/api/assistant',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({question,chatId,topic:chatId?undefined:topic,lang:panelLanguage()})});
       const data=await response.json().catch(()=>null) as {answer?:string;remaining?:number;error?:string;chatId?:string|null;title?:string|null;saved?:boolean}|null;
       if(response.ok&&data?.answer){
         show({from:'rentia',text:data.answer});
@@ -307,7 +316,7 @@ export default function AskRentia({hidden=false}:{hidden?:boolean}) {
           <div className="p-askMsg p-rentia">{avatar}<p>¡Hola! ¿Sobre qué querés que miremos tus números? Elegí un tema o escribí tu pregunta.</p></div>
           <div className="p-askTopics">{TOPICS.map(topic=><div key={topic.id} className="p-askTopic">
             <b><topic.icon size={15} aria-hidden="true"/>{topic.name}</b>
-            {topic.questions.map(question=><button type="button" key={question} disabled={busy||outOfQuestions} onClick={()=>void ask(question,topic.id)}>{question}</button>)}
+            {topic.questions.map(question=><button type="button" key={question} disabled={busy||outOfQuestions} onClick={()=>void askSuggested(question,topic.id)}>{question}</button>)}
           </div>)}</div>
         </>}
         {chatState==='ready'&&thread}
@@ -339,7 +348,7 @@ export default function AskRentia({hidden=false}:{hidden?:boolean}) {
           </div>
           {thread}
         </div>
-        {!messages.length&&<div className="p-askChips">{SUGGESTIONS.map(text=><button type="button" key={text} onClick={()=>void ask(text)}>{text}</button>)}</div>}
+        {!messages.length&&<div className="p-askChips">{SUGGESTIONS.map(text=><button type="button" key={text} onClick={()=>void askSuggested(text)}>{text}</button>)}</div>}
         {form}
         {foot}
       </section>}

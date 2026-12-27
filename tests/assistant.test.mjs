@@ -253,3 +253,29 @@ test('alerts that finish after Renti was turned off are not stored nor served',a
   const fresh=await alertsModule.dailyAlerts(owner,{lang:'es'},{...deps,claude:async()=>({alerts:alertsModule.cleanAlerts(sampleAlerts),usage})});
   assert.equal(fresh.visible,true);assert.equal(fresh.alerts.length,2);
 });
+
+test('Renti writes in the language of the panel: answers, fixed replies and alerts',async()=>{
+  await setup('starter');
+  const calls=[],deps={env:ENV,now:NOW,snapshot:async()=>'x',claude:async input=>{calls.push(input);return {text:'',usage,refused:true};}};
+  assert.match((await assistant.askAssistant(owner,{question:'hola',lang:'en'},deps)).answer,/^I can't answer that one/);
+  assert.match((await assistant.askAssistant(owner,{question:'hola',lang:'pt'},deps)).answer,/^Essa eu não consigo/);
+  assert.match((await assistant.askAssistant(owner,{question:'hola'},deps)).answer,/^Esa no te la puedo/);
+  assert.match(calls[0].languageNote,/everything in English/);
+  assert.match(calls[1].languageNote,/português do Brasil/);
+  // Las instrucciones generales no fijan un idioma: es igual para los tres y no contradice al del final.
+  assert.equal(calls[0].system,calls[2].system);
+  assert.doesNotMatch(calls[0].system,/rioplatense/);
+  const bare={alerts:[{...sampleAlerts.alerts[0],action:''}]};
+  assert.equal(alertsModule.cleanAlerts(bare,'en').at(0).action,'See details');
+  assert.equal(alertsModule.cleanAlerts(bare).at(0).action,'Ver detalle');
+});
+
+test('Renti asks for the alerts again when the panel language changes and sends suggested questions translated',async()=>{
+  const {readFile}=await import('node:fs/promises');
+  const alerts=await readFile(new URL('../components/panel/renti-alerts.tsx',import.meta.url),'utf8');
+  assert.match(alerts,/alerts\?lang=\$\{language\}/);
+  assert.match(alerts,/\},\[language\]\);/);
+  const chat=await readFile(new URL('../components/panel/ask-rentia.tsx',import.meta.url),'utf8');
+  assert.match(chat,/askSuggested\(question,topic\.id\)/);
+  assert.match(chat,/askSuggested\(text\)/);
+});

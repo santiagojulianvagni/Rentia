@@ -10,22 +10,26 @@ type Result={visible:boolean;pending?:boolean;alerts?:Alert[]};
 
 const AREAS:Record<string,[string,LucideIcon]>={publicidad:['Publicidad',Megaphone],productos:['Productos',Package],ventas:['Ventas',TrendingUp],finanzas:['Finanzas',Wallet],costos:['Costos',Receipt],stock:['Stock',Warehouse]};
 
-export default function RentiAlerts({onNavigate}:{onNavigate:(section:string)=>void}) {
-  const [result,setResult]=useState<Result|null>(null);
+// Los avisos los escribe la IA en el idioma del panel: al cambiarlo se piden de nuevo en ese idioma.
+export default function RentiAlerts({language,onNavigate}:{language:string;onNavigate:(section:string)=>void}) {
+  const [loaded,setLoaded]=useState<{language:string;data:Result|null}|null>(null);
   const [index,setIndex]=useState(0);
   const [open,setOpen]=useState(false);
   useEffect(()=>{
-    let cancelled=false,tries=0;
-    const lang=(document.documentElement.lang||'es').slice(0,2);
-    const load=()=>fetch(`/api/assistant/alerts?lang=${lang}`,{cache:'no-store'}).then(response=>response.ok?response.json() as Promise<Result>:null).then(data=>{
+    let cancelled=false,tries=0,timer=0;
+    const load=()=>fetch(`/api/assistant/alerts?lang=${language}`,{cache:'no-store'}).then(response=>response.ok?response.json() as Promise<Result>:null).then(data=>{
       if(cancelled)return;
-      setResult(data);
+      setLoaded({language,data});setIndex(0);setOpen(false);
       // Si otra pestaña lo está armando, se vuelve a mirar en unos segundos.
-      if(data?.pending&&tries++<6) window.setTimeout(load,7000);
-    }).catch(()=>{});
-    void load();
-    return ()=>{cancelled=true;};
-  },[]);
+      if(data?.pending&&tries++<6) timer=window.setTimeout(load,7000);
+    }).catch(()=>{if(!cancelled)setLoaded({language,data:null});});
+    // Al abrir, el panel arranca en español y enseguida pasa al idioma guardado: se espera un momento
+    // para no armar los avisos también en español.
+    timer=window.setTimeout(load,400);
+    return ()=>{cancelled=true;window.clearTimeout(timer);};
+  },[language]);
+  // Mientras llegan en el idioma nuevo no se muestran los del anterior.
+  const result:Result|null=loaded&&loaded.language!==language&&loaded.data?.visible?{visible:true,pending:true}:loaded?.data??null;
   if(!result?.visible)return null;
   const alerts=result.alerts||[];
   if(!result.pending&&!alerts.length)return null;
