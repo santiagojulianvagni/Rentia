@@ -1,12 +1,15 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { date } from './format';
 import { RefundsSection, type BillingData } from './refunds';
+import { StoreDetail } from './store-detail';
+import { PaymentsSection, SummarySection, type SummaryData } from './summary';
 
 // Panel interno de Rentia: tiendas, planes sin cargo y lugares de equipo. La API solo responde a los dueños.
-type Row={user_id:string;email:string;owner_name:string|null;store_name:string|null;created_at:string;plan_id:string|null;status:string|null;provider:string|null;trial_ends_at:string|null;current_period_end:string|null;cancel_at_period_end:boolean;is_test:boolean;organization_id:string|null;channels:string|null;team_limit:number|null};
+type Row={user_id:string;email:string;owner_name:string|null;store_name:string|null;created_at:string;plan_id:string|null;status:string|null;provider:string|null;trial_ends_at:string|null;current_period_end:string|null;cancel_at_period_end:boolean;has_charge:boolean;is_test:boolean;organization_id:string|null;channels:string|null;team_limit:number|null};
 type Filter='all'|'trial'|'ended'|'paying'|'canceled'|'complimentary'|'free'|'problem';
-type Tab='tiendas'|'devoluciones'|'mails';
+type Tab='resumen'|'tiendas'|'cobros'|'devoluciones'|'mails';
 type Tone='teal'|'green'|'amber'|'red'|'gray';
 
 const PLAN_NAMES:Record<string,string>={free:'Gratis',starter:'Starter',growth:'Growth',pro:'Pro',scale:'Scale',enterprise:'Enterprise'};
@@ -14,9 +17,10 @@ const GRANTABLE=['starter','growth','pro','scale','enterprise'] as const;
 const CHANNELS:Record<string,[string,string]>={tiendanube:['Tiendanube','#4f8cff'],mercadolibre:['Mercado Libre','#ffd23f'],mercadolibre_ads:['Mercado Ads','#ffd23f'],meta:['Meta Ads','#ff6fae'],mercadopago:['Mercado Pago','#5fb7ff'],shopify:['Shopify','#95bf47'],google_ads:['Google Ads','#fbbc04'],tiktok:['TikTok Ads','#25f4ee']};
 const TEST_EMAILS=[['welcome','Bienvenida'],['trial_ending','Prueba por terminar'],['trial_ended','Prueba terminada'],['subscription_active','Plan activado'],['payment_failed','Cobro rechazado'],['subscription_canceled','Baja confirmada'],['plan_expired','Pasó a Gratis'],['price_increase','Aumento por dólar'],['weekly_summary','Resumen semanal'],['customer_data_request','Pedido de datos'],['withdrawal','Arrepentimiento recibido'],['withdrawal_resolved','Arrepentimiento resuelto'],['refund_done','Devolución hecha']] as const;
 
+const MAIL_NAMES:Record<string,string>=Object.fromEntries(TEST_EMAILS);
+const TABS:[Tab,string][]=[['resumen','Resumen'],['tiendas','Tiendas'],['cobros','Cobros'],['devoluciones','Devoluciones'],['mails','Mails']];
 const DAY=24*60*60*1000;
 const planName=(id:string|null)=>PLAN_NAMES[id||'free']||(id||'free');
-const date=(iso:string|null)=>iso?new Intl.DateTimeFormat('es-AR',{day:'numeric',month:'short',year:'numeric'}).format(new Date(iso)):'—';
 const daysUntil=(iso:string|null)=>iso?Math.ceil((new Date(iso).getTime()-Date.now())/DAY):null;
 function ago(iso:string) {
   const days=Math.floor((Date.now()-new Date(iso).getTime())/DAY);
@@ -66,6 +70,9 @@ const css=`
 .own-stat b{display:block;font-size:30px;line-height:1.1;letter-spacing:-.02em}
 .own-stat span{color:#9bb0c3;font-size:13px}
 .own-stat i{display:inline-block;width:8px;height:8px;border-radius:99px;margin-right:7px}
+.own-stats.three{grid-template-columns:repeat(3,1fr);margin-bottom:12px}
+.own-stats.three .own-stat b{margin:4px 0 2px}
+.own-stat small{display:block;color:#8ea6b8;font-size:12px}
 .own-bar{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-bottom:14px}
 .own-input{padding:10px 12px;border-radius:10px;border:1px solid #294357;background:#08131f;color:#f4f8fb;font:inherit}
 .own-input:focus{outline:2px solid #21d4c2;outline-offset:1px}
@@ -102,6 +109,25 @@ const css=`
 .own-tab.on{color:#e8f0f6;border-bottom-color:#21d4c2}
 .own-tab i{margin-left:7px;padding:1px 7px;border-radius:99px;background:#ff8f80;color:#2a0d0d;font-style:normal;font-size:12px}
 .own-todo{display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin:0 0 20px;padding:13px 18px;border:1px solid #5a4a1a;border-radius:16px;background:#17170f;color:#ffd23f}
+.own-todo.red{border-color:#5a2a2a;background:#1d1012;color:#ff9d90}
+.own-row.own-line{grid-template-columns:minmax(0,1.6fr) minmax(0,1fr) auto}
+.own-row.own-pay{cursor:pointer}
+.own-row.own-pay:hover{background:#0e1d2c}
+.own-scroll{overflow-x:auto}
+.own-months{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+.own-months th,.own-months td{padding:11px 18px;text-align:right;white-space:nowrap;font-weight:400}
+.own-months th:first-child{text-align:left}
+.own-months thead th{color:#8ea6b8;font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.06em;background:#0b1826}
+.own-months tbody tr{border-top:1px solid #1b3346}
+.own-list{margin:0;padding:0;list-style:none}
+.own-list li{display:grid;grid-template-columns:1fr auto auto;gap:12px;align-items:center;padding:7px 0;font-size:14px}
+.own-list.mails li{grid-template-columns:1fr auto}
+.own-list li+li{border-top:1px solid #15283a}
+.own-list em{font-style:normal}
+.own-kvRow{display:contents}
+.own-muted{color:#8ea6b8;font-size:13px}
+.own-warnText{color:#ffd23f}
+.own-note{display:block;width:100%;margin-bottom:10px;resize:vertical;font-size:14px}
 .own-hidden{margin:12px 4px 0;color:#9bb0c3;font-size:13px}
 .own-link{padding:0;border:0;background:transparent;color:#7fe9dd;font:inherit;text-decoration:underline;cursor:pointer}
 .own-test{margin-left:8px;padding:2px 8px;border-radius:99px;background:#15222f;color:#a9bccb;font-size:11px;font-weight:600;vertical-align:1px}
@@ -138,7 +164,14 @@ const css=`
 @keyframes adSlide{from{transform:translateX(30px);opacity:0}}
 @media (max-width:760px){
   .own-stats{grid-template-columns:repeat(2,1fr)}
+  .own-stats.three{grid-template-columns:1fr}
   .own-row{grid-template-columns:minmax(0,1fr) auto;gap:8px 12px}
+  .own-row.own-line{grid-template-columns:minmax(0,1fr) auto}
+  .own-line .own-when{display:block;grid-column:1/-1;order:3}
+  .own-months th,.own-months td{padding:10px 7px;font-size:13px}
+  .own-months thead th{font-size:10px;letter-spacing:0}
+  .own-months tr>:first-child{padding-left:14px}
+  .own-months tr>:last-child{padding-right:14px}
   .own-row.head{display:none}
   .own-sit{grid-column:1/-1;order:3}
   .own-when{display:none}
@@ -163,7 +196,10 @@ export default function AdminPage() {
   const [memberCap,setMemberCap]=useState(5);
   const [testKind,setTestKind]=useState('trial_ending');
   const [testState,setTestState]=useState('');
-  const [tab,setTab]=useState<Tab>('tiendas');
+  const [tab,setTab]=useState<Tab>('resumen');
+  const [summary,setSummary]=useState<SummaryData|null>(null);
+  const [summaryFailed,setSummaryFailed]=useState(false);
+  const [trialDays,setTrialDays]=useState('14');
   const [billing,setBilling]=useState<BillingData|null>(null);
   const [showTests,setShowTests]=useState(false);
   // Los números de arriba son de todas las tiendas, aunque haya una búsqueda.
@@ -187,14 +223,21 @@ export default function AdminPage() {
   },[]);
   useEffect(()=>{ const timer=window.setTimeout(()=>void loadBilling(),0); return ()=>window.clearTimeout(timer); },[loadBilling]);
 
+  const loadSummary=useCallback(async()=>{
+    const response=await fetch('/api/admin/summary',{cache:'no-store'}).catch(()=>null);
+    if (!response?.ok) { setSummaryFailed(true); return; }
+    setSummary(await response.json() as SummaryData);setSummaryFailed(false);
+  },[]);
+  useEffect(()=>{ const timer=window.setTimeout(()=>void loadSummary(),0); return ()=>window.clearTimeout(timer); },[loadSummary]);
+
   // El mail interno lleva a /admin#devoluciones.
   useEffect(()=>{
-    const read=()=>{ const hash=window.location.hash.slice(1); setTab(hash==='devoluciones'||hash==='mails'?hash:'tiendas'); };
+    const read=()=>{ const hash=window.location.hash.slice(1); setTab(TABS.find(([id])=>id===hash)?.[0]??'resumen'); };
     const timer=window.setTimeout(read,0);
     window.addEventListener('hashchange',read);
     return ()=>{ window.clearTimeout(timer); window.removeEventListener('hashchange',read); };
   },[]);
-  function goTo(next:Tab) { setTab(next);window.history.replaceState(null,'',next==='tiendas'?'/admin':`/admin#${next}`); }
+  function goTo(next:Tab) { setTab(next);window.history.replaceState(null,'',next==='resumen'?'/admin':`/admin#${next}`); }
 
   // Buscando, las cuentas de prueba también aparecen.
   const listed=useMemo(()=>(rows||[]).filter(row=>showTests||query.trim()!==''||!row.is_test),[rows,showTests,query]);
@@ -210,13 +253,17 @@ export default function AdminPage() {
     return result;
   },[listed]);
   const visible=useMemo(()=>listed.filter(row=>filter==='all'||kind(row)===filter),[listed,filter]);
-  const open=rows?.find(row=>row.user_id===openId)||null;
+  // Desde el resumen o los cobros se abre una tienda que puede no estar en la búsqueda.
+  const open=(rows?.find(row=>row.user_id===openId)??everyone?.find(row=>row.user_id===openId))||null;
 
   function openStore(row:Row) {
     setOpenId(row.user_id);setSaved('');setError('');
     setGrantPlan(row.plan_id&&row.plan_id!=='free'?row.plan_id:'enterprise');
-    setSeatDraft(row.team_limit===null?'':String(row.team_limit));
+    setSeatDraft(row.team_limit===null?'':String(row.team_limit));setTrialDays('14');
   }
+  function openById(userId:string) { const row=everyone?.find(item=>item.user_id===userId); if (row) openStore(row); }
+  // Después de un cambio: la lista, los números y el resumen.
+  function refresh() { void load(query); if (query) void load(''); void loadSummary(); }
   useEffect(()=>{
     if (!openId) return;
     const onKey=(event:KeyboardEvent)=>{ if (event.key==='Escape') setOpenId(null); };
@@ -228,23 +275,31 @@ export default function AdminPage() {
     setBusy(true);setError('');setSaved('');
     const response=await fetch('/api/admin/accounts',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)});
     setBusy(false);
-    const data=await response.json().catch(()=>({})) as {error?:string};
-    return {ok:response.ok,error:data.error};
+    const data=await response.json().catch(()=>({})) as {error?:string;canceled?:boolean;trialEndsAt?:string};
+    return {ok:response.ok,...data};
   }
 
   async function grant(row:Row) {
-    if (!window.confirm(`¿Darle ${planName(grantPlan)} sin cargo a ${row.store_name||row.email}?`)) return;
+    const charged=row.has_charge?` Se cancela ahora mismo su cobro en ${row.provider==='shopify'?'Shopify':'Mercado Pago'}. Lo que ya pagó no se devuelve solo.`:'';
+    if (!window.confirm(`¿Darle ${planName(grantPlan)} sin cargo a ${row.store_name||row.email}?${charged}`)) return;
     const result=await post({userId:row.user_id,action:'grant',planId:grantPlan});
-    if (!result.ok) { setError('No se pudo dar el plan. Probá de nuevo.'); return; }
-    setSaved(`Listo: ${row.store_name||'la tienda'} tiene ${planName(grantPlan)} sin cargo.`);
-    void load(query);
+    if (!result.ok) { setError(result.error==='provider_cancel_failed'?'No se pudo cancelar el cobro, así que no se le dio el plan: se le seguiría cobrando. Probá de nuevo en un rato.':'No se pudo dar el plan. Probá de nuevo.'); return; }
+    setSaved(`Listo: ${row.store_name||'la tienda'} tiene ${planName(grantPlan)} sin cargo.${result.canceled?' El cobro quedó cancelado.':''}`);
+    refresh();
   }
   async function revoke(row:Row) {
     if (!window.confirm(`¿Quitarle el plan sin cargo a ${row.store_name||row.email}? Pasa a Gratis y conserva sus datos.`)) return;
     const result=await post({userId:row.user_id,action:'revoke'});
     if (!result.ok) { setError('No se pudo quitar el plan. Probá de nuevo.'); return; }
     setSaved('Listo: la tienda pasó a Gratis.');
-    void load(query);
+    refresh();
+  }
+  async function extendTrial(row:Row) {
+    const days=Number(trialDays);
+    const result=await post({userId:row.user_id,action:'extend_trial',days});
+    if (!result.ok) { setError(result.error==='trial_not_available'?'Esta tienda ya tiene un plan: no hay prueba que alargar.':'No se pudo alargar la prueba. Probá de nuevo.'); return; }
+    setSaved(`Listo: la prueba dura hasta el ${date(result.trialEndsAt??null)}.`);
+    refresh();
   }
   async function saveSeats(row:Row) {
     const raw=seatDraft.trim();
@@ -259,8 +314,7 @@ export default function AdminPage() {
     const result=await post({userId:row.user_id,action:'test',test});
     if (!result.ok) { setError('No se pudo guardar. Probá de nuevo.'); return; }
     setSaved(test?'Listo: es una cuenta de prueba y ya no cuenta en los números.':'Listo: vuelve a contar como cliente.');
-    void load(query);
-    if (query) void load('');
+    refresh();
   }
   async function sendTest() {
     setTestState('Enviando…');
@@ -273,21 +327,18 @@ export default function AdminPage() {
 
   const stats:[string,number,string][]=[['Tiendas',totals.all,'#8ea6b8'],['En prueba',totals.trial,'#ffd23f'],['Pagando',totals.paying,'#5be08f'],['Se dieron de baja',totals.canceled,'#ff8f80'],['Sin cargo',totals.complimentary,'#5fe8d9']];
   const pending=(billing?.refunds.length||0)+(billing?.withdrawals.length||0);
-  const tabs:[Tab,string][]=[['tiendas','Tiendas'],['devoluciones','Devoluciones'],['mails','Mails']];
 
   return <main className="own"><style>{css}</style><div className="own-box">
     <h1>Administración</h1>
-    <p className="own-sub">Las tiendas que usan Rentia, en qué plan están y quién puede entrar.</p>
+    <p className="own-sub">Cómo viene Rentia y las tiendas que la usan.</p>
 
-    <nav className="own-tabs" aria-label="Secciones">{tabs.map(([id,label])=><button type="button" key={id} className={`own-tab ${tab===id?'on':''}`} aria-current={tab===id?'page':undefined} onClick={()=>goTo(id)}>{label}{id==='devoluciones'&&pending>0&&<i>{pending}</i>}</button>)}</nav>
+    <nav className="own-tabs" aria-label="Secciones">{TABS.map(([id,label])=><button type="button" key={id} className={`own-tab ${tab===id?'on':''}`} aria-current={tab===id?'page':undefined} onClick={()=>goTo(id)}>{label}{id==='devoluciones'&&pending>0&&<i>{pending}</i>}</button>)}</nav>
 
-    {tab==='devoluciones'&&<RefundsSection data={billing} reload={loadBilling}/>}
+    {tab==='resumen'&&<SummarySection data={summary} failed={summaryFailed} stats={stats.map(([label,value,color])=>[label,everyone===null?null:value,color])} pendingRefunds={pending} onRefunds={()=>goTo('devoluciones')} onStore={openById}/>}
+    {tab==='cobros'&&<PaymentsSection data={summary} failed={summaryFailed} onStore={openById}/>}
+    {tab==='devoluciones'&&<RefundsSection data={billing} reload={async()=>{await loadBilling();void loadSummary();}}/>}
 
     {tab==='tiendas'&&<>
-    {pending>0&&<div className="own-todo"><b>{pending===1?'Tenés 1 devolución para resolver':`Tenés ${pending} devoluciones para resolver`}</b><button type="button" className="own-btn primary" onClick={()=>goTo('devoluciones')}>Ver</button></div>}
-
-    <div className="own-stats">{stats.map(([label,value,color])=><div className="own-stat" key={label}><b>{everyone===null?'…':value}</b><span><i style={{background:color}}/>{label}</span></div>)}</div>
-
     <div className="own-bar">
       <input className="own-input own-search" placeholder="Buscar por tienda, dueño o email" value={query} onChange={event=>setQuery(event.target.value)} aria-label="Buscar tiendas"/>
       <div className="own-chips" role="group" aria-label="Filtrar tiendas">{FILTERS.filter(([id])=>id==='all'||counts[id]>0||filter===id).map(([id,label])=><button type="button" key={id} className={`own-chip ${filter===id?'on':''}`} aria-pressed={filter===id} onClick={()=>setFilter(id)}>{label}<small>{counts[id]}</small></button>)}</div>
@@ -320,11 +371,11 @@ export default function AdminPage() {
     </section>}
   </div>
 
-  {open&&<StoreDrawer row={open} busy={busy} error={error} saved={saved} memberCap={memberCap} grantPlan={grantPlan} setGrantPlan={setGrantPlan} seatDraft={seatDraft} setSeatDraft={setSeatDraft} onGrant={()=>void grant(open)} onRevoke={()=>void revoke(open)} onSeats={()=>void saveSeats(open)} onTest={test=>void markTest(open,test)} onClose={()=>setOpenId(null)}/>}
+  {open&&<StoreDrawer key={open.user_id} row={open} trialDays={trialDays} setTrialDays={setTrialDays} onExtend={()=>void extendTrial(open)} saveNote={async note=>(await fetch('/api/admin/accounts',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({userId:open.user_id,action:'note',note})}).catch(()=>null))?.ok===true} busy={busy} error={error} saved={saved} memberCap={memberCap} grantPlan={grantPlan} setGrantPlan={setGrantPlan} seatDraft={seatDraft} setSeatDraft={setSeatDraft} onGrant={()=>void grant(open)} onRevoke={()=>void revoke(open)} onSeats={()=>void saveSeats(open)} onTest={test=>void markTest(open,test)} onClose={()=>setOpenId(null)}/>}
   </main>;
 }
 
-function StoreDrawer({row,busy,error,saved,memberCap,grantPlan,setGrantPlan,seatDraft,setSeatDraft,onGrant,onRevoke,onSeats,onTest,onClose}:{row:Row;busy:boolean;error:string;saved:string;memberCap:number;grantPlan:string;setGrantPlan:(value:string)=>void;seatDraft:string;setSeatDraft:(value:string)=>void;onGrant:()=>void;onRevoke:()=>void;onSeats:()=>void;onTest:(test:boolean)=>void;onClose:()=>void}) {
+function StoreDrawer({row,trialDays,setTrialDays,onExtend,saveNote,busy,error,saved,memberCap,grantPlan,setGrantPlan,seatDraft,setSeatDraft,onGrant,onRevoke,onSeats,onTest,onClose}:{row:Row;trialDays:string;setTrialDays:(value:string)=>void;onExtend:()=>void;saveNote:(note:string)=>Promise<boolean>;busy:boolean;error:string;saved:string;memberCap:number;grantPlan:string;setGrantPlan:(value:string)=>void;seatDraft:string;setSeatDraft:(value:string)=>void;onGrant:()=>void;onRevoke:()=>void;onSeats:()=>void;onTest:(test:boolean)=>void;onClose:()=>void}) {
   const info=situation(row);
   const type=kind(row);
   const channels=(row.channels||'').split(',').filter(Boolean);
@@ -347,6 +398,18 @@ function StoreDrawer({row,busy,error,saved,memberCap,grantPlan,setGrantPlan,seat
         </dl>
       </section>
 
+      <StoreDetail userId={row.user_id} channelName={id=>CHANNELS[id]?.[0]||id} mailName={kind=>MAIL_NAMES[kind]||'Aviso de la tienda'} saveNote={saveNote}/>
+
+      {['trial','ended','free'].includes(type)&&!row.has_charge&&<section className="own-sec">
+        <h3>Prueba gratis</h3>
+        <p>{type==='trial'?`Termina el ${date(row.trial_ends_at)}. Los días se suman a esa fecha.`:'No está en prueba. Si le das días, vuelve a tener todo Rentia desde hoy.'}</p>
+        <div className="own-inline">
+          <select className="own-input" value={trialDays} onChange={event=>setTrialDays(event.target.value)} aria-label="Días de prueba">{['7','14','30'].map(days=><option key={days} value={days}>{days} días más</option>)}</select>
+          <button type="button" className="own-btn" disabled={busy} onClick={onExtend}>Alargar la prueba</button>
+        </div>
+        <p className="note" style={{marginTop:10}}>No se le manda ningún mail: avisale vos.</p>
+      </section>}
+
       <section className="own-sec">
         <h3>Plan sin cargo</h3>
         {type==='complimentary'?<>
@@ -355,7 +418,7 @@ function StoreDrawer({row,busy,error,saved,memberCap,grantPlan,setGrantPlan,seat
           <p className="note" style={{marginTop:10}}>Si lo quitás, pasa a Gratis. No se borra ningún dato.</p>
         </>:<>
           <p>Le das un plan completo sin cobrarle. No pasa por Mercado Pago y no vence hasta que lo quites.</p>
-          {(type==='paying'||type==='problem')&&<p className="warn">Esta tienda tiene una suscripción en {row.provider==='shopify'?'Shopify':'Mercado Pago'}. Darle un plan sin cargo no la cancela allá: cancelala primero para que no se le siga cobrando.</p>}
+          {row.has_charge&&<p className="warn">Hoy se le cobra por {row.provider==='shopify'?'Shopify':'Mercado Pago'}. Al darle el plan, ese cobro se cancela solo. Lo que ya pagó no se devuelve.</p>}
           <div className="own-inline">
             <select className="own-input" value={grantPlan} onChange={event=>setGrantPlan(event.target.value)} aria-label="Plan a regalar">{GRANTABLE.map(id=><option key={id} value={id}>{PLAN_NAMES[id]}</option>)}</select>
             <button type="button" className="own-btn primary" disabled={busy} onClick={onGrant}>Dar sin cargo</button>

@@ -102,7 +102,10 @@ export async function ensureSchema() {
 
 export async function getAccount(userId: string) {
   await ensureSchema();
-  return database().prepare('SELECT * FROM accounts WHERE user_id = ?').bind(userId).first<Account>();
+  const account=await database().prepare('SELECT * FROM accounts WHERE user_id = ?').bind(userId).first<Account&{is_test?:unknown}>();
+  // is_test es de la administración de Rentia: el panel de la tienda recibe esta cuenta entera.
+  if (account) delete account.is_test;
+  return account as Account|null;
 }
 
 // Idioma del dueño (es, en o pt): con él se mandan los mails de la cuenta.
@@ -1706,8 +1709,8 @@ export async function weeklyEmailUsers() {
 export async function listAccountsForAdmin(search:string) {
   await ensureSchema();
   const like=`%${search.trim().toLowerCase()}%`;
-  const rows=await database().prepare("SELECT a.user_id,a.email,a.owner_name,a.store_name,a.created_at,s.plan_id,s.status,s.provider,s.trial_ends_at,s.current_period_end,s.cancel_at_period_end,a.is_test,l.clerk_organization_id AS organization_id,(SELECT string_agg(DISTINCT i.provider,',') FROM integrations i WHERE i.user_id=a.user_id AND i.status='connected') AS channels FROM accounts a LEFT JOIN subscriptions s ON s.user_id=a.user_id LEFT JOIN store_identity_links l ON l.store_user_id=a.user_id WHERE a.email NOT LIKE '%.invalid' AND (?='%%' OR lower(a.email) LIKE ? OR lower(a.store_name) LIKE ? OR lower(COALESCE(a.owner_name,'')) LIKE ?) ORDER BY a.created_at DESC LIMIT 200")
-    .bind(like,like,like,like).all<{user_id:string;email:string;owner_name:string|null;store_name:string|null;created_at:string;plan_id:string|null;status:string|null;provider:string|null;trial_ends_at:string|null;current_period_end:string|null;cancel_at_period_end:boolean|number|null;is_test:boolean|number|null;organization_id:string|null;channels:string|null}>();
+  const rows=await database().prepare("SELECT a.user_id,a.email,a.owner_name,a.store_name,a.created_at,s.plan_id,s.status,s.provider,s.trial_ends_at,s.current_period_end,s.cancel_at_period_end,(CASE WHEN s.provider IN ('mercadopago','shopify') AND (s.provider_status IN ('authorized','paused') OR s.scheduled_subscription_id IS NOT NULL) THEN 1 ELSE 0 END) AS has_charge,a.is_test,l.clerk_organization_id AS organization_id,(SELECT string_agg(DISTINCT i.provider,',') FROM integrations i WHERE i.user_id=a.user_id AND i.status='connected') AS channels FROM accounts a LEFT JOIN subscriptions s ON s.user_id=a.user_id LEFT JOIN store_identity_links l ON l.store_user_id=a.user_id WHERE a.email NOT LIKE '%.invalid' AND (?='%%' OR lower(a.email) LIKE ? OR lower(a.store_name) LIKE ? OR lower(COALESCE(a.owner_name,'')) LIKE ?) ORDER BY a.created_at DESC LIMIT 200")
+    .bind(like,like,like,like).all<{user_id:string;email:string;owner_name:string|null;store_name:string|null;created_at:string;plan_id:string|null;status:string|null;provider:string|null;trial_ends_at:string|null;current_period_end:string|null;cancel_at_period_end:boolean|number|null;has_charge:number|string;is_test:boolean|number|null;organization_id:string|null;channels:string|null}>();
   return rows.results;
 }
 

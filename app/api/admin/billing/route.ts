@@ -1,22 +1,13 @@
-import { currentUser } from '@clerk/nextjs/server';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { listOpenBillingRefunds, listOpenWithdrawals, listRefundHistory } from '../../../../db/billing';
-import { isRentiaOwnerEmail } from '../../../../lib/billing-checkout';
 import { closeWithdrawalRequest, executeRefund, markRefundManual, resolveWithdrawalRequest, withdrawalRefunds } from '../../../../lib/billing-refunds';
+import { rentiaOwner } from '../../../../server/rentia-owner';
 
 // Devoluciones y pedidos de arrepentimiento: solo los dueños de Rentia, con el mismo control que
 // /api/admin/accounts. Ninguna devolución sale sin que un dueño la apruebe acá.
-async function owner() {
-  const user=await currentUser();
-  // Solo el email principal y verificado por Clerk cuenta como dueño.
-  const primary=user?.emailAddresses.find(item=>item.id===user.primaryEmailAddressId);
-  if (!primary||primary.verification?.status!=='verified') return null;
-  return isRentiaOwnerEmail(primary.emailAddress)?primary.emailAddress:null;
-}
-
 export async function GET() {
-  const viewer=await owner();
+  const viewer=await rentiaOwner();
   if (!viewer) return NextResponse.json({error:'forbidden'},{status:403});
   const [refunds,open,closed]=await Promise.all([listOpenBillingRefunds(),listOpenWithdrawals(),listRefundHistory()]);
   const history=closed.map(({resolved_by,...item})=>({...item,by:resolved_by===viewer?'vos':resolved_by}));
@@ -29,7 +20,7 @@ const Body=z.object({action:z.enum(['refund','mark_manual','resolve_withdrawal',
 const KNOWN=['refund_not_found','withdrawal_not_found','already_resolved','manual_only','provider_cancel_failed'];
 
 export async function POST(request:Request) {
-  const actor=await owner();
+  const actor=await rentiaOwner();
   if (!actor) return NextResponse.json({error:'forbidden'},{status:403});
   if (request.headers.get('origin')!==new URL(request.url).origin) return NextResponse.json({error:'invalid_origin'},{status:403});
   const parsed=Body.safeParse(await request.json().catch(()=>null));

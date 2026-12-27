@@ -1,24 +1,17 @@
-import { clerkClient, currentUser } from '@clerk/nextjs/server';
+import { clerkClient } from '@clerk/nextjs/server';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
-import { getOrCreateSubscription, getStoreIdentityByAccount, grantComplimentaryPlan, listAccountsForAdmin, revokeComplimentaryPlan, setTestAccount } from '../../../../db/database';
-import { isRentiaOwnerEmail } from '../../../../lib/billing-checkout';
+import { extendTrial, saveAdminNote } from '../../../../db/admin';
+import { getOrCreateSubscription, getStoreIdentityByAccount, listAccountsForAdmin, revokeComplimentaryPlan, setTestAccount } from '../../../../db/database';
+import { giftPlan } from '../../../../lib/gift-plan';
 import { RENTIA_PLANS } from '../../../../lib/plans';
 import { isTestAccount } from '../../../../lib/test-accounts';
 import { clerkMemberCap } from '../../../../lib/clerk-limits';
+import { rentiaOwner } from '../../../../server/rentia-owner';
 
-// Administración de Rentia: ver cuentas y dar o quitar planes sin cargo. Solo los dueños,
-// identificados por la huella de su email (el mismo control que el cobro de prueba).
-async function owner() {
-  const user=await currentUser();
-  // Solo el email principal y verificado por Clerk cuenta como dueño.
-  const primary=user?.emailAddresses.find(item=>item.id===user.primaryEmailAddressId);
-  if (!primary||primary.verification?.status!=='verified') return null;
-  return isRentiaOwnerEmail(primary.emailAddress)?primary.emailAddress:null;
-}
-
+// Administración de Rentia: ver cuentas, dar o quitar planes sin cargo, alargar pruebas y anotar. Solo los dueños.
 export async function GET(request:Request) {
-  if (!await owner()) return NextResponse.json({error:'forbidden'},{status:403});
+  if (!await rentiaOwner()) return NextResponse.json({error:'forbidden'},{status:403});
   const search=new URL(request.url).searchParams.get('q')||'';
   const accounts=await listAccountsForAdmin(search.slice(0,100));
   // Lugares de equipo acordados: solo para Enterprise (los demás planes tienen un cupo fijo).
@@ -31,23 +24,34 @@ export async function GET(request:Request) {
       teamLimits.set(row.user_id,typeof agreed==='number'&&Number.isInteger(agreed)&&agreed>0?agreed:null);
     } catch { teamLimits.set(row.user_id,null); }
   }));
-  return NextResponse.json({accounts:accounts.map(row=>({...row,cancel_at_period_end:Boolean(row.cancel_at_period_end),is_test:isTestAccount(row),team_limit:teamLimits.get(row.user_id)??null})),clerkMemberCap:clerkMemberCap()},{headers:{'cache-control':'no-store'}});
+  return NextResponse.json({accounts:accounts.map(row=>({...row,cancel_at_period_end:Boolean(row.cancel_at_period_end),has_charge:Number(row.has_charge)===1,is_test:isTestAccount(row),team_limit:teamLimits.get(row.user_id)??null})),clerkMemberCap:clerkMemberCap()},{headers:{'cache-control':'no-store'}});
 }
 
-const Body=z.object({userId:z.string().min(1).max(200),action:z.enum(['grant','revoke','seats','test']),planId:z.string().optional(),seats:z.number().int().min(1).max(500).nullable().optional(),test:z.boolean().optional()});
+const Body=z.object({userId:z.string().min(1).max(200),action:z.enum(['grant','revoke','seats','test','extend_trial','note']),planId:z.string().optional(),seats:z.number().int().min(1).max(500).nullable().optional(),test:z.boolean().optional(),days:z.number().int().min(1).max(60).optional(),note:z.string().max(2000).optional()});
 
 export async function POST(request:Request) {
-  if (!await owner()) return NextResponse.json({error:'forbidden'},{status:403});
+  const actor=await rentiaOwner();
+  if (!actor) return NextResponse.json({error:'forbidden'},{status:403});
   if (request.headers.get('origin')!==new URL(request.url).origin) return NextResponse.json({error:'invalid_origin'},{status:403});
   const parsed=Body.safeParse(await request.json().catch(()=>null));
   if (!parsed.success) return NextResponse.json({error:'invalid_body'},{status:400});
-  const {userId,action,planId,seats,test}=parsed.data;
+  const {userId,action,planId,seats,test,days,note}=parsed.data;
   const subscription=await getOrCreateSubscription(userId);
   if (!subscription) return NextResponse.json({error:'account_not_found'},{status:404});
   if (action==='test') {
     if (test===undefined) return NextResponse.json({error:'invalid_body'},{status:400});
     await setTestAccount(userId,test);
     return NextResponse.json({test});
+  }
+  if (action==='note') {
+    if (note===undefined) return NextResponse.json({error:'invalid_body'},{status:400});
+    await saveAdminNote(userId,note,actor);
+    return NextResponse.json({note:note.trim()});
+  }
+  if (action==='extend_trial') {
+    if (days===undefined) return NextResponse.json({error:'invalid_body'},{status:400});
+    try { return NextResponse.json({trialEndsAt:(await extendTrial(userId,days)).trial_ends_at}); }
+    catch (error) { if (error instanceof Error&&error.message==='trial_not_available') return NextResponse.json({error:error.message},{status:409}); throw error; }
   }
   if (action==='seats') {
     // Lugares de equipo de una tienda Enterprise: se guardan en su organización de Clerk, donde los lee el panel de Equipo.
@@ -61,7 +65,8 @@ export async function POST(request:Request) {
   }
   if (action==='grant') {
     if (!planId||!RENTIA_PLANS.some(plan=>plan.id===planId)||planId==='free') return NextResponse.json({error:'invalid_plan'},{status:400});
-    return NextResponse.json({subscription:await grantComplimentaryPlan(userId,planId)});
+    try { return NextResponse.json(await giftPlan(userId,planId)); }
+    catch (error) { if (error instanceof Error&&error.message==='provider_cancel_failed') return NextResponse.json({error:error.message},{status:409}); throw error; }
   }
   return NextResponse.json({subscription:await revokeComplimentaryPlan(userId)});
 }

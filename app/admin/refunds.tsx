@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { date, money } from './format';
 
 // Devoluciones pendientes (baja de un plan anual, arrepentimiento), pedidos del botón de
 // arrepentimiento sin resolver e historial. Nada mueve plata sin una confirmación explícita.
@@ -12,8 +13,6 @@ export type BillingData={refunds:Refund[];withdrawals:Withdrawal[];history:Histo
 type Action='refund'|'mark_manual'|'resolve_withdrawal'|'close_withdrawal';
 type Result={error?:string;refund?:Refund|null;refunds?:Refund[];emailed?:boolean};
 
-const money=(value:number,currency:string)=>currency==='USD'?`USD ${new Intl.NumberFormat('es-AR',{maximumFractionDigits:2}).format(value)}`:`$ ${new Intl.NumberFormat('es-AR',{maximumFractionDigits:0}).format(value)}`;
-const date=(iso:string)=>new Intl.DateTimeFormat('es-AR',{day:'numeric',month:'short',year:'numeric'}).format(new Date(iso));
 const REASONS:Record<string,string>={annual_cancel:'Baja de plan anual',withdrawal:'Arrepentimiento'};
 const PROVIDERS:Record<string,string>={shopify:'Shopify',mercadopago:'Mercado Pago'};
 const PLANS:Record<string,string>={free:'Gratis',starter:'Starter',growth:'Growth',pro:'Pro',scale:'Scale',enterprise:'Enterprise'};
