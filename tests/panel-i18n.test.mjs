@@ -56,6 +56,7 @@ test('los textos sueltos del panel se traducen y los importes no cambian de form
   const cases=[
     ['Día 27 de 31','Day 27 of 31','Dia 27 de 31'],
     ['33 de 33 órdenes','33 of 33 orders','33 de 33 pedidos'],
+    ['14 ventas · las 2 reembolsadas','14 sales · all 2 refunded','14 vendas · as 2 reembolsadas'],
     [' · las 2 reembolsadas',' · all 2 refunded',' · as 2 reembolsadas'],
     ['Venta del 25 may · reembolsada · $ 49.202 · «no le llegó el producto»','Sale on May 25 · refunded · $ 49.202 · «the product did not arrive»','Venda de 25 mai · reembolsada · $ 49.202 · «o produto não chegou»'],
     ['Más de ARS 100,000','More than ARS 100,000','Mais de ARS 100,000'],
