@@ -140,7 +140,7 @@ export default function MeliPriceSimulator({money,onConnect}:{money:(value:numbe
   const signed=(value:number)=>`${value>0?'+':value<0?'−':''}${money(Math.abs(value))}`;
   const chips=fresh?[[-10,'−10 %'],[-5,'−5 %'],[5,'+5 %'],[10,'+10 %']].map(([pct,label])=>[label as string,Math.round(fresh.current.price*(1+(pct as number)/100))] as const).concat(fresh.current.price>=limit?[[`Justo debajo de ${money(limit)}`,limit-1] as const]:[[`Desde ${money(limit)}`,limit] as const]):[];
 
-  const head=<div className="p-head"><div><div className="p-eyebrow">MERCADO LIBRE · TARIFAS OFICIALES</div><h1>Simulador de <em>precio</em></h1><p>Elegí una publicación, probá otro precio y mirá cuánto te queda de verdad: Rentia le pide a Mercado Libre la comisión, el costo fijo y el envío para cada precio. No cambia nada en tu publicación.</p></div></div>;
+  const head=<div className="p-head"><div><div className="p-eyebrow">MERCADO LIBRE · TARIFAS OFICIALES</div><h1 data-i18n-group="">Simulador de <em>precio</em></h1><p>Elegí una publicación, probá otro precio y mirá cuánto te queda de verdad: Rentia le pide a Mercado Libre la comisión, el costo fijo y el envío para cada precio. No cambia nada en tu publicación.</p></div></div>;
   if (state==='disconnected') return <>{head}<div className="p-card p-empty"><p>Conectá Mercado Libre para simular precios con sus tarifas.</p><button type="button" className="p-btn p-primary p-small" onClick={onConnect}>Conectar Mercado Libre</button></div></>;
   return <>
     {head}

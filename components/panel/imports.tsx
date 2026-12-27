@@ -150,7 +150,7 @@ export default function Imports({money,canManage,usdRate,onCostApplied}:{money:(
   </form>;
 
   return <>
-    <div className="p-head"><div><div className="p-eyebrow">COMPRAS AL EXTERIOR</div><h1>Tus <em>importaciones</em></h1><p>Cargá cada importación con sus pagos (seña, saldo, flete, impuestos) en dólares o en pesos. Rentia te dice cuánto te sale cada unidad puesta acá, lo usa como costo del producto y te avisa los pagos que vienen en el Cashflow.</p></div>
+    <div className="p-head"><div><div className="p-eyebrow">COMPRAS AL EXTERIOR</div><h1 data-i18n-group="">Tus <em>importaciones</em></h1><p>Cargá cada importación con sus pagos (seña, saldo, flete, impuestos) en dólares o en pesos. Rentia te dice cuánto te sale cada unidad puesta acá, lo usa como costo del producto y te avisa los pagos que vienen en el Cashflow.</p></div>
       {canManage&&editing===null&&<div className="p-actions"><button type="button" className="p-btn p-primary" onClick={()=>start('new')}><Plus className="p-i" aria-hidden="true"/> Nueva importación</button></div>}</div>
     {failed&&<div className="p-notice p-warning" role="alert"><div><b>No pudimos cargar tus importaciones</b><p>Recargá la página para intentar de nuevo.</p></div></div>}
     {!usdRate&&<div className="p-note">Sin cotización del dólar no podemos pasar los pagos en dólares a pesos. Revisá la cotización en Configuración.</div>}
@@ -172,7 +172,7 @@ export default function Imports({money,canManage,usdRate,onCostApplied}:{money:(
           <div><div className="p-importTitle"><h3>{item.name}</h3><span className={`p-importStatus ${item.received?'p-done':''}`}>{item.received?<><Check aria-hidden="true"/>Recibida</>:<><Ship aria-hidden="true"/>En camino</>}</span></div><span className="p-sub">{item.units.toLocaleString('es-AR')} unidades{item.arrivalDate?` · ${item.received?'llegó el':'llega el'} ${dateLabel(item.arrivalDate)}`:''}{product?` · ${product}`:''}</span></div>
           <div className="p-importUnit"><small>Costo final por unidad</small><b className="p-mono">{totals.unitUsd!==null?usdUnit(totals.unitUsd):'—'}</b>{totals.unitArs!==null&&<small>≈ {money(totals.unitArs)}</small>}</div>
         </div>
-        {item.payments.length>0?<ol className="p-importSteps">{item.payments.map((payment,index)=><li key={index} className={payment.paid?'p-paid':overdue(payment)?'p-late':undefined}><i aria-hidden="true">{payment.paid&&<Check/>}</i><span>{paymentName(payment)}{payment.paid?' · pagado':payment.date?` · ${overdue(payment)?'venció el ':''}${dateLabel(payment.date)}`:''}</span><b className="p-mono">{paymentAmount(payment,money)}</b></li>)}</ol>
+        {item.payments.length>0?<ol className="p-importSteps">{item.payments.map((payment,index)=><li key={index} className={payment.paid?'p-paid':overdue(payment)?'p-late':undefined}><i aria-hidden="true">{payment.paid&&<Check/>}</i><span>{paymentName(payment)}{payment.paid?' · pagado':payment.date?<>{' · '}{overdue(payment)?'venció el ':''}{dateLabel(payment.date)}</>:''}</span><b className="p-mono">{paymentAmount(payment,money)}</b></li>)}</ol>
           :<p className="p-sub">Sin pagos cargados.</p>}
         <div className="p-importFoot">
           <span className="p-sub">Total {totals.totalArs!==null?money(totals.totalArs):'—'} · pagado {totals.paidCount} de {item.payments.length}{totals.pendingArs?` · falta ${money(totals.pendingArs)}`:''}</span>

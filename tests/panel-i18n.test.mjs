@@ -1,0 +1,53 @@
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {registerHooks} from 'node:module';
+import test from 'node:test';
+
+registerHooks({resolve(specifier,context,next){
+  try { return next(specifier,context); } catch(error) { if(specifier.startsWith('.'))return next(`${specifier}.ts`,context); throw error; }
+}});
+const {buildDictionary,translateText}=await import('../lib/ui-translate.ts');
+const {AREA_LABELS,PROFILES}=await import('../lib/team-permissions.ts');
+const {PAYMENT_LABELS,ACCOUNT_LABELS}=await import('../lib/imports.ts');
+const read=lang=>JSON.parse(readFileSync(new URL(`../lib/i18n/ui-${lang}.json`,import.meta.url),'utf8'));
+const source=file=>readFileSync(new URL(`../${file}`,import.meta.url),'utf8');
+const raw={en:read('en'),pt:read('pt')};
+const dictionary={en:buildDictionary('en',raw.en),pt:buildDictionary('pt',raw.pt)};
+
+test('las dos traducciones tienen las mismas frases y las mismas partes variables',()=>{
+  assert.deepEqual(Object.keys(raw.en).filter(key=>!(key in raw.pt)),[]);
+  assert.deepEqual(Object.keys(raw.pt).filter(key=>!(key in raw.en)),[]);
+});
+
+test('todos los nombres del menú están en inglés y portugués',()=>{
+  const menu=source('app/panel/shared.tsx').match(/\{id:'[^']+',label:'[^']+'/g).map(item=>item.split("label:'")[1].slice(0,-1));
+  // Nombres que se escriben igual en los tres idiomas.
+  const same=['Dashboard','Cashflow','Mercado Pago'];
+  assert.ok(menu.length>=25&&menu.includes('Facturación ARCA')&&menu.includes('Importaciones'));
+  for(const name of menu.filter(name=>!same.includes(name)))for(const lang of ['en','pt'])assert.ok(raw[lang][name],`${lang}: ${name}`);
+});
+
+test('Equipo, Importaciones y Plata disponible: las etiquetas se traducen',()=>{
+  // Se escriben igual en el otro idioma.
+  const same=new Set(['Mercado Pago','Marketing']);
+  const labels=[...Object.values(AREA_LABELS).flatMap(area=>typeof area==='string'?[area]:Object.values(area)),...PROFILES.flatMap(profile=>[profile.label,profile.hint]),...Object.values(PAYMENT_LABELS),...Object.values(ACCOUNT_LABELS)].filter(text=>typeof text==='string'&&!same.has(text));
+  assert.ok(labels.length>25);
+  for(const lang of ['en','pt'])for(const label of labels)assert.ok(raw[lang][label],`${lang}: ${label}`);
+});
+
+test('las frases armadas con datos se traducen enteras',()=>{
+  const cases=[
+    ['1.800 unidades · llega el 10 de febrero de 2027','1.800 units · arrives February 10, 2027','1.800 unidades · chega em 10 de fevereiro de 2027'],
+    ['Mañana vence saldo de Fundas: US$ 900','Due tomorrow: balance for Fundas: US$ 900','Amanhã vence saldo de Fundas: US$ 900'],
+    ['Aprobar 3 y emitir','Approve 3 and issue','Aprovar 3 e emitir'],
+    ['Factura B 00004-00000012','Invoice B 00004-00000012','Fatura B 00004-00000012'],
+    ['2 productos + envío','2 products + shipping','2 produtos + frete'],
+    ['Tus importaciones','Your imports','Suas importações'],
+    ['Simulador de precio','Price simulator','Simulador de preço'],
+  ];
+  for(const [es,en,pt] of cases){assert.equal(translateText(dictionary.en,es),en);assert.equal(translateText(dictionary.pt,es),pt);}
+});
+
+test('los nombres que puso cada tienda no se traducen',()=>{
+  for(const name of ['Video A','Campaña Verano 2027','Cuenta principal'])for(const lang of ['en','pt'])assert.equal(translateText(dictionary[lang],name),null,`${lang}: ${name}`);
+});
