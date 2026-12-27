@@ -444,12 +444,12 @@ test('after an upgrade, returning to the full price is not a price increase; a r
       await checkout.dailyBillingMaintenance();
       assert.equal(Number((await row(pg)).provider_amount),39000);
       // Al día siguiente vuelve a ajustarse (el dólar se movió): sigue sin ser una suba.
-      await pg.query('UPDATE subscriptions SET provider_amount=36000');
+      await pg.query('UPDATE subscriptions SET provider_amount=36000');mp.remote[created.id].amount=36000;
       await checkout.dailyBillingMaintenance();
       assert.equal(priceMails().length,0,'no false price-increase email');
       assert.equal((await pg.query("SELECT count(*)::int AS n FROM email_log WHERE kind='price_increase'")).rows[0].n,0);
       // Una suba real (más de 10 % sobre el precio completo de entonces) sí avisa.
-      await pg.query('UPDATE subscriptions SET provider_amount=30000,checkout_list_amount=30000');
+      await pg.query('UPDATE subscriptions SET provider_amount=30000,checkout_list_amount=30000');mp.remote[created.id].amount=30000;
       await checkout.dailyBillingMaintenance();
       assert.equal((await pg.query("SELECT count(*)::int AS n FROM email_log WHERE kind='price_increase'")).rows[0].n,1);
     });
