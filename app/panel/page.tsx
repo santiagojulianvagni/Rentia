@@ -33,6 +33,7 @@ import { reputationNotice } from '../../lib/meli-reputation-notice';
 import { cashflowView, useCashflowData } from '../../components/panel/use-cashflow';
 import { metaAccountProblem } from '../../lib/meta-account-status';
 import { buildAlerts, defaultAlertSettings, reviewedAlerts, urgentAlerts, type AlertInput, type AlertSettings } from '../../lib/alerts';
+import type { LosingAd } from '../../lib/launched-ads';
 import { importPaymentNotices, type ImportRecord } from '../../lib/imports';
 import { orderNowCount, type StockLink } from '../../lib/inventory-plan';
 import { mergeLinkedStock, sharedStockRows } from '../../lib/stock-packs';
@@ -277,6 +278,13 @@ function PanelApp() {
     return ()=>controller.abort();
   },[active]);
   const [advertisingTab,setAdvertisingTab]=useState('ganancia');
+  // Anuncios creados desde Rentia que pierden plata, para la campanita.
+  const [losingAds,setLosingAds]=useState<LosingAd[]|null>(null);
+  useEffect(()=>{
+    const controller=new AbortController();
+    fetch('/api/ads/launch/watch',{cache:'no-store',signal:controller.signal}).then(response=>response.ok?response.json():null).then((data:{ads?:LosingAd[]}|null)=>{if(data?.ads)setLosingAds(data.ads);}).catch(()=>undefined);
+    return ()=>controller.abort();
+  },[advertisingTab]);
   const productAdsState=useProductAds(canManage,analyticsQuery(periodOptions.find(option=>option.label===period)?.days||30,customRange),()=>loadDashboard(periodDaysRef.current));
   // TikTok Ads: se sincroniza como Meta mientras usás el panel (solo si la app de TikTok está configurada).
   const tiktokState=useTiktokAds(canManage,()=>loadDashboard(periodDaysRef.current));
@@ -606,7 +614,8 @@ function PanelApp() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   },[]);
 
-  function selectSection(section:string) { setActive(section);setMobileNavOpen(false);setProfileOpen(false);setPeriodOpen(false);setCustomRangeOpen(false);setCurrencyOpen(false);setLanguageOpen(false);setDashboardMenuOpen(false);history.replaceState(null,'',`/panel?section=${sectionSlug(section)}`); }
+  // «publicidad:crear» abre directo la pestaña Crear anuncios (aviso de un anuncio que pierde plata).
+  function selectSection(target:string) { const [section,tab]=target.split(':');if(tab)setAdvertisingTab(tab);setActive(section);setMobileNavOpen(false);setProfileOpen(false);setPeriodOpen(false);setCustomRangeOpen(false);setCurrencyOpen(false);setLanguageOpen(false);setDashboardMenuOpen(false);history.replaceState(null,'',`/panel?section=${sectionSlug(section)}`); }
 
   function toggleSidebar() {
     setSidebarCollapsed(current=>{
@@ -711,7 +720,7 @@ function PanelApp() {
   const alertDashboard=alertBase.dashboard,alertMargins=campaignMargins(alertDashboard);
   const alertInput:AlertInput={metrics:alertMetrics(alertDashboard),previous:alertMetrics(alertBase.previous),quality:alertDashboard?.quality?{completeOrders:alertDashboard.quality.completeOrders,totalOrders:alertDashboard.quality.totalOrders}:null,adsConnected:Boolean(dashboard?.ads.connected),metaProblem:metaAccount?metaAccountProblem(metaAccount):undefined,syncError:dashboard?.sync?.status==='error',products:sharedStockRows((alertBase.products||[]).filter(row=>!row.rentia_archived),alertBase.stockLinks),missingCosts:costRows.filter(row=>!row.rentia_archived&&row.effective_cost<=0).length,
     campaigns:campaignProfits({meta:alertDashboard?.countedCampaigns?.meta||[],mercadolibre:alertDashboard?.metrics.meliAdsComparable?alertDashboard.meliAds?.campaigns||[]:[],tiktok:alertDashboard?.countedCampaigns?.tiktok||[],google:alertDashboard?.countedCampaigns?.google||[],metaMargin:alertMargins.meta,meliMargin:alertMargins.mercadolibre}),
-    settings:alertSettings,money,cashflow:cashflowAlert,dispatch:meliOps.alert,shippingRuleChange:meliOps.shippingRuleChange,importPayments:importNotices,reputation:reputationNotice(meliOps.data?.reputation?.data,meliOps.data?.reputation?.site??null),today:meliOps.now?new Date(meliOps.now.getTime()-3*3600000).toISOString().slice(0,10):undefined};
+    settings:alertSettings,money,cashflow:cashflowAlert,dispatch:meliOps.alert,shippingRuleChange:meliOps.shippingRuleChange,importPayments:importNotices,losingAds,reputation:reputationNotice(meliOps.data?.reputation?.data,meliOps.data?.reputation?.site??null),today:meliOps.now?new Date(meliOps.now.getTime()-3*3600000).toISOString().slice(0,10):undefined};
   const businessAlerts=buildAlerts(alertInput);
   // Recién con todo cargado se cuentan: mientras tanto la lista está a medio armar.
   const alertsLoaded=Boolean(alertDashboard&&alertBase.products&&costsLoaded);

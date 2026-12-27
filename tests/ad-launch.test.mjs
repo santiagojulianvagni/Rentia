@@ -33,11 +33,16 @@ const mediaApi=await import('../app/api/ads/launch/media/route.ts');
 const savedApi=await import('../app/api/ads/launch/saved/route.ts');
 const copyServer=await import('../server/ad-copy.ts');
 const checkApi=await import('../app/api/ads/launch/check/route.ts');
+const campaignApi=await import('../app/api/ads/launch/campaign/route.ts');
+const watchApi=await import('../app/api/ads/launch/watch/route.ts');
+const launched=await import('../server/launched-ads.ts');
+const {adOutcome,watchNumbers}=await import('../lib/launched-ads.ts');
+const campaigns=await import('../lib/ad-campaign.ts');
 
 const now='2026-12-27T12:00:00.000Z',SCOPES='ads_read,business_management,ads_management,pages_show_list,pages_read_engagement';
 const adset=(id,extra={})=>({id,name:`Conjunto ${id}`,status:'ACTIVE',account_id:'1',daily_budget:'500000',destination_type:'UNDEFINED',campaign:{name:'DEOS',status:'ACTIVE'},...extra});
 const story={creative:{object_story_spec:{page_id:'700',instagram_user_id:'800'}}};
-let winners,adsets,adsBy,writes,reads,fail,savedAds,videoReady,accountStatus;
+let winners,adsets,adsBy,writes,reads,fail,savedAds,videoReady,accountStatus,madeCampaigns,keepsDate,numbers,pages;
 const refusal=(code,extra={})=>Response.json({error:{message:'no',code,...extra}},{status:400});
 globalThis.fetch=async(input,init={})=>{
   const url=new URL(String(input));
@@ -50,8 +55,15 @@ globalThis.fetch=async(input,init={})=>{
     const failure=typeof fail?.[path]==='function'?fail[path](body):fail?.[path];if(failure==='cut')throw new TypeError('fetch failed');if(failure)return refusal(...failure);
     if(path==='act_1/adimages')return Response.json({images:{x:{hash:'h1'}}});
     if(path==='act_1/adcreatives')return Response.json({id:String(500+writes.filter(([name])=>name===path).length-1)});
-    if(path==='act_1/ads'&&body.creative.includes(':"c')){const id=String(900+Object.keys(savedAds).length);savedAds[id]={id,status:body.status,creative:{}};return Response.json({id});}
-    if(path==='act_1/ads'){const id=String(900+Object.keys(savedAds).length);savedAds[id]={id,status:body.status,creative:{url_tags:writes.findLast(([name])=>name==='act_1/adcreatives')[1].url_tags}};return Response.json({id});}
+    if(path==='act_1/ads'){
+      const id=String(900+Object.keys(savedAds).length),url_tags=body.creative.includes(':"c')?undefined:writes.findLast(([name])=>name==='act_1/adcreatives')[1].url_tags;
+      savedAds[id]={id,account_id:'1',campaign_id:'60',name:body.name,status:body.status,adset:body.adset_id,creative:{url_tags},...(keepsDate&&body.ad_schedule_start_time?{ad_schedule_start_time:body.ad_schedule_start_time}:{})};
+      return Response.json({id});
+    }
+    if(path==='act_1/campaigns'){madeCampaigns['60']={id:'60',account_id:'1',name:body.name,status:body.status,effective_status:body.status};return Response.json({id:'60'});}
+    if(path==='act_1/adsets'){adsets['61']={id:'61',name:body.name,status:body.status,account_id:'1',start_time:keepsDate?body.start_time:'2020-01-01T00:00:00+0000',campaign:madeCampaigns['60']};return Response.json({id:'61'});}
+    if(madeCampaigns[path]){Object.assign(madeCampaigns[path],{status:body.status,effective_status:body.status});return Response.json({success:true});}
+    if(savedAds[path]){savedAds[path].status=body.status;return Response.json({success:true});}
     if(path==='act_1/advideos'){
       if(body.upload_phase==='start')return Response.json({upload_session_id:'33',video_id:'44',start_offset:'0',end_offset:body.file_size});
       if(body.upload_phase==='transfer')return Response.json({start_offset:String(Number(body.start_offset)+body.video_file_chunk.size),end_offset:'10'});
@@ -60,10 +72,15 @@ globalThis.fetch=async(input,init={})=>{
   }
   reads.push(path);
   if(path===''){
-    const rows=Object.fromEntries(url.searchParams.get('ids').split(',').map(id=>[id,savedAds[id]||winners[id]||adsets[id]&&{...adsets[id],ads:{data:adsBy[id]||[]}}]));
+    const rows=Object.fromEntries(url.searchParams.get('ids').split(',').map(id=>[id,savedAds[id]&&{...savedAds[id],campaign:{status:adsets[savedAds[id].adset]?.campaign.status}}||winners[id]||adsets[id]&&{...adsets[id],ads:{data:adsBy[id]||[]}}]));
     return Object.values(rows).every(Boolean)?Response.json(rows):refusal(100);
   }
-  if(path==='act_1')return Response.json({id:'act_1',account_status:accountStatus});
+  if(path==='act_1')return Response.json({id:'act_1',account_status:accountStatus,min_daily_budget:150000});
+  if(path==='act_1/adspixels')return Response.json({data:[{id:'31',name:'Viejo'},{id:'32',name:'Tienda',last_fired_time:'2026-12-26T10:00:00+0000'},{id:'33',name:'Roto',is_unavailable:true}]});
+  if(path==='me/accounts')return Response.json({data:pages});
+  if(madeCampaigns[path])return Response.json(madeCampaigns[path]);
+  if(savedAds[path])return Response.json({...savedAds[path],effective_status:savedAds[path].status});
+  if(path==='act_1/ads'&&url.searchParams.has('filtering')){const ids=JSON.parse(url.searchParams.get('filtering'))[0].value;return Response.json({data:ids.filter(id=>numbers[id]).map(id=>({id,effective_status:savedAds[id].status,insights:{data:[numbers[id]]}}))});}
   if(path==='act_1/adsets')return Response.json({data:Object.values(adsets)});
   if(path.endsWith('/ads'))return Response.json({data:adsBy[path.split('/')[0]]||[]});
   if(path==='700')return Response.json({name:'Marca'});
@@ -79,7 +96,7 @@ async function seed(scopes=SCOPES) {
   await pg.query("INSERT INTO meta_ad_accounts (user_id,external_account_id,name,currency,account_status,selected,synced_at) VALUES ('u','act_1','Cuenta','ARS',1,1,$1)",[now]);
   adsets={11:adset('11'),12:adset('12',{is_dynamic_creative:true}),13:adset('13',{account_id:'2'}),14:adset('14',{campaign:{name:'Vieja',status:'PAUSED',daily_budget:'100'},daily_budget:undefined})};
   winners={71:{id:'71',account_id:'1',creative:{id:'c71',body:'Probalo hoy',url_tags:'utm_source=meta'}},72:{id:'72',account_id:'2',creative:{id:'c72',body:'Ajeno'}},73:{id:'73',account_id:'1',creative:{id:'c73',object_story_spec:{link_data:{message:'Otro texto'}}}}};
-  adsBy={11:[{creative:{}},story],act_1:[]};writes=[];reads=[];fail=null;savedAds={};videoReady='ready';accountStatus=1;
+  adsBy={11:[{creative:{}},story],act_1:[]};writes=[];reads=[];fail=null;savedAds={};madeCampaigns={};numbers={};pages=[{id:'700'}];keepsDate=true;videoReady='ready';accountStatus=1;
   globalThis.testUser={id:'u',email:OWNER,role:'owner',name:'Santi'};
   return pg;
 }
@@ -94,7 +111,7 @@ const errors=result=>result.results.map(row=>row.error);
 test('creates one ad, paused, in the chosen ad set, with the page of that ad set and the link tracking',async()=>{
   const pg=await seed();
   const made=await create();
-  assert.deepEqual([made.status,made.accountId,made.results],[200,'act_1',[{adsetId:'11',adId:'900',error:'',meta:null,paused:true,tracked:true,vertical:true,untouched:true}]]);
+  assert.deepEqual([made.status,made.accountId,made.results],[200,'act_1',[{adsetId:'11',adId:'900',error:'',meta:null,state:'paused',tracked:true,vertical:true,untouched:true}]]);
   assert.deepEqual(paths(),['act_1/adcreatives','act_1/ads']);
   const [creative,ad]=writes.map(([,body])=>body);
   assert.deepEqual(JSON.parse(creative.object_story_spec),{page_id:'700',instagram_user_id:'800',link_data:{link:draft.link,message:'Hola',name:'Desodorante',image_hash:'h1',call_to_action:{type:'SHOP_NOW',value:{link:draft.link}}}});
@@ -164,10 +181,15 @@ test('refuses without touching Meta: missing data, other accounts, ad sets that 
   await invalid({format:'video'});
   await invalid({main:{id:'../x',cover:''}});
   await invalid({targets:[]});
+  await invalid({format:'carousel',cards:[{image:'h1',title:'',link:''}]});
+  await invalid({format:'carousel',cards:[{image:'h1',title:'',link:''},{image:'h2',title:'',link:'http://x.test'}]});
+  assert.equal((await create({start:{mode:'date',at:new Date().toISOString()}})).error,'bad_start');
   await invalid({targets:[{adsetId:'../me',requestId:uuid(1)}]});
   assert.deepEqual(errors(await create({},[['13',1]])),['unknown_adset']);
   assert.deepEqual(errors(await create({},[['12',1]])),['adset_not_supported']);
-  adsBy={};assert.deepEqual(errors(await create()),['no_page']);
+  adsBy={11:[{creative:{object_story_spec:{page_id:'x'}}}]};assert.deepEqual((await create({},[['11',9]])).results[0].adId,'900');writes=[];
+  // Con varias páginas no se adivina.
+  pages=[{id:'700'},{id:'701'}];adsBy={};assert.deepEqual(errors(await create()),['no_page']);
   assert.equal((await create({},[['11',1]],'https://malo.test')).status,403);
   const refused=async()=>{const result=await create();assert.deepEqual([result.status,result.error],[409,'meta_permission']);};
   globalThis.testUser={id:'u',email:'otra@example.invalid',role:'owner',name:'X'};await refused();
@@ -222,7 +244,7 @@ test('a winner is relaunched with its own creative, paused, only if it belongs t
   await seed();adsBy={};
   const relaunch=winner=>create({winner,main:null,message:'',title:'',link:''},[['11',1],['14',2]]);
   const made=await relaunch('71');
-  assert.deepEqual(made.results.map(row=>[row.adId,row.error,row.paused,row.tracked]),[['900','',true,true],['901','',true,true]]);
+  assert.deepEqual(made.results.map(row=>[row.adId,row.error,row.state,row.tracked]),[['900','','paused',true],['901','','paused',true]]);
   assert.deepEqual(writes.map(([path,body])=>[path,body.adset_id,body.creative,body.status]),[['act_1/ads','11','{"creative_id":"c71"}','PAUSED'],['act_1/ads','14','{"creative_id":"c71"}','PAUSED']]);
   await seed();
   for(const id of ['72','99']){const refused=await relaunch(id);assert.deepEqual([refused.status,refused.error],[409,'unknown_winner']);}
@@ -233,9 +255,9 @@ test('a winner is relaunched with its own creative, paused, only if it belongs t
 });
 
 const saved=async(method,body,query='')=>read(await savedApi[method](new Request(`https://app.test/api/ads/launch/saved${query}`,{method,headers:{origin:'https://app.test'},...(body?{body:JSON.stringify(body)}:{})})));
-const template={versions:[{label:'Beneficio',message:'Hola'}],title:'Deo',link:'https://tienda.test/deo',productKey:'tiendanube:1',untouched:true,adsets:['11']};
+const template={versions:[{label:'Beneficio',message:'Hola'}],title:'Deo',link:'https://tienda.test/deo',productKey:'tiendanube:1',untouched:true,adsets:['11'],campaign:null};
 test('one draft per person and templates shared by the store',async()=>{
-  const pg=await seed(),data={...template,winners:['71'],pieces:[{name:'Foto',feed:{name:'a.jpg',kind:'image',width:1080,media:{id:'h1',cover:''}},vertical:null}]};
+  const pg=await seed(),data={...template,winners:['71'],pieces:[{name:'Foto',feed:{name:'a.jpg',kind:'image',width:1080,media:{id:'h1',cover:''}},vertical:null,cards:[]}]};
   assert.deepEqual(await saved('GET'),{draft:null,templates:[],status:200});
   await saved('PUT',{kind:'draft',data});await saved('PUT',{kind:'draft',data:{...data,title:'Otro'}});
   const {id}=await saved('PUT',{kind:'template',name:'Deo',data:template});
@@ -318,4 +340,128 @@ test('the numbers per product come from its own sales, and say so when something
   assert.equal(lib.suggestedAdName('x'.repeat(200),'video','2026-12-27').length,100);
   assert.equal(lib.fileProblem('image/png',9e9),null);
   for(const [type,size] of [['image/webp',1],['video/mp4',3e8+1]])assert.ok(lib.fileProblem(type,size));
+});
+
+const later=hours=>new Date(Date.now()+hours*3_600_000).toISOString();
+const plan={name:'Ventas',dailyBudget:20000,country:'AR',pixelId:'32',gender:'all',ageMin:18,ageMax:65};
+const askCampaign=async(method,body)=>read(await campaignApi[method](new Request('https://app.test/api/ads/launch/campaign',{method,headers:{origin:'https://app.test'},...(body?{body:JSON.stringify(body)}:{})})));
+const askAd=async(method,body)=>read(await watchApi[method](new Request('https://app.test/api/ads/launch/watch',{method,headers:{origin:'https://app.test'},...(body?{body:JSON.stringify(body)}:{})})));
+
+test('a carousel carries each photo with its own title and link, or the ones of the ad',async()=>{
+  await seed();
+  const made=await create({format:'carousel',main:null,untouched:true,cards:[{image:'h1',title:'Coco',link:'https://tienda.test/coco'},{image:'h2',title:'',link:''}]});
+  assert.equal(made.results[0].error,'');
+  const {link_data:data}=JSON.parse(writes[0][1].object_story_spec);
+  assert.deepEqual([data.link,data.message,data.multi_share_end_card],[draft.link,'Hola',false]);
+  assert.deepEqual(data.child_attachments.map(card=>[card.image_hash,card.name,card.link,card.call_to_action.value.link]),[['h1','Coco','https://tienda.test/coco','https://tienda.test/coco'],['h2','Desodorante',draft.link,draft.link]]);
+  assert.equal(writes[0][1].asset_feed_spec,undefined);
+});
+
+test('a new campaign is born paused; its ads are ready inside and one tap starts everything',async()=>{
+  const pg=await seed();adsBy={};
+  const options=await askCampaign('GET');
+  assert.deepEqual([options.pixels.map(row=>row.id),options.minimum],[['32','31'],1500]);
+  const made=await askCampaign('POST',{requestId:uuid(1),campaign:plan,startAt:''});
+  assert.deepEqual([made.campaignId,made.adsetId],['60','61']);
+  const [campaign,set]=writes.map(([,body])=>body);
+  assert.deepEqual(campaign,{name:'Ventas',objective:'OUTCOME_SALES',status:'PAUSED',special_ad_categories:'[]',bid_strategy:'LOWEST_COST_WITHOUT_CAP',daily_budget:'2000000'});
+  assert.deepEqual([JSON.parse(set.targeting),JSON.parse(set.promoted_object),set.start_time],[{geo_locations:{countries:['AR']},targeting_automation:{advantage_audience:1}},{pixel_id:'32',custom_event_type:'PURCHASE'},undefined]);
+  // Tocar dos veces no crea otra.
+  assert.equal((await askCampaign('POST',{requestId:uuid(1),campaign:plan,startAt:''})).campaignId,'60');
+  assert.equal(writes.length,2);
+  // Una cuenta sin anuncios publica con su única página.
+  const ads=await create({start:{mode:'campaign'}},[['61',2],['11',3]]);
+  assert.deepEqual(ads.results.map(row=>[row.adsetId,row.state,savedAds[row.adId].status]),[['61','waiting','ACTIVE'],['11','paused','PAUSED']]);
+  assert.equal((await pg.query("SELECT status FROM meta_campaigns WHERE external_campaign_id='60'")).rows[0].status,'PAUSED');
+  // Si la persona ya la activó, lo que se suma nace pausado; y sin pedirlo, también.
+  madeCampaigns['60'].status='ACTIVE';
+  assert.equal((await create({start:{mode:'campaign'}},[['61',4]])).results[0].state,'paused');
+  madeCampaigns['60'].status='PAUSED';
+  assert.equal((await create({},[['61',5]])).results[0].state,'paused');
+});
+
+test('a chosen audience is respected, and a refusal or a cut never leaves two campaigns',async()=>{
+  await seed();
+  const chosen={...plan,gender:'women',ageMin:25,ageMax:45};
+  fail={'act_1/adsets':[100,{error_user_msg:'Falta algo'}]};
+  const refused=await askCampaign('POST',{requestId:uuid(1),campaign:chosen,startAt:''});
+  assert.deepEqual([refused.status,refused.error,refused.meta.message],[409,'meta_error','Falta algo']);
+  fail=null;assert.equal((await askCampaign('POST',{requestId:uuid(1),campaign:chosen,startAt:''})).adsetId,'61');
+  assert.equal(paths().filter(path=>path==='act_1/campaigns').length,1);
+  assert.deepEqual(JSON.parse(writes.at(-1)[1].targeting),{geo_locations:{countries:['AR']},age_min:25,age_max:45,genders:[2],targeting_automation:{advantage_audience:0}});
+  await seed();fail={'act_1/campaigns':'cut'};
+  assert.equal((await askCampaign('POST',{requestId:uuid(2),campaign:plan,startAt:''})).error,'campaign_unsure');
+  fail=null;writes=[];assert.equal((await askCampaign('POST',{requestId:uuid(2),campaign:plan,startAt:''})).error,'campaign_unsure');assert.deepEqual(writes,[]);
+  for(const values of [{name:' '},{dailyBudget:0},{pixelId:''},{country:'XX'},{ageMin:45,ageMax:25}])assert.equal((await askCampaign('POST',{requestId:uuid(3),campaign:{...plan,...values},startAt:''})).status,400);
+  globalThis.testUser={id:'u',email:'otra@example.invalid',role:'owner',name:'X'};
+  assert.equal((await askCampaign('POST',{requestId:uuid(4),campaign:plan,startAt:''})).error,'meta_permission');
+});
+
+test('a dated campaign is switched on only when Meta kept that date',async()=>{
+  const pg=await seed(),at=later(20);
+  await askCampaign('POST',{requestId:uuid(1),campaign:plan,startAt:at});
+  assert.equal(writes[1][1].start_time,at);
+  assert.equal((await create({start:{mode:'campaign'}},[['61',2]])).results[0].state,'waiting');
+  assert.equal((await askCampaign('PUT',{requestId:uuid(1)})).ok,true);
+  assert.equal(madeCampaigns['60'].status,'ACTIVE');
+  assert.equal((await pg.query('SELECT action FROM ad_changes')).rows[0].action,'resume');
+  assert.equal((await create({start:{mode:'campaign'}},[['61',3]])).results[0].state,'scheduled');
+  await seed();keepsDate=false;
+  await askCampaign('POST',{requestId:uuid(1),campaign:plan,startAt:at});
+  assert.equal((await askCampaign('PUT',{requestId:uuid(1)})).error,'not_scheduled');
+  assert.equal(madeCampaigns['60'].status,'PAUSED');
+  assert.equal((await askCampaign('POST',{requestId:uuid(2),campaign:plan,startAt:later(-1)})).error,'bad_start');
+});
+
+test('an ad with a date is switched on only after reading that date back; otherwise it stays paused',async()=>{
+  const at=later(20),start={mode:'date',at};
+  await seed();
+  assert.equal((await create({start})).results[0].state,'scheduled');
+  assert.deepEqual([writes[1][1].status,writes[1][1].ad_schedule_start_time,writes[2]],['PAUSED',at,['900',{status:'ACTIVE'}]]);
+  await seed();keepsDate=false;
+  assert.equal((await create({start})).results[0].state,'paused');assert.equal(savedAds['900'].status,'PAUSED');
+  // Hay campañas que no aceptan fecha: queda pausado.
+  await seed();fail={'act_1/ads':body=>body.ad_schedule_start_time?[100]:null};
+  assert.deepEqual((await create({start})).results.map(row=>[row.error,row.state]),[['','paused']]);
+});
+
+test('warns about an ad that spends more than it leaves, once by mail, and pauses it only when asked',async()=>{
+  const pg=await seed(),watch={margin:.4,perSale:4000};
+  await create({watch},[['11',1]]);await create({},[['11',2]]);
+  const sold=(spend,count,value)=>({spend:String(spend),actions:[{action_type:'omni_purchase',value:String(count)}],action_values:[{action_type:'omni_purchase',value:String(value)}]});
+  numbers={900:sold(9000,1,10000),901:sold(9000,0,0)};
+  assert.deepEqual((await askAd('GET')).ads,[]);
+  savedAds['900'].status='ACTIVE';savedAds['901'].status='ACTIVE';await pg.query('UPDATE ad_launches SET checked_at=NULL');
+  assert.deepEqual((await askAd('GET')).ads,[{adId:'900',name:draft.name,spend:9000,lost:5000}]);
+  // Lo recién mirado no se vuelve a preguntar.
+  reads=[];await askAd('GET');assert.deepEqual(reads,[]);
+  await pg.query("UPDATE accounts SET email='ana@example.com'");
+  const mails=[],send=async(to,mail)=>{mails.push(mail);return {sent:true,id:'m'};};
+  assert.equal((await launched.dailyLosingAds(send)).sent,1);assert.equal((await launched.dailyLosingAds(send)).sent,0);
+  assert.match(mails[0].text,/gastó \$\s9\.000 y pierde \$\s5\.000/);
+  writes=[];await askAd('POST',{adId:'900',action:'pause'});assert.equal(savedAds['900'].status,'PAUSED');
+  assert.deepEqual(writes,[['900',{status:'PAUSED'}]]);
+  assert.deepEqual((await askAd('GET')).ads,[]);
+  assert.deepEqual((await pg.query('SELECT external_ad_id,external_campaign_id,action FROM ad_changes')).rows,[{external_ad_id:'900',external_campaign_id:'60',action:'pause'}]);
+  assert.equal((await askAd('POST',{adId:'999',action:'pause'})).error,'unknown_ad');
+  globalThis.testUser={id:'u',email:'otra@example.invalid',role:'owner',name:'X'};
+  assert.deepEqual((await askAd('GET')).ads,[]);assert.equal((await askAd('POST',{adId:'900',action:'resume'})).error,'meta_permission');
+  assert.equal(savedAds['900'].status,'PAUSED');
+});
+
+test('what counts as losing money, and the numbers of a new campaign',()=>{
+  const out=(spend,purchases,value,extra={})=>adOutcome({spend,purchases,value,margin:.4,perSale:4000,...extra});
+  assert.deepEqual(out(3000,0,0),{profit:-3000,losing:false});
+  assert.deepEqual(out(4500,0,0),{profit:-4500,losing:true});
+  assert.deepEqual(out(9000,3,30000),{profit:3000,losing:false});
+  assert.deepEqual(out(9000,3,30000,{margin:null}),{profit:null,losing:false});
+  assert.equal(out(9000,1,10000,{perSale:null}).losing,false);
+  assert.deepEqual(watchNumbers({maxPerSale:40,minRoas:2.5},{margin:.1,averageTicket:1}),{margin:.4,perSale:40});
+  assert.deepEqual(watchNumbers(null,{margin:.25,averageTicket:1000}),{margin:.25,perSale:250});
+  assert.equal(watchNumbers({maxPerSale:null,minRoas:null},{margin:null,averageTicket:1000}),null);
+  assert.deepEqual([campaigns.salesToCover(20000,8200),campaigns.salesToCover(20000,null)],[3,null]);
+  assert.deepEqual([campaigns.firstBudget('ARS',1500),campaigns.firstBudget('ARS',30000.5),campaigns.minorUnits('CLP')],[20000,30001,1]);
+  assert.deepEqual(campaigns.campaignProblems({...plan,dailyBudget:1000},1500),['budget']);
+  const now=Date.parse('2026-12-27T12:00:00Z');
+  assert.deepEqual(['2026-12-27T12:10:00Z','2027-12-27T12:00:00Z','x','2026-12-28T12:00:00Z'].map(at=>Boolean(campaigns.startProblem(at,now))),[true,true,true,false]);
 });

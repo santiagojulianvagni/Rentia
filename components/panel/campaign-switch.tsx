@@ -7,10 +7,10 @@ import { dateTimeLabel } from '../../lib/local-date';
 import { confirmDialog } from './rp-confirm';
 import '../../app/panel/area-publicidad.css';
 
-export type CampaignSwitchProps={campaignId:string;name:string;status:string|null|undefined;profit:number|null;dailyBudget:number|null;period:string;money:(value:number)=>string;onChanged:(control:AdControl)=>Promise<unknown>|void};
+export type CampaignSwitchProps={campaignId:string;name:string;status:string|null|undefined;profit:number|null;dailyBudget:number|null;period:string;money:(value:number)=>string;isNew?:boolean;onChanged:(control:AdControl)=>Promise<unknown>|void};
 
 // Botón para pausar o volver a activar una campaña de Meta. Siempre pregunta antes.
-export function CampaignSwitch({campaignId,name,status,profit,dailyBudget,period,money,onChanged}:CampaignSwitchProps) {
+export function CampaignSwitch({campaignId,name,status,profit,dailyBudget,period,money,isNew,onChanged}:CampaignSwitchProps) {
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState('');
   const [refusal,setRefusal]=useState<AdRefusal|null>(null);
@@ -19,7 +19,7 @@ export function CampaignSwitch({campaignId,name,status,profit,dailyBudget,period
   async function run() {
     if(busy||!action)return;
     setError('');setRefusal(null);
-    if(!await confirmDialog({...adConfirmText({action,name,profit,dailyBudget,period,money}),danger:action==='pause'}))return;
+    if(!await confirmDialog({...adConfirmText({action,name,profit,dailyBudget,period,money,isNew}),danger:action==='pause'}))return;
     setBusy(true);
     try {
       const response=await fetch('/api/ads/control',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({campaignId,action})});

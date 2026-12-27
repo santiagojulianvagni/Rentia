@@ -9,7 +9,10 @@ export type LinkState='ok'|'broken'|'unknown';
 export type CheckInput={
   account:{id:string;name:string;status:number|null};link:LinkState;ownTracking:boolean;messages:string[];title:string;
   prices:number[];product:LaunchProduct|null;adsets:LaunchAdset[];money:(value:number)=>string;
-  ads:{feed:boolean;vertical:boolean;small:boolean}[];
+  // carousel: varias fotos en un anuncio; uneven: no todas tienen la misma forma.
+  ads:{feed:boolean;vertical:boolean;small:boolean;carousel?:boolean;uneven?:boolean}[];
+  // Campaña nueva: su presupuesto por día (ya formateado) y si no llega a lo que deja una venta.
+  campaign?:{budget:string;low:boolean}|null;
   // Ganadores que ya están en un conjunto elegido.
   repeated:number;
 };
@@ -54,12 +57,14 @@ export function launchChecks(input:CheckInput):LaunchCheck[] {
   else if(fresh)add('length','ok','Los textos entran sin cortarse','Se leen enteros en el celular.');
 
   const count=(test:(ad:CheckInput['ads'][number])=>boolean)=>input.ads.filter(test).length;
-  const noVertical=count(ad=>!ad.vertical),noFeed=count(ad=>!ad.feed),small=count(ad=>ad.small);
+  const noVertical=count(ad=>!ad.carousel&&!ad.vertical),noFeed=count(ad=>!ad.carousel&&!ad.feed),uneven=count(ad=>Boolean(ad.uneven)),small=count(ad=>ad.small);
   if(noVertical)add('vertical','warn','Falta la versión vertical',`Anuncios sin vertical: ${noVertical}. En historias y reels Meta rellena los bordes.`,0);
   if(noFeed)add('feed','warn','Falta la versión para el inicio',`Anuncios solo con vertical: ${noFeed}. En el inicio Meta la recorta.`,0);
-  if(fresh&&!noVertical&&!noFeed)add('sizes','ok','Tenés todos los tamaños','Una versión para el inicio y otra para historias y reels.');
+  if(uneven)add('cards','warn','Las fotos del carrusel no son iguales',`Carruseles con fotos de distinta forma: ${uneven}. Meta las recorta cuadradas.`,0);
+  if(input.ads.some(ad=>!ad.carousel)&&!noVertical&&!noFeed)add('sizes','ok','Tenés todos los tamaños','Una versión para el inicio y otra para historias y reels.');
   if(small)add('small','warn','Hay archivos con poca calidad',`Anuncios con menos de 600 píxeles de ancho: ${small}. Se pueden ver borrosos.`,0);
 
+  if(input.campaign)add('campaign',input.campaign.low?'warn':'ok',input.campaign.low?'El presupuesto es bajo':'La campaña nueva está lista',input.campaign.low?`Con ${input.campaign.budget} por día gasta menos de lo que te deja una venta. Meta va a tardar más en encontrar compradores.`:`Hasta ${input.campaign.budget} por día, en promedio.`,2);
   if(input.repeated)add('repeated','warn','Un ganador ya está en ese conjunto','Quedaría repetido y competiría con él mismo. Mejor elegí otro conjunto.',2);
   const paused=input.adsets.filter(adset=>!adset.active).length;
   if(paused)add('adsets','warn','Elegiste conjuntos pausados',`Conjuntos pausados: ${paused}. Para que se muestren, vas a tener que activarlos también en Meta.`,2);

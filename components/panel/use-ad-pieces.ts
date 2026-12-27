@@ -3,18 +3,21 @@
 import { useEffect, useRef, useState } from 'react';
 import { fileProblem, LIMITS, suggestedAdName, type AdFormat, type LaunchMedia, type LibraryItem } from '../../lib/ad-launch';
 import { mediaTitle, pairMedia, shapeOf, uniqueName, type MediaShape } from '../../lib/ad-media';
-import type { DraftAsset, DraftPiece } from '../../lib/ad-texts';
+import type { DraftAsset, DraftCard, DraftPiece } from '../../lib/ad-texts';
 import { failureOf, fileSize, uploadFile, videoReady, type Failure } from './ad-launcher-api';
 
 // Archivos del lanzador y los anuncios que se arman con ellos: cada anuncio es una pieza con su versión
-// para el inicio, su versión vertical, o las dos.
+// para el inicio, su versión vertical, o las dos; o un carrusel, con sus fotos en orden (cards).
 export type Asset={key:string;name:string;kind:AdFormat;shape:MediaShape;width:number;preview:string;playable:boolean;state:'busy'|'ready'|'error';label:string;media:LaunchMedia|null;failure:Failure|null;file:File|null;videoId:string};
 // file: de qué archivo se habla, si es de uno solo.
 export type Notice={file:string;text:string};
-export type Piece={key:string;name:string;feed:string|null;vertical:string|null};
+export type Card={asset:string;title:string;link:string};
+export type Piece={key:string;name:string;feed:string|null;vertical:string|null;cards:Card[]};
 type State={assets:Record<string,Asset>;pieces:Piece[]};
 const EMPTY:State={assets:{},pieces:[]};
-const both=(piece:Piece)=>[piece.feed,piece.vertical].filter((key):key is string=>Boolean(key));
+// Todos los archivos de un anuncio.
+export const filesOf=(piece:Piece)=>[piece.feed,piece.vertical,...piece.cards.map(card=>card.asset)].filter((key):key is string=>Boolean(key));
+const both=filesOf;
 
 export function useAdPieces(today:string) {
   const [state,setState]=useState<State>(EMPTY);
@@ -58,7 +61,7 @@ export function useAdPieces(today:string) {
         if(known){known.feed=pair.feed;known.vertical=pair.vertical;continue;}
         const asset=assets[(pair.feed||pair.vertical)!];
         const name=uniqueName(suggestedAdName(mediaTitle(asset.name,pieces.length+1),asset.kind,today),pieces.map(piece=>piece.name),LIMITS.name);
-        pieces.push({key:crypto.randomUUID(),name,...pair});
+        pieces.push({key:crypto.randomUUID(),name,cards:[],...pair});
       }
       return {assets,pieces};
     });
@@ -94,14 +97,14 @@ export function useAdPieces(today:string) {
       assets[key]={key,name:item.name,kind:item.kind,shape,width:item.width,preview:picture,playable:false,state:'ready',label:'',media:item.media,failure:null,file:null,videoId:''};
       return key;
     };
-    const pieces=saved.map(piece=>({key:crypto.randomUUID(),name:piece.name,feed:bring(piece.feed,'feed'),vertical:bring(piece.vertical,'vertical')})).filter(piece=>both(piece).length>0);
+    const pieces=saved.map(piece=>({key:crypto.randomUUID(),name:piece.name,feed:bring(piece.feed,'feed'),vertical:bring(piece.vertical,'vertical'),cards:piece.cards.map(card=>({asset:bring(card,'feed')!,title:card.title,link:card.link}))})).filter(piece=>both(piece).length>0);
     setNotices([]);setState({assets,pieces});
   }
   // Lo que se puede guardar en el borrador: lo que ya terminó de subirse.
   const saved=():DraftPiece[]=>state.pieces.map(piece=>{
     const keep=(key:string|null):DraftAsset|null=>{const asset=key?state.assets[key]:null;return asset?.media?{name:asset.name.slice(0,300),kind:asset.kind,width:asset.width,media:asset.media}:null;};
-    return {name:piece.name.slice(0,LIMITS.name),feed:keep(piece.feed),vertical:keep(piece.vertical)};
-  }).filter(piece=>piece.feed||piece.vertical);
+    return {name:piece.name.slice(0,LIMITS.name),feed:keep(piece.feed),vertical:keep(piece.vertical),cards:piece.cards.flatMap((card):DraftCard[]=>{const asset=keep(card.asset);return asset?[{...asset,title:card.title.slice(0,LIMITS.title),link:card.link.slice(0,LIMITS.link)}]:[];})};
+  }).filter(piece=>piece.feed||piece.vertical||piece.cards.length>1);
   function remove(pieceKey:string) {
     const piece=state.pieces.find(item=>item.key===pieceKey);
     if(!piece)return;
@@ -110,8 +113,29 @@ export function useAdPieces(today:string) {
   }
   const rename=(pieceKey:string,name:string)=>setState(current=>({...current,pieces:current.pieces.map(piece=>piece.key===pieceKey?{...piece,name}:piece)}));
   function split(pieceKey:string) {
-    setState(current=>({...current,pieces:current.pieces.flatMap(piece=>piece.key!==pieceKey||!piece.feed||!piece.vertical?[piece]:[{...piece,vertical:null},{key:crypto.randomUUID(),name:uniqueName(piece.name,current.pieces.map(item=>item.name),LIMITS.name),feed:null,vertical:piece.vertical}])}));
+    setState(current=>({...current,pieces:current.pieces.flatMap(piece=>piece.key!==pieceKey||!piece.feed||!piece.vertical?[piece]:[{...piece,vertical:null},{key:crypto.randomUUID(),name:uniqueName(piece.name,current.pieces.map(item=>item.name),LIMITS.name),feed:null,vertical:piece.vertical,cards:[]}])}));
   }
+  // Junta fotos sueltas en un solo anuncio que se desliza. De cada una se usa la del inicio, o la vertical si no hay otra.
+  function carousel(pieceKeys:string[]) {
+    setState(current=>{
+      const chosen=pieceKeys.flatMap(key=>current.pieces.filter(piece=>piece.key===key&&!piece.cards.length)).slice(0,LIMITS.cards);
+      if(chosen.length<2)return current;
+      const cards=chosen.map((piece):Card=>({asset:(piece.feed||piece.vertical)!,title:'',link:''})),used=new Set(cards.map(card=>card.asset)),spare=chosen.flatMap(both).filter(key=>!used.has(key));
+      const others=current.pieces.filter(piece=>!chosen.includes(piece));
+      return {assets:Object.fromEntries(Object.entries(current.assets).filter(([key])=>!spare.includes(key))),pieces:[...others,{key:crypto.randomUUID(),name:uniqueName(suggestedAdName(`Anuncio ${others.length+1}`,'carousel',today),others.map(piece=>piece.name),LIMITS.name),feed:null,vertical:null,cards}]};
+    });
+  }
+  // Deshace el carrusel: cada foto vuelve a ser un anuncio.
+  const loose=(cards:Card[],assets:Record<string,Asset>,taken:string[]):Piece[]=>cards.map((card,index)=>{
+    const asset=assets[card.asset],name=uniqueName(suggestedAdName(mediaTitle(asset.name,taken.length+index+1),asset.kind,today),taken,LIMITS.name);taken=[...taken,name];
+    return {key:crypto.randomUUID(),name,feed:asset.shape==='feed'?asset.key:null,vertical:asset.shape==='vertical'?asset.key:null,cards:[]};
+  });
+  const undo=(pieceKey:string)=>setState(current=>({...current,pieces:current.pieces.flatMap(piece=>piece.key===pieceKey?loose(piece.cards,current.assets,current.pieces.filter(item=>item!==piece).map(item=>item.name)):[piece])}));
+  const editCard=(pieceKey:string,index:number,values:Partial<Card>)=>setState(current=>({...current,pieces:current.pieces.map(piece=>piece.key===pieceKey?{...piece,cards:piece.cards.map((card,position)=>position===index?{...card,...values}:card)}:piece)}));
+  const moveCard=(pieceKey:string,index:number,by:number)=>setState(current=>({...current,pieces:current.pieces.map(piece=>{
+    if(piece.key!==pieceKey||!piece.cards[index+by])return piece;
+    const cards=[...piece.cards];[cards[index],cards[index+by]]=[cards[index+by],cards[index]];return {...piece,cards};
+  })}));
   function join(pieceKey:string,otherKey:string) {
     setState(current=>{
       const other=current.pieces.find(piece=>piece.key===otherKey);
@@ -130,6 +154,6 @@ export function useAdPieces(today:string) {
     const kind=state.assets[keys[0]].kind;
     return state.pieces.filter(other=>other.key!==piece.key&&both(other).length===1&&Boolean(other.feed)!==Boolean(piece.feed)&&state.assets[both(other)[0]].kind===kind);
   };
-  return {...state,notices,restore,saved,addFiles,addLibrary,remove,rename,split,join,retry,clear,mates};
+  return {...state,notices,carousel,undo,editCard,moveCard,restore,saved,addFiles,addLibrary,remove,rename,split,join,retry,clear,mates};
 }
 export type AdPieces=ReturnType<typeof useAdPieces>;

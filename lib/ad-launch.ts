@@ -5,19 +5,29 @@ import type { AdControlState, AdRefusal } from './ad-control';
 // Para publicar con la página de la marca, Meta pide además leer la lista de páginas y su contenido.
 export const META_LAUNCH_SCOPES=['ads_management','pages_show_list','pages_read_engagement'];
 export type AdFormat='image'|'video';
+export type LaunchFormat=AdFormat|'carousel';
 export type LaunchAdset={id:string;name:string;campaign:string;campaignId:string;active:boolean;dailyBudget:number|null};
-export type AdLaunch={id:number;at:string;actor:string;name:string;format:AdFormat;adId:string;accountId:string};
-export type LaunchOptions={state:AdControlState;account:{id:string;name:string;currency:string}|null;adsets:LaunchAdset[];hidden:number;launches:AdLaunch[]};
+// status, spend y profit: lo último que informó Meta (vacío si todavía no se miró). watch: avisar si pierde plata.
+export type AdLaunch={id:number;at:string;actor:string;name:string;format:LaunchFormat;adId:string;accountId:string;status:string|null;spend:number|null;profit:number|null;losing:boolean;watch:boolean};
+// sameCurrency: la cuenta de Meta está en la moneda de la tienda, así que su gasto se puede comparar con la ganancia.
+export type LaunchAccount={id:string;name:string;currency:string;sameCurrency:boolean};
+// drive: datos públicos para abrir el selector de Google Drive (null si no está configurado).
+export type DrivePicker={clientId:string;apiKey:string;appId:string};
+export type LaunchOptions={state:AdControlState;account:LaunchAccount|null;adsets:LaunchAdset[];hidden:number;launches:AdLaunch[];drive:DrivePicker|null};
 export type LaunchIdentity={pageName:string;instagram:boolean};
 export type LibraryItem={kind:AdFormat;id:string;name:string;picture:string;width:number;height:number};
 // Un archivo que ya está en Meta. Foto: su código; video: su número y el código de la portada.
 export type LaunchMedia={id:string;cover:string};
 // main es la versión del inicio (o la única que haya); vertical, la de historias y reels.
 // winner: número de un anuncio que ya vendió, para volver a usarlo tal cual; en ese caso no lleva textos ni archivos.
-export type LaunchDraft={winner:string;format:AdFormat;main:LaunchMedia|null;vertical:LaunchMedia|null;name:string;message:string;title:string;link:string;untouched:boolean};
+// cards: las fotos de un carrusel, en orden. Sin título o link propios, usan los del anuncio.
+export type LaunchCard={image:string;title:string;link:string};
+export type LaunchDraft={winner:string;format:LaunchFormat;cards:LaunchCard[];main:LaunchMedia|null;vertical:LaunchMedia|null;name:string;message:string;title:string;link:string;untouched:boolean};
 export type LaunchTarget={requestId:string;adsetId:string};
+// Cómo quedó: pausado, esperando a que se active su campaña, con fecha para empezar, mostrándose, o sin poder confirmarlo.
+export type LaunchState='paused'|'waiting'|'scheduled'|'live'|'';
 // Cómo salió en cada conjunto. vertical y untouched: si Meta aceptó la versión vertical y dejar sus retoques apagados.
-export type LaunchResult={adsetId:string;adId:string;error:string;meta:AdRefusal|null;paused:boolean|null;tracked:boolean|null;vertical:boolean;untouched:boolean};
+export type LaunchResult={adsetId:string;adId:string;error:string;meta:AdRefusal|null;state:LaunchState;tracked:boolean|null;vertical:boolean;untouched:boolean};
 
 export function adLaunchState(allowed:boolean,scopes:string|null|undefined):AdControlState {
   if(!allowed||!scopes)return 'off';
@@ -33,16 +43,18 @@ export function adsetAccepts(row:AdsetRow) {
   return open(row.status)&&open(row.campaignStatus)&&!row.dynamic&&!row.catalog&&['','UNDEFINED','WEBSITE'].includes(row.destination.toUpperCase());
 }
 
-export const LIMITS={name:100,message:2000,title:100,link:1000,imageBytes:3_500_000,chunkBytes:4_000_000,videoBytes:300_000_000,ads:20,adsets:10};
+export const LIMITS={name:100,message:2000,title:100,link:1000,imageBytes:3_500_000,chunkBytes:4_000_000,videoBytes:300_000_000,ads:20,adsets:10,cards:10};
 export function validLink(value:string) {
   try { const url=new URL(value.trim());return url.protocol==='https:'&&url.hostname.includes('.')&&!url.username&&!url.password; } catch { return false; }
 }
 // Lo que falta completar, en el orden de la pantalla.
-export type DraftProblem='media'|'message'|'title'|'link'|'name';
+export type DraftProblem='media'|'cards'|'message'|'title'|'link'|'name';
 export function draftProblems(draft:LaunchDraft):DraftProblem[] {
   if(draft.winner)return !draft.name.trim()||draft.name.length>LIMITS.name?['name']:[];
   const problems:DraftProblem[]=[],usable=(media:LaunchMedia)=>Boolean(media.id)&&(draft.format==='image'||Boolean(media.cover));
-  if(!draft.main||!usable(draft.main)||draft.vertical&&!usable(draft.vertical))problems.push('media');
+  if(draft.format==='carousel'){
+    if(draft.cards.length<2||draft.cards.length>LIMITS.cards||draft.cards.some(card=>!card.image||card.title.length>LIMITS.title||card.link.length>LIMITS.link||Boolean(card.link)&&!validLink(card.link)))problems.push('cards');
+  } else if(!draft.main||!usable(draft.main)||draft.vertical&&!usable(draft.vertical))problems.push('media');
   if(!draft.message.trim()||draft.message.length>LIMITS.message)problems.push('message');
   if(!draft.title.trim()||draft.title.length>LIMITS.title)problems.push('title');
   if(!validLink(draft.link)||draft.link.length>LIMITS.link)problems.push('link');
@@ -50,12 +62,12 @@ export function draftProblems(draft:LaunchDraft):DraftProblem[] {
   return problems;
 }
 export const PROBLEM_TEXT:Record<DraftProblem,string>={
-  media:'Elegí una foto o un video.',message:'Escribí el texto principal.',
+  media:'Elegí una foto o un video.',cards:'Revisá los links de las fotos del carrusel: tienen que empezar con https://',message:'Escribí el texto principal.',
   title:'Escribí el título.',link:'Poné el link completo de tu producto, con https://',name:'Ponele un nombre al anuncio.',
 };
 
-export function suggestedAdName(product:string,format:AdFormat,day:string) {
-  const tail=` · ${format==='video'?'Video':'Foto'} · ${day.split('-').reverse().slice(0,2).join('/')}`;
+export function suggestedAdName(product:string,format:LaunchFormat,day:string) {
+  const tail=` · ${format==='video'?'Video':format==='carousel'?'Carrusel':'Foto'} · ${day.split('-').reverse().slice(0,2).join('/')}`;
   return `${(product.trim()||'Anuncio').slice(0,LIMITS.name-tail.length)}${tail}`;
 }
 
@@ -116,6 +128,13 @@ const ERRORS:Record<string,string>={
   renti_paused:'Renti está en pausa hasta el mes que viene. Mientras tanto, escribí vos el texto.',
   renti_failed:'Renti no pudo escribir un texto que sirva. Probá de nuevo o contale algo más del producto.',
   too_many_templates:'Llegaste al máximo de plantillas. Borrá alguna que no uses.',
+  bad_start:'Ese horario ya pasó o está muy cerca. Elegí otro.',
+  no_pixel:'Tu cuenta de Meta no tiene un píxel que mida las ventas. Conectalo desde tu tienda y volvé.',
+  not_scheduled:'La campaña quedó creada y pausada, pero Meta no guardó bien el horario. Activala vos cuando quieras.',
+  unknown_ad:'No encontramos ese anuncio en tu cuenta publicitaria.',
+  ad_closed:'Ese anuncio está archivado o borrado en Meta: ya no se puede prender ni apagar.',
+  change_unsure:'Le pedimos el cambio a Meta, pero todavía no lo confirmó. Fijate en el Administrador de anuncios antes de volver a intentar.',
+  campaign_unsure:'Le pedimos la campaña a Meta, pero no nos confirmó si la creó. Fijate en el Administrador de anuncios antes de volver a intentar, así no queda repetida.',
   too_many:'Creaste muchos anuncios seguidos. Esperá una hora y seguí.',
 };
 // Lo que se arregla solo esperando: se vuelve a intentar sin molestar a nadie.

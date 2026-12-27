@@ -93,7 +93,7 @@ export async function fetchMetaAdAccounts(token:string) {
   })).filter(account=>Boolean(account.externalId));
 }
 
-function actionValue(value:unknown) {
+export function actionValue(value:unknown) {
   const actions=list(value).map(record);
   const priority=['omni_purchase','offsite_conversion.fb_pixel_purchase','purchase'];
   for (const actionType of priority) {

@@ -1,3 +1,4 @@
+import type { NewCampaign } from './ad-campaign';
 import { LIMITS, type AdFormat, type LaunchMedia } from './ad-launch';
 import { pricesInText } from './ad-launch-checks';
 import { uniqueName } from './ad-media';
@@ -5,10 +6,11 @@ import { uniqueName } from './ad-media';
 // Textos del lanzador: varias versiones para las mismas fotos, el borrador y las plantillas. Cálculo puro.
 export const MAX_VERSIONS=5,NOTE_CHARS=300;
 export type AdVersion={label:string;message:string};
-export type TemplateData={versions:AdVersion[];title:string;link:string;productKey:string;untouched:boolean;adsets:string[]};
+export type TemplateData={versions:AdVersion[];title:string;link:string;productKey:string;untouched:boolean;adsets:string[];campaign:NewCampaign|null};
 export type SavedTemplate={id:number;name:string;data:TemplateData};
 export type DraftAsset={name:string;kind:AdFormat;width:number;media:LaunchMedia};
-export type DraftPiece={name:string;feed:DraftAsset|null;vertical:DraftAsset|null};
+export type DraftCard=DraftAsset&{title:string;link:string};
+export type DraftPiece={name:string;feed:DraftAsset|null;vertical:DraftAsset|null;cards:DraftCard[]};
 export type DraftData=TemplateData&{pieces:DraftPiece[];winners:string[]};
 export type SavedDraft={at:string;data:DraftData};
 

@@ -99,3 +99,13 @@ test('the reputation is in the list, and comes back if it loses a color or a rat
   assert.equal(alertState(at('1_red',.12),reads),'new');
   assert.equal(alertState(red,mark({},at('2_orange',.111),'dismissed')),'new','bajó de naranja a rojo');
 });
+
+test('an ad created from Rentia that loses money opens the ads list, and comes back only if it gets worse',()=>{
+  const losing=(...ads)=>find(input({losingAds:ads.map(([adId,lost])=>({adId,name:`Anuncio ${adId}`,spend:9000,lost}))}),'launched-ads');
+  assert.equal(losing(),undefined);
+  assert.deepEqual([losing(['1',5000]).section,losing(['1',5000]).title],['publicidad:crear','Un anuncio que creaste pierde plata']);
+  const reads=mark({},losing(['1',5000]),'dismissed');
+  assert.equal(alertState(losing(['1',5500]),reads),'dismissed');
+  assert.equal(alertState(losing(['1',9000]),reads),'new');
+  assert.equal(alertState(losing(['1',5000],['2',100]),reads),'new');
+});

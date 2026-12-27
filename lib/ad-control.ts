@@ -21,10 +21,11 @@ export function adActionFor(status:string|null|undefined):AdAction|null {
   return value==='ACTIVE'?'pause':value==='PAUSED'?'resume':null;
 }
 
-export type AdConfirmInput={action:AdAction;name:string;profit:number|null;dailyBudget:number|null;period:string;money:(value:number)=>string};
-export function adConfirmText({action,name,profit,dailyBudget,period,money}:AdConfirmInput) {
+export type AdConfirmInput={action:AdAction;name:string;profit:number|null;dailyBudget:number|null;period:string;money:(value:number)=>string;isNew?:boolean};
+export function adConfirmText({action,name,profit,dailyBudget,period,money,isNew}:AdConfirmInput) {
   const result=profit===null?'':profit<0?`En este período (${period}) perdió ${money(Math.abs(profit))} estimados.`:`Ojo: en este período (${period}) dejó ${money(profit)} de ganancia estimada.`;
   if(action==='pause')return {title:'¿Pausar esta campaña?',message:[`“${name}”`,result,'Todos sus anuncios dejan de mostrarse y de gastar. La podés volver a activar cuando quieras.'].filter(Boolean).join('\n\n'),confirmLabel:'Pausar en Meta'};
+  if(isNew&&dailyBudget)return {title:'¿Activar esta campaña?',message:[`“${name}”`,`Empieza a mostrar tus anuncios y a gastar hasta ${money(dailyBudget)} por día, en promedio.`,'La podés pausar cuando quieras.'].join('\n\n'),confirmLabel:'Activar en Meta'};
   const budget=dailyBudget?`Vuelve a mostrar anuncios y a gastar hasta ${money(dailyBudget)} por día, en promedio.`:'Vuelve a mostrar anuncios y a gastar con el presupuesto que tiene en Meta.';
   return {title:'¿Volver a activar esta campaña?',message:[`“${name}”`,profit!==null&&profit<0?result:'',budget].filter(Boolean).join('\n\n'),confirmLabel:'Activar en Meta'};
 }

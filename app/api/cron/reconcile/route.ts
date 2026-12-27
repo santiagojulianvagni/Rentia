@@ -12,6 +12,7 @@ import {dailyMeliListingWatch} from '../../../../server/meli-listing-watch';
 import {dailyMercadoPagoRefresh} from '../../../../server/mercadopago-sync';
 import {activeInvoicingUsers,runInvoicing} from '../../../../server/arca-invoicing';
 import {dailyImportPaymentNotices} from '../../../../lib/import-payment-notices';
+import {dailyLosingAds} from '../../../../server/launched-ads';
 import {rejectUnauthorizedCron} from '../../../../lib/cron-auth';
 
 export async function POST(request:Request) {
@@ -42,7 +43,9 @@ export async function POST(request:Request) {
   const listingFees=mercadoLibreConfigured()?await dailyMeliListingWatch().catch(()=>({error:'listing_fees_failed'})):null;
   // Mercado Pago de las tiendas: renueva permisos que vencen pronto y actualiza la plata a liberar (tope de 30 s).
   const mercadoPago=await dailyMercadoPagoRefresh().catch(()=>({error:'mercadopago_failed'}));
-  return NextResponse.json({ok:true,billing,trials,weekly,dispatch,shippingRule,listingFees,mercadoPago,cleanup,seats,invoicing,importPayments});
+  // Anuncios creados desde Rentia que empezaron a perder plata: un mail por anuncio (tope de 30 s).
+  const losingAds=await dailyLosingAds().catch(()=>({error:'losing_ads_failed'}));
+  return NextResponse.json({ok:true,billing,trials,weekly,dispatch,shippingRule,listingFees,mercadoPago,losingAds,cleanup,seats,invoicing,importPayments});
 }
 
 // Vercel Cron Jobs call the path with GET.

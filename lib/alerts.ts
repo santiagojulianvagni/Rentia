@@ -1,5 +1,6 @@
 import type { CampaignProfitRow } from './campaign-profit';
 import type { PaymentNotice } from './imports';
+import type { LosingAd } from './launched-ads';
 import type { MetaAccountProblem } from './meta-account-status';
 
 // Textos de los pagos de importaciones (mismos que lib/imports.ts; acá sin importar código para que
@@ -52,6 +53,8 @@ export type AlertInput={
   importPayments?:{soon:PaymentNotice[];overdue:PaymentNotice[]}|null;
   // Reputación de Mercado Libre en rojo, naranja o por bajar. Sale de lib/meli-reputation-notice.
   reputation?:{kind:'danger'|'warning';title:string;detail:string;things:AlertThing[]}|null;
+  // Anuncios creados desde Rentia que están perdiendo plata, del peor al mejor. Sale de server/launched-ads.
+  losingAds?:LosingAd[]|null;
   // Día de hoy en Argentina (AAAA-MM-DD): cada día con despachos que vencen es un aviso nuevo.
   today?:string;
 };
@@ -112,6 +115,11 @@ export function buildAlerts(input:AlertInput):BusinessAlert[] {
     const lost=losingCampaigns.reduce((sum,row)=>sum+(row.profit||0),0);
     const paused=pausedLosers.length?` Además, ${pausedLosers.length===1?'1 campaña ya pausada perdió':`${pausedLosers.length} campañas ya pausadas perdieron`} ${money(Math.abs(pausedLosers.reduce((sum,row)=>sum+(row.profit||0),0)))}.`:'';
     alerts.push({id:'campaigns',kind:'danger',icon:'↘',title:`${losingCampaigns.length} campaña${losingCampaigns.length===1?' activa pierde':'s activas pierden'} plata`,detail:`En conjunto, ${money(Math.abs(lost))} estimados. La que más pierde es ${worst.name}: ${money(Math.abs(worst.profit||0))}. Pausala o bajale el presupuesto.${paused}`,action:'Ver ganancia por campaña',section:'publicidad',things:losingCampaigns.slice(0,MAX_THINGS).map(row=>({name:row.key.slice(0,200),level:Math.round(Math.abs(row.profit||0))}))});
+  }
+
+  if(input.losingAds?.length) {
+    const [worst]=input.losingAds;
+    alerts.push({id:'launched-ads',kind:'danger',icon:'↘',title:input.losingAds.length===1?'Un anuncio que creaste pierde plata':`${input.losingAds.length} anuncios que creaste pierden plata`,detail:`“${worst.name}” gastó ${money(worst.spend)} y va perdiendo ${money(worst.lost)} estimados. Fijate si conviene pausarlo.`,action:'Ver el anuncio',section:'publicidad:crear',things:input.losingAds.slice(0,MAX_THINGS).map(ad=>({name:ad.adId,level:Math.round(ad.lost)}))});
   }
 
   const losingProducts=input.products.filter(row=>row.units_sold>0&&row.profit<0).sort((a,b)=>a.profit-b.profit);

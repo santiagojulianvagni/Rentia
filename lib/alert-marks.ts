@@ -33,7 +33,7 @@ export function gotWorse(id:string,now:number,before:number) {
   if(STEP[id])return now-before>=STEP[id]-1e-9;
   // Cantidades: con pocas, una más ya cuenta; con muchas, desde un 20 % más.
   if(COUNTS.has(id))return now>before+Math.floor(before*.2);
-  if(id==='campaigns')return now>=before*1.5;
+  if(id==='campaigns'||id==='launched-ads')return now>=before*1.5;
   return true;
 }
 

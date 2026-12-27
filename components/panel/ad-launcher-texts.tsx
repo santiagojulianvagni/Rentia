@@ -17,9 +17,9 @@ export const newVersion=(label:string,message='',renti=false):Version=>({key:cry
 type Wrong=(key:'message'|'title'|'link')=>React.ReactNode;
 
 // Paso 2: qué se vende y qué dice. Los textos los puede escribir Renti.
-export default function AdLauncherTexts({texts,onTexts,onTitle,products,productKey,onProduct,winners,templates,onTemplates,onUse,onSave,onSee,wrong}:{
+export default function AdLauncherTexts({texts,onTexts,onTitle,products,productKey,onProduct,winners,templates,onTemplates,onUse,onSave,onSee,wrong,children}:{
   texts:Texts;onTexts:(change:(current:Texts)=>Texts)=>void;onTitle:()=>void;products:LaunchProduct[];productKey:string;onProduct:(key:string)=>void;winners:string[];
-  templates:SavedTemplate[];onTemplates:(templates:SavedTemplate[])=>void;onUse:(template:SavedTemplate)=>void;onSave:(name:string)=>Promise<void>;onSee:(key:string)=>void;wrong:Wrong;
+  templates:SavedTemplate[];onTemplates:(templates:SavedTemplate[])=>void;onUse:(template:SavedTemplate)=>void;onSave:(name:string)=>Promise<void>;onSee:(key:string)=>void;wrong:Wrong;children?:React.ReactNode;
 }) {
   const [note,setNote]=useState(''),[writing,setWriting]=useState(false),[failure,setFailure]=useState<Failure|null>(null),[remaining,setRemaining]=useState<number|null>(null);
   const [templateId,setTemplateId]=useState(''),[naming,setNaming]=useState<string|null>(null),[saving,setSaving]=useState(false),[savedAs,setSavedAs]=useState(''),[templateFailure,setTemplateFailure]=useState<Failure|null>(null);
@@ -77,5 +77,6 @@ export default function AdLauncherTexts({texts,onTexts,onTitle,products,productK
       <Refusal failure={templateFailure}/>
       {texts.versions.length>1&&<p className="p-sub p-lz-notice">Se crea un anuncio por cada texto: así ves cuánta ganancia deja cada uno.</p>}
     </section>
+    {children}
   </div>;
 }
