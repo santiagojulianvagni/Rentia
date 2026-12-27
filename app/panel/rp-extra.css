@@ -470,7 +470,7 @@ dialog.p-confirm::backdrop{background:rgba(3,8,15,.6);backdrop-filter:blur(3px)}
 @media (max-width:560px){.p-root .p-utmLink{grid-template-columns:1fr}.p-root .p-namingPart{grid-template-columns:1fr 1fr auto}}
 
 /* Clientes */
-.p-root .p-barList{display:grid;gap:12px;margin:0;padding:0;list-style:none}
+.p-root .p-barList{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;margin:0;padding:0;list-style:none}
 .p-root .p-barLabel{display:flex;justify-content:space-between;gap:10px;font-size:13.5px}
 .p-root .p-barLabel span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .p-root .p-barTrack{height:7px;margin:5px 0 3px;border-radius:99px;background:var(--surface2);overflow:hidden}

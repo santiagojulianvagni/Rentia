@@ -164,7 +164,7 @@ export default function AbandonedCarts({query,period,money,tiendanubeConnected,o
             <div className="p-op-how">Cómo lo sabe Rentia: busca si la misma persona (mismo email o teléfono) pagó una orden en los 7 días siguientes. Si no hay contacto, mira mismo producto y mismo monto.</div>
           </>}
         </div>
-        <div style={{display:'grid',gap:16,alignContent:'start'}}>
+        <div className="p-op-cartSide">
           <div className="p-card p-op-msg p-reveal">
             <div><span className="p-eyebrowS">MENSAJE QUE SE MANDA</span><h3>Lo podés cambiar</h3></div>
             <textarea value={template} onChange={event=>setTemplate(event.target.value)} aria-label="Texto del mensaje" maxLength={600}/>

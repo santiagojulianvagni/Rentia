@@ -36,3 +36,28 @@ test('a Meta sync never exposes a partially loaded spend total',async()=>{
   assert.ok(Math.min(...totals)>=790,`the panel saw a partial total: ${totals.join(', ')}`);
   assert.equal(await total(),790);
 });
+
+// Dos pestañas abiertas actualizan a la vez: la segunda corre entera mientras la primera va por la mitad.
+const syncs={
+  meta_insights_daily:(rows,now)=>database.replaceMetaCampaignsAndInsights('s','act_1',[campaign],rows,day(0),now),
+  tiktok_insights_daily:(rows,now)=>database.replaceTiktokInsights('s','act_1',rows.map(row=>({...row,campaignName:'Campaña'})),day(0),false,now),
+  google_ads_insights_daily:(rows,now)=>database.replaceGoogleAdsInsights('s','act_1',rows.map(row=>({...row,campaignName:'Campaña',campaignStatus:'ENABLED',conversions:0,conversionsValue:0})),day(0),false,now),
+};
+for(const [table,sync] of Object.entries(syncs))for(const [name,first,second] of [['newer','2026-12-27T07:00:00.000Z','2026-12-27T07:00:01.000Z'],['older','2026-12-27T07:00:01.000Z','2026-12-27T07:00:00.000Z']])
+  test(`two syncs at once never lose spend days: ${table}, the one in the middle is ${name}`,async()=>{
+    const {pg,driver}=await createTestDatabase();
+    await pg.query("INSERT INTO accounts (user_id,email,owner_name,store_name,trial_started_at,created_at,updated_at) VALUES ('s','s@example.invalid','Owner','Store','2026-08-01','2026-08-01','2026-08-01')");
+    const stored=async()=>(await pg.query(`SELECT COUNT(*) AS days,COALESCE(SUM(spend),0) AS total FROM ${table}`)).rows.map(row=>[Number(row.days),Number(row.total)])[0];
+    let inside=false;
+    setDatabase({...driver,transaction:async work=>{
+      const result=await driver.transaction(work);
+      if(!inside){inside=true;await sync(insights(120,10),second);}
+      return result;
+    }});
+    await sync(insights(120,10),first);
+    assert.ok(inside);
+    assert.deepEqual(await stored(),[120,1200]);
+    // La actualización siguiente sigue borrando el día que la plataforma ya no informa.
+    await sync(insights(119,10),'2026-12-27T08:00:00.000Z');
+    assert.deepEqual(await stored(),[119,1190]);
+  });

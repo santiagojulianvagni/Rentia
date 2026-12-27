@@ -821,18 +821,20 @@ export async function selectMetaAdAccount(userId:string,externalAccountId:string
   return true;
 }
 
-export async function replaceMetaCampaignsAndInsights(userId:string,accountId:string,campaigns:MetaCampaignInput[],insights:MetaInsightInput[],fromDate:string) {
+// Dos sincronizaciones a la vez (dos pestañas, o el celular y la computadora): cada una borra solo lo que
+// quedó de antes de que ella empezara (synced_at<now) y nunca atrasa la marca de una fila que ya guardó otra
+// más nueva. Sin esto, una borraba días de gasto recién guardados por la otra. Vale también para TikTok y Google.
+export async function replaceMetaCampaignsAndInsights(userId:string,accountId:string,campaigns:MetaCampaignInput[],insights:MetaInsightInput[],fromDate:string,now=new Date().toISOString()) {
   await ensureSchema();
-  const now=new Date().toISOString();
   // Se actualiza en el lugar y recién al final se borran los días que Meta ya no informa:
   // si el panel lee a mitad de la sincronización, nunca ve la inversión a medio cargar.
   const statements:Statement[]=[];
   for (const campaign of campaigns) statements.push(database().prepare("INSERT INTO meta_campaigns (user_id,external_account_id,external_campaign_id,name,status,effective_status,daily_budget,lifetime_budget,objective,bid_strategy,start_time,stop_time,adset_daily_budget,adset_lifetime_budget,active_adsets,synced_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(user_id,external_campaign_id) DO UPDATE SET external_account_id=excluded.external_account_id,name=excluded.name,status=excluded.status,effective_status=excluded.effective_status,daily_budget=excluded.daily_budget,lifetime_budget=excluded.lifetime_budget,objective=excluded.objective,bid_strategy=excluded.bid_strategy,start_time=excluded.start_time,stop_time=excluded.stop_time,adset_daily_budget=excluded.adset_daily_budget,adset_lifetime_budget=excluded.adset_lifetime_budget,active_adsets=excluded.active_adsets,synced_at=excluded.synced_at")
     .bind(userId,accountId,campaign.externalId,campaign.name,campaign.status,campaign.effectiveStatus,campaign.dailyBudget,campaign.lifetimeBudget,campaign.objective??null,campaign.bidStrategy??null,campaign.startTime??null,campaign.stopTime??null,campaign.adsetDailyBudget??0,campaign.adsetLifetimeBudget??0,campaign.activeAdsets??0,now));
-  for (const insight of insights) statements.push(database().prepare("INSERT INTO meta_insights_daily (user_id,external_account_id,external_campaign_id,insight_date,spend,impressions,clicks,purchases,purchase_value,synced_at) VALUES (?,?,?,?,?,?,?,?,?,?) ON CONFLICT(user_id,external_account_id,external_campaign_id,insight_date) DO UPDATE SET spend=excluded.spend,impressions=excluded.impressions,clicks=excluded.clicks,purchases=excluded.purchases,purchase_value=excluded.purchase_value,synced_at=excluded.synced_at")
+  for (const insight of insights) statements.push(database().prepare("INSERT INTO meta_insights_daily (user_id,external_account_id,external_campaign_id,insight_date,spend,impressions,clicks,purchases,purchase_value,synced_at) VALUES (?,?,?,?,?,?,?,?,?,?) ON CONFLICT(user_id,external_account_id,external_campaign_id,insight_date) DO UPDATE SET spend=excluded.spend,impressions=excluded.impressions,clicks=excluded.clicks,purchases=excluded.purchases,purchase_value=excluded.purchase_value,synced_at=GREATEST(meta_insights_daily.synced_at,excluded.synced_at)")
     .bind(userId,accountId,insight.campaignId,insight.date,insight.spend,insight.impressions,insight.clicks,insight.purchases,insight.purchaseValue,now));
   await runInChunks(statements);
-  await database().prepare("DELETE FROM meta_insights_daily WHERE user_id=? AND external_account_id=? AND insight_date>=? AND synced_at<>?").bind(userId,accountId,fromDate,now).run();
+  await database().prepare("DELETE FROM meta_insights_daily WHERE user_id=? AND external_account_id=? AND insight_date>=? AND synced_at<?").bind(userId,accountId,fromDate,now).run();
 }
 
 export async function getMetaAnalyticsData(userId:string,days:number,offsetDays=0,range?:AnalyticsDateRange) {
@@ -901,13 +903,12 @@ export async function setTiktokAccountCurrency(userId:string,externalAccountId:s
 
 // Igual que Meta: se actualiza en el lugar y recién al final se borran los días del tramo consultado
 // que TikTok ya no informa, así el panel nunca ve la inversión a medio cargar.
-export async function replaceTiktokInsights(userId:string,accountId:string,insights:TiktokInsightInput[],fromDate:string,fullHistory:boolean) {
+export async function replaceTiktokInsights(userId:string,accountId:string,insights:TiktokInsightInput[],fromDate:string,fullHistory:boolean,now=new Date().toISOString()) {
   await ensureSchema();
-  const now=new Date().toISOString();
-  const statements:Statement[]=insights.map(insight=>database().prepare("INSERT INTO tiktok_insights_daily (user_id,external_account_id,external_campaign_id,campaign_name,insight_date,spend,impressions,clicks,purchases,purchase_value,synced_at) VALUES (?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(user_id,external_account_id,external_campaign_id,insight_date) DO UPDATE SET campaign_name=excluded.campaign_name,spend=excluded.spend,impressions=excluded.impressions,clicks=excluded.clicks,purchases=excluded.purchases,purchase_value=excluded.purchase_value,synced_at=excluded.synced_at")
+  const statements:Statement[]=insights.map(insight=>database().prepare("INSERT INTO tiktok_insights_daily (user_id,external_account_id,external_campaign_id,campaign_name,insight_date,spend,impressions,clicks,purchases,purchase_value,synced_at) VALUES (?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(user_id,external_account_id,external_campaign_id,insight_date) DO UPDATE SET campaign_name=excluded.campaign_name,spend=excluded.spend,impressions=excluded.impressions,clicks=excluded.clicks,purchases=excluded.purchases,purchase_value=excluded.purchase_value,synced_at=GREATEST(tiktok_insights_daily.synced_at,excluded.synced_at)")
     .bind(userId,accountId,insight.campaignId,insight.campaignName,insight.date,insight.spend,insight.impressions,insight.clicks,insight.purchases,insight.purchaseValue,now));
   await runInChunks(statements);
-  await database().prepare("DELETE FROM tiktok_insights_daily WHERE user_id=? AND external_account_id=? AND insight_date>=? AND synced_at<>?").bind(userId,accountId,fromDate,now).run();
+  await database().prepare("DELETE FROM tiktok_insights_daily WHERE user_id=? AND external_account_id=? AND insight_date>=? AND synced_at<?").bind(userId,accountId,fromDate,now).run();
   if (fullHistory) await database().prepare("UPDATE tiktok_ad_accounts SET history_synced_at=? WHERE user_id=? AND external_account_id=?").bind(now,userId,accountId).run();
 }
 
@@ -974,13 +975,12 @@ export async function selectGoogleAdsAccount(userId:string,externalAccountId:str
 
 // Igual que TikTok: se actualiza en el lugar y recién al final se borran los días del tramo consultado
 // que Google ya no informa, así el panel nunca ve la inversión a medio cargar.
-export async function replaceGoogleAdsInsights(userId:string,accountId:string,insights:GoogleAdsInsightInput[],fromDate:string,fullHistory:boolean) {
+export async function replaceGoogleAdsInsights(userId:string,accountId:string,insights:GoogleAdsInsightInput[],fromDate:string,fullHistory:boolean,now=new Date().toISOString()) {
   await ensureSchema();
-  const now=new Date().toISOString();
-  const statements:Statement[]=insights.map(insight=>database().prepare("INSERT INTO google_ads_insights_daily (user_id,external_account_id,external_campaign_id,campaign_name,campaign_status,insight_date,spend,impressions,clicks,conversions,conversions_value,synced_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(user_id,external_account_id,external_campaign_id,insight_date) DO UPDATE SET campaign_name=excluded.campaign_name,campaign_status=excluded.campaign_status,spend=excluded.spend,impressions=excluded.impressions,clicks=excluded.clicks,conversions=excluded.conversions,conversions_value=excluded.conversions_value,synced_at=excluded.synced_at")
+  const statements:Statement[]=insights.map(insight=>database().prepare("INSERT INTO google_ads_insights_daily (user_id,external_account_id,external_campaign_id,campaign_name,campaign_status,insight_date,spend,impressions,clicks,conversions,conversions_value,synced_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(user_id,external_account_id,external_campaign_id,insight_date) DO UPDATE SET campaign_name=excluded.campaign_name,campaign_status=excluded.campaign_status,spend=excluded.spend,impressions=excluded.impressions,clicks=excluded.clicks,conversions=excluded.conversions,conversions_value=excluded.conversions_value,synced_at=GREATEST(google_ads_insights_daily.synced_at,excluded.synced_at)")
     .bind(userId,accountId,insight.campaignId,insight.campaignName,insight.campaignStatus,insight.date,insight.spend,insight.impressions,insight.clicks,insight.conversions,insight.conversionsValue,now));
   await runInChunks(statements);
-  await database().prepare("DELETE FROM google_ads_insights_daily WHERE user_id=? AND external_account_id=? AND insight_date>=? AND synced_at<>?").bind(userId,accountId,fromDate,now).run();
+  await database().prepare("DELETE FROM google_ads_insights_daily WHERE user_id=? AND external_account_id=? AND insight_date>=? AND synced_at<?").bind(userId,accountId,fromDate,now).run();
   if (fullHistory) await database().prepare("UPDATE google_ads_accounts SET history_synced_at=? WHERE user_id=? AND external_account_id=?").bind(now,userId,accountId).run();
 }
 
