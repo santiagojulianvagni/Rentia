@@ -13,7 +13,7 @@ const hello=(name:string|null|undefined)=>firstName(name)?`¡Hola, ${firstName(n
 export const longDate=(iso:string)=>new Intl.DateTimeFormat('es-AR',{day:'numeric',month:'long',year:'numeric',timeZone:'America/Argentina/Buenos_Aires'}).format(new Date(iso));
 const pesos=(amount:number)=>`$ ${new Intl.NumberFormat('es-AR',{maximumFractionDigits:0}).format(amount)}`;
 
-export type Block={kind:'p';text:string}|{kind:'box';tone:'info'|'warn'|'ok';title:string;text:string}|{kind:'rows';rows:Array<[string,string]>}|{kind:'list';items:string[]};
+export type Block={kind:'p';text:string}|{kind:'box';tone:'info'|'warn'|'ok';title:string;text:string}|{kind:'rows';rows:Array<[string,string]>}|{kind:'list';items:string[]}|{kind:'link';label:string;url:string};
 type Layout={preheader:string;eyebrow:string;title:string;greeting:string;blocks:Block[];cta?:{label:string;url:string};note?:string};
 
 const COLORS={ink:'#0b1826',text:'#2a3b4c',muted:'#6b7c8d',line:'#e3e9ef',bg:'#eef3f7',accent:'#21d4c2',accentInk:'#031513',accentDark:'#0b8f83'};
@@ -25,6 +25,7 @@ function block(item:Block) {
     const tone=TONES[item.tone];
     return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:4px 0 20px;background:${tone.bg};border:1px solid ${tone.border};border-radius:12px"><tr><td style="padding:14px 16px"><p style="margin:0 0 4px;font-size:14px;font-weight:700;color:${tone.title}">${esc(item.title)}</p><p style="margin:0;font-size:14px;line-height:1.55;color:${COLORS.text}">${esc(item.text)}</p></td></tr></table>`;
   }
+  if (item.kind==='link') return `<p style="margin:-8px 0 20px;font-size:15px;line-height:1.6"><a href="${esc(item.url)}" style="color:${COLORS.accentDark};font-weight:700">${esc(item.label)}</a></p>`;
   if (item.kind==='rows') return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 20px;border-top:1px solid ${COLORS.line}">${item.rows.map(([label,value])=>`<tr><td style="padding:10px 0;border-bottom:1px solid ${COLORS.line};font-size:14px;color:${COLORS.muted}">${esc(label)}</td><td align="right" style="padding:10px 0;border-bottom:1px solid ${COLORS.line};font-size:14px;font-weight:700;color:${COLORS.ink}">${esc(value)}</td></tr>`).join('')}</table>`;
   return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 20px">${item.items.map(text=>`<tr><td width="22" valign="top" style="padding:3px 0;font-size:15px;color:${COLORS.accentDark};font-weight:700">✓</td><td style="padding:3px 0;font-size:15px;line-height:1.5;color:${COLORS.text}">${esc(text)}</td></tr>`).join('')}</table>`;
 }
@@ -51,6 +52,7 @@ ${layout.note?`<p style="margin:0;font-size:13px;line-height:1.55;color:${COLORS
   for (const item of layout.blocks) {
     if (item.kind==='p') lines.push(item.text,'');
     else if (item.kind==='box') lines.push(`${item.title}: ${item.text}`,'');
+    else if (item.kind==='link') lines.push(`${item.label}: ${item.url}`,'');
     else if (item.kind==='rows') lines.push(...item.rows.map(([label,value])=>`${label}: ${value}`),'');
     else lines.push(...item.items.map(text=>`- ${text}`),'');
   }
@@ -136,7 +138,8 @@ export function subscriptionCanceledEmail(input:{ownerName:string|null;storeName
       {kind:'p',text:`Diste de baja el plan ${input.planName} de ${input.storeName}. No se te va a cobrar más.`},
       {kind:'box',tone:'ok',title:input.until?`Seguís con ${input.planName} hasta el ${longDate(input.until)}`:'Tus datos quedan guardados',text:'Después pasás al plan Gratis y tu información sigue disponible. Si cambiás de idea, volvés a elegir un plan cuando quieras.'},
       ...(refund?[{kind:'box' as const,tone:'info' as const,title:`Te devolvemos ${refundAmount}`,text:refund.provider==='shopify'?'Es lo que no usaste del plan anual: los meses usados se cobran a precio mensual. La devolución la hacemos nosotros por Shopify dentro de los 10 días hábiles y te avisamos por mail.':'Es lo que no usaste del plan anual: los meses usados se cobran a precio mensual. Va a la misma tarjeta con la que pagaste: la hacemos dentro de los 10 días hábiles y después Mercado Pago tarda unos días en acreditarla.'}]:[]),
-      {kind:'p',text:'Si te diste de baja dentro de los 10 días de tu primera contratación, podés pedir el reintegro total desde la página de baja del servicio.'},
+      {kind:'p',text:'Si pasaron 10 días o menos desde tu primera contratación, podés pedir que te devolvamos el total.'},
+      {kind:'link',label:'Pedir la devolución',url:`${APP_URL}/arrepentimiento`},
     ],
     cta:{label:'Ver mi cuenta',url:PLAN_URL},
     note:'Si no fuiste vos, respondé este mail y lo revisamos enseguida.',
@@ -192,8 +195,11 @@ export function withdrawalInternalEmail(input:{code:string;name:string;email:str
     eyebrow:'Interno',title:'Nuevo pedido de arrepentimiento',greeting:'Entró un pedido por el botón de arrepentimiento.',
     blocks:[
       {kind:'rows',rows:[['Código',input.code],['Nombre',input.name],['Email',input.email],['Tienda',input.store||'—'],['Cuenta en Rentia',input.accountFound?'Sí, asociada':'No encontrada'],['Motivo',input.reason||'—']]},
-      {kind:'box',tone:'warn',title:'Qué hacer',text:'Si la contratación tiene 10 días corridos o menos: dar de baja la suscripción, devolver el total en Mercado Pago y responderle al comprador con el código.'},
+      {kind:'box',tone:'warn',title:'Qué hacer',text:input.accountFound
+        ?'Escribile al email de su cuenta para confirmar que lo pidió. Después abrí la administración y, en Devoluciones, tocá Resolver: da de baja el plan y devuelve por Mercado Pago lo que corresponda. No lo devuelvas a mano en Mercado Pago. Si paga por Shopify, la devolución sí se hace a mano, en Shopify Partners.'
+        :'No hay una cuenta de Rentia con ese email. Escribile para saber con qué email entra a Rentia antes de resolverlo.'},
     ],
+    cta:{label:'Abrir administración',url:`${APP_URL}/admin#devoluciones`},
   })};
 }
 

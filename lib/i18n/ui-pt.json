@@ -7379,4 +7379,9 @@
 "Últimos 30 días · {0} orden · facturaste {1}":"Últimos 30 dias · {0} pedido · você faturou {1}",
 "Tu orden tiene producto, envío y comisión. Falta saber si pagás impuestos por cada venta.":"Seu pedido tem produto, frete e comissão. Falta saber se você paga impostos por venda.",
 "Tu orden tiene todos sus costos identificados.":"Seu pedido tem todos os custos identificados.",
-"A tu orden le falta identificar algún costo.":"Falta identificar algum custo do seu pedido."}
+"A tu orden le falta identificar algún costo.":"Falta identificar algum custo do seu pedido.",
+"No se te va a cobrar más. Seguís con {0} hasta el {1} y después pasás a Gratis.":"Não vamos cobrar mais. Você continua com o {0} até {1} e depois passa para o Grátis.",
+"No se te va a cobrar más. Seguís con tu plan hasta el final del período pagado y después pasás a Gratis.":"Não vamos cobrar mais. Você continua com seu plano até o fim do período pago e depois passa para o Grátis.",
+"Si pasaron 10 días o menos desde tu primera contratación, podés pedir que te devolvamos el total.":"Se passaram 10 dias ou menos desde a sua primeira contratação, você pode pedir o reembolso total.",
+"Pedir la devolución":"Pedir o reembolso",
+"Recibimos tu pedido de devolución. Te avisamos por mail cuando esté resuelto.":"Recebemos seu pedido de reembolso. Avisamos por e-mail quando estiver resolvido."}

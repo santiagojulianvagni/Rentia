@@ -35,6 +35,10 @@ export function RefundsSection() {
   },[]);
   useEffect(()=>{ const timer=window.setTimeout(()=>void load(),0); return ()=>window.clearTimeout(timer); },[load]);
 
+  // Desde el mail se llega a /admin#devoluciones: la sección aparece después de cargar, así que se baja acá.
+  const loaded=refunds!==null;
+  useEffect(()=>{ if(loaded&&window.location.hash==='#devoluciones')document.getElementById('devoluciones')?.scrollIntoView({block:'start'}); },[loaded]);
+
   async function act(action:'refund'|'mark_manual'|'resolve_withdrawal'|'close_withdrawal',id:number,question:string) {
     if (!window.confirm(question)) return;
     setBusy(true);setNote('');
@@ -49,7 +53,7 @@ export function RefundsSection() {
     void load();
   }
 
-  return <section className="own-tools">
+  return <section className="own-tools" id="devoluciones">
     <h2>Devoluciones</h2>
     {note&&<p role="status" className="own-alert" style={{background:'#0f3532',color:'#9ff3e9'}}>{note}</p>}
     <div className="own-table">

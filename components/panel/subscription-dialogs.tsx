@@ -86,7 +86,7 @@ export function ConfirmPlanDialog({plan,annual,saving,officialRate=null,checkout
 type CancelResult={error?:string;message?:string;subscription?:unknown};
 
 // Baja en tres pasos: qué pasa, confirmación escrita y verificación de identidad (Clerk).
-export function CancelSubscriptionDialog({planName,paid,periodEnd,onDone,onClose}:{planName:string;paid:boolean;periodEnd:string|null;onDone:(result:CancelResult)=>void;onClose:()=>void}) {
+export function CancelSubscriptionDialog({planName,paid,periodEnd,canWithdraw=false,onDone,onClose}:{planName:string;paid:boolean;periodEnd:string|null;canWithdraw?:boolean;onDone:(result:CancelResult)=>void;onClose:()=>void}) {
   const [step,setStep]=useState<1|2>(1);
   const [typed,setTyped]=useState('');
   const [working,setWorking]=useState(false);
@@ -136,6 +136,7 @@ export function CancelSubscriptionDialog({planName,paid,periodEnd,onDone,onClose
             'Tus datos, costos e historial se conservan.',
             'Podés elegir un plan de nuevo cuando quieras.',
           ]).map(item=><li key={item}><CalendarDays aria-hidden="true"/>{item}</li>)}</ul>
+          {paid&&canWithdraw&&<div className="p-note" style={{margin:0}}>Si pasaron 10 días o menos desde tu primera contratación, podés pedir que te devolvamos el total. <a href="/arrepentimiento" target="_blank" rel="noopener noreferrer" style={{color:'var(--cyan)'}}>Pedir la devolución</a></div>}
         </>:<>
           <label className="p-field"><span className="p-fieldLabel">Para confirmar, escribí DAR DE BAJA</span><span className="p-input"><input autoFocus value={typed} onChange={event=>setTyped(event.target.value.toUpperCase())} autoComplete="off" disabled={working} aria-label="Escribí DAR DE BAJA"/></span></label>
           <p className="p-sub" style={{margin:'10px 0 0',fontSize:12.5}}>Por seguridad, después te vamos a pedir que confirmes tu identidad con tu contraseña o un código, así nadie puede dar de baja la suscripción sin querer o sin tu permiso.</p>

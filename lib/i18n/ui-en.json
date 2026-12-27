@@ -7379,4 +7379,9 @@
 "Últimos 30 días · {0} orden · facturaste {1}":"Last 30 days · {0} order · you billed {1}",
 "Tu orden tiene producto, envío y comisión. Falta saber si pagás impuestos por cada venta.":"Your order has product, shipping and fee. We still need to know if you pay taxes on each sale.",
 "Tu orden tiene todos sus costos identificados.":"Your order has all its costs identified.",
-"A tu orden le falta identificar algún costo.":"Your order is still missing a cost."}
+"A tu orden le falta identificar algún costo.":"Your order is still missing a cost.",
+"No se te va a cobrar más. Seguís con {0} hasta el {1} y después pasás a Gratis.":"You won't be charged again. You keep {0} until {1}, then move to Free.",
+"No se te va a cobrar más. Seguís con tu plan hasta el final del período pagado y después pasás a Gratis.":"You won't be charged again. You keep your plan until the end of the paid period, then move to Free.",
+"Si pasaron 10 días o menos desde tu primera contratación, podés pedir que te devolvamos el total.":"If it's been 10 days or less since your first purchase, you can ask us for a full refund.",
+"Pedir la devolución":"Request the refund",
+"Recibimos tu pedido de devolución. Te avisamos por mail cuando esté resuelto.":"We received your refund request. We'll email you when it's resolved."}

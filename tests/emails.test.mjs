@@ -86,6 +86,16 @@ test('the new templates: weekly summary, price increase, welcome and withdrawal'
   assert.match(withdrawal.subject,/ARR-ABCD2345/);assert.match(withdrawal.html,/Código de trámite: ARR-ABCD2345/);
 });
 
+test('the cancellation mail links to the 10-day refund and the internal notice leads to the owner panel',()=>{
+  const canceled=templates.subscriptionCanceledEmail({ownerName:'Ana',storeName:'Casa',planName:'Growth',until:'2026-12-08T12:00:00Z'});
+  assert.match(canceled.html,/href="https:\/\/www\.rentiaapp\.com\/arrepentimiento"[^>]*>Pedir la devolución</);
+  assert.match(canceled.text,/Pedir la devolución: https:\/\/www\.rentiaapp\.com\/arrepentimiento/);
+  const input={code:'ARR-ABCD2345',name:'Ana',email:'ana@example.invalid',store:null,reason:null};
+  const known=templates.withdrawalInternalEmail({...input,accountFound:true});
+  assert.match(known.html,/href="https:\/\/www\.rentiaapp\.com\/admin#devoluciones"/);assert.match(known.text,/tocá Resolver/);
+  assert.doesNotMatch(templates.withdrawalInternalEmail({...input,accountFound:false}).text,/tocá Resolver/);
+});
+
 test('the weekly summary goes out on Mondays (Argentina time) with last Monday-to-Sunday',async()=>{
   const {previousWeek}=await import('../lib/weekly.ts');
   assert.deepEqual(previousWeek(new Date('2026-11-09T09:00:00Z')),{isMonday:true,from:'2026-11-02',to:'2026-11-08',prevFrom:'2026-10-26',prevTo:'2026-11-01'});

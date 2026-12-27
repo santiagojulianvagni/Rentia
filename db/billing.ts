@@ -135,6 +135,11 @@ export async function listOpenWithdrawals() {
   return rows.results.map(row=>({...row,id:Number(row.id)}));
 }
 
+// ¿Esta cuenta ya mandó un pedido de arrepentimiento que sigue sin resolver?
+export async function hasOpenWithdrawal(userId:string) {
+  return Boolean(await database().prepare('SELECT id FROM withdrawal_requests WHERE user_id=? AND resolved_at IS NULL LIMIT 1').bind(userId).first<{id:number}>());
+}
+
 export async function getWithdrawal(id:number) {
   const row=await database().prepare('SELECT id,code,name,email,store,reason,user_id,status,created_at,resolved_at FROM withdrawal_requests WHERE id=?').bind(id).first<WithdrawalRow>();
   return row?{...row,id:Number(row.id)}:null;

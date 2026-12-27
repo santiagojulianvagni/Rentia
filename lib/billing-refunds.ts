@@ -1,4 +1,4 @@
-import { approvedPaymentsOn, createBillingRefund, endSubscriptionNow, getBillingRefund, getWithdrawal, refundExists, refundedAmount, resolveBillingRefund, resolveWithdrawal, voidOpenAnnualRefunds, type BillingRefund } from '../db/billing';
+import { approvedPaymentsOn, createBillingRefund, endSubscriptionNow, getBillingRefund, getWithdrawal, hasOpenWithdrawal, refundExists, refundedAmount, resolveBillingRefund, resolveWithdrawal, voidOpenAnnualRefunds, type BillingRefund } from '../db/billing';
 import { getAccount, getOrCreateSubscription, lastApprovedPayment, recordError, type SubscriptionRecord } from '../db/database';
 import { annualCancelQuote, periodStartOf } from './billing-changes';
 import { cancelPreapprovalQuietly } from './billing-checkout';
@@ -123,6 +123,15 @@ export async function withdrawalRefunds(withdrawal:{created_at:string;user_id:st
     return {items:[{provider:'shopify',amount,paid,currency:'USD',paidAt,mpPaymentId:null,subscriptionId:current.provider_subscription_id??null}],older:null};
   }
   return none;
+}
+
+// Para avisarlo en el panel: 'available' si hoy hay un cobro que se devolvería completo, 'requested' si
+// ya lo pidió y falta resolverlo. Mismo cálculo que usa el dueño de Rentia al resolver el pedido.
+export type WithdrawalState='available'|'requested'|null;
+export async function withdrawalState(subscription:SubscriptionRecord,now=new Date()):Promise<WithdrawalState> {
+  const plan=await withdrawalRefunds({created_at:now.toISOString(),user_id:subscription.user_id},subscription);
+  if(!plan.items.length)return null;
+  return await hasOpenWithdrawal(subscription.user_id)?'requested':'available';
 }
 
 // Resolver: el plan termina ya (se cancela en el proveedor y pasa a Gratis), se devuelve lo que

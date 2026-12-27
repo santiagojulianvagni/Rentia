@@ -317,6 +317,21 @@ test('withdrawal on a renewal or an old charge refunds nothing from here, and a 
   await pg.close();
 });
 
+test('the panel offers the 10-day refund only when there is a charge to refund and no open request',async()=>{
+  const pg=await setup();
+  assert.equal(await refunds.withdrawalState(await row(pg)),null,'nothing was charged');
+  await payPlan(pg,{planId:'growth',amount:39000,periodEnd:iso(Date.now()+29*DAY)});
+  assert.equal(await refunds.withdrawalState(await row(pg)),'available');
+  await database.cancelSubscription('u','user_1');
+  assert.equal(await refunds.withdrawalState(await row(pg)),'available','still available after cancelling');
+  await database.createWithdrawalRequest({code:'ARR-PANEL001',name:'Owner',email:'o@example.invalid',store:null,reason:null,ipHash:null});
+  assert.equal(await refunds.withdrawalState(await row(pg)),'requested');
+  // Con un cobro anterior al plazo, el último es una renovación: no se ofrece.
+  await database.recordSubscriptionPayment('u',{id:'ap-first',preapprovalId:'pre-1',amount:38000,currency:'ARS',status:'approved',date:iso(Date.now()-40*DAY),mpPaymentId:'mp-first'});
+  assert.equal(await refunds.withdrawalState(await row(pg)),null);
+  await pg.close();
+});
+
 test('withdrawal after an annual cancellation refunds the payment in full once and voids the open annual refund',async()=>{
   const pg=await setup();
   await payPlan(pg,{planId:'growth',cycle:'annual',amount:390000,periodEnd:changes.addMonths(iso(Date.now()-5*DAY),12).toISOString()});

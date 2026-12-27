@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { getIntegrations, applyPreapprovalStatus, cancelSubscription, savePendingPlanChange, listEmailLog, getOrderQuota, getOrderUsageLast30Days, getOrCreateSubscription, listSubscriptionPayments, recordError, savePendingCheckout, saveRequestedPlan } from '../../../db/database';
 import { billingTestMode, cancelPreapprovalQuietly, checkoutEnabledFor, planAmountArs, quotePlanChange, refreshPreapproval } from '../../../lib/billing-checkout';
-import { annualCancelInfo, createAnnualCancelRefund } from '../../../lib/billing-refunds';
+import { annualCancelInfo, createAnnualCancelRefund, withdrawalState, type WithdrawalState } from '../../../lib/billing-refunds';
 import { clearScheduledPlanChange } from '../../../db/billing';
 import { longDate } from '../../../lib/email/templates';
 import { hasShopifyOrigin } from '../../../db/database';
@@ -21,7 +21,7 @@ import { recordTermsFromRequest } from '../../../db/terms';
 import { HttpError, route } from '../../../server/http/route';
 
 // annualRefund: plan anual con devolución disponible al darse de baja (aunque el débito ya no se renueve).
-type Checkout={checkoutEnabled:boolean;testMode:boolean;payerEmail:string;payments:Awaited<ReturnType<typeof listSubscriptionPayments>>;billingProvider:BillingProvider;annualRefund:boolean};
+type Checkout={checkoutEnabled:boolean;testMode:boolean;payerEmail:string;payments:Awaited<ReturnType<typeof listSubscriptionPayments>>;billingProvider:BillingProvider;annualRefund:boolean;withdrawal:WithdrawalState};
 function serialize(userId:string,subscription:NonNullable<Awaited<ReturnType<typeof getOrCreateSubscription>>>,orders:number,canManage:boolean,quota:Awaited<ReturnType<typeof getOrderQuota>>,checkout?:Checkout) {
   const currentPlan=getPlan(subscription.plan_id);
   const recommendation=recommendedPlan(orders);
@@ -62,7 +62,7 @@ function serialize(userId:string,subscription:NonNullable<Awaited<ReturnType<typ
     termsVersion:TERMS_VERSION,
     quota,
     canManage,
-    ...(checkout||{checkoutEnabled:false,testMode:false,payerEmail:'',payments:[],billingProvider:subscription.provider==='shopify'?'shopify':'mercadopago',annualRefund:false}),
+    ...(checkout||{checkoutEnabled:false,testMode:false,payerEmail:'',payments:[],billingProvider:subscription.provider==='shopify'?'shopify':'mercadopago',annualRefund:false,withdrawal:null}),
   };
 }
 
@@ -84,13 +84,14 @@ async function checkoutInfo(user:{id:string;email:string}):Promise<Checkout> {
   const payments=await listSubscriptionPayments(user.id);
   const current=await getOrCreateSubscription(user.id);
   const annualRefund=current?((await annualCancelInfo(current).catch(()=>null))?.refund??0)>0:false;
+  const withdrawal=current?await withdrawalState(current).catch(()=>null):null;
   if(provider==='shopify') {
     const access=await shopifyCheckoutAccess(user.id).catch(()=>({enabled:false,testMode:false}));
-    return {checkoutEnabled:access.enabled,testMode:access.testMode,payerEmail:user.email,payments,billingProvider:'shopify',annualRefund};
+    return {checkoutEnabled:access.enabled,testMode:access.testMode,payerEmail:user.email,payments,billingProvider:'shopify',annualRefund,withdrawal};
   }
   // Sin tienda conectada no se ofrece ningún cobro: primero hay que conectar Shopify, Tiendanube o Mercado Libre.
-  if(provider==='none')return {checkoutEnabled:false,testMode:false,payerEmail:user.email,payments,billingProvider:'none',annualRefund};
-  return {checkoutEnabled:checkoutEnabledFor(user.email),testMode:billingTestMode(),payerEmail:user.email,payments,billingProvider:'mercadopago',annualRefund};
+  if(provider==='none')return {checkoutEnabled:false,testMode:false,payerEmail:user.email,payments,billingProvider:'none',annualRefund,withdrawal};
+  return {checkoutEnabled:checkoutEnabledFor(user.email),testMode:billingTestMode(),payerEmail:user.email,payments,billingProvider:'mercadopago',annualRefund,withdrawal};
 }
 
 // Plan pago en curso con ese proveedor (vigente, con un cobro atrasado o dado de baja hasta el fin del período).
