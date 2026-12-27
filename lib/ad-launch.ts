@@ -1,16 +1,22 @@
 // Lanzador de anuncios de Meta: qué hace falta para crear un anuncio, qué conjuntos sirven y cuánto se
 // puede pagar por venta. Cálculo puro. El anuncio siempre se crea pausado: no gasta hasta que lo active una persona.
-import type { AdControlState } from './ad-control';
+import type { AdControlState, AdRefusal } from './ad-control';
 
 // Para publicar con la página de la marca, Meta pide además leer la lista de páginas y su contenido.
 export const META_LAUNCH_SCOPES=['ads_management','pages_show_list','pages_read_engagement'];
 export type AdFormat='image'|'video';
-export type LaunchAdset={id:string;name:string;campaign:string;active:boolean;dailyBudget:number|null};
+export type LaunchAdset={id:string;name:string;campaign:string;campaignId:string;active:boolean;dailyBudget:number|null};
 export type AdLaunch={id:number;at:string;actor:string;name:string;format:AdFormat;adId:string;accountId:string};
 export type LaunchOptions={state:AdControlState;account:{id:string;name:string;currency:string}|null;adsets:LaunchAdset[];hidden:number;launches:AdLaunch[]};
 export type LaunchIdentity={pageName:string;instagram:boolean};
-export type LibraryItem={kind:AdFormat;id:string;name:string;picture:string};
-export type LaunchDraft={adsetId:string;format:AdFormat;imageHash:string;videoId:string;name:string;message:string;title:string;link:string};
+export type LibraryItem={kind:AdFormat;id:string;name:string;picture:string;width:number;height:number};
+// Un archivo que ya está en Meta. Foto: su código; video: su número y el código de la portada.
+export type LaunchMedia={id:string;cover:string};
+// main es la versión del inicio (o la única que haya); vertical, la de historias y reels.
+export type LaunchDraft={format:AdFormat;main:LaunchMedia|null;vertical:LaunchMedia|null;name:string;message:string;title:string;link:string;untouched:boolean};
+export type LaunchTarget={requestId:string;adsetId:string};
+// Cómo salió en cada conjunto. vertical y untouched: si Meta aceptó la versión vertical y dejar sus retoques apagados.
+export type LaunchResult={adsetId:string;adId:string;error:string;meta:AdRefusal|null;paused:boolean|null;tracked:boolean|null;vertical:boolean;untouched:boolean};
 
 export function adLaunchState(allowed:boolean,scopes:string|null|undefined):AdControlState {
   if(!allowed||!scopes)return 'off';
@@ -26,16 +32,15 @@ export function adsetAccepts(row:AdsetRow) {
   return open(row.status)&&open(row.campaignStatus)&&!row.dynamic&&!row.catalog&&['','UNDEFINED','WEBSITE'].includes(row.destination.toUpperCase());
 }
 
-export const LIMITS={name:100,message:2000,title:100,link:1000,imageBytes:3_500_000,chunkBytes:4_000_000,videoBytes:300_000_000};
+export const LIMITS={name:100,message:2000,title:100,link:1000,imageBytes:3_500_000,chunkBytes:4_000_000,videoBytes:300_000_000,ads:20,adsets:10};
 export function validLink(value:string) {
   try { const url=new URL(value.trim());return url.protocol==='https:'&&url.hostname.includes('.')&&!url.username&&!url.password; } catch { return false; }
 }
 // Lo que falta completar, en el orden de la pantalla.
-export type DraftProblem='adset'|'media'|'message'|'title'|'link'|'name';
+export type DraftProblem='media'|'message'|'title'|'link'|'name';
 export function draftProblems(draft:LaunchDraft):DraftProblem[] {
-  const problems:DraftProblem[]=[];
-  if(!draft.adsetId)problems.push('adset');
-  if(draft.format==='video'?!draft.videoId:!draft.imageHash)problems.push('media');
+  const problems:DraftProblem[]=[],usable=(media:LaunchMedia)=>Boolean(media.id)&&(draft.format==='image'||Boolean(media.cover));
+  if(!draft.main||!usable(draft.main)||draft.vertical&&!usable(draft.vertical))problems.push('media');
   if(!draft.message.trim()||draft.message.length>LIMITS.message)problems.push('message');
   if(!draft.title.trim()||draft.title.length>LIMITS.title)problems.push('title');
   if(!validLink(draft.link)||draft.link.length>LIMITS.link)problems.push('link');
@@ -43,7 +48,7 @@ export function draftProblems(draft:LaunchDraft):DraftProblem[] {
   return problems;
 }
 export const PROBLEM_TEXT:Record<DraftProblem,string>={
-  adset:'Elegí dónde va el anuncio.',media:'Elegí una foto o un video.',message:'Escribí el texto principal.',
+  media:'Elegí una foto o un video.',message:'Escribí el texto principal.',
   title:'Escribí el título.',link:'Poné el link completo de tu producto, con https://',name:'Ponele un nombre al anuncio.',
 };
 
@@ -98,6 +103,10 @@ const ERRORS:Record<string,string>={
   not_confirmed:'Le pedimos el anuncio a Meta, pero no nos confirmó si lo creó. Fijate en el Administrador de anuncios antes de volver a intentar, así no queda repetido.',
   too_many:'Creaste muchos anuncios seguidos. Esperá una hora y seguí.',
 };
+// Lo que se arregla solo esperando: se vuelve a intentar sin molestar a nadie.
+export const waitAndRetry=(code:string)=>code==='meta_busy';
+// Con estos no tiene sentido seguir con los demás conjuntos: van a fallar igual.
+export const stopsLaunch=(code:string)=>['meta_busy','meta_reconnect','meta_permission'].includes(code);
 export const adLaunchError=(code:string|undefined)=>ERRORS[code||'']||'Meta no aceptó el pedido. No se creó ningún anuncio.';
 
 export const adsManagerAdUrl=(accountId:string,adId:string)=>`https://adsmanager.facebook.com/adsmanager/manage/ads?act=${accountId.replace(/^act_/,'')}&selected_ad_ids=${adId}`;

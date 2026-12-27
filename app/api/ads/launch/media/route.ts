@@ -1,5 +1,5 @@
 import { LIMITS } from '../../../../../lib/ad-launch';
-import { fetchLibrary, finishVideo, sendVideoChunk, startVideo, uploadAdImage, videoStatus } from '../../../../../lib/meta-launch';
+import { fetchLibrary, finishVideo, sendVideoChunk, startVideo, uploadAdImage, videoCover } from '../../../../../lib/meta-launch';
 import { launchAccount, launchStep } from '../../../../../server/ad-launch';
 import { HttpError, route } from '../../../../../server/http/route';
 
@@ -13,11 +13,8 @@ async function bytesOf(request:Request,max:number) {
   return bytes;
 }
 
-// Biblioteca de fotos y videos de la cuenta; con ?video=, si Meta ya terminó de preparar ese video.
-export const GET=route({access:'manager'},async({user,url})=>launchStep('library',async()=>{
-  const account=await launchAccount(user),video=url.searchParams.get('video');
-  return video===null?{items:await fetchLibrary(user.id,account.id)}:{status:await videoStatus(user.id,digits(video))};
-}));
+// Biblioteca de fotos y videos de la cuenta.
+export const GET=route({access:'manager'},async({user})=>launchStep('library',async()=>({items:await fetchLibrary(user.id,(await launchAccount(user)).id)})));
 
 // Sube una foto, o un video por partes, a la biblioteca de la cuenta publicitaria. Rentia no guarda el archivo.
 export const POST=route({access:'manager',origin:'configured'},async({user,url,request})=>launchStep('media',async()=>{
@@ -35,5 +32,7 @@ export const POST=route({access:'manager',origin:'configured'},async({user,url,r
   }
   if(step==='chunk')return sendVideoChunk(user.id,account.id,digits(query.get('session')),Number(digits(query.get('start'))),await bytesOf(request,LIMITS.chunkBytes));
   if(step==='finish'){await finishVideo(user.id,account.id,digits(query.get('session')),(query.get('title')||'Video').slice(0,100));return {ok:true};}
+  // Si el video ya está listo, guarda también su portada.
+  if(step==='cover')return videoCover(user.id,account.id,digits(query.get('video')));
   throw new HttpError(400,'invalid_media');
 }));

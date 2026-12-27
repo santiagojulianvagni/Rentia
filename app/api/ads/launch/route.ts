@@ -14,13 +14,15 @@ export const GET=route({access:'manager'},async({user,url})=>{
   return launchStep('identity',()=>getLaunchIdentity(user,adset));
 });
 
+const media=z.object({id:z.string().regex(/^[a-zA-Z0-9]{1,64}$/),cover:z.string().regex(/^[a-zA-Z0-9]{0,64}$/)});
 const body=z.object({
-  requestId:z.uuid(),adsetId:id,format:z.enum(['image','video']),imageHash:z.string().regex(/^[a-zA-Z0-9]{0,64}$/),videoId:z.union([id,z.literal('')]),
+  targets:z.array(z.object({requestId:z.uuid(),adsetId:id})).min(1).max(LIMITS.adsets).refine(rows=>new Set(rows.map(row=>row.adsetId)).size===rows.length),
+  format:z.enum(['image','video']),main:media,vertical:media.nullable(),untouched:z.boolean(),
   name:z.string().trim().max(LIMITS.name),message:z.string().trim().max(LIMITS.message),title:z.string().trim().max(LIMITS.title),link:z.string().trim().max(LIMITS.link),
 });
-// Crea un anuncio pausado, cuando la persona toca «Crear anuncio pausado».
-export const POST=route({access:'manager',origin:'configured',body,invalidBody:'invalid_ad'},async({user,body:{requestId,...draft}})=>{
+// Crea un anuncio pausado en cada conjunto elegido, cuando la persona toca «Crear anuncios».
+export const POST=route({access:'manager',origin:'configured',body,invalidBody:'invalid_ad'},async({user,body:{targets,...draft}})=>{
   const problems=draftProblems(draft);
   if(problems.length)throw new HttpError(400,'invalid_ad',{problems});
-  return launchStep('create',async()=>({ok:true,...await launchAd(user,requestId,draft)}));
+  return launchStep('create',()=>launchAd(user,targets,draft));
 });

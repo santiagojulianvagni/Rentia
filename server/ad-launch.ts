@@ -1,12 +1,14 @@
 import { getIntegrationCredentials, getSelectedMetaAdAccount } from '../db/database';
 import { closeLaunch, listLaunches, reserveLaunch } from '../db/ad-launches';
-import { adLaunchState, type LaunchDraft, type LaunchIdentity, type LaunchOptions } from '../lib/ad-launch';
+import { adLaunchState, stopsLaunch, type LaunchDraft, type LaunchIdentity, type LaunchOptions, type LaunchResult, type LaunchTarget } from '../lib/ad-launch';
+import type { LinkState } from '../lib/ad-launch-checks';
 import { MetaApiError } from '../lib/meta';
-import { createCreative, createPausedAd, fetchIdentity, fetchLaunchAdsets, fetchPageName, readAd, readAdset, videoCover, videoStatus } from '../lib/meta-launch';
+import { createCreative, createPausedAd, fetchAccountStatus, fetchIdentity, fetchLaunchAdsets, fetchPageName, readAds, readAdsets, type Identity } from '../lib/meta-launch';
 import { hitRateLimit } from '../lib/rate-limit';
 import { metaUrlTags } from '../lib/utm';
 import { AdControlError, adControlAllowed, metaRefusal, type AdControlUser } from './ad-control';
 import { HttpError } from './http/route';
+import { checkLink } from './link-check';
 
 const ROUTE='ads/launch';
 
@@ -30,48 +32,87 @@ export async function getLaunchOptions(user:AdControlUser):Promise<LaunchOptions
 }
 
 export async function getLaunchIdentity(user:AdControlUser,adsetId:string):Promise<LaunchIdentity> {
-  const account=await launchAccount(user),target=await readAdset(user.id,adsetId);
-  if(target.accountId!==account.id)throw new AdControlError('unknown_adset');
-  const identity=await fetchIdentity(user.id,account.id,adsetId);
+  const account=await launchAccount(user),target=(await readAdsets(user.id,[adsetId])).get(adsetId);
+  if(target?.accountId!==account.id)throw new AdControlError('unknown_adset');
+  const identity=target.identity||await fetchIdentity(user.id,account.id);
   if(!identity)throw new AdControlError('no_page');
   return {pageName:await fetchPageName(user.id,identity.pageId).catch(()=>''),instagram:Boolean(identity.instagramId)};
 }
 
-// Crea el anuncio, siempre pausado, en un conjunto que ya existe. No toca campañas, públicos ni presupuestos.
-export async function launchAd(user:AdControlUser,requestId:string,draft:LaunchDraft) {
+// Lo que solo se puede saber preguntando: si la cuenta está al día y si el link abre.
+export async function checkLaunch(user:AdControlUser,link:string):Promise<{account:number|null;link:LinkState}> {
   const account=await launchAccount(user);
-  if(!(await hitRateLimit({bucket:`ad-launch:${user.id}`,limit:30,windowSeconds:3600})).allowed)throw new AdControlError('too_many');
-  const target=await readAdset(user.id,draft.adsetId);
-  if(target.accountId!==account.id)throw new AdControlError('unknown_adset');
-  if(!target.accepts)throw new AdControlError('adset_not_supported');
-  const identity=await fetchIdentity(user.id,account.id,draft.adsetId);
-  if(!identity)throw new AdControlError('no_page');
-  if(draft.format==='video'){
-    const status=await videoStatus(user.id,draft.videoId);
-    if(status!=='ready')throw new AdControlError(status==='error'?'video_failed':'video_processing');
-  }
-  const reserved=await reserveLaunch({userId:user.id,requestId,actor:user.name||'Rentia',accountId:account.id,adsetId:draft.adsetId,name:draft.name,format:draft.format});
-  if(reserved.state==='unsure')throw new AdControlError('not_confirmed');
-  let adId=reserved.state==='created'?reserved.adId:'';
-  if(!adId){
-    let creativeId:string;
-    try {
-      const imageHash=draft.format==='video'?await videoCover(user.id,account.id,draft.videoId):draft.imageHash;
-      // Si el link ya trae su propio seguimiento, no se le suma otro.
-      const urlTags=/[?&]utm_/i.test(draft.link)?'':metaUrlTags();
-      creativeId=await createCreative(user.id,account.id,{...draft,imageHash,urlTags,identity});
-    } catch(error) { await closeLaunch(user.id,requestId,null);throw error; }
-    try { adId=await createPausedAd(user.id,account.id,{name:draft.name,adsetId:draft.adsetId,creativeId}); }
-    catch(error) {
-      // Sin respuesta clara (se cortó, o Meta falló de su lado) no se sabe si lo creó: no se deja repetir a ciegas.
-      if(!(error instanceof MetaApiError)||[0,1,2].includes(error.code)){metaRefusal(error,'create',ROUTE);throw new AdControlError('not_confirmed');}
-      await closeLaunch(user.id,requestId,null);throw error;
+  if(!(await hitRateLimit({bucket:`ad-check:${user.id}`,limit:120,windowSeconds:3600})).allowed)throw new AdControlError('too_many');
+  const [status,opened]=await Promise.all([fetchAccountStatus(user.id,account.id).catch(()=>null),checkLink(link)]);
+  return {account:status,link:opened};
+}
+
+// Crea un anuncio, siempre pausado, en cada conjunto elegido (que ya existen). No toca campañas, públicos ni presupuestos.
+// Si Meta no acepta la versión vertical o apagar sus retoques, se prueba sin eso y se avisa.
+export async function launchAd(user:AdControlUser,targets:LaunchTarget[],draft:LaunchDraft):Promise<{accountId:string;results:LaunchResult[]}> {
+  const account=await launchAccount(user),main=draft.main;
+  if(!main)throw new AdControlError('unknown_adset');
+  if(!(await hitRateLimit({bucket:`ad-launch:${user.id}`,limit:120,windowSeconds:3600})).allowed)throw new AdControlError('too_many');
+  const adsets=await readAdsets(user.id,targets.map(target=>target.adsetId));
+  let fallback:Identity|null|undefined;
+  // Si el link ya trae su propio seguimiento, no se le suma otro.
+  const ownTracking=/[?&]utm_/i.test(draft.link),urlTags=ownTracking?'':metaUrlTags();
+  const ways=[[true,true],[true,false],[false,true],[false,false]].filter(([vertical,untouched])=>(!vertical||draft.vertical)&&(!untouched||draft.untouched));
+  let way=0;
+  const creatives=new Map<string,string>(),results:LaunchResult[]=[];
+  const refused=(error:unknown,step:string)=>error instanceof AdControlError?error:metaRefusal(error,step,ROUTE);
+  // Código 100: Meta entendió el pedido y no le gustó un dato. Seguro que no creó nada.
+  const rejectsData=(error:unknown)=>error instanceof MetaApiError&&error.code===100;
+
+  async function create(target:LaunchTarget):Promise<string> {
+    const adset=adsets.get(target.adsetId);
+    if(adset?.accountId!==account.id)throw new AdControlError('unknown_adset');
+    if(!adset.accepts)throw new AdControlError('adset_not_supported');
+    if(!adset.identity&&fallback===undefined)fallback=await fetchIdentity(user.id,account.id);
+    const identity=adset.identity||fallback;
+    if(!identity)throw new AdControlError('no_page');
+    const reserved=await reserveLaunch({userId:user.id,requestId:target.requestId,actor:user.name||'Rentia',accountId:account.id,adsetId:target.adsetId,name:draft.name,format:draft.format});
+    if(reserved.state==='unsure')throw new AdControlError('not_confirmed');
+    if(reserved.state==='created')return reserved.adId;
+    const start=way;let first:unknown;
+    for(;;){
+      const [vertical,untouched]=ways[way],key=`${identity.pageId}:${identity.instagramId}:${way}`;
+      let creating=false;
+      try {
+        let creativeId=creatives.get(key);
+        if(!creativeId){
+          creativeId=await createCreative(user.id,account.id,{...draft,main:main!,vertical:vertical?draft.vertical:null,untouched,urlTags,identity});
+          creatives.set(key,creativeId);
+        }
+        creating=true;
+        const adId=await createPausedAd(user.id,account.id,{name:draft.name,adsetId:target.adsetId,creativeId});
+        if(!adId)throw new AdControlError('not_confirmed');
+        await closeLaunch(user.id,target.requestId,adId);
+        return adId;
+      } catch(error) {
+        first??=error;
+        // Sin respuesta clara (se cortó, o Meta falló de su lado) no se sabe si lo creó: no se deja repetir a ciegas.
+        if(creating&&(!(error instanceof MetaApiError)||[0,1,2].includes(error.code))){if(!(error instanceof AdControlError))metaRefusal(error,'create',ROUTE);throw new AdControlError('not_confirmed');}
+        if(rejectsData(error)&&way+1<ways.length){metaRefusal(error,'retry',ROUTE);way++;continue;}
+        // Si no era por eso, el motivo que vale es el primero.
+        way=start;await closeLaunch(user.id,target.requestId,null);throw first;
+      }
     }
-    if(!adId)throw new AdControlError('not_confirmed');
-    await closeLaunch(user.id,requestId,adId);
   }
-  const saved=await readAd(user.id,adId).catch(()=>null);
-  return {adId,accountId:account.id,paused:saved?saved.status==='PAUSED':null,tracked:/[?&]utm_/i.test(draft.link)||(saved?Boolean(saved.urlTags):null)};
+
+  let stopped:AdControlError|null=null;
+  for(const target of targets){
+    let adId='',failure:AdControlError|null=stopped;
+    if(!stopped)try { adId=await create(target); } catch(error) { failure=refused(error,'create');if(stopsLaunch(failure.message))stopped=failure; }
+    results.push({adsetId:target.adsetId,adId,error:failure?.message||'',meta:failure?.detail||null,paused:null,tracked:null,vertical:!draft.vertical||ways[way][0],untouched:!draft.untouched||ways[way][1]});
+  }
+  const made=results.filter(result=>result.adId);
+  const saved=made.length?await readAds(user.id,made.map(result=>result.adId)).catch(()=>null):null;
+  for(const result of made){
+    const ad=saved?.get(result.adId);
+    if(ad){result.paused=ad.status==='PAUSED';result.tracked=ownTracking||Boolean(ad.urlTags);}
+  }
+  return {accountId:account.id,results};
 }
 
 // Pasa cualquier rechazo de Meta a un motivo entendible, y lo deja en los registros.

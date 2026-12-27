@@ -347,13 +347,14 @@ export async function tiendanubeStoreName(storeId:string,token:string) {
   return value.trim().slice(0,80)||null;
 }
 
-// Link público de un producto en la tienda, para usarlo en un anuncio.
-export async function tiendanubeProductLink(userId:string,productId:string) {
+// Link público de un producto en la tienda y sus precios (el de oferta, si tiene), para usarlo en un anuncio.
+export async function tiendanubeProductForAd(userId:string,productId:string):Promise<{link:string;prices:number[]}> {
   const integration=await getIntegrationCredentials(userId,'tiendanube'),config=runtime();
-  if(!integration||!config.TOKEN_ENCRYPTION_KEY)return '';
+  if(!integration||!config.TOKEN_ENCRYPTION_KEY)return {link:'',prices:[]};
   const token=await decryptToken(integration.encrypted_access_token,integration.token_iv,config.TOKEN_ENCRYPTION_KEY);
-  const link=text((await fetchResource(integration.external_store_id,token,`products/${productId}?fields=id,canonical_url`)).canonical_url);
-  return link.replace(/^http:/,'https:');
+  const product=await fetchResource(integration.external_store_id,token,`products/${productId}?fields=id,canonical_url,variants`);
+  const prices=list(product.variants).map(record).map(variant=>Number(variant.promotional_price)||Number(variant.price)).filter(price=>price>0);
+  return {link:text(product.canonical_url).replace(/^http:/,'https:'),prices:[...new Set(prices)]};
 }
 
 // Link a la pantalla de aplicaciones del Administrador Nube de la tienda conectada (para desinstalar Rentia).
