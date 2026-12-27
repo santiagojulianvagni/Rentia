@@ -4,7 +4,8 @@ export type CheckoutReason='same_account'|'test_account'|'payer_email'|'unknown'
 export function checkoutReason(detail:string):CheckoutReason {
   if(/payer and collector cannot be the same/i.test(detail))return 'same_account';
   if(/both payer and collector must be real or test|invalid_users/i.test(detail))return 'test_account';
-  if(/payer_email|payer email|invalid (e-?mail|payer)|email.*(invalid|not valid)/i.test(detail))return 'payer_email';
+  // "User bad request": lo que contestó con un email con "+" que no es de ninguna cuenta (26/12/2026).
+  if(/user bad request|payer_email|payer email|invalid (e-?mail|payer)|email.*(invalid|not valid)/i.test(detail))return 'payer_email';
   return 'unknown';
 }
 

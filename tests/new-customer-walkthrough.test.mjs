@@ -65,6 +65,7 @@ test('the downloadable costs sheet can be uploaded back as is',()=>{
 test('a rejected payment explains why, inside the payment window',async()=>{
   assert.equal(checkoutReason('mercadopago_400_Payer and collector cannot be the same user'),'same_account');
   assert.equal(checkoutReason('mercadopago_400_Both payer and collector must be real or test users'),'test_account');
+  assert.equal(checkoutReason('mercadopago_400_User bad request'),'payer_email');
   assert.equal(checkoutReason('mercadopago_500_'),'unknown');
   assert.match(checkoutProblem('same_account','Mercado Pago'),/otra cuenta/);
   assert.match(checkoutProblem(undefined,'Shopify'),/^Shopify no nos dejó abrir el pago\. No se te cobró nada\./);
