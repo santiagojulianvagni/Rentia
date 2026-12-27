@@ -2,12 +2,14 @@
 
 import { useEffect, useId, useMemo, useRef, useState, type PointerEvent } from 'react';
 import { type MarketQuote, type QuotePoint, type RateType, rateLabels } from '../lib/exchange-rates';
+import { locales, usePreferences } from '../app/panel/shared';
 
 const pesos=(value:number|null|undefined)=>value==null?'—':new Intl.NumberFormat('es-AR',{style:'currency',currency:'ARS',maximumFractionDigits:2}).format(value);
 const dayLabel=(date:string,full=false)=>new Date(`${date}T12:00:00Z`).toLocaleDateString('es-AR',{timeZone:'UTC',day:'numeric',month:'short',...(full?{year:'numeric'}:{})});
 function daysBefore(date:string,days:number){const point=new Date(`${date}T12:00:00Z`);point.setUTCDate(point.getUTCDate()-days);return point.toISOString().slice(0,10);}
 
 export default function ExchangeRateHistory({rateType,quote,refreshKey}:{rateType:RateType;quote?:MarketQuote;refreshKey:string}) {
+  const {language}=usePreferences();
   const [data,setData]=useState<{type:RateType;points:QuotePoint[];cached:boolean}|null>(null);
   const [loading,setLoading]=useState(true);
   const [error,setError]=useState(false);
@@ -68,7 +70,7 @@ export default function ExchangeRateHistory({rateType,quote,refreshKey}:{rateTyp
       }}>
         {loading?<div className="quoteChartEmpty" role="status">Consultando cotizaciones históricas…</div>:error?<div className="quoteChartEmpty">No pudimos consultar el historial. Podés reintentar con “Actualizar cotización”.</div>:!points.length?<div className="quoteChartEmpty">No hay cotizaciones disponibles para este período.</div>:<svg viewBox={`0 0 ${width} ${height}`} aria-hidden="true" onPointerMove={inspectPointer} onPointerDown={inspectPointer} onPointerLeave={()=>setActive(null)}>
           <defs><linearGradient id={gradient} x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="#22d5bc" stopOpacity=".24"/><stop offset="100%" stopColor="#22d5bc" stopOpacity="0"/></linearGradient></defs>
-          {[0,1,2,3].map(index=>{const value=low+(high-low)*index/3;return <g key={index}><line x1={left} x2={width-right} y1={y(value)} y2={y(value)} className="quoteGridLine"/><text x={left-12} y={y(value)+4} textAnchor="end">{new Intl.NumberFormat('es-AR',{maximumFractionDigits:0}).format(value)}</text></g>;})}
+          {[0,1,2,3].map(index=>{const value=low+(high-low)*index/3;return <g key={index}><line x1={left} x2={width-right} y1={y(value)} y2={y(value)} className="quoteGridLine"/><text x={left-12} y={y(value)+4} textAnchor="end">{new Intl.NumberFormat(locales[language],{maximumFractionDigits:0}).format(value)}</text></g>;})}
           <path d={area} fill={`url(#${gradient})`}/><path d={line} className="quoteChartLine"/>
           {points.map((point,index)=>{const show=(points.length<=7&&width>550)||index===0||index===points.length-1||(width>550&&index===Math.floor(points.length/2));return <g key={point.date}>{points.length<=35&&<circle cx={x(point)} cy={y(point.sell)} r={2.5} className="quoteChartDot"/>}{show&&<text x={x(point)} y={height-15} textAnchor={index===0?'start':index===points.length-1?'end':'middle'}>{dayLabel(point.date)}</text>}</g>;})}
           {inspect&&active!==null&&<g><line x1={x(inspect)} x2={x(inspect)} y1={top} y2={bottom} className="quoteCrosshair"/><circle cx={x(inspect)} cy={y(inspect.sell)} r={5} className="quoteActiveDot"/></g>}

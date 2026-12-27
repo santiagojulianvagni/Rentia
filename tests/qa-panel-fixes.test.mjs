@@ -159,7 +159,7 @@ test('new panel texts have English and Portuguese translations',async()=>{
     assert.ok(translateText(en,source),`${source} en inglés`);
     assert.ok(translateText(pt,source),`${source} en portugués`);
   }
-  assert.equal(translateText(en,'Gana bien por encima de tu equilibrio: ROAS 2,4x contra 1,6x. Dejó $ 1.000 de ganancia estimada en los últimos 7 días.'),'Well above your break-even: ROAS 2.4x vs 1.6x. It left $ 1.000 of estimated profit in the last 7 days.');
+  assert.equal(translateText(en,'Gana bien por encima de tu equilibrio: ROAS 2,4x contra 1,6x. Dejó $ 1.000 de ganancia estimada en los últimos 7 días.'),'Well above your break-even: ROAS 2.4x vs 1.6x. It left ARS 1,000 of estimated profit in the last 7 days.');
 });
 
 test('the daily timeline carries the fixed costs it subtracts, so the main chart can show the whole account',async()=>{

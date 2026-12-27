@@ -102,9 +102,34 @@ function translateDates(text:string,lang:'en'|'pt') {
 function translateNumber(text:string,lang:UiLanguage) {
   if (lang!=='en') return null;
   const trimmed=text.trim();
+  const money=englishMoney(trimmed);
+  if (money!==null) return money===trimmed?null:text.replace(trimmed,()=>money);
   if (!/^[+\-−]?[\d.]*\d,\d+\s?(%|pp|x|p\.p\.)?$/.test(trimmed)) return null;
   return text.replace(trimmed,trimmed.replace(/\./g,'§').replace(',','.').replace(/§/g,',').replace('p.p.','pp'));
 }
+
+// Importes en formato argentino ("$ 110.000", "$ 1,2 M", "USD 1.200"): en inglés "110.000" se lee como 110 y
+// "$" como dólares, así que pasan a "ARS 110,000". Las cuentas chicas por cada peso ("$ 1,60") conservan el signo.
+// "ARS 79,000" ya está en formato inglés y no se toca.
+const GROUPED=/^[1-9]\d{0,2}(?:\.\d{3})+(?:,\d+)?$/;
+const toEnglish=(value:string)=>value.replace(/\./g,'§').replace(',','.').replace(/§/g,',');
+const MONEY=/^([+\-−–]\s?)?(US\$|\$|ARS|USD|EUR)([\s\u00a0]?)(\d[\d.]*(?:,\d{1,2})?)(\s?[KkM])?$/;
+function englishMoney(piece:string) {
+  const match=piece.match(MONEY);
+  if (!match) return null;
+  const [,sign='',symbol,space,amount,suffix='']=match;
+  const grouped=GROUPED.test(amount);
+  if (!grouped&&!/^\d+(?:,\d{1,2})?$/.test(amount)) return null;
+  const pesos=symbol==='$'&&(grouped||Boolean(suffix)||(space!==''&&!amount.includes(',')&&(Number(amount)===0||Number(amount)>=10)));
+  return `${sign}${pesos?'ARS\u00a0':symbol+space}${toEnglish(amount)}${suffix}`;
+}
+// Importes con miles dentro de una frase ya traducida.
+const MONEY_INSIDE=/(^|[^\w$])(US\$|\$|ARS|USD|EUR)([\s\u00a0]?)([1-9]\d{0,2}(?:\.\d{3})+(?:,\d+)?)(?![\d.,]*\d)/g;
+const englishMoneyInside=(text:string)=>text.replace(MONEY_INSIDE,(_,before,symbol,space,amount)=>`${before}${symbol==='$'?`ARS${space||'\u00a0'}`:symbol+space}${toEnglish(amount)}`)
+  // Decimales con coma: "11,1 %", "1,88x".
+  .replace(/(^|[^\d.,])(\d+),(\d{1,2})(?=\s?(?:%|x\b|pts\b|pp\b))/g,'$1$2.$3');
+// Cuentas sin palabras ("1 USD = $ 1.480,00", "USD 15 × $1.480 = ARS 22.200"): solo hay importes para pasar.
+const onlyAmounts=(text:string)=>/\d/.test(text)&&!LETTER.test(text.replace(/ARS|USD|EUR|US\$|\dx\b|\bpts\b/g,''));
 
 export function buildDictionary(lang:UiLanguage,entries:Record<string,string>):Dictionary {
   const exact=new Map<string,string>();const templates:Template[]=[];
@@ -178,11 +203,22 @@ function translateFragment(dictionary:Dictionary,value:string,depth:number):stri
   const key=normalize(value);
   const hit=dictionary.exact.get(key);
   if (hit!==undefined) return value.replace(key,hit);
+  const number=translateNumber(value,dictionary.lang);
+  if (number!==null) return number;
   if (depth<2) { const nested=translateText(dictionary,value,depth+1); if (nested!==null) return nested; }
   return value;
 }
 
 export function translateText(dictionary:Dictionary,text:string,depth=0,split=true):string|null {
+  const translated=translatePhrase(dictionary,text,depth,split);
+  if (depth>0||dictionary.lang!=='en') return translated;
+  if (translated!==null) return englishMoneyInside(translated);
+  if (!onlyAmounts(text)) return null;
+  const converted=englishMoneyInside(text);
+  return converted===text?null:converted;
+}
+
+function translatePhrase(dictionary:Dictionary,text:string,depth:number,split:boolean):string|null {
   if (dictionary.lang==='es') return null;
   const lang=dictionary.lang;
   const number=translateNumber(text,lang);
@@ -204,6 +240,8 @@ export function translateText(dictionary:Dictionary,text:string,depth=0,split=tr
       const value=match[Number(n)]||'';
       // "de ARS 79,000" ya viene en formato inglés: si se tratara como 79,000 en español quedaría 79.000.
       if (/(?:ARS|USD|EUR)\s?$/.test(template.out.slice(0,at))&&/^\d{1,3}(?:,\d{3})+$/.test(value)) return value;
+      // Cantidades con miles: "1.234 órdenes" en inglés se leería 1,2.
+      if (lang==='en'&&/^[1-9]\d{0,2}(?:\.\d{3})+$/.test(value)&&!/\$\s?$/.test(template.out.slice(0,at))) return toEnglish(value);
       return translateFragment(dictionary,value,depth);
     });
     return lead+out+trail;
