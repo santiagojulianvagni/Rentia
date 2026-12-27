@@ -96,8 +96,8 @@ const css=`
 .own-empty{padding:28px 18px;color:#9bb0c3;text-align:center}
 .own-alert{margin:0 0 14px;padding:12px 14px;border-radius:12px;background:#3a1616;color:#ffc2b8}
 .own-alert.ok{background:#0f3532;color:#9ff3e9}
-.own-tabs{display:flex;gap:4px;margin:0 0 22px;border-bottom:1px solid #1b3346;overflow-x:auto}
-.own-tab{padding:10px 16px;border:0;border-bottom:2px solid transparent;margin-bottom:-1px;background:transparent;color:#9bb0c3;font:inherit;font-weight:600;white-space:nowrap;cursor:pointer}
+.own-tabs{display:flex;gap:4px;margin:0 0 22px;border-bottom:1px solid #1b3346;overflow:auto hidden}
+.own-tab{padding:10px 16px;border:0;border-bottom:2px solid transparent;background:transparent;color:#9bb0c3;font:inherit;font-weight:600;white-space:nowrap;cursor:pointer}
 .own-tab:hover{color:#e8f0f6}
 .own-tab.on{color:#e8f0f6;border-bottom-color:#21d4c2}
 .own-tab i{margin-left:7px;padding:1px 7px;border-radius:99px;background:#ff8f80;color:#2a0d0d;font-style:normal;font-size:12px}
