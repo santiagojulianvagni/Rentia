@@ -93,7 +93,7 @@ test('error records, Renti alerts and usage, expired access and old requests are
   await cart(pg,'u','old',ago(100));
   await event(pg,{status:'processed',received:ago(60)});
   const result=await retention.runRetention(NOW);
-  assert.deepEqual(result,{cartContacts:1,webhookEvents:1,errorReports:1,assistant:{alerts:1,usage:1,chats:2},expired:{sessions:1,oauthStates:1,pendingInstalls:1},requests:{withdrawals:1,privacy:1}});
+  assert.deepEqual(result,{cartContacts:1,webhookEvents:1,errorReports:1,assistant:{alerts:1,usage:1,chats:2},expired:{sessions:1,oauthStates:1,pendingInstalls:1},requests:{withdrawals:1,privacy:1},adDrafts:0});
   assert.deepEqual((await pg.query('SELECT fingerprint FROM error_reports')).rows,[{fingerprint:'new'}]);
   assert.deepEqual((await pg.query('SELECT day FROM ai_daily_alerts ORDER BY day')).rows.map(row=>row.day),['2026-11-20','2026-12-19']);
   assert.deepEqual((await pg.query('SELECT day FROM ai_usage ORDER BY day')).rows.map(row=>row.day),['2025-11-20','2026-12-19']);
@@ -105,7 +105,7 @@ test('error records, Renti alerts and usage, expired access and old requests are
   assert.deepEqual((await pg.query('SELECT store_id FROM privacy_requests')).rows,[{store_id:'new'}]);
   // Una segunda pasada no encuentra nada más.
   const again=await retention.runRetention(NOW);
-  assert.deepEqual(again,{cartContacts:0,webhookEvents:0,errorReports:0,assistant:{alerts:0,usage:0,chats:0},expired:{sessions:0,oauthStates:0,pendingInstalls:0},requests:{withdrawals:0,privacy:0}});
+  assert.deepEqual(again,{cartContacts:0,webhookEvents:0,errorReports:0,assistant:{alerts:0,usage:0,chats:0},expired:{sessions:0,oauthStates:0,pendingInstalls:0},requests:{withdrawals:0,privacy:0},adDrafts:0});
   await pg.close();
 });
 

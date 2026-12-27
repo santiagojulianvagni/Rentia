@@ -34,17 +34,19 @@ test('ad names are readable and never repeated',()=>{
 });
 
 const product={key:'t:1',provider:'tiendanube',id:'1',name:'Deo',units:10,maxPerSale:8200,minRoas:2,stock:400,stockDays:32,missingCost:false};
-const base={account:{id:'act_1',name:'Marca',status:1},link:'ok',ownTracking:false,message:'Hoy a $ 18.500',title:'Deo',prices:[18500],product,adsets:[{active:true}],money:value=>`$${value}`,ads:[{feed:true,vertical:true,small:false}]};
+const base={account:{id:'act_1',name:'Marca',status:1},link:'ok',ownTracking:false,messages:['Hola','Hoy a $ 18.500'],repeated:0,title:'Deo',prices:[18500],product,adsets:[{active:true}],money:value=>`$${value}`,ads:[{feed:true,vertical:true,small:false}]};
 const levels=values=>Object.fromEntries(launchChecks({...base,...values}).map(row=>[row.key,row.level]));
 test('the review says what is fine and what is not, worst first',()=>{
   assert.deepEqual(levels({}),{account:'ok',link:'ok',price:'ok',stock:'ok',length:'ok',sizes:'ok'});
-  const bad=launchChecks({...base,account:{id:'act_1',name:'Marca',status:3},link:'broken',message:`${'x'.repeat(130)} $ 20.000`,product:{...product,stock:0,maxPerSale:0},adsets:[{active:false}],ads:[{feed:true,vertical:false,small:true},{feed:false,vertical:true,small:false}]});
+  const bad=launchChecks({...base,account:{id:'act_1',name:'Marca',status:3},link:'broken',messages:['Hola',`${'x'.repeat(130)} $ 20.000`],product:{...product,stock:0,maxPerSale:0},adsets:[{active:false}],ads:[{feed:true,vertical:false,small:true},{feed:false,vertical:true,small:false}]});
   assert.deepEqual(bad.map(row=>[row.key,row.level]),[['account','bad'],['link','bad'],['stock','bad'],['margin','bad'],['price','warn'],['length','warn'],['vertical','warn'],['feed','warn'],['small','warn'],['adsets','warn']]);
   assert.deepEqual([levels({account:{...base.account,status:null},link:'unknown'}).account,levels({link:'unknown'}).link],['unknown','unknown']);
   // Sin precio en el texto, o sin saber el de la tienda, no se opina.
-  assert.equal(levels({message:'Hola'}).price,undefined);
+  assert.equal(levels({messages:['Hola']}).price,undefined);
   assert.equal(levels({prices:[]}).price,undefined);
   assert.equal(levels({product:null}).stock,undefined);
+  // Solo ganadores: salen tal cual, así que alcanza con mirar la cuenta y dónde van.
+  assert.deepEqual(levels({ads:[],repeated:1}),{account:'ok',repeated:'warn'});
   assert.deepEqual(pricesInText('$18.500, $ 1.250.000 y $999,50; 20.000 sin signo'),[18500,1250000,999.5]);
 });
 

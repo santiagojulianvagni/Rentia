@@ -146,3 +146,32 @@
   .p-root .p-lz-rows .p-btn{grid-column:1/-1;justify-self:start}
 }
 @media (prefers-reduced-motion:reduce){.p-root .p-lz-bar i{transition:none}}
+.p-root .p-lz-source{width:max-content;max-width:100%;margin-bottom:14px}
+.p-root .p-lz-source button{display:inline-flex;align-items:center;gap:7px}
+.p-root .p-lz-source i{min-width:20px;padding:1px 6px;border-radius:9px;background:rgba(33,212,196,.18);color:var(--cyan);font-size:12px;font-style:normal;text-align:center}
+.p-root .p-lz-draft{flex-wrap:wrap;margin-bottom:14px}
+.p-root .p-lz-wins label{grid-template-columns:auto 52px minmax(0,1fr) auto}
+.p-root .p-lz-wins .p-lz-thumb{width:52px}
+.p-root .p-lz-wins small span{white-space:nowrap}
+.p-root .p-lz-template{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.p-root .p-lz-template .p-input{flex:1;min-width:180px}
+.p-root .p-lz-template .p-linkBtn,.p-root .p-lz-versions .p-linkBtn{margin:0;display:inline-flex;align-items:center;gap:5px;font-size:13px}
+.p-root .p-lz-template svg,.p-root .p-lz-versions .p-linkBtn svg{width:14px;height:14px}
+.p-root .p-lz-renti{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:14px;padding:12px 14px;border:1px solid rgba(33,212,196,.28);border-radius:14px;background:rgba(33,212,194,.07)}
+.p-root .p-lz-renti img{width:52px;height:65px}
+.p-root .p-lz-renti h3{margin:0 0 3px}.p-root .p-lz-renti p{margin:0}
+.p-root .p-lz-col .p-lz-note{margin-top:14px}
+.p-root .p-lz-versions{display:grid;gap:14px;margin:16px 0 12px;padding:0;list-style:none}
+.p-root .p-lz-versions li>div{display:flex;align-items:center;gap:9px;margin-bottom:6px}
+.p-root .p-lz-versions b{min-width:0;overflow-wrap:anywhere;font-size:14px}
+.p-root .p-lz-versions em{padding:1px 8px;border-radius:9px;background:rgba(33,212,196,.16);color:var(--cyan);font-size:11.5px;font-style:normal;font-weight:650}
+.p-root .p-lz-versions small{margin-left:auto;font-size:12.5px;font-variant-numeric:tabular-nums}
+.p-root .p-lz-saveAs{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:12px}
+.p-root .p-lz-saveAs .p-input{flex:1 1 200px;width:auto}
+.p-root .p-lz-saveAs small{flex-basis:100%}
+@media (max-width:620px){
+  .p-root .p-lz-wins label{grid-template-columns:auto 52px minmax(0,1fr)}
+  .p-root .p-lz-wins strong{grid-column:3}
+  .p-root .p-lz-renti{grid-template-columns:auto minmax(0,1fr)}
+  .p-root .p-lz-renti .p-btn{grid-column:1/-1;justify-content:center}
+}

@@ -118,7 +118,7 @@ export async function reserveQuestion(userId:string,day:string,limit:number) {
     .bind(userId,day,new Date().toISOString(),limit).first<{questions:number}>();
   return row?Math.max(0,limit-Number(row.questions)):null;
 }
-async function releaseQuestion(userId:string,day:string) {
+export async function releaseQuestion(userId:string,day:string) {
   await database().prepare('UPDATE ai_usage SET questions=GREATEST(questions-1,0),updated_at=? WHERE user_id=? AND day=?').bind(new Date().toISOString(),userId,day).run();
 }
 // Suma tokens y costo al día de la tienda (los avisos diarios no cuentan como pregunta).

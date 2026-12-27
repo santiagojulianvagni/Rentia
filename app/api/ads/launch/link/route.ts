@@ -7,5 +7,5 @@ export const GET=route({access:'manager'},async({user,url})=>{
   const product=url.searchParams.get('product')||'';
   if(!adControlAllowed(user))throw new HttpError(403,'forbidden');
   if(!/^\d{1,30}$/.test(product))throw new HttpError(400,'invalid_product');
-  return tiendanubeProductForAd(user.id,product).catch(()=>({link:'',prices:[]}));
+  return tiendanubeProductForAd(user.id,product).then(({link,prices})=>({link,prices})).catch(()=>({link:'',prices:[]}));
 });

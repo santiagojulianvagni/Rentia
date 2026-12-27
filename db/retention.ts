@@ -11,6 +11,7 @@ export const RETENTION={
   aiAlertDays:30,         // "Renti te avisa"
   aiUsageMonths:13,       // uso de Renti (cantidad de preguntas y costo, sin el texto)
   aiChatDays:90,          // chats con Renti (desde la última pregunta del chat)
+  adDraftDays:90,         // borradores de anuncios sin terminar (desde el último cambio)
   requestDays:3*365,      // pedidos de arrepentimiento y de privacidad
 };
 
@@ -67,6 +68,11 @@ export async function pruneOldRequests(now=Date.now()) {
   return {withdrawals,privacy};
 }
 
+// 7. Borradores de anuncios que nadie tocó en 90 días. Las plantillas quedan hasta que las borren.
+export async function pruneAdDrafts(now=Date.now()) {
+  return changes(await database().prepare("DELETE FROM ad_saved WHERE kind='draft' AND updated_at<?").bind(before(now,RETENTION.adDraftDays)).run());
+}
+
 // Todas las reglas; si una falla, las demás corren igual.
 export async function runRetention(now=Date.now()) {
   const run=async<T>(name:string,work:()=>Promise<T>)=>{
@@ -80,5 +86,6 @@ export async function runRetention(now=Date.now()) {
     assistant:await run('assistant',()=>pruneAssistantData(now)),
     expired:await run('expired_access',()=>pruneExpiredAccess(now)),
     requests:await run('requests',()=>pruneOldRequests(now)),
+    adDrafts:await run('ad_drafts',()=>pruneAdDrafts(now)),
   };
 }

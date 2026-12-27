@@ -13,7 +13,8 @@ export type LibraryItem={kind:AdFormat;id:string;name:string;picture:string;widt
 // Un archivo que ya está en Meta. Foto: su código; video: su número y el código de la portada.
 export type LaunchMedia={id:string;cover:string};
 // main es la versión del inicio (o la única que haya); vertical, la de historias y reels.
-export type LaunchDraft={format:AdFormat;main:LaunchMedia|null;vertical:LaunchMedia|null;name:string;message:string;title:string;link:string;untouched:boolean};
+// winner: número de un anuncio que ya vendió, para volver a usarlo tal cual; en ese caso no lleva textos ni archivos.
+export type LaunchDraft={winner:string;format:AdFormat;main:LaunchMedia|null;vertical:LaunchMedia|null;name:string;message:string;title:string;link:string;untouched:boolean};
 export type LaunchTarget={requestId:string;adsetId:string};
 // Cómo salió en cada conjunto. vertical y untouched: si Meta aceptó la versión vertical y dejar sus retoques apagados.
 export type LaunchResult={adsetId:string;adId:string;error:string;meta:AdRefusal|null;paused:boolean|null;tracked:boolean|null;vertical:boolean;untouched:boolean};
@@ -39,6 +40,7 @@ export function validLink(value:string) {
 // Lo que falta completar, en el orden de la pantalla.
 export type DraftProblem='media'|'message'|'title'|'link'|'name';
 export function draftProblems(draft:LaunchDraft):DraftProblem[] {
+  if(draft.winner)return !draft.name.trim()||draft.name.length>LIMITS.name?['name']:[];
   const problems:DraftProblem[]=[],usable=(media:LaunchMedia)=>Boolean(media.id)&&(draft.format==='image'||Boolean(media.cover));
   if(!draft.main||!usable(draft.main)||draft.vertical&&!usable(draft.vertical))problems.push('media');
   if(!draft.message.trim()||draft.message.length>LIMITS.message)problems.push('message');
@@ -55,6 +57,12 @@ export const PROBLEM_TEXT:Record<DraftProblem,string>={
 export function suggestedAdName(product:string,format:AdFormat,day:string) {
   const tail=` · ${format==='video'?'Video':'Foto'} · ${day.split('-').reverse().slice(0,2).join('/')}`;
   return `${(product.trim()||'Anuncio').slice(0,LIMITS.name-tail.length)}${tail}`;
+}
+
+// Un ganador que se vuelve a lanzar lleva otro nombre: así sus ventas no se mezclan con las del original.
+export function relaunchName(name:string,day:string) {
+  const tail=` · Relanzado ${day.split('-').reverse().slice(0,2).join('/')}`;
+  return `${name.trim().slice(0,LIMITS.name-tail.length).trim()}${tail}`;
 }
 
 export function fileProblem(type:string,size:number):string|null {
@@ -97,10 +105,17 @@ const ERRORS:Record<string,string>={
   meta_busy:'Meta está recibiendo muchos pedidos. Esperá unos minutos y probá de nuevo.',
   unknown_adset:'No encontramos ese conjunto en tu cuenta publicitaria. Volvé a abrir esta pantalla y elegilo de nuevo.',
   adset_not_supported:'Ese conjunto no acepta un anuncio común que lleve a tu tienda. Elegí otro.',
+  unknown_winner:'No encontramos ese anuncio ganador en tu cuenta publicitaria. Puede que lo hayan borrado.',
   no_page:'No encontramos con qué página publicás. Creá en Meta el primer anuncio de esa cuenta y después seguí desde acá.',
   video_processing:'Meta todavía está preparando el video. Esperá un minuto y probá de nuevo.',
   video_failed:'Meta no pudo procesar ese video. Probá con otro archivo.',
   not_confirmed:'Le pedimos el anuncio a Meta, pero no nos confirmó si lo creó. Fijate en el Administrador de anuncios antes de volver a intentar, así no queda repetido.',
+  renti_off:'Renti no está disponible para escribir. Fijate en Configuración si está prendido, o escribí vos el texto.',
+  renti_fast:'Esperá unos segundos y volvé a pedirle a Renti.',
+  renti_limit:'Ya usaste todas las preguntas a Renti de hoy. Mañana se renuevan.',
+  renti_paused:'Renti está en pausa hasta el mes que viene. Mientras tanto, escribí vos el texto.',
+  renti_failed:'Renti no pudo escribir un texto que sirva. Probá de nuevo o contale algo más del producto.',
+  too_many_templates:'Llegaste al máximo de plantillas. Borrá alguna que no uses.',
   too_many:'Creaste muchos anuncios seguidos. Esperá una hora y seguí.',
 };
 // Lo que se arregla solo esperando: se vuelve a intentar sin molestar a nadie.

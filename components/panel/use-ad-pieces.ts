@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { fileProblem, LIMITS, suggestedAdName, type AdFormat, type LaunchMedia, type LibraryItem } from '../../lib/ad-launch';
 import { mediaTitle, pairMedia, shapeOf, uniqueName, type MediaShape } from '../../lib/ad-media';
+import type { DraftAsset, DraftPiece } from '../../lib/ad-texts';
 import { failureOf, fileSize, uploadFile, videoReady, type Failure } from './ad-launcher-api';
 
 // Archivos del lanzador y los anuncios que se arman con ellos: cada anuncio es una pieza con su versión
@@ -84,6 +85,23 @@ export function useAdPieces(today:string) {
       state:item.kind==='image'?'ready':'busy',label:item.kind==='image'?'':'En espera',media:item.kind==='image'?{id:item.id,cover:''}:null,failure:null,file:null,videoId:item.kind==='video'?item.id:'',
     })));
   }
+  // Vuelve a armar los anuncios de un borrador: los archivos ya están en Meta, solo faltan sus miniaturas.
+  function restore(saved:DraftPiece[],library:LibraryItem[]) {
+    const assets:Record<string,Asset>={};
+    const bring=(item:DraftAsset|null,shape:MediaShape)=>{
+      if(!item)return null;
+      const key=crypto.randomUUID(),picture=library.find(row=>row.kind===item.kind&&row.id===item.media.id)?.picture||'';
+      assets[key]={key,name:item.name,kind:item.kind,shape,width:item.width,preview:picture,playable:false,state:'ready',label:'',media:item.media,failure:null,file:null,videoId:''};
+      return key;
+    };
+    const pieces=saved.map(piece=>({key:crypto.randomUUID(),name:piece.name,feed:bring(piece.feed,'feed'),vertical:bring(piece.vertical,'vertical')})).filter(piece=>both(piece).length>0);
+    setNotices([]);setState({assets,pieces});
+  }
+  // Lo que se puede guardar en el borrador: lo que ya terminó de subirse.
+  const saved=():DraftPiece[]=>state.pieces.map(piece=>{
+    const keep=(key:string|null):DraftAsset|null=>{const asset=key?state.assets[key]:null;return asset?.media?{name:asset.name.slice(0,300),kind:asset.kind,width:asset.width,media:asset.media}:null;};
+    return {name:piece.name.slice(0,LIMITS.name),feed:keep(piece.feed),vertical:keep(piece.vertical)};
+  }).filter(piece=>piece.feed||piece.vertical);
   function remove(pieceKey:string) {
     const piece=state.pieces.find(item=>item.key===pieceKey);
     if(!piece)return;
@@ -112,6 +130,6 @@ export function useAdPieces(today:string) {
     const kind=state.assets[keys[0]].kind;
     return state.pieces.filter(other=>other.key!==piece.key&&both(other).length===1&&Boolean(other.feed)!==Boolean(piece.feed)&&state.assets[both(other)[0]].kind===kind);
   };
-  return {...state,notices,addFiles,addLibrary,remove,rename,split,join,retry,clear,mates};
+  return {...state,notices,restore,saved,addFiles,addLibrary,remove,rename,split,join,retry,clear,mates};
 }
 export type AdPieces=ReturnType<typeof useAdPieces>;

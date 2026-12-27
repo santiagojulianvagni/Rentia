@@ -1,40 +1,47 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
-import { Check, CircleAlert, CircleHelp, ExternalLink, ShieldCheck } from 'lucide-react';
-import { adLaunchError, adsManagerAdUrl, draftProblems, launchProducts, LIMITS, PROBLEM_TEXT, stopsLaunch, waitAndRetry, type DraftProblem, type LaunchDraft, type LaunchIdentity, type LaunchOptions, type LaunchProduct, type LaunchResult, type ProductSalesRow } from '../../lib/ad-launch';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Check, CircleAlert, CircleHelp, ExternalLink, FilePenLine, ShieldCheck } from 'lucide-react';
+import { adLaunchError, adsManagerAdUrl, draftProblems, launchProducts, LIMITS, PROBLEM_TEXT, relaunchName, stopsLaunch, waitAndRetry, type DraftProblem, type LaunchDraft, type LaunchIdentity, type LaunchOptions, type LibraryItem, type LaunchProduct, type LaunchResult, type ProductSalesRow } from '../../lib/ad-launch';
 import { launchChecks, type LaunchCheck, type LinkState } from '../../lib/ad-launch-checks';
+import { draftIsEmpty, versionNames, type DraftData, type SavedDraft, type SavedTemplate, type TemplateData } from '../../lib/ad-texts';
+import { bestAds } from '../../lib/best-ads';
+import type { CreativeRow } from '../../lib/creative-analysis';
 import { argentinaDay, dateTimeLabel } from '../../lib/local-date';
 import { call, failureOf, LAUNCH_API, wait, type Failure } from './ad-launcher-api';
 import AdLauncherMedia from './ad-launcher-media';
 import AdPreview, { Refusal } from './ad-launcher-preview';
-import RpSelect from './rp-select';
+import AdLauncherTexts, { newVersion, type Texts, type Version } from './ad-launcher-texts';
+import AdLauncherWinners, { WINNER_DAYS } from './ad-launcher-winners';
 import { useAdPieces, type Piece } from './use-ad-pieces';
 import '../../app/panel/area-lanzador.css';
 
 const DAYS=60,DAY=86_400_000;
 const STEPS=['Fotos y videos','Textos','Dónde salen','Revisar y crear'];
-type Texts={message:string;title:string;link:string};
 type Row={key:string;requestId:string;adsetId:string;name:string;adset:string;state:'waiting'|'creating'|'paused'|'done'|'failed';result:LaunchResult|null;failure:Failure|null};
-type Job={piece:Piece;draft:LaunchDraft;rows:Row[]};
-const NO_TEXTS:Texts={message:'',title:'',link:''};
+type Job={draft:LaunchDraft;rows:Row[]};
+const noTexts=():Texts=>({versions:[newVersion('Texto 1')],title:'',link:''});
+const JSON_TYPE={'content-type':'application/json'};
 const ROW_STATE:Record<Row['state'],string>={waiting:'En espera',creating:'Creando…',paused:'Pausado',done:'Creado',failed:'No se creó'};
 const ICONS={ok:Check,warn:CircleAlert,bad:CircleAlert,unknown:CircleHelp};
 
 // Crear varios anuncios de Meta juntos, en conjuntos que ya existen. Siempre quedan pausados.
-export default function AdLauncher({money,results,period}:{money:(value:number)=>string;results:Record<string,number|null>;period:string}) {
+export default function AdLauncher({money,margin,averageTicket,results,period}:{money:(value:number)=>string;margin:number|null;averageTicket:number|null;results:Record<string,number|null>;period:string}) {
   const today=argentinaDay(new Date().toISOString());
   const pieces=useAdPieces(today);
   const [options,setOptions]=useState<LaunchOptions|null>(null),[loadFailure,setLoadFailure]=useState<Failure|null>(null),[reload,setReload]=useState(0);
   const [products,setProducts]=useState<LaunchProduct[]>([]),[productKey,setProductKey]=useState(''),[prices,setPrices]=useState<number[]>([]);
   const [step,setStep]=useState(0),[tried,setTried]=useState(false);
-  const [texts,setTexts]=useState(NO_TEXTS),[titleTouched,setTitleTouched]=useState(false);
+  const [texts,setTexts]=useState(noTexts),[titleTouched,setTitleTouched]=useState(false),[seen,setSeen]=useState('');
+  const [source,setSource]=useState<'upload'|'winners'>('upload'),[creatives,setCreatives]=useState<CreativeRow[]|'loading'|'failed'>('loading'),[chosenWinners,setChosenWinners]=useState<string[]>([]);
+  // saved: el borrador que quedó de otra vez (hasta que se retoma o se empieza otro) y las plantillas.
+  const [saved,setSaved]=useState<{draft:SavedDraft|null;templates:SavedTemplate[]}|null>(null),[savedJson,setSavedJson]=useState(''),[resuming,setResuming]=useState(false);
   const [adsets,setAdsets]=useState<string[]>([]),[search,setSearch]=useState('');
   const [identity,setIdentity]=useState<LaunchIdentity|null>(null),[identityFailure,setIdentityFailure]=useState<Failure|null>(null);
   const [untouched,setUntouched]=useState(true);
   const [checked,setChecked]=useState<{link:string;account:number|null;state:LinkState}|null>(null);
   const [rows,setRows]=useState<Row[]|null>(null),[running,setRunning]=useState(false),[pause,setPause]=useState(false);
-  const alive=useRef(true),requests=useRef(new Map<string,string>()),top=useRef<HTMLDivElement>(null),picked=useRef('');
+  const alive=useRef(true),requests=useRef(new Map<string,string>()),top=useRef<HTMLDivElement>(null),picked=useRef(''),asked=useRef(false);
 
   useEffect(()=>{alive.current=true;return ()=>{alive.current=false;};},[]);
   useEffect(()=>{
@@ -49,6 +56,12 @@ export default function AdLauncher({money,results,period}:{money:(value:number)=
       .then((data:{products?:ProductSalesRow[]}|null)=>{if(mine)setProducts(launchProducts(data?.products||[],DAYS).slice(0,100));}).catch(()=>undefined);
     return ()=>{mine=false;};
   },[]);
+  const ready=options?.state==='ready';
+  useEffect(()=>{
+    let mine=true;
+    if(ready)call<{draft:SavedDraft|null;templates:SavedTemplate[]}>(`${LAUNCH_API}/saved`).then(data=>{if(mine)setSaved(current=>current||data);}).catch(()=>undefined);
+    return ()=>{mine=false;};
+  },[ready]);
   // La página con la que se publica es la que ya usan los anuncios del primer conjunto elegido.
   const first=adsets[0]||options?.adsets[0]?.id||'';
   useEffect(()=>{
@@ -56,11 +69,15 @@ export default function AdLauncher({money,results,period}:{money:(value:number)=
     if(first)call<LaunchIdentity>(`${LAUNCH_API}?adset=${first}`).then(data=>{if(mine){setIdentity(data);setIdentityFailure(null);}}).catch(error=>{if(mine){setIdentity(null);setIdentityFailure(failureOf(error));}});
     return ()=>{mine=false;};
   },[first]);
-  const link=texts.link.trim(),checking=step===3&&checked?.link!==link;
+  const winners=useMemo(()=>Array.isArray(creatives)?bestAds(creatives,{margin,averageTicket},12):[],[creatives,margin,averageTicket]);
+  const relaunched=winners.filter(ad=>chosenWinners.includes(ad.adId)),fresh=pieces.pieces.length>0;
+  // Los textos vacíos no cuentan. Si solo se relanzan ganadores, no hacen falta textos ni link.
+  const filled=texts.versions.filter(item=>item.message.trim()),message=filled[0]?.message||'';
+  const link=fresh?texts.link.trim():'',checking=step===3&&checked?.link!==link;
   useEffect(()=>{
     if(!checking)return;
     let mine=true;
-    call<{account:number|null;link:LinkState}>(`${LAUNCH_API}/check`,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({link})})
+    call<{account:number|null;link:LinkState}>(`${LAUNCH_API}/check`,{method:'POST',headers:JSON_TYPE,body:JSON.stringify({link})})
       .then(data=>{if(mine)setChecked({link,account:data.account,state:data.link});}).catch(()=>{if(mine)setChecked({link,account:null,state:'unknown'});});
     return ()=>{mine=false;};
   },[checking,link]);
@@ -72,37 +89,76 @@ export default function AdLauncher({money,results,period}:{money:(value:number)=
     return ()=>window.removeEventListener('beforeunload',warn);
   },[uploading,running]);
 
+  const template=():TemplateData=>({versions:texts.versions.map(({label,message})=>({label,message})),title:texts.title,link:texts.link.trim(),productKey,untouched,adsets});
+  const work:DraftData={...template(),pieces:pieces.saved(),winners:chosenWinners},workJson=JSON.stringify(work),empty=draftIsEmpty(work);
+  // El borrador se guarda solo, un momento después del último cambio.
+  const saving=Boolean(saved)&&!rows&&!empty&&!resuming&&workJson!==savedJson;
+  useEffect(()=>{
+    if(!saving)return;
+    const timer=setTimeout(()=>{call(`${LAUNCH_API}/saved`,{method:'PUT',headers:JSON_TYPE,body:JSON.stringify({kind:'draft',data:JSON.parse(workJson)})}).then(()=>{if(alive.current){setSavedJson(workJson);setSaved(current=>current&&{...current,draft:null});}}).catch(()=>undefined);},1500);
+    return ()=>clearTimeout(timer);
+  },[saving,workJson]);
+  const forgetDraft=()=>{setSavedJson('');setSaved(current=>current&&{...current,draft:null});call(`${LAUNCH_API}/saved`,{method:'DELETE'}).catch(()=>undefined);};
+
+  // Se piden una sola vez: al abrir los ganadores o al pasar a los textos (Renti aprende de los que más vendieron).
+  function loadWinners(again=false) {
+    if(asked.current&&!again)return;
+    asked.current=true;setCreatives('loading');
+    fetch(`/api/ads/creatives?days=${WINNER_DAYS}`,{cache:'no-store'}).then(response=>response.ok?response.json():Promise.reject(new Error())).then((data:{ads:CreativeRow[]})=>{if(alive.current)setCreatives(data.ads);}).catch(()=>{if(alive.current)setCreatives('failed');});
+  }
+  function fill(data:TemplateData) {
+    setTexts({versions:(data.versions.length?data.versions:[{label:'Texto 1',message:''}]).map(item=>newVersion(item.label,item.message)),title:data.title,link:data.link});
+    setTitleTouched(true);setUntouched(data.untouched);setProductKey(data.productKey);setPrices([]);picked.current=data.productKey;
+    setAdsets(data.adsets.filter(id=>options!.adsets.some(item=>item.id===id)));
+    void productDetails(data.productKey).then(found=>{if(picked.current===data.productKey)setPrices(found.prices);});
+  }
+  async function resume(draft:DraftData) {
+    setResuming(true);
+    const library=draft.pieces.length?await call<{items:LibraryItem[]}>(`${LAUNCH_API}/media`).then(data=>data.items).catch(()=>[]):[];
+    if(!alive.current)return;
+    pieces.restore(draft.pieces,library);fill(draft);setChosenWinners(draft.winners);
+    if(draft.winners.length){loadWinners();if(!draft.pieces.length)setSource('winners');}
+    setSaved(current=>current&&{...current,draft:null});setResuming(false);
+  }
+  async function saveTemplate(name:string) {
+    const data=template(),{id}=await call<{id:number}>(`${LAUNCH_API}/saved`,{method:'PUT',headers:JSON_TYPE,body:JSON.stringify({kind:'template',name,data})});
+    setSaved(current=>current&&{...current,templates:[...current.templates.filter(item=>item.name!==name),{id,name,data}].sort((a,b)=>a.name.localeCompare(b.name,'es'))});
+  }
+
   const product=products.find(item=>item.key===productKey)||null;
+  const productDetails=async(key:string):Promise<{link:string;prices:number[]}>=>{
+    const [provider,...id]=key.split(':');
+    return provider==='tiendanube'?call<{link:string;prices:number[]}>(`${LAUNCH_API}/link?product=${encodeURIComponent(id.join(':'))}`).catch(()=>({link:'',prices:[]})):{link:'',prices:[]};
+  };
   async function pickProduct(key:string) {
     setProductKey(key);setPrices([]);picked.current=key;
     const next=products.find(item=>item.key===key);
     if(!next)return;
     setTexts(current=>({...current,link:'',...(titleTouched?{}:{title:next.name.slice(0,LIMITS.title)})}));
-    if(next.provider!=='tiendanube')return;
-    const found=await call<{link:string;prices:number[]}>(`${LAUNCH_API}/link?product=${encodeURIComponent(next.id)}`).catch(()=>({link:'',prices:[]}));
+    const found=await productDetails(key);
     if(picked.current!==key)return;
     setPrices(found.prices);
     // Si mientras tanto escribió un link, vale el suyo.
     if(found.link)setTexts(current=>current.link?current:{...current,link:found.link});
   }
 
-  const draftOf=(piece:Piece):LaunchDraft=>{
+  const draftOf=(piece:Piece,version:Version,name:string):LaunchDraft=>{
     const feed=piece.feed?pieces.assets[piece.feed]:null,vertical=piece.vertical?pieces.assets[piece.vertical]:null,main=feed||vertical;
-    return {format:main?.kind||'image',main:main?.media||null,vertical:feed&&vertical?vertical.media:null,name:piece.name.trim(),message:texts.message.trim(),title:texts.title.trim(),link,untouched};
+    return {winner:'',format:main?.kind||'image',main:main?.media||null,vertical:feed&&vertical?vertical.media:null,name,message:version.message.trim(),title:texts.title.trim(),link,untouched};
   };
-  const textProblems=draftProblems({format:'image',main:{id:'x',cover:''},vertical:null,name:'x',...texts,untouched});
+  const textProblems=fresh?draftProblems({winner:'',format:'image',main:{id:'x',cover:''},vertical:null,name:'x',message,title:texts.title,link:texts.link,untouched}):[];
   const failedUpload=Object.values(pieces.assets).some(asset=>asset.state==='error');
-  const total=pieces.pieces.length*adsets.length,tooMany=pieces.pieces.length>LIMITS.ads;
+  const perSet=pieces.pieces.length*Math.max(1,filled.length)+relaunched.length,total=perSet*adsets.length,many=`Son muchos anuncios juntos: ${perSet}. Hasta 20 por vez.`;
   // Por qué no se puede seguir en cada paso. Subir puede seguir mientras se escriben los textos.
   const blocked=[
-    !pieces.pieces.length?'Subí al menos una foto o un video.':tooMany?'Son muchos anuncios juntos. Hasta 20 por vez.':pieces.pieces.some(piece=>!piece.name.trim())?PROBLEM_TEXT.name:failedUpload?'Un archivo no se pudo subir. Probá de nuevo o quitalo.':'',
-    textProblems.length?PROBLEM_TEXT[textProblems[0]]:'',
+    !fresh&&!relaunched.length?(source==='winners'?'Elegí al menos un ganador, o subí algo nuevo.':'Subí al menos una foto o un video.'):pieces.pieces.length+relaunched.length>LIMITS.ads?many:pieces.pieces.some(piece=>!piece.name.trim())?PROBLEM_TEXT.name:failedUpload?'Un archivo no se pudo subir. Probá de nuevo o quitalo.':'',
+    textProblems.length?PROBLEM_TEXT[textProblems[0]]:perSet>LIMITS.ads?many:'',
     !adsets.length?'Elegí al menos un conjunto.':'',
     '',
   ];
   function go(target:number) {
     const stop=blocked.findIndex((reason,index)=>index<target&&reason);
-    setTried(stop>=0);setStep(stop>=0?stop:target);
+    setTried(stop>=0);setStep(stop>=0?stop:target);if(target>0)loadWinners();
     top.current?.scrollIntoView({block:'start',behavior:'smooth'});
   }
 
@@ -110,7 +166,7 @@ export default function AdLauncher({money,results,period}:{money:(value:number)=
   async function send(jobs:Job[]) {
     setRunning(true);
     // Si Meta no deja crear nada (falta un permiso o la cuenta está frenada), no se insiste con los demás.
-    let blockedBy:Failure|null=null;
+    let blockedBy:Failure|null=null,made=false;
     for(const job of jobs){
       if(blockedBy){const reason=blockedBy;update(job.rows.map(row=>row.key),()=>({state:'failed',failure:reason}));continue;}
       let targets=job.rows;
@@ -119,11 +175,12 @@ export default function AdLauncher({money,results,period}:{money:(value:number)=
         update(keys,()=>({state:'creating',failure:null}));
         let answer:LaunchResult[]|null=null,failure:Failure|null=null;
         try {
-          answer=(await call<{results:LaunchResult[]}>(LAUNCH_API,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({targets:targets.map(({requestId,adsetId})=>({requestId,adsetId})),...job.draft})})).results;
+          answer=(await call<{results:LaunchResult[]}>(LAUNCH_API,{method:'POST',headers:JSON_TYPE,body:JSON.stringify({targets:targets.map(({requestId,adsetId})=>({requestId,adsetId})),...job.draft})})).results;
         } catch(error) {
           // Si se cortó, volver a pedirlo con el mismo número no repite ningún anuncio.
           failure=failureOf(error);
         }
+        made||=Boolean(answer?.some(item=>item.adId));
         if(!alive.current)return;
         const failureFor=(row:Row):Failure|null=>{const result=answer?.find(item=>item.adsetId===row.adsetId);return answer?(!result||result.error?{text:adLaunchError(result?.error),meta:result?.meta||null,code:result?.error||''}:null):failure;};
         const again=tries<10?targets.filter(row=>waitAndRetry(failureFor(row)?.code||'')):[];
@@ -137,12 +194,17 @@ export default function AdLauncher({money,results,period}:{money:(value:number)=
         if(targets.length){setPause(true);await wait(60_000);if(!alive.current)return;setPause(false);}
       }
     }
+    // Lo que ya salió no puede volver como borrador: se crearía dos veces.
+    if(made)forgetDraft();
     if(alive.current){setRunning(false);setReload(value=>value+1);}
   }
   const requestFor=(key:string)=>{const known=requests.current.get(key)||crypto.randomUUID();requests.current.set(key,known);return known;};
-  const jobsFor=(keep:(key:string)=>boolean):Job[]=>pieces.pieces.map(piece=>({piece,draft:draftOf(piece),rows:adsets.map((adsetId):Row=>{
-    const adset=options!.adsets.find(item=>item.id===adsetId),key=`${piece.key}:${adsetId}`;
-    return {key,requestId:requestFor(key),adsetId,name:piece.name.trim(),adset:adset?`${adset.campaign} · ${adset.name}`:'',state:'waiting',result:null,failure:null};
+  const jobsFor=(keep:(key:string)=>boolean):Job[]=>[
+    ...pieces.pieces.flatMap(piece=>{const names=versionNames(piece.name,filled.map(item=>item.label));return filled.map((version,index)=>({key:`${piece.key}:${version.key}`,draft:draftOf(piece,version,names[index])}));}),
+    ...relaunched.map(ad=>({key:`ganador:${ad.adId}`,draft:{winner:ad.adId,format:ad.kind==='video'?'video':'image',main:null,vertical:null,name:relaunchName(ad.name,today),message:'',title:'',link:'',untouched} satisfies LaunchDraft})),
+  ].map(job=>({draft:job.draft,rows:adsets.map((adsetId):Row=>{
+    const adset=options!.adsets.find(item=>item.id===adsetId),key=`${job.key}:${adsetId}`;
+    return {key,requestId:requestFor(key),adsetId,name:job.draft.name,adset:adset?`${adset.campaign} · ${adset.name}`:'',state:'waiting',result:null,failure:null};
   }).filter(row=>keep(row.key))})).filter(job=>job.rows.length);
   function create() {
     if(running||uploading)return;
@@ -153,7 +215,7 @@ export default function AdLauncher({money,results,period}:{money:(value:number)=
   // Los que Meta no confirmó no se repiten: podrían quedar dos veces.
   const retryable=rows?.filter(row=>row.state==='failed'&&row.failure?.code!=='not_confirmed').map(row=>row.key)||[];
   function another() {
-    pieces.clear();requests.current.clear();setRows(null);setTexts(NO_TEXTS);setTitleTouched(false);setProductKey('');setPrices([]);setChecked(null);setTried(false);setStep(0);
+    pieces.clear();requests.current.clear();setRows(null);setTexts(noTexts());setChosenWinners([]);setSource('upload');setTitleTouched(false);setProductKey('');setPrices([]);setChecked(null);setTried(false);setStep(0);
   }
 
   const head=<div className="p-head" ref={top}><div><div className="p-eyebrow">META ADS</div><h1 data-i18n-group="">Crear <em>anuncios</em></h1><p>Subís todo junto, revisás una vez y salen todos. Quedan pausados: no gastan hasta que los actives.</p></div></div>;
@@ -186,23 +248,23 @@ export default function AdLauncher({money,results,period}:{money:(value:number)=
   }
 
   const wrong=(key:DraftProblem)=>tried&&textProblems.includes(key)&&<small className="p-neg" role="alert">{PROBLEM_TEXT[key]}</small>;
-  const preview=<div className="p-lz-col p-lz-side"><AdPreview pieces={pieces} message={texts.message} title={texts.title} identity={identity}/></div>;
-  const change=(values:Partial<Texts>)=>setTexts(current=>({...current,...values}));
+  const preview=<div className="p-lz-col p-lz-side"><AdPreview pieces={pieces} message={(texts.versions.find(item=>item.key===seen)||filled[0])?.message||''} title={texts.title} identity={identity}/></div>;
   const chosen=options.adsets.filter(item=>adsets.includes(item.id));
   const words=search.trim().toLowerCase(),shown=options.adsets.filter(item=>!words||`${item.campaign} ${item.name}`.toLowerCase().includes(words));
-  const checks:LaunchCheck[]=step===3&&!checking&&checked?launchChecks({account:{id:options.account!.id,name:options.account!.name,status:checked.account},link:checked.state,ownTracking:/[?&]utm_/i.test(link),message:texts.message,title:texts.title,prices,product,adsets:chosen,money,
+  const checks:LaunchCheck[]=step===3&&!checking&&checked?launchChecks({account:{id:options.account!.id,name:options.account!.name,status:checked.account},link:checked.state,ownTracking:/[?&]utm_/i.test(link),messages:filled.map(item=>item.message),title:texts.title,prices,product:fresh?product:null,repeated:relaunched.filter(ad=>chosen.some(item=>item.campaign===ad.campaign&&item.name===ad.adset)).length,adsets:chosen,money,
     ads:pieces.pieces.map(piece=>({feed:Boolean(piece.feed),vertical:Boolean(piece.vertical),small:[piece.feed,piece.vertical].some(key=>key&&pieces.assets[key].width>0&&pieces.assets[key].width<600)}))}):[];
-  const hints=[pieces.pieces.length?`Anuncios: ${pieces.pieces.length}`:'Arrastrá todo junto',textProblems.length?'Uno para todos':'Listo',adsets.length?`Conjuntos: ${adsets.length}`:'Tus campañas','Quedan pausados'];
+  const hints=[fresh||relaunched.length?`Anuncios: ${perSet}`:'Arrastrá todo junto',fresh&&!textProblems.length?(filled.length>1?`Textos: ${filled.length}`:'Listo'):!fresh&&relaunched.length?'No hacen falta':'Los escribe Renti',adsets.length?`Conjuntos: ${adsets.length}`:'Tus campañas','Quedan pausados'];
   return <>
     {head}
     <ol className="p-lz-steps">{STEPS.map((name,index)=><li key={name}><button type="button" aria-current={step===index?'step':undefined} onClick={()=>go(index)}><b>{index<step&&!blocked[index]?<Check aria-hidden="true"/>:<i>{index+1}</i>}<span>{name}</span></b><small>{hints[index]}</small></button></li>)}</ol>
-    {step===0&&<AdLauncherMedia pieces={pieces}/>}
-    {step===1&&<div className="p-lz-grid"><div className="p-lz-col"><section className="p-card p-reveal"><h3>Lo mismo para todos los anuncios</h3>
-      {products.length>0&&<div className="p-field"><span className="p-fieldLabel">Producto de tu tienda</span><span className="p-input"><RpSelect value={productKey} aria-label="Producto de tu tienda" onChange={event=>void pickProduct(event.target.value)}><option value="">Otro (pego el link)</option>{products.map(item=><option key={item.key} value={item.key}>{item.name}</option>)}</RpSelect></span></div>}
-      <label className="p-field"><span className="p-fieldLabel">Texto principal</span><textarea className="p-lz-text" rows={5} maxLength={LIMITS.message} value={texts.message} onChange={event=>change({message:event.target.value})}/>{wrong('message')}</label>
-      <label className="p-field"><span className="p-fieldLabel">Título</span><span className="p-input"><input value={texts.title} maxLength={LIMITS.title} onChange={event=>{setTitleTouched(true);change({title:event.target.value});}}/></span>{wrong('title')}</label>
-      <label className="p-field"><span className="p-fieldLabel">Link al que lleva</span><span className="p-input"><input type="url" inputMode="url" value={texts.link} maxLength={LIMITS.link} placeholder="https://" onChange={event=>change({link:event.target.value})}/></span>{wrong('link')||<small className="p-sub">Le sumamos el seguimiento para que sepas qué ventas trae.</small>}</label>
-    </section></div>{preview}</div>}
+    {step===0&&<>
+      {saved?.draft&&empty&&<div className="p-notice p-lz-draft"><FilePenLine aria-hidden="true"/><div><b>Tenés un borrador sin terminar</b><p>{`Guardado el ${dateTimeLabel(saved.draft.at)}`}</p></div><button type="button" className="p-btn p-small" onClick={forgetDraft}>Descartar</button><button type="button" className="p-btn p-small p-primary" disabled={resuming} onClick={()=>void resume(saved.draft!.data)}>{resuming?'Abriendo…':'Seguir con el borrador'}</button></div>}
+      <div className="p-seg p-lz-source" role="group" aria-label="De dónde salen los anuncios">{([['upload','Subir nuevos'],['winners','Relanzar ganadores']] as const).map(([value,label])=><button key={value} type="button" aria-pressed={source===value} className={source===value?'p-on':''} onClick={()=>{setSource(value);if(value==='winners')loadWinners();}}>{label}{value==='winners'&&relaunched.length>0&&<i>{relaunched.length}</i>}{value==='upload'&&fresh&&<i>{pieces.pieces.length}</i>}</button>)}</div>
+      {source==='upload'?<AdLauncherMedia pieces={pieces}/>:<section className="p-card p-reveal"><AdLauncherWinners winners={{state:Array.isArray(creatives)?'ready':creatives,ads:winners}} chosen={chosenWinners} full={pieces.pieces.length+relaunched.length>=LIMITS.ads} money={money} hasMargin={Boolean(margin&&margin>0)} onToggle={id=>setChosenWinners(current=>current.includes(id)?current.filter(item=>item!==id):[...current,id])} onRetry={()=>loadWinners(true)}/></section>}
+    </>}
+    {step===1&&(fresh?<div className="p-lz-grid"><AdLauncherTexts texts={texts} onTexts={setTexts} onTitle={()=>setTitleTouched(true)} products={products} productKey={productKey} onProduct={key=>void pickProduct(key)} winners={winners.map(ad=>ad.adId)}
+      templates={saved?.templates||[]} onTemplates={templates=>setSaved(current=>current&&{...current,templates})} onUse={item=>fill(item.data)} onSave={saveTemplate} onSee={setSeen} wrong={wrong}/>{preview}</div>
+      :<section className="p-card p-reveal"><h3>No hay nada que escribir</h3><p className="p-sub p-lz-lead">Los ganadores salen con su texto y su link originales.</p></section>)}
     {step===2&&<section className="p-card p-reveal"><h3>¿En qué campañas los sumamos?</h3><p className="p-sub p-lz-lead">Podés elegir varias. Usan el público y el presupuesto que ya tienen.</p>
       {options.adsets.length>8&&<span className="p-input p-lz-search"><input type="search" aria-label="Buscar campaña" placeholder="Buscar campaña" value={search} onChange={event=>setSearch(event.target.value)}/></span>}
       <ul className="p-lz-sets">{shown.map(item=>{const on=adsets.includes(item.id),profit=results[item.campaignId];return <li key={item.id}><label><input type="checkbox" checked={on} disabled={!on&&adsets.length>=LIMITS.adsets} onChange={()=>setAdsets(on?adsets.filter(id=>id!==item.id):[...adsets,item.id])}/>
@@ -216,21 +278,21 @@ export default function AdLauncher({money,results,period}:{money:(value:number)=
       <section className="p-card p-reveal"><h3>Revisión antes de crear</h3><p className="p-sub p-lz-lead">Lo que suele salir mal, visto antes de gastar.</p>
         {checking?<p className="p-sub" role="status">Revisando la cuenta y el link…</p>:<ul className="p-lz-checks">{checks.map(item=>{const Icon=ICONS[item.level];return <li key={item.key} className={`p-lz-${item.level}`}><Icon aria-hidden="true"/><span><b>{item.title}</b><small className="p-sub">{item.detail}</small></span>{item.step!==null&&item.level!=='ok'&&<button type="button" className="p-btn p-small" onClick={()=>go(item.step!)}>Cambiar</button>}</li>;})}</ul>}
       </section>
-      <section className="p-card p-reveal p-lz-toggle"><span><b id="p-lz-retouch">Dejar que Meta retoque tus anuncios</b><small className="p-sub">{untouched?'Apagado: le pedimos a Meta que no les agregue música, textos ni fondos.':'Prendido: Meta puede agregarles música, textos o fondos.'}</small></span><button type="button" role="switch" aria-checked={!untouched} aria-labelledby="p-lz-retouch" className={`p-switch${untouched?'':' p-on'}`} onClick={()=>setUntouched(value=>!value)}/></section>
+      {fresh&&<section className="p-card p-reveal p-lz-toggle"><span><b id="p-lz-retouch">Dejar que Meta retoque tus anuncios</b><small className="p-sub">{untouched?'Apagado: le pedimos a Meta que no les agregue música, textos ni fondos.':'Prendido: Meta puede agregarles música, textos o fondos.'}</small></span><button type="button" role="switch" aria-checked={!untouched} aria-labelledby="p-lz-retouch" className={`p-switch${untouched?'':' p-on'}`} onClick={()=>setUntouched(value=>!value)}/></section>}
     </div><div className="p-lz-col p-lz-side"><section className="p-card p-reveal"><h3>Tus números</h3>
       <dl className="p-lz-facts">
-        <div><dt>Podés pagar por venta hasta</dt><dd className={product?.maxPerSale===0?'p-neg':''}>{!product?'Elegí un producto':product.maxPerSale===null?(product.missingCost?'Falta cargar su costo':`Sin ventas en ${DAYS} días`):product.maxPerSale===0?'No deja margen':money(product.maxPerSale)}</dd></div>
-        {product?.minRoas&&<div><dt>ROAS mínimo para no perder</dt><dd>{product.minRoas.toFixed(2).replace('.',',')}x</dd></div>}
-        <div><dt>Anuncios por conjunto</dt><dd>{pieces.pieces.length}</dd></div>
+        {fresh&&<div><dt>Podés pagar por venta hasta</dt><dd className={product?.maxPerSale===0?'p-neg':''}>{!product?'Elegí un producto':product.maxPerSale===null?(product.missingCost?'Falta cargar su costo':`Sin ventas en ${DAYS} días`):product.maxPerSale===0?'No deja margen':money(product.maxPerSale)}</dd></div>}
+        {fresh&&product?.minRoas&&<div><dt>ROAS mínimo para no perder</dt><dd>{product.minRoas.toFixed(2).replace('.',',')}x</dd></div>}
+        <div><dt>Anuncios por conjunto</dt><dd>{perSet}</dd></div>
         <div><dt>Conjuntos</dt><dd>{adsets.length}</dd></div>
         <div><dt>Cómo se crean</dt><dd className="p-warnText">Pausados, sin gastar</dd></div>
       </dl>
-      {product&&product.maxPerSale!==null&&<small className="p-sub">Con tus ventas de los últimos {DAYS} días y una unidad por venta.</small>}
+      {fresh&&product&&product.maxPerSale!==null&&<small className="p-sub">Con tus ventas de los últimos {DAYS} días y una unidad por venta.</small>}
       <Refusal failure={identityFailure}/>
       <button type="button" className="p-btn p-primary p-lz-create" disabled={uploading||failedUpload||Boolean(identityFailure)} onClick={create}>{uploading?'Esperando los archivos…':total===1?'Crear 1 anuncio pausado':`Crear ${total} anuncios pausados`}</button>
       {failedUpload&&<p className="p-neg p-lz-notice" role="alert">Un archivo no se pudo subir. Probá de nuevo o quitalo.</p>}
     </section></div></div>}
-    {step<3&&<div className="p-lz-next">{step>0&&<button type="button" className="p-btn" onClick={()=>go(step-1)}>Volver</button>}<p className={tried&&blocked[step]?'p-neg':'p-sub'} role={tried&&blocked[step]?'alert':undefined}>{tried&&blocked[step]?blocked[step]:uploading?'Podés seguir mientras se suben los archivos.':''}</p><button type="button" className="p-btn p-primary" onClick={()=>go(step+1)}>Seguir</button></div>}
+    {step<3&&<div className="p-lz-next">{step>0&&<button type="button" className="p-btn" onClick={()=>go(step-1)}>Volver</button>}<p className={tried&&blocked[step]?'p-neg':'p-sub'} role={tried&&blocked[step]?'alert':undefined}>{tried&&blocked[step]?blocked[step]:uploading?'Podés seguir mientras se suben los archivos.':!empty&&savedJson===workJson?'Borrador guardado':''}</p><button type="button" className="p-btn p-primary" onClick={()=>go(step+1)}>Seguir</button></div>}
     {step===3&&<div className="p-lz-next"><button type="button" className="p-btn" onClick={()=>go(2)}>Volver</button><p/></div>}
     {step===0&&history}
   </>;

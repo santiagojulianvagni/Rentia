@@ -46,6 +46,16 @@ export function identityFrom(rows:UnknownRecord[]):Identity|null {
 export async function fetchIdentity(userId:string,accountId:string) {
   return identityFrom(await fetchAll(`${accountId}/ads`,await metaToken(userId),{fields:IDENTITY_FIELDS,limit:'25'},1));
 }
+// Anuncios que ya existen, para volver a usar su creativo tal cual o aprender de su texto.
+export type Winner={accountId:string;creativeId:string;tracked:boolean;text:string};
+export async function readWinners(userId:string,ids:string[]) {
+  const rows=await metaFetch('',await metaToken(userId),{ids:ids.join(','),fields:'id,account_id,creative{id,body,url_tags,object_story_spec,asset_feed_spec}'});
+  return new Map(ids.filter(id=>rows[id]).map((id):[string,Winner]=>{
+    const row=record(rows[id]),creative=record(row.creative),story=record(creative.object_story_spec),feed=record(creative.asset_feed_spec);
+    const body=text(creative.body)||text(record(story.link_data).message)||text(record(story.video_data).message)||text(record(list(feed.bodies)[0]).text);
+    return [id,{accountId:`act_${text(row.account_id).replace(/^act_/,'')}`,creativeId:text(creative.id),tracked:Boolean(text(creative.url_tags))||/utm_source=/.test(JSON.stringify([story,feed])),text:body}];
+  }));
+}
 export async function fetchAccountStatus(userId:string,accountId:string) {
   return Number((await metaFetch(accountId,await metaToken(userId),{fields:'account_status'})).account_status)||null;
 }

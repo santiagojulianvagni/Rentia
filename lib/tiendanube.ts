@@ -348,13 +348,18 @@ export async function tiendanubeStoreName(storeId:string,token:string) {
 }
 
 // Link público de un producto en la tienda y sus precios (el de oferta, si tiene), para usarlo en un anuncio.
-export async function tiendanubeProductForAd(userId:string,productId:string):Promise<{link:string;prices:number[]}> {
+// La descripción llega por idioma y con el formato de la tienda: queda solo el texto, recortado.
+export function plainDescription(value:unknown) {
+  const byLanguage=record(value),html=typeof value==='string'?value:text(byLanguage.es||Object.values(byLanguage).find(Boolean));
+  return html.replace(/<(style|script)[\s\S]*?<\/\1>/gi,' ').replace(/<[^>]*>/g,' ').replace(/&nbsp;/g,' ').replace(/&amp;/g,'&').replace(/&[a-z#0-9]+;/gi,' ').replace(/\s+/g,' ').trim().slice(0,1500);
+}
+export async function tiendanubeProductForAd(userId:string,productId:string):Promise<{link:string;prices:number[];description:string}> {
   const integration=await getIntegrationCredentials(userId,'tiendanube'),config=runtime();
-  if(!integration||!config.TOKEN_ENCRYPTION_KEY)return {link:'',prices:[]};
+  if(!integration||!config.TOKEN_ENCRYPTION_KEY)return {link:'',prices:[],description:''};
   const token=await decryptToken(integration.encrypted_access_token,integration.token_iv,config.TOKEN_ENCRYPTION_KEY);
-  const product=await fetchResource(integration.external_store_id,token,`products/${productId}?fields=id,canonical_url,variants`);
+  const product=await fetchResource(integration.external_store_id,token,`products/${productId}?fields=id,canonical_url,description,variants`);
   const prices=list(product.variants).map(record).map(variant=>Number(variant.promotional_price)||Number(variant.price)).filter(price=>price>0);
-  return {link:text(product.canonical_url).replace(/^http:/,'https:'),prices:[...new Set(prices)]};
+  return {link:text(product.canonical_url).replace(/^http:/,'https:'),prices:[...new Set(prices)],description:plainDescription(product.description)};
 }
 
 // Link a la pantalla de aplicaciones del Administrador Nube de la tienda conectada (para desinstalar Rentia).

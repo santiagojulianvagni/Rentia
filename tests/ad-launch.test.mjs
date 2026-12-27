@@ -1,11 +1,18 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {registerHooks} from 'node:module';
+import {readFileSync} from 'node:fs';
+import {fileURLToPath} from 'node:url';
 import {createTestDatabase} from './helpers/postgres.mjs';
 
 // Crear anuncios de Meta desde Rentia: las rutas de verdad, con una API de Meta inventada (sin red).
 const OWNER='dueno@example.invalid';
-registerHooks({resolve(specifier,context,next){
+// Renti arrastra la sincronización de Mercado Libre, que Node no puede solo "despojar": se transpila.
+const ts=(await import('typescript')).default;
+registerHooks({load(url,context,next){
+  if(!url.startsWith('file:')||!url.endsWith('.ts'))return next(url,context);
+  return {format:'module',shortCircuit:true,source:ts.transpileModule(readFileSync(fileURLToPath(url),'utf8'),{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText};
+},resolve(specifier,context,next){
   if(specifier.endsWith('http/route'))return {url:'data:text/javascript,'+encodeURIComponent(`import {createRoute,HttpError} from ${JSON.stringify(new URL('../server/http/handler.ts',import.meta.url).href)};export {HttpError};export const route=createRoute({getUser:async()=>globalThis.testUser,canManage:user=>user.role!=='member',permits:async()=>globalThis.testUser.role!=='member',configuredOrigin:()=>'https://app.test',log:()=>undefined});`),shortCircuit:true};
   if(/\/lib\/billing-checkout$/.test(specifier))return {url:'data:text/javascript,'+encodeURIComponent(`export const isRentiaOwnerEmail=email=>email===${JSON.stringify(OWNER)};`),shortCircuit:true};
   try{return next(specifier,context);}catch(error){
@@ -23,12 +30,14 @@ const meta=await import('../lib/meta-launch.ts');
 const server=await import('../server/ad-control.ts');
 const api=await import('../app/api/ads/launch/route.ts');
 const mediaApi=await import('../app/api/ads/launch/media/route.ts');
+const savedApi=await import('../app/api/ads/launch/saved/route.ts');
+const copyServer=await import('../server/ad-copy.ts');
 const checkApi=await import('../app/api/ads/launch/check/route.ts');
 
 const now='2026-12-27T12:00:00.000Z',SCOPES='ads_read,business_management,ads_management,pages_show_list,pages_read_engagement';
 const adset=(id,extra={})=>({id,name:`Conjunto ${id}`,status:'ACTIVE',account_id:'1',daily_budget:'500000',destination_type:'UNDEFINED',campaign:{name:'DEOS',status:'ACTIVE'},...extra});
 const story={creative:{object_story_spec:{page_id:'700',instagram_user_id:'800'}}};
-let adsets,adsBy,writes,reads,fail,savedAds,videoReady,accountStatus;
+let winners,adsets,adsBy,writes,reads,fail,savedAds,videoReady,accountStatus;
 const refusal=(code,extra={})=>Response.json({error:{message:'no',code,...extra}},{status:400});
 globalThis.fetch=async(input,init={})=>{
   const url=new URL(String(input));
@@ -41,6 +50,7 @@ globalThis.fetch=async(input,init={})=>{
     const failure=typeof fail?.[path]==='function'?fail[path](body):fail?.[path];if(failure==='cut')throw new TypeError('fetch failed');if(failure)return refusal(...failure);
     if(path==='act_1/adimages')return Response.json({images:{x:{hash:'h1'}}});
     if(path==='act_1/adcreatives')return Response.json({id:String(500+writes.filter(([name])=>name===path).length-1)});
+    if(path==='act_1/ads'&&body.creative.includes(':"c')){const id=String(900+Object.keys(savedAds).length);savedAds[id]={id,status:body.status,creative:{}};return Response.json({id});}
     if(path==='act_1/ads'){const id=String(900+Object.keys(savedAds).length);savedAds[id]={id,status:body.status,creative:{url_tags:writes.findLast(([name])=>name==='act_1/adcreatives')[1].url_tags}};return Response.json({id});}
     if(path==='act_1/advideos'){
       if(body.upload_phase==='start')return Response.json({upload_session_id:'33',video_id:'44',start_offset:'0',end_offset:body.file_size});
@@ -50,7 +60,7 @@ globalThis.fetch=async(input,init={})=>{
   }
   reads.push(path);
   if(path===''){
-    const rows=Object.fromEntries(url.searchParams.get('ids').split(',').map(id=>[id,savedAds[id]||adsets[id]&&{...adsets[id],ads:{data:adsBy[id]||[]}}]));
+    const rows=Object.fromEntries(url.searchParams.get('ids').split(',').map(id=>[id,savedAds[id]||winners[id]||adsets[id]&&{...adsets[id],ads:{data:adsBy[id]||[]}}]));
     return Object.values(rows).every(Boolean)?Response.json(rows):refusal(100);
   }
   if(path==='act_1')return Response.json({id:'act_1',account_status:accountStatus});
@@ -68,12 +78,13 @@ async function seed(scopes=SCOPES) {
   await database.saveIntegration({userId:'u',provider:'meta',storeId:'m',encryptedToken:token.encryptedToken,iv:token.iv,scopes});
   await pg.query("INSERT INTO meta_ad_accounts (user_id,external_account_id,name,currency,account_status,selected,synced_at) VALUES ('u','act_1','Cuenta','ARS',1,1,$1)",[now]);
   adsets={11:adset('11'),12:adset('12',{is_dynamic_creative:true}),13:adset('13',{account_id:'2'}),14:adset('14',{campaign:{name:'Vieja',status:'PAUSED',daily_budget:'100'},daily_budget:undefined})};
+  winners={71:{id:'71',account_id:'1',creative:{id:'c71',body:'Probalo hoy',url_tags:'utm_source=meta'}},72:{id:'72',account_id:'2',creative:{id:'c72',body:'Ajeno'}},73:{id:'73',account_id:'1',creative:{id:'c73',object_story_spec:{link_data:{message:'Otro texto'}}}}};
   adsBy={11:[{creative:{}},story],act_1:[]};writes=[];reads=[];fail=null;savedAds={};videoReady='ready';accountStatus=1;
   globalThis.testUser={id:'u',email:OWNER,role:'owner',name:'Santi'};
   return pg;
 }
 const uuid=n=>`00000000-0000-4000-8000-00000000000${n}`;
-const draft={format:'image',main:{id:'h1',cover:''},vertical:null,untouched:false,name:'Deo · Foto',message:'Hola',title:'Desodorante',link:'https://tienda.test/deo'};
+const draft={winner:'',format:'image',main:{id:'h1',cover:''},vertical:null,untouched:false,name:'Deo · Foto',message:'Hola',title:'Desodorante',link:'https://tienda.test/deo'};
 const read=async response=>({...await response.json(),status:response.status});
 const create=async(values={},targets=[['11',1]],origin='https://app.test')=>read(await api.POST(new Request('https://app.test/api/ads/launch',{method:'POST',headers:{origin},body:JSON.stringify({targets:targets.map(([adsetId,n])=>({adsetId,requestId:uuid(n)})),...draft,...values})})));
 const media=async(query,body)=>read(await mediaApi.POST(new Request(`https://app.test/api/ads/launch/media?${query}`,{method:'POST',headers:{origin:'https://app.test'},body})));
@@ -201,8 +212,70 @@ test('the review asks Meta about the account and opens the link, never an intern
   await seed();accountStatus=3;
   const check=async link=>read(await checkApi.POST(new Request('https://app.test/api/ads/launch/check',{method:'POST',headers:{origin:'https://app.test'},body:JSON.stringify({link})})));
   assert.deepEqual(await check('https://127.0.0.1/x'),{account:3,link:'unknown',status:200});
+  // Al relanzar un ganador no hay link nuevo.
+  assert.deepEqual(await check(''),{account:3,link:'unknown',status:200});
   assert.equal((await check('http://tienda.test')).status,400);
   assert.equal((await check(5)).status,400);
+});
+
+test('a winner is relaunched with its own creative, paused, only if it belongs to the account',async()=>{
+  await seed();adsBy={};
+  const relaunch=winner=>create({winner,main:null,message:'',title:'',link:''},[['11',1],['14',2]]);
+  const made=await relaunch('71');
+  assert.deepEqual(made.results.map(row=>[row.adId,row.error,row.paused,row.tracked]),[['900','',true,true],['901','',true,true]]);
+  assert.deepEqual(writes.map(([path,body])=>[path,body.adset_id,body.creative,body.status]),[['act_1/ads','11','{"creative_id":"c71"}','PAUSED'],['act_1/ads','14','{"creative_id":"c71"}','PAUSED']]);
+  await seed();
+  for(const id of ['72','99']){const refused=await relaunch(id);assert.deepEqual([refused.status,refused.error],[409,'unknown_winner']);}
+  assert.equal((await relaunch('../x')).status,400);
+  assert.deepEqual(writes,[]);
+  // Sin seguimiento propio, avisa.
+  assert.deepEqual((await relaunch('73')).results.map(row=>row.tracked),[false,false]);
+});
+
+const saved=async(method,body,query='')=>read(await savedApi[method](new Request(`https://app.test/api/ads/launch/saved${query}`,{method,headers:{origin:'https://app.test'},...(body?{body:JSON.stringify(body)}:{})})));
+const template={versions:[{label:'Beneficio',message:'Hola'}],title:'Deo',link:'https://tienda.test/deo',productKey:'tiendanube:1',untouched:true,adsets:['11']};
+test('one draft per person and templates shared by the store',async()=>{
+  const pg=await seed(),data={...template,winners:['71'],pieces:[{name:'Foto',feed:{name:'a.jpg',kind:'image',width:1080,media:{id:'h1',cover:''}},vertical:null}]};
+  assert.deepEqual(await saved('GET'),{draft:null,templates:[],status:200});
+  await saved('PUT',{kind:'draft',data});await saved('PUT',{kind:'draft',data:{...data,title:'Otro'}});
+  const {id}=await saved('PUT',{kind:'template',name:'Deo',data:template});
+  assert.equal((await saved('PUT',{kind:'template',name:'Deo',data:{...template,title:'Nuevo'}})).id,id);
+  let all=await saved('GET');
+  assert.deepEqual([all.draft.data.title,all.draft.data.pieces,all.templates.map(row=>[row.id,row.name,row.data.title])],['Otro',data.pieces,[[id,'Deo','Nuevo']]]);
+  globalThis.testUser={...globalThis.testUser,clerkUserId:'otra'};
+  all=await saved('GET');assert.deepEqual([all.draft,all.templates.length],[null,1]);
+  await saved('DELETE');
+  globalThis.testUser={...globalThis.testUser,clerkUserId:null};
+  assert.ok((await saved('GET')).draft);
+  await saved('DELETE');await saved('DELETE',null,`?template=${id}`);
+  assert.deepEqual(await saved('GET'),{draft:null,templates:[],status:200});
+  assert.equal((await saved('PUT',{kind:'draft',data:{...data,adsets:['x']}})).error,'invalid_saved');
+  assert.equal((await saved('DELETE',null,'?template=x')).status,400);
+  // Lo guardado que ya no sirve se ignora; quien no puede crear anuncios no lo ve.
+  await pg.query("INSERT INTO ad_saved (user_id,kind,person_key,name,data,updated_at) VALUES ('u','template','','rota','{}','x')");
+  assert.deepEqual((await saved('GET')).templates,[]);
+  // El borrador que nadie tocó en 90 días se borra solo; las plantillas quedan.
+  const {pruneAdDrafts}=await import('../db/retention.ts');
+  await saved('PUT',{kind:'draft',data});assert.equal(await pruneAdDrafts(),0);assert.equal(await pruneAdDrafts(Date.now()+91*864e5),1);
+  assert.equal((await pg.query('SELECT kind FROM ad_saved')).rows.length,1);
+  globalThis.testUser={...globalThis.testUser,email:'otra@example.invalid'};assert.equal((await saved('GET')).status,409);
+});
+
+test('Renti writes with the store data, never keeps an invented promise, and only charges what it delivers',async()=>{
+  const pg=await seed(),env={ANTHROPIC_API_KEY:'x',RENTIA_AI_PUBLIC:'1'},input={product:{provider:'shopify',id:'1',name:'Desodorante'},note:'Tenemos 3 cuotas',winners:['71','72']};
+  const used=async()=>Number((await pg.query('SELECT COALESCE(SUM(questions),0) AS n FROM ai_usage')).rows[0].n);
+  const reset=()=>pg.query('DELETE FROM rate_limits').catch(()=>undefined);
+  let asked='';const claude=value=>async({data})=>{asked=data;return {value,usage:{input_tokens:100,output_tokens:10}};};
+  const row=(label,message)=>({label,message});
+  const copy=await copyServer.writeAdCopy(globalThis.testUser,input,{env,claude:claude({title:'Desodorante natural',versions:[row('A','Llevalo con 50% de descuento'),row('B','Pagalo en 3 cuotas'),row('C','Hoy a $ 100'),row('B','Te acompaña todo el día'),row('D','Fresco'),row('E','Suave')]})});
+  assert.deepEqual([copy.title,copy.versions.map(item=>[item.label,item.message])],['Desodorante natural',[['B','Pagalo en 3 cuotas'],['B 2','Te acompaña todo el día'],['D','Fresco']]]);
+  assert.match(asked,/Probalo hoy/);assert.doesNotMatch(asked,/Ajeno/);assert.match(asked,/Precio: no lo tenemos/);
+  assert.equal(await used(),1);
+  const refused=async(options,code)=>{await reset();await assert.rejects(copyServer.writeAdCopy(globalThis.testUser,input,{env,...options}),error=>error.message===code);};
+  await refused({claude:claude({versions:[row('A','Envío gratis')]})},'renti_failed');
+  await refused({claude:async()=>{throw new Error('x');}},'renti_failed');
+  assert.equal(await used(),1);
+  await refused({env:{}},'renti_off');
 });
 
 test('lists only ad sets that take a common ad, active first, with the page used to publish',async()=>{
