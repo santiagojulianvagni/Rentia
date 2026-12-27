@@ -1,13 +1,8 @@
 import { NextResponse } from 'next/server';
-import { getStoreUsersForReconciliation, getTiendanubeUsersForReconciliation } from '../../../../db/database';
-import { reconcileShopify, shopifyConfigured } from '../../../../lib/shopify';
-import { reconcileTiendanube } from '../../../../lib/tiendanube';
-import {meliUsersForReconciliation,pruneMeliWebhookEvents} from '../../../../db/mercadolibre';
+import {pruneMeliWebhookEvents} from '../../../../db/mercadolibre';
 import {pruneRateLimits} from '../../../../lib/rate-limit';
 import {syncRecentSeatLimits} from '../../../../lib/store-account';
 import {mercadoLibreConfigured} from '../../../../lib/mercadolibre';
-import {reconcileMercadoLibre} from '../../../../lib/mercadolibre-sync';
-import {meliAdsUsersForReconciliation,syncMeliAds} from '../../../../lib/meli-ads';
 import {dailyBillingMaintenance} from '../../../../lib/billing-checkout';
 import {dailyTrialNotifications} from '../../../../lib/notifications';
 import {weeklySummaryEmails} from '../../../../server/weekly-email';
@@ -23,30 +18,7 @@ export async function POST(request:Request) {
   // Vercel Cron sends CRON_SECRET as a Bearer token (lib/cron-auth.ts).
   const rejected=rejectUnauthorizedCron(request);
   if (rejected) return rejected;
-  const staleBefore=new Date(Date.now()-20*60*1000).toISOString();
-  const meliUsers=mercadoLibreConfigured()?await meliUsersForReconciliation(staleBefore,2):[];
-  const meliWork=Promise.all(meliUsers.map(async userId=>{
-    try{return {userId,ok:true,...await reconcileMercadoLibre(userId)};}
-    catch{return {userId,ok:false,error:'mercadolibre_reconciliation_pending'};}
-  }));
-  const users=await getTiendanubeUsersForReconciliation(staleBefore,10);
-  const results=[];
-  for (const userId of users) {
-    try {
-      const result=await reconcileTiendanube(userId,request.url,'scheduled');
-      results.push({userId,ok:true,orders:result.orders,products:result.products,recovered:result.retry.recovered});
-    } catch (error) {
-      results.push({userId,ok:false,error:error instanceof Error?error.message:'reconciliation_failed'});
-    }
-  }
-  // Shopify: misma lógica que Tiendanube (los avisos traen las ventas al instante; esto completa lo que falte).
-  const shopify=[];
-  for (const userId of shopifyConfigured()?await getStoreUsersForReconciliation('shopify',staleBefore,10):[]) {
-    try { const result=await reconcileShopify(userId,request.url,'scheduled');shopify.push({userId,ok:true,orders:result.orders,products:result.products}); }
-    catch { shopify.push({userId,ok:false,error:'shopify_reconciliation_pending'}); }
-  }
-  const mercadolibre=await meliWork;
-  const productAds=mercadoLibreConfigured()?await Promise.all((await meliAdsUsersForReconciliation()).map(async userId=>({userId,...await syncMeliAds(userId)}))):[];
+  // Las tiendas se actualizan antes, durante la noche, en /api/cron/stores: así nunca frenan los cobros ni los mails.
   // Cobro de Rentia: monto en pesos al dólar del día y fin de gracias o períodos vencidos.
   const billing=await dailyBillingMaintenance().catch(error=>({error:error instanceof Error?error.message:'billing_failed'}));
   // Avisos por mail de la prueba gratis (3 días antes, 1 día antes y al terminar).
@@ -70,7 +42,7 @@ export async function POST(request:Request) {
   const listingFees=mercadoLibreConfigured()?await dailyMeliListingWatch().catch(()=>({error:'listing_fees_failed'})):null;
   // Mercado Pago de las tiendas: renueva permisos que vencen pronto y actualiza la plata a liberar (tope de 30 s).
   const mercadoPago=await dailyMercadoPagoRefresh().catch(()=>({error:'mercadopago_failed'}));
-  return NextResponse.json({ok:true,processed:results.length+shopify.length+mercadolibre.length+productAds.length,results,shopify,mercadolibre,productAds,billing,trials,weekly,dispatch,shippingRule,listingFees,mercadoPago,cleanup,seats,invoicing,importPayments});
+  return NextResponse.json({ok:true,billing,trials,weekly,dispatch,shippingRule,listingFees,mercadoPago,cleanup,seats,invoicing,importPayments});
 }
 
 // Vercel Cron Jobs call the path with GET.

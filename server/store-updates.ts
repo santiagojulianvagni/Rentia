@@ -1,0 +1,37 @@
+import {getStoreUsersForReconciliation} from '../db/database';
+import {meliUsersForReconciliation} from '../db/mercadolibre';
+import {mercadoLibreConfigured} from '../lib/mercadolibre';
+import {reconcileMercadoLibre} from '../lib/mercadolibre-sync';
+import {meliAdsUsersForReconciliation,syncMeliAds} from '../lib/meli-ads';
+import {reconcileShopify,shopifyConfigured} from '../lib/shopify';
+import {reconcileTiendanube} from '../lib/tiendanube';
+import {runStoreQueue,type StoreJob,type StoreOutcome} from '../lib/store-queue';
+
+// Actualización de todas las tiendas durante la noche. vercel.json llama varias veces por noche a
+// /api/cron/stores: cada tanda sigue con las tiendas que la anterior no llegó a hacer.
+// Una tienda actualizada en las últimas 6 horas no se repite (las tandas entran en 5 horas).
+const FRESH_MS=6*60*60*1000;
+const PER_CHANNEL=500;
+
+async function pendingStores(requestUrl:string,now:number) {
+  const stale=new Date(now-FRESH_MS).toISOString(),meli=mercadoLibreConfigured();
+  const [tiendanube,shopify,mercadolibre,ads]=await Promise.all([
+    getStoreUsersForReconciliation('tiendanube',stale,PER_CHANNEL),
+    shopifyConfigured()?getStoreUsersForReconciliation('shopify',stale,PER_CHANNEL):[],
+    meli?meliUsersForReconciliation(stale,PER_CHANNEL):[],
+    meli?meliAdsUsersForReconciliation(PER_CHANNEL,FRESH_MS):[],
+  ]);
+  const jobs=(channel:string,users:string[],run:(userId:string)=>Promise<StoreOutcome>):StoreJob[]=>users.map(userId=>({channel,userId,run:()=>run(userId)}));
+  const outcome=(pending:boolean,wait:boolean):StoreOutcome=>!pending?'done':wait?'later':'more';
+  return [
+    jobs('tiendanube',tiendanube,async userId=>{const result=await reconcileTiendanube(userId,requestUrl,'scheduled');return outcome(result.pending,result.skipped);}),
+    jobs('shopify',shopify,async userId=>{const result=await reconcileShopify(userId,requestUrl,'scheduled');return outcome(result.pending,result.skipped);}),
+    // Los avisos de despacho no salen de madrugada: los manda la tarea de la mañana.
+    jobs('mercadolibre',mercadolibre,async userId=>{const result=await reconcileMercadoLibre(userId,false,{notices:false});return outcome(Boolean(result.pending),result.busy||Boolean('retryAt' in result&&result.retryAt));}),
+    jobs('mercadolibre_ads',ads,async userId=>{const result=await syncMeliAds(userId);return outcome(!result.done,Boolean('retryAfter' in result&&result.retryAfter));}),
+  ];
+}
+
+export async function updateStores(requestUrl:string,options:{budgetMs?:number;parallel?:number}={}) {
+  return runStoreQueue(await pendingStores(requestUrl,Date.now()),{budgetMs:options.budgetMs??220_000,parallel:options.parallel??4});
+}

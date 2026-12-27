@@ -292,10 +292,10 @@ export async function inspectMeliOrder(userId:string,id:string) {
 
 // Después de cada tanda (ya sin el turno de importación) se revisan los despachos atrasados para
 // avisar por mail. Solo lee la base; el mismo atraso nunca se avisa dos veces.
-export async function reconcileMercadoLibre(userId:string,force=false) {
+export async function reconcileMercadoLibre(userId:string,force=false,options:{notices?:boolean}={}) {
   const result=await reconcileMercadoLibreBatch(userId,force);
   // Se carga recién acá: los mails (plantillas y traducciones) no son parte de la importación.
-  if(!result.busy)try{const {meliDispatchNotices}=await import('./meli-dispatch-notices');await meliDispatchNotices(userId);}catch{/* un aviso nunca frena la sincronización */}
+  if(!result.busy&&options.notices!==false)try{const {meliDispatchNotices}=await import('./meli-dispatch-notices');await meliDispatchNotices(userId);}catch{/* un aviso nunca frena la sincronización */}
   return result;
 }
 

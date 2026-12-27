@@ -426,14 +426,11 @@ export async function finishReconciliationRun(runId:number,status:'success'|'fai
     .bind(status,JSON.stringify(summary),error?.slice(0,500)||null,new Date().toISOString(),runId).run();
 }
 
-export async function getTiendanubeUsersForReconciliation(staleBefore:string,limit=25) {
-  return getStoreUsersForReconciliation('tiendanube',staleBefore,limit);
-}
-
 // Tiendas (Tiendanube o Shopify) con la última actualización vieja, con error o con una importación a medias.
+// Primero las que hace más que no se intentan: una que siempre falla no les saca el turno a las demás.
 export async function getStoreUsersForReconciliation(provider:'tiendanube'|'shopify',staleBefore:string,limit=25) {
   await ensureSchema();
-  const rows=await database().prepare("SELECT i.user_id FROM integrations i LEFT JOIN sync_status s ON s.user_id=i.user_id AND s.provider=i.provider LEFT JOIN sync_jobs j ON j.user_id=i.user_id AND j.provider=i.provider WHERE i.provider=? AND i.status='connected' AND (s.last_completed_at IS NULL OR s.last_completed_at<? OR s.status='error' OR s.webhook_status='error' OR (j.state_json::jsonb->>'done') IN ('false','0')) GROUP BY i.user_id ORDER BY MIN(COALESCE(s.last_completed_at,'')) LIMIT ?")
+  const rows=await database().prepare("SELECT i.user_id FROM integrations i LEFT JOIN sync_status s ON s.user_id=i.user_id AND s.provider=i.provider LEFT JOIN sync_jobs j ON j.user_id=i.user_id AND j.provider=i.provider WHERE i.provider=? AND i.status='connected' AND (s.last_completed_at IS NULL OR s.last_completed_at<? OR s.status='error' OR s.webhook_status='error' OR (j.state_json::jsonb->>'done') IN ('false','0')) GROUP BY i.user_id ORDER BY MIN(COALESCE(s.last_started_at,s.last_completed_at,'')) LIMIT ?")
     .bind(provider,staleBefore,limit).all<{user_id:string}>();
   return rows.results.map(row=>row.user_id);
 }
