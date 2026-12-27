@@ -103,7 +103,7 @@ export default function StockOrderBuilder({rows,suppliers,orders,canManage,setti
     try{await navigator.clipboard.writeText(text);setNotice({key:`copiar:${key}`,text:'Copiado. Pegalo en el chat de tu proveedor.'});}
     catch{setNotice({key:`copiar:${key}`,bad:true,text:'Tu navegador no dejó copiar. Usá «Descargar planilla».'});}
   }
-  const download=()=>downloadCsv('rentia-pedido.csv',['Proveedor','Producto','SKU','Unidades','Viene en cajas de','Costo unitario','Total'],buying.flatMap(([name,list])=>list.map(row=>[name||'Sin proveedor',row.product_name,row.sku||'',unitsOf(row),row.plan.box,row.plan.cost||'',row.plan.cost?unitsOf(row)*row.plan.cost:''])));
+  const download=()=>downloadCsv('rentia-pedido.csv',['Proveedor','Producto','SKU','Unidades','Viene en cajas de','Costo unitario','Total'],say=>buying.flatMap(([name,list])=>list.map(row=>[name||say('Sin proveedor'),row.product_name,row.sku||'',unitsOf(row),row.plan.box,row.plan.cost||'',row.plan.cost?unitsOf(row)*row.plan.cost:''])));
   const arrivalOf=(name:string,list:Row[])=>arrivals[name]??dayFromToday(Math.max(...list.map(row=>leadFor(row.variant_id))),now);
   async function ordered() {
     const data=await call<{orders:StockOrder[];paid:number;payments?:PlannedPayment[]}>('pedir','/api/products/orders','POST',{payOn:pay&&total>0?payOn||today:null,orders:buying.map(([name,list])=>({supplier:name||null,expectedAt:arrivalOf(name,list)||null,lines:list.map(row=>({variantId:row.variant_id,name:row.product_name,units:unitsOf(row),unitCost:row.plan.cost,dailyUnits:Math.round(row.plan.rate*10000)/10000}))}))});

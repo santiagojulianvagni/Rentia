@@ -11,6 +11,8 @@ import ReportPrintSheet, { type ReportPrintData } from '../../../components/pane
 import { periodOptions, ProductAnalyticsRow, MetaAdsData, Dashboard, useMoney, useMoneyUnit, usePreferences, downloadCsv, timelineGranularity, aggregateTimeline } from '../shared';
 import { compactMoney, emptyTimelinePoint, fillDays, profitNote } from '../../../lib/chart-series';
 
+// Secciones del archivo donde el segundo dato es un nombre de la tienda o un número de orden: no se traduce.
+const NAMED_SECTIONS=new Set(['Productos','Meta Ads','Product Ads','Detalle de productos','Reclamos y reembolsos']);
 export function ReportsSection({dashboard,products,ads,period,days,onPeriodChange,storeName}:{dashboard:Dashboard|null;products:ProductAnalyticsRow[];ads:MetaAdsData|null;period:string;days:number;onPeriodChange:(days:number)=>void;storeName?:string}) {
   const money=useMoney();
   const moneyUnit=useMoneyUnit();
@@ -40,7 +42,7 @@ export function ReportsSection({dashboard,products,ads,period,days,onPeriodChang
       ...topCampaigns.map(row=>['Meta Ads',row.name,`ROAS ${row.reported_roas.toFixed(2)} · Inversión ${row.spend.toFixed(2)}`]),
       ...(dashboard?reportDetailRows(dashboard,products,channel):[]),
     ];
-    downloadCsv(`rentia-informe-${channel}-${days}-dias.csv`,['Sección','Indicador','Valor'],rows);
+    downloadCsv(`rentia-informe-${channel}-${days}-dias.csv`,['Sección','Indicador','Valor'],say=>rows.map(([section,label,value])=>[say(String(section)),NAMED_SECTIONS.has(String(section))&&!(section==='Product Ads'&&(label==='Moneda'||label==='Cobertura'))?label:say(String(label)),typeof value==='string'?say(value):value]));
   };
   // Gráfico: todos los días del período (en cero los que no tuvieron movimiento), agrupados por día, semana o mes.
   const chartUnit=timelineGranularity(days);

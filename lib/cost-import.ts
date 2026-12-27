@@ -18,10 +18,10 @@ export type CostImport={
 
 const fold=(value:unknown)=>String(value??'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/\s+/g,' ').trim();
 const HINTS={
-  code:[/^codigo rentia/,/^id rentia/],
+  code:[/^codigo rentia/,/^id rentia/,/^rentia code/],
   sku:[/^sku$/,/sku/,/^codigo( de producto| interno)?$/,/^cod\.?$/,/^referencia$/,/codigo/],
-  name:[/^producto$/,/^nombre( del producto)?$/,/^descripcion$/,/^articulo$/,/producto/,/nombre/,/descripcion/,/articulo/],
-  cost:[/^costo( unitario| de compra| por unidad| ars| nuevo)?$/,/^precio de (costo|compra)$/,/^costo/,/costo/,/compra/,/^cost$/],
+  name:[/^producto$/,/^nombre( del producto)?$/,/^descripcion$/,/^articulo$/,/producto/,/nombre/,/descripcion/,/articulo/,/^product/,/^produto/],
+  cost:[/^costo( unitario| de compra| por unidad| ars| nuevo)?$/,/^precio de (costo|compra)$/,/^costo/,/costo/,/compra/,/^cost\b/,/^custo/],
 } as const;
 
 export function guessCostMapping(rows:Cell[][]):CostMapping {
@@ -77,8 +77,8 @@ export function buildCostImport(rows:Cell[][],mapping:CostMapping,catalog:CostCa
 
 // Planilla para completar: los productos de la tienda con el costo que ya tienen cargado. Con punto y coma
 // y coma decimal, que es como Excel la abre en columnas en la Argentina.
-export function costTemplate(catalog:CostCatalogRow[]) {
+export function costTemplate(catalog:CostCatalogRow[],say:(text:string)=>string=text=>text) {
   const text=(value:string)=>`"${(/^[=+@-]/.test(value)?`'${value}`:value).replace(/"/g,'""')}"`;
   const lines=catalog.map(row=>[String(row.variant_id),text(row.product_name),text(row.sku||''),row.effective_cost>0?String(Math.round(row.effective_cost*100)/100).replace('.',','):''].join(';'));
-  return `﻿Código Rentia;Producto;SKU;Costo\n${lines.join('\n')}\n`;
+  return `﻿${['Código Rentia','Producto','SKU','Costo'].map(say).join(';')}\n${lines.join('\n')}\n`;
 }

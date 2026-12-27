@@ -8157,4 +8157,8 @@
 ", y tus cancelaciones a {0} y tus despachos con demora a {1}":", e seus cancelamentos para {0} e seus despachos com atraso para {1}",
 ", y tus despachos con demora a {0}":", e seus despachos com atraso para {0}",
 ", y tus despachos con demora a {0} y tus reclamos a {1}":", e seus despachos com atraso para {0} e suas reclamações para {1}",
-", y tus despachos con demora a {0} y tus cancelaciones a {1}":", e seus despachos com atraso para {0} e seus cancelamentos para {1}"}
+", y tus despachos con demora a {0} y tus cancelaciones a {1}":", e seus despachos com atraso para {0} e seus cancelamentos para {1}",
+"Código Rentia":"Código Rentia",
+"Facturación {0} · Ganancia {1} (provisoria si faltan costos) · Publicidad {2} · Órdenes {3}":"Faturamento {0} · Lucro {1} (provisório se faltarem custos) · Publicidade {2} · Pedidos {3}",
+"Facturación {0} · Ganancia {1} (órdenes completas, ajustes y publicidad conocida) · Publicidad {2} · Órdenes {3}":"Faturamento {0} · Lucro {1} (pedidos completos, ajustes e publicidade conhecida) · Publicidade {2} · Pedidos {3}",
+"Detalle por canal":"Detalhe por canal"}

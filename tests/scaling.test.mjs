@@ -114,6 +114,8 @@ test('12,050 paid orders, >1,000/day: totals, all 121 pages, exports and 24,100 
   await adapter.pg.query('UPDATE orders SET order_number=$1 WHERE user_id=$2 AND external_order_id=$3',['=HYPERLINK("unsafe")','store-a','0']);
   const download=await exportEndpoint.GET(new Request(base)),csv=await download.text();
   assert.equal(download.headers.get('cache-control'),'private, no-store');assert.equal(csv.trimEnd().split('\r\n').length,12053);assert.ok(csv.includes("\"'=HYPERLINK(\"\"unsafe\"\")\""));assert.ok(!csv.includes('foreign'));
+  assert.ok(csv.startsWith('Orden,Origen,Fecha,Estado,')||csv.startsWith('\uFEFFOrden,Origen,Fecha,Estado,'));
+  const english=await exportEndpoint.GET(new Request(`${base}&lang=en&q=no-existe`));assert.match(await english.text(),/^\uFEFF?Order,Source,Date,Status,Sale,Costs,Profit,Margin\r\n$/);assert.match(english.headers.get('content-disposition'),/rentia-orders\.csv/);
   const productResponse=await productsEndpoint.GET(new Request(base));assert.equal(productResponse.status,200);
   const analytics=await productResponse.json();assert.equal(analytics.products.reduce((sum,row)=>sum+row.units_sold,0),36150);assert.equal(analytics.products.reduce((sum,row)=>sum+row.revenue,0),paid.revenue);
   assert.ok(Math.abs(analytics.products.reduce((sum,row)=>sum+row.profit,0)-12050*43000)<0.01,'products show their margin before fixed costs');

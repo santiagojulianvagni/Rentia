@@ -5,7 +5,7 @@ import { Download, Printer } from 'lucide-react';
 import { incomeStatement, roundStatement, monthRange, previousMonth, recentMonths, lineShare, type StatementLine, type StatementMetrics } from '../../lib/income-statement';
 import { argentinaDay } from '../../lib/local-date';
 import { monthName, percent, printLanguage, statementHtml } from '../../lib/statement-print';
-import { loadDictionary, translateText } from '../../lib/ui-translate';
+import { fileNameIn, sayIn } from '../../lib/download-language';
 import RpSelect from './rp-select';
 import { useMoneyUnit, usePreferences } from '../../app/panel/shared';
 import { AdGapAlert, useAdGaps } from './ad-gap-warning';
@@ -78,18 +78,22 @@ export default function IncomeStatement({money,storeName,loadMonth=getMonth,init
   // En el PDF y el Excel, los impuestos sin confirmar dicen «Sin cargar» en vez de $ 0.
   const exportAmount=(key:string,value:number)=>taxPending&&key==='taxes'?'Sin cargar':value;
 
-  function downloadExcel() {
+  async function downloadExcel() {
     if(!state?.current)return;
-    const rows:Array<Array<string|number>>=[['Concepto','% de facturación',monthLabel(month),monthLabel(previousMonth(month))]];
+    const lang=printLanguage(language),say=await sayIn(lang);
+    const rows:Array<Array<string|number>>=[[say('Concepto'),say('% de facturación'),monthName(month,lang),monthName(previousMonth(month),lang)]];
     // El Excel va siempre en pesos enteros.
     const sheet=rounded(incomeStatement(state.current.metrics),1),before=amounts(state.previous?rounded(incomeStatement(state.previous.metrics),1):[]);
-    for(const line of sheet)rows.push([line.label,taxPending&&line.key==='taxes'?'—':pct(lineShare(line,revenue)),exportAmount(line.key,line.amount),before.has(line.key)?exportAmount(line.key,before.get(line.key)!):'']);
-    rows.push([],['Detalle por canal'],['Canal','Órdenes','Facturación','Costo de productos','Envíos','Comisiones','Impuestos','Margen antes de publicidad']);
-    for(const channel of state.current.channels.filter(row=>row.orders>0))rows.push([channel.label,channel.orders,channel.revenue,channel.productCost??'',channel.shipping??'',channel.commissions??'',channel.taxes??'',channel.profitBeforeAds??'']);
-    if(state.current.metrics.externalRevenue)rows.push([],['Ventas de otros canales sin costos cargados (no incluidas)','',state.current.metrics.externalRevenue]);
+    for(const line of sheet){
+      const shown=(value:number)=>{const amount=exportAmount(line.key,value);return typeof amount==='string'?say(amount):amount;};
+      rows.push([say(line.label),taxPending&&line.key==='taxes'?'—':percent(lineShare(line,revenue),lang),shown(line.amount),before.has(line.key)?shown(before.get(line.key)!):'']);
+    }
+    rows.push([],[say('Detalle por canal')],['Canal','Órdenes','Facturación','Costo de productos','Envíos','Comisiones','Impuestos','Margen antes de publicidad'].map(say));
+    for(const channel of state.current.channels.filter(row=>row.orders>0))rows.push([say(channel.label),channel.orders,channel.revenue,channel.productCost??'',channel.shipping??'',channel.commissions??'',channel.taxes??'',channel.profitBeforeAds??'']);
+    if(state.current.metrics.externalRevenue)rows.push([],[say('Ventas de otros canales sin costos cargados (no incluidas)'),'',state.current.metrics.externalRevenue]);
     const csv='﻿'+rows.map(row=>row.map(cell).join(';')).join('\r\n');
     const url=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'})),link=document.createElement('a');
-    link.href=url;link.download=`rentia-estado-de-resultados-${month}.csv`;document.body.appendChild(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
+    link.href=url;link.download=fileNameIn(`rentia-estado-de-resultados-${month}.csv`,lang);document.body.appendChild(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
   }
 
   // PDF: una página limpia para imprimir o guardar como PDF desde el navegador, en el idioma del panel.
@@ -98,8 +102,8 @@ export default function IncomeStatement({money,storeName,loadMonth=getMonth,init
     // La ventana se abre antes de esperar nada: si no, el navegador la bloquea.
     const view=window.open('','_blank','width=900,height=1000');
     if(!view)return;
-    const lang=printLanguage(language),dictionary=lang==='es'?null:await loadDictionary(lang).catch(()=>null);
-    view.document.write(statementHtml({language:lang,storeName,month,previous:previousMonth(month),until:partial?today:null,lines,previousLines,revenue,taxPending,money,translate:text=>dictionary&&translateText(dictionary,text)||text}));
+    const lang=printLanguage(language),say=await sayIn(lang);
+    view.document.write(statementHtml({language:lang,storeName,month,previous:previousMonth(month),until:partial?today:null,lines,previousLines,revenue,taxPending,money,translate:say}));
     view.document.close();
   }
 

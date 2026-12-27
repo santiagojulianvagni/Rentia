@@ -28,6 +28,8 @@ function advice(plan:FullPlan) {
 }
 const tone=(plan:FullPlan)=>plan.status==='bien'?'p-g':plan.status==='mandar'||plan.status==='sin_deposito'?'p-r':'p-a';
 
+// Nombres de depósito que pone Rentia: son los únicos que se traducen en la planilla.
+const RENTIA_NAMES=new Set(['Full de Mercado Libre','Tu depósito','Depósito','Otros depósitos']);
 export default function StockDepots({rows,links,locations,paceDays}:{rows:ProductAnalyticsRow[];links:StockLink[];locations:StockLocation[];paceDays:number}) {
   const money=useMoney();
   const [target,setTarget]=useState(readTarget);
@@ -42,7 +44,7 @@ export default function StockDepots({rows,links,locations,paceDays}:{rows:Produc
   const unitsIn=(places:Map<string,number>,id:string)=>id===OTHERS?extra.reduce((sum,item)=>sum+(places.get(item.id)||0),0):places.get(id)||0;
   const shown=data.rows.filter(item=>(!onlySend||item.full?.status==='mandar')&&(item.units>0||item.full)&&`${item.row.product_name} ${item.row.sku||''}`.toLowerCase().includes(query.trim().toLowerCase()));
   const save=(value:number)=>{setTarget(value);try{window.localStorage.setItem(TARGET_KEY,String(value));}catch{/* sin guardado */}};
-  const exportRows=()=>downloadCsv('rentia-depositos.csv',['Producto','SKU',...depots.map(depot=>depot.name),'Total',...(data.hasFull?['En Full te dura (días)','Mandar a Full']:[])],shown.map(item=>[item.row.product_name,item.row.sku||'',...depots.map(depot=>unitsIn(item.places,depot.id)),item.units,...(data.hasFull?[item.full?.days==null?'':Math.round(item.full.days),item.full?.send||'']:[])]));
+  const exportRows=()=>downloadCsv('rentia-depositos.csv',say=>[say('Producto'),'SKU',...depots.map(depot=>RENTIA_NAMES.has(depot.name)?say(depot.name):depot.name),say('Total'),...(data.hasFull?['En Full te dura (días)','Mandar a Full'].map(say):[])],()=>shown.map(item=>[item.row.product_name,item.row.sku||'',...depots.map(depot=>unitsIn(item.places,depot.id)),item.units,...(data.hasFull?[item.full?.days==null?'':Math.round(item.full.days),item.full?.send||'']:[])]));
   const about=(id:string)=>id===OWN_PLACE?'Desde acá despachás vos':id===FULL_PLACE?'Lo guarda y lo envía Mercado Libre':id===OTHERS?'Los más chicos, juntos':'Cargado en tu tienda';
 
   if(data.depots.length<2)return <div className="p-card p-reveal p-op-orderEmpty"><PackageCheck aria-hidden="true"/><div><h3>{data.depots.length?'Tenés todo el stock en un solo lugar':'Todavía no hay stock para mostrar'}</h3><p className="p-sub">Si mandás productos a Full de Mercado Libre o cargás otro depósito en Tiendanube, acá vas a ver cuánto hay en cada uno y qué conviene mandar.</p></div></div>;

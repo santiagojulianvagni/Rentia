@@ -27,7 +27,7 @@ export function ProductAnalyticsSection({rows,period,syncing,onSync,adSpend=null
   const exportRows=()=>downloadCsv(
     `rentia-productos-${period.replace(' ','-')}.csv`,
     ['Producto','SKU','Unidades','Órdenes','Facturación','Costo producto','Envíos','Comisiones','Estado comisión','Impuestos','Costos adicionales','Costos totales','Ganancia','Margen'],
-    filtered.map(row=>[row.product_name,row.sku||'',row.units_sold,row.orders,row.revenue,row.product_cost,row.shipping_cost,row.commission_cost,row.commission_pending?'Pendiente':row.commission_estimated?'Estimada':'Exacta',row.tax_cost,row.additional_cost,row.total_costs,row.profit,row.margin.toFixed(2)]),
+    say=>filtered.map(row=>[row.product_name,row.sku||'',row.units_sold,row.orders,row.revenue,row.product_cost,row.shipping_cost,row.commission_cost,say(row.commission_pending?'Pendiente':row.commission_estimated?'Estimada':'Exacta'),row.tax_cost,row.additional_cost,row.total_costs,row.profit,row.margin.toFixed(2)]),
   );
   const barColor=(margin:number)=>margin>25?'var(--green)':margin>0?'var(--amber)':'var(--coral)';
   return <>

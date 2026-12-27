@@ -2,6 +2,7 @@
 
 import { OrderItemCost, MeliOrderReview, RefundAdjustmentEditor } from '../../../components/order-review';
 import { salesChannelLabel, orderReturnNeedsReview, orderCounting } from '../../../lib/sales-channels';
+import { panelLanguage } from '../../../lib/download-language';
 import { FormEvent, useContext, useEffect, useRef, useState } from 'react';
 import { Receipt, RefreshCw, Search, Download, X, TriangleAlert } from 'lucide-react';
 import OrderPagination, { orderPageWindow } from '../../../components/order-pagination';
@@ -103,7 +104,7 @@ export function OrdersSection({orders:recentOrders,days,range,refreshKey,period,
     setPage(next);setExpandedOrder(null);
     if(fromBottom)tableStart.current?.scrollIntoView({block:'start'});
   }
-  const exportOrders=()=>{const params=new URLSearchParams(analyticsQuery(days,range));params.set('q',query);window.location.href=`/api/orders/export?${params}`;};
+  const exportOrders=()=>{const params=new URLSearchParams(analyticsQuery(days,range));params.set('q',query);params.set('lang',panelLanguage());window.location.href=`/api/orders/export?${params}`;};
   const orderKey=(order:OrderRow)=>`${order.provider}:${order.external_order_id}`;
   const openOrder=expandedOrder?visibleOrders.find(order=>orderKey(order)===expandedOrder)||null:null;
   const orderState=(order:OrderRow)=>{

@@ -124,7 +124,7 @@ export function InventorySection({rows,periodDays,syncing,onSync,onLinksChange,o
   const rank:Record<InventoryStatus,number>={sin_stock:0,pedir:0,pronto:1,saludable:2,sobrestock:3,sin_movimiento:4,no_controla:5};
   const shown=planned.filter(row=>matches(row)&&`${row.product_name} ${row.sku||''}`.toLowerCase().includes(query.toLowerCase())).sort((a,b)=>rank[a.plan.status]-rank[b.plan.status]||(a.plan.status==='sin_movimiento'?b.plan.value-a.plan.value:(a.plan.daysToOrder??Infinity)-(b.plan.daysToOrder??Infinity))||a.product_name.localeCompare(b.product_name,'es'));
   const best=selling[0]||null;
-  const exportRows=()=>downloadCsv('rentia-inventario.csv',['Producto','SKU','Stock','Vendidas en 30 días','Vende por día','Te alcanza para (días)','Costo unitario','Plata en stock','Estado','Pedí (unidades)','Cuándo'],shown.map(row=>[row.product_name,row.sku||'',row.stock??'No controla',row.units_sold,row.plan.rate.toFixed(2),row.plan.days===null?'':row.plan.days.toFixed(0),row.plan.cost,Math.round(row.plan.value),INVENTORY_LABELS[row.plan.status],row.plan.orderQty||'',row.plan.rate>0&&row.plan.status!=='sobrestock'?order(row):'']));
+  const exportRows=()=>downloadCsv('rentia-inventario.csv',['Producto','SKU','Stock','Vendidas en 30 días','Vende por día','Te alcanza para (días)','Costo unitario','Plata en stock','Estado','Pedí (unidades)','Cuándo'],say=>shown.map(row=>[row.product_name,row.sku||'',row.stock??say('No controla'),row.units_sold,row.plan.rate.toFixed(2),row.plan.days===null?'':row.plan.days.toFixed(0),row.plan.cost,Math.round(row.plan.value),say(INVENTORY_LABELS[row.plan.status]),row.plan.orderQty||'',row.plan.rate>0&&row.plan.status!=='sobrestock'?say(order(row)):'']));
 
   function action(row:Row) {
     const plan=row.plan;

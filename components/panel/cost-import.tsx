@@ -4,6 +4,7 @@ import { useMemo, useRef, useState } from 'react';
 import { Download, FileSpreadsheet, Upload, X } from 'lucide-react';
 import RpSelect from './rp-select';
 import { columnLabel, type Cell } from '../../lib/sales-import';
+import { fileNameIn, panelLanguage, sayIn } from '../../lib/download-language';
 import { buildCostImport, costTemplate, guessCostMapping, type CostCatalogRow, type CostMapping } from '../../lib/cost-import';
 import { MAX_SPREADSHEET_BYTES, readSpreadsheet } from '../../lib/spreadsheet-file';
 
@@ -32,9 +33,10 @@ export default function CostImport({catalog,money,onApply,onClose}:{catalog:Cost
     if(input.current)input.current.value='';
   }
 
-  function download() {
-    const url=URL.createObjectURL(new Blob([costTemplate(catalog)],{type:'text/csv;charset=utf-8'}));
-    const link=document.createElement('a');link.href=url;link.download='costos-de-mis-productos.csv';
+  async function download() {
+    const lang=panelLanguage(),say=await sayIn(lang);
+    const url=URL.createObjectURL(new Blob([costTemplate(catalog,say)],{type:'text/csv;charset=utf-8'}));
+    const link=document.createElement('a');link.href=url;link.download=fileNameIn('costos-de-mis-productos.csv',lang);
     document.body.appendChild(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
   }
 

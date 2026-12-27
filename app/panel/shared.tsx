@@ -2,6 +2,7 @@
 
 // Panel de Rentia: tipos, preferencias, helpers y componentes chicos que usan varias secciones.
 import type { MeliPostSale } from '../../lib/meli-post-sale';
+import { fileNameIn, panelLanguage, sayIn, type Say } from '../../lib/download-language';
 import type { PanelChannel } from '../../lib/panel-channels';
 import { type ProductAdsData } from '../../components/product-ads';
 import { createContext, useContext, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from 'react';
@@ -202,7 +203,8 @@ export function date(value:string) { return new Intl.DateTimeFormat('es-AR',{day
 export { parseCost } from '../../lib/amount-input';
 export function sourceLabel(source:ProductCostRow['cost_source']|OrderItem['cost_source'],provider?:string) { if(source==='tiendanube'&&provider==='shopify')return 'Shopify'; if(source==='mismo_sku')return 'Mismo SKU en otra tienda'; return source==='orden_manual'?'Manual de esta venta':source==='publicacion'?'Catálogo de esta publicación (variante histórica)':source==='manual'?'Manual':source==='tiendanube'?'Tiendanube':source==='orden'?'Orden':'Sin costo'; }
 export function csvCell(value:string|number) { const raw=String(value??'');const text=typeof value==='string'&&/^[=+@-]/.test(raw)?`'${raw}`:raw; return `"${text.replace(/"/g,'""')}"`; }
-export function downloadCsv(filename:string,headers:string[],rows:Array<Array<string|number>>) { const csv=[headers,...rows].map(row=>row.map(csvCell).join(',')).join('\n');const blob=new Blob([`\uFEFF${csv}`],{type:'text/csv;charset=utf-8'});const url=URL.createObjectURL(blob);const link=document.createElement('a');link.href=url;link.download=filename;document.body.appendChild(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),1000); }
+// Los títulos salen en el idioma del panel; en las filas, `say` traduce solo los textos fijos (nunca nombres de la tienda).
+export async function downloadCsv(filename:string,headers:string[]|((say:Say)=>string[]),build:(say:Say)=>Array<Array<string|number>>) { const lang=panelLanguage(),say=await sayIn(lang);const csv=[typeof headers==='function'?headers(say):headers.map(say),...build(say)].map(row=>row.map(csvCell).join(',')).join('\n');const blob=new Blob([`\uFEFF${csv}`],{type:'text/csv;charset=utf-8'});const url=URL.createObjectURL(blob);const link=document.createElement('a');link.href=url;link.download=fileNameIn(filename,lang,say);document.body.appendChild(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),1000); }
 export function automaticSyncLabel(sync:SyncState) {
   const recovery=sync?.reliability?.events;
   if (recovery?.failed) return `${recovery.failed} evento${recovery.failed===1?'':'s'} esperando reintento automático`;

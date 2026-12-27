@@ -8157,4 +8157,8 @@
 ", y tus cancelaciones a {0} y tus despachos con demora a {1}":", and your cancellations to {0} and your late shipments to {1}",
 ", y tus despachos con demora a {0}":", and your late shipments to {0}",
 ", y tus despachos con demora a {0} y tus reclamos a {1}":", and your late shipments to {0} and your claims to {1}",
-", y tus despachos con demora a {0} y tus cancelaciones a {1}":", and your late shipments to {0} and your cancellations to {1}"}
+", y tus despachos con demora a {0} y tus cancelaciones a {1}":", and your late shipments to {0} and your cancellations to {1}",
+"Código Rentia":"Rentia code",
+"Facturación {0} · Ganancia {1} (provisoria si faltan costos) · Publicidad {2} · Órdenes {3}":"Revenue {0} · Profit {1} (provisional if costs are missing) · Advertising {2} · Orders {3}",
+"Facturación {0} · Ganancia {1} (órdenes completas, ajustes y publicidad conocida) · Publicidad {2} · Órdenes {3}":"Revenue {0} · Profit {1} (complete orders, adjustments and known advertising) · Advertising {2} · Orders {3}",
+"Detalle por canal":"Breakdown by channel"}
