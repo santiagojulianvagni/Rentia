@@ -51,3 +51,21 @@ test('las frases armadas con datos se traducen enteras',()=>{
 test('los nombres que puso cada tienda no se traducen',()=>{
   for(const name of ['Video A','Campaña Verano 2027','Cuenta principal'])for(const lang of ['en','pt'])assert.equal(translateText(dictionary[lang],name),null,`${lang}: ${name}`);
 });
+
+test('los textos sueltos del panel se traducen y los importes no cambian de formato',()=>{
+  const cases=[
+    ['Día 27 de 31','Day 27 of 31','Dia 27 de 31'],
+    ['33 de 33 órdenes','33 of 33 orders','33 de 33 pedidos'],
+    [' · las 2 reembolsadas',' · all 2 refunded',' · as 2 reembolsadas'],
+    ['Venta del 25 may · reembolsada · $ 49.202 · «no le llegó el producto»','Sale on May 25 · refunded · $ 49.202 · «the product did not arrive»','Venda de 25 mai · reembolsada · $ 49.202 · «o produto não chegou»'],
+    ['Más de ARS 100,000','More than ARS 100,000','Mais de ARS 100,000'],
+    ['ARS 79,000 por mes','ARS 79,000 per month','ARS 79,000 por mês'],
+    ['Punto de retiro','Pickup point','Ponto de retirada'],
+    ['Mercado Libre y Facturación externa','Mercado Libre and External revenue',`Mercado Libre e ${raw.pt['Facturación externa']}`],
+  ];
+  for(const [es,en,pt] of cases){assert.equal(translateText(dictionary.en,es),en);assert.equal(translateText(dictionary.pt,es),pt);}
+  // "ARS 79,000" ya está en formato inglés: leído como decimal en español quedaría 79.000.
+  assert.equal(translateText(dictionary.en,' de ARS 79,000'),' of ARS 79,000');
+  assert.equal(translateText(dictionary.en,'1,60x'),'1.60x');
+  for(const name of ['Tienda Sol por mes','Más de mi marca'])assert.equal(translateText(dictionary.en,name),null,name);
+});

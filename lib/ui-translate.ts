@@ -139,6 +139,9 @@ export function buildDictionary(lang:UiLanguage,entries:Record<string,string>):D
 // mismo que una captura perezosa). Los intentos que ya fallaron se recuerdan, así que el trabajo crece
 // con el largo del texto y nunca de forma explosiva, aunque el texto lo escriba un usuario.
 const NOT_WORD_START=/[^A-Za-zÁÉÍÓÚáéíóúÑñ\s]/;
+// En inglés y portugués los importes llevan el código adelante ("ARS 79,000"): valen como número, no como palabra.
+const MONEY_START=/(?:ARS|USD|EUR)\s?-?\d/y;
+const startsLikeNumber=(key:string,at:number)=>{ MONEY_START.lastIndex=at;return NOT_WORD_START.test(key[at])||MONEY_START.test(key); };
 export function matchTemplate(template:Pick<Template,'parts'|'short'>,key:string):string[]|null {
   const {parts,short}=template;
   const first=parts[0],last=parts[parts.length-1],end=key.length-last.length,count=parts.length-1;
@@ -150,7 +153,7 @@ export function matchTemplate(template:Pick<Template,'parts'|'short'>,key:string
     nextSpace=new Int32Array(key.length+1);nextSpace[key.length]=key.length;
     for (let index=key.length-1;index>=0;index--) nextSpace[index]=/\s/.test(key[index])?index:nextSpace[index+1];
   }
-  const fits=(from:number,to:number)=>to>from&&(!nextSpace||NOT_WORD_START.test(key[from])||nextSpace[from]>=to);
+  const fits=(from:number,to:number)=>to>from&&(!nextSpace||startsLikeNumber(key,from)||nextSpace[from]>=to);
   const captures:string[]=new Array(count);
   const failed=new Set<number>();
   const solve=(index:number,from:number):boolean=>{
@@ -162,7 +165,7 @@ export function matchTemplate(template:Pick<Template,'parts'|'short'>,key:string
       failed.add(id);return false;
     }
     const literal=parts[index+1];
-    const limit=nextSpace&&!NOT_WORD_START.test(key[from])?nextSpace[from]:end;
+    const limit=nextSpace&&!startsLikeNumber(key,from)?nextSpace[from]:end;
     for (let at=literal?key.indexOf(literal,from+1):from+1;at!==-1&&at+literal.length<end&&at<=limit;at=literal?key.indexOf(literal,at+1):at+1) {
       if (fits(from,at)&&solve(index+1,at+literal.length)) { captures[index]=key.slice(from,at);return true; }
     }
@@ -197,7 +200,12 @@ export function translateText(dictionary:Dictionary,text:string,depth=0,split=tr
     if (!key.includes(template.needle)) continue;
     const match=matchTemplate(template,key);
     if (!match) continue;
-    const out=template.out.replace(/\{@(\d+)\}/g,(_,n)=>translateFragment(dictionary,match[Number(n)]||'',depth));
+    const out=template.out.replace(/\{@(\d+)\}/g,(_,n,at)=>{
+      const value=match[Number(n)]||'';
+      // "de ARS 79,000" ya viene en formato inglés: si se tratara como 79,000 en español quedaría 79.000.
+      if (/(?:ARS|USD|EUR)\s?$/.test(template.out.slice(0,at))&&/^\d{1,3}(?:,\d{3})+$/.test(value)) return value;
+      return translateFragment(dictionary,value,depth);
+    });
     return lead+out+trail;
   }
   const dated=translateDates(key,lang);
