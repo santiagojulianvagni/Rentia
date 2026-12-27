@@ -11,7 +11,12 @@ const securityHeaders=[
   {key:'Permissions-Policy',value:'camera=(), microphone=(), geolocation=(), payment=()'},
 ];
 
+// Versión publicada: queda escrita en el código al compilar, para que el panel sepa si la pestaña abierta
+// es vieja (lib/app-update). En la computadora queda vacía y no hace nada.
+const build=(process.env.VERCEL_GIT_COMMIT_SHA||process.env.VERCEL_DEPLOYMENT_ID||'').slice(0,40);
+
 const nextConfig: NextConfig = {
+  env: {RENTIA_BUILD:build},
   async headers() {
     return [{source:'/:path*',headers:securityHeaders}];
   },

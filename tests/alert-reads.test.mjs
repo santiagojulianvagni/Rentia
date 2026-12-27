@@ -24,3 +24,12 @@ test('each person marks alerts as seen or hidden on their own',async()=>{
   assert.deepEqual(reads,{'stock:3 SKU':'dismissed','costs:2 SKU sin costo':'seen'});
   assert.deepEqual(await database.getAlertReads('s','admin'),{},'another teammate still sees them as new');
 });
+
+test('a new mark replaces the previous one of the same thing, and only that one',async()=>{
+  const {pg,driver}=await createTestDatabase();setDatabase(driver);
+  await pg.query("INSERT INTO accounts (user_id,email,owner_name,store_name,trial_started_at,created_at,updated_at) VALUES ('s','s@example.invalid','Owner','Store','2026-08-01','2026-08-01','2026-08-01')");
+  await database.saveAlertReads('s','owner',['margin-low|=5.2','campaigns|a_1=1000','campaigns|a%1=500'],'dismissed');
+  await database.saveAlertReads('s','admin',['margin-low|=5.2'],'seen');
+  assert.deepEqual(await database.saveAlertReads('s','owner',['margin-low|=9','campaigns|a_1=2000'],'seen'),{'margin-low|=9':'seen','campaigns|a_1=2000':'seen','campaigns|a%1=500':'dismissed'});
+  assert.deepEqual(await database.getAlertReads('s','admin'),{'margin-low|=5.2':'seen'});
+});

@@ -1,5 +1,6 @@
 import type { StockPlace } from '../lib/stock-places';
 import { defaultAlertSettings, type AlertSettings } from '../lib/alerts';
+import { markPrefix } from '../lib/alert-marks';
 import { database, type Statement } from './client';
 import {SKU_COST_LOOKUP,ITEM_COST_JOINS,ITEM_UNIT_COST_SQL,ITEM_COST_SOURCE_SQL,ORDER_ANALYTICS_BATCH_SQL,ORDER_COUNT_SQL,ORDER_PAGE_SQL,PAID_TOTAL_SQL,PRODUCT_SALES_BATCH_SQL} from '../lib/commerce-queries';
 import type {AnalyticsOrder} from '../lib/order-calculations';
@@ -1238,8 +1239,8 @@ export async function saveAlertSettings(userId:string,settings:AlertSettings) {
   return getAlertSettings(userId);
 }
 
-// Alertas vistas u ocultadas por persona. Se guardan 60 días: si la situación cambia, la
-// alerta tiene otra clave y vuelve a aparecer como nueva.
+// Alertas vistas u ocultadas por persona, con qué tan grave estaba cada una al marcarla (ver
+// lib/alert-marks). Se guardan 60 días.
 export async function getAlertReads(userId:string,viewerId:string) {
   const rows=await database().prepare('SELECT alert_key,state FROM alert_reads WHERE user_id=? AND viewer_id=?').bind(userId,viewerId).all<{alert_key:string;state:'seen'|'dismissed'}>();
   return Object.fromEntries(rows.results.map(row=>[row.alert_key,row.state])) as Record<string,'seen'|'dismissed'>;
@@ -1249,8 +1250,10 @@ export async function getAlertReads(userId:string,viewerId:string) {
 export const ALERT_READS_PER_VIEWER=300;
 export async function saveAlertReads(userId:string,viewerId:string,keys:string[],state:'seen'|'dismissed') {
   const now=new Date().toISOString(),cutoff=new Date(Date.now()-60*24*60*60*1000).toISOString();
-  // Una alerta ocultada no vuelve a "vista" si después se marcan todas como vistas.
+  // Una alerta ocultada no vuelve a "vista" si después se marcan todas como vistas. De cada cosa queda una
+  // sola marca: la nueva reemplaza a la que tenía otro nivel.
   const statements=[database().prepare('DELETE FROM alert_reads WHERE user_id=? AND viewer_id=? AND updated_at<?').bind(userId,viewerId,cutoff),
+    ...keys.flatMap(key=>{const own=markPrefix(key);return own?[database().prepare('DELETE FROM alert_reads WHERE user_id=? AND viewer_id=? AND starts_with(alert_key,?) AND alert_key<>?').bind(userId,viewerId,own,key)]:[];}),
     ...keys.map(key=>database().prepare(`INSERT INTO alert_reads (user_id,viewer_id,alert_key,state,updated_at) VALUES (?,?,?,?,?) ON CONFLICT(user_id,viewer_id,alert_key) DO UPDATE SET state=CASE WHEN alert_reads.state='dismissed' THEN 'dismissed' ELSE excluded.state END,updated_at=excluded.updated_at`).bind(userId,viewerId,key,state,now)),
     database().prepare('DELETE FROM alert_reads WHERE user_id=? AND viewer_id=? AND alert_key IN (SELECT alert_key FROM alert_reads WHERE user_id=? AND viewer_id=? ORDER BY updated_at DESC,alert_key OFFSET ?)').bind(userId,viewerId,userId,viewerId,ALERT_READS_PER_VIEWER)];
   await database().batch(statements);

@@ -3,16 +3,19 @@
 import { salesChannelLabel } from '../../../lib/sales-channels';
 import { dashboardSections, STORE_CHANNEL_LABELS, type PanelChannel } from '../../../lib/panel-channels';
 import { useContext, useEffect, useRef, useState } from 'react';
-import { Share2, Trophy, ArrowRight, GripVertical, Info, Plus, SlidersHorizontal, X } from 'lucide-react';
+import { Share2, Trophy, ArrowRight, ChevronDown, GripVertical, Info, MoreHorizontal, Plus, SlidersHorizontal, X } from 'lucide-react';
 import RpChart from '../../../components/panel/rp-chart';
 import HeroChart from './hero-chart';
 import '../area-comparaciones.css';
 import { MascotGreeting, RecordCelebration } from '../../../components/panel/mascot';
+import WatchList from '../../../components/panel/watch-list';
+import type { WatchedAlert } from '../../../components/panel/alerts-bell';
+import type { AlertMark } from '../../../lib/alert-marks';
 import RentiAlerts from '../../../components/panel/renti-alerts';
 import MonthGoal from '../../../components/panel/month-goal';
 import { BreakEvenStrip } from '../../../components/panel/ad-breakeven';
 import { TaxDashboardNotice } from '../../../components/panel/tax-notice';
-import { MeliDispatchBanner, MeliReputationDot, type useMeliOps } from '../../../components/panel/meli-dispatch';
+import { MeliReputationDot, type useMeliOps } from '../../../components/panel/meli-dispatch';
 import type { ProductCostRow } from '../../../components/product-costs';
 import type { ShareContent } from '../../../components/panel/share-card';
 import { type AlertSettings, type BusinessAlert } from '../../../lib/alerts';
@@ -87,7 +90,7 @@ function adPlatformValues(platform:'google'|'tiktok',source:DashboardMetrics|und
     :{Spend:finite(source.tiktokAdSpend),Revenue:finite(source.tiktokReportedRevenue),Roas:finite(source.tiktokRoas),Cpa:finite(source.tiktokCpa),currency:source.tiktokCurrency||'ARS',comparable:Boolean(source.tiktokAdsComparable)};
 }
 
-export function DashboardOverview({connected,dashboard,previousDashboard,days,storeName,periodLabel,layout,savingLayout,onNavigate,onEdit,onLayoutReorder,onPeriodChange,monthGoal,meliOps}:{connected?:Set<PanelChannel>|null;meliOps?:ReturnType<typeof useMeliOps>;dashboard:Dashboard|null;previousDashboard:Dashboard|null;syncing:boolean;days:number;storeName:string;periodLabel:string;layout:DashboardLayoutConfig;savingLayout:boolean;onNavigate:(section:string)=>void;onEdit:()=>void;onLayoutReorder:(layout:DashboardLayoutConfig)=>void;onChartChange:(chart:DashboardLayoutConfig['chart'])=>void;onPeriodChange?:(days:number)=>void;monthGoal?:{result:{breakEven:number|null;elapsed:number;totalDays:number;projectedRevenue:number;month:string}|null;revenue:number}}) {
+export function DashboardOverview({connected,dashboard,previousDashboard,days,storeName,periodLabel,layout,savingLayout,onNavigate,onEdit,onLayoutReorder,onPeriodChange,monthGoal,meliOps,periodName,watch,notices}:{periodName?:string;watch?:{items:WatchedAlert[];ready:boolean;onMark:(alerts:BusinessAlert[],state:AlertMark)=>void};notices?:React.ReactNode;connected?:Set<PanelChannel>|null;meliOps?:ReturnType<typeof useMeliOps>;dashboard:Dashboard|null;previousDashboard:Dashboard|null;syncing:boolean;days:number;storeName:string;periodLabel:string;layout:DashboardLayoutConfig;savingLayout:boolean;onNavigate:(section:string)=>void;onEdit:()=>void;onLayoutReorder:(layout:DashboardLayoutConfig)=>void;onChartChange:(chart:DashboardLayoutConfig['chart'])=>void;onPeriodChange?:(days:number)=>void;monthGoal?:{result:{breakEven:number|null;elapsed:number;totalDays:number;projectedRevenue:number;month:string}|null;revenue:number}}) {
   const canManage=useContext(AccessContext);
   const money=useMoney();
   const moneyUnit=useMoneyUnit();
@@ -242,24 +245,30 @@ export function DashboardOverview({connected,dashboard,previousDashboard,days,st
   const roundedCosts=metrics?roundAccount(metrics.revenue,stack.map(row=>row.value),metrics.profit,moneyUnit()).costs:[];
   let used=0;
   let cardOrder=0;
+  const extras=<><RentiAlerts language={language} onNavigate={onNavigate}/>{metrics&&<BreakEvenStrip metrics={metrics} money={value=>money(value)} onOpen={()=>onNavigate('publicidad')}/>}</>;
   return <>
-    <div className="p-head"><div><div className="p-eyebrow">{greeting.date||t('MÉTRICAS PRINCIPALES')}</div><h1>{greeting.text}, <em>{storeName}</em></h1><MascotGreeting lang={language} money={money} refreshKey={dashboard?.orders?.[0]?.external_order_id}/><p>{metrics?<>{periodLabel}: <b>{metrics.totalOrders} {metrics.totalOrders===1?'orden':'órdenes'}</b> y <b className={metrics.profit<0?'p-neg':dashboard?.quality?.dimensions?.products?.missing?undefined:'p-pos'}>{money(metrics.profit)}</b> de ganancia conocida. </>:null}{t('La ganancia es provisoria cuando faltan costos. Las ventas de otros canales sin costo cargado se muestran aparte.')}</p></div><div className="p-actions"><button type="button" className="p-btn" onClick={shareStats} disabled={!metrics}><Share2 className="p-i" aria-hidden="true"/>Compartir</button>{canManage&&<><button type="button" className={`p-btn ${arranging?'p-primary':''}`} onClick={()=>setArranging(value=>!value)}><SlidersHorizontal className="p-i" aria-hidden="true"/>{arranging?'Finalizar':'Personalizar'}</button><button type="button" className="p-btn" onClick={()=>onNavigate('facturacion')}><Plus className="p-i" aria-hidden="true"/>{t('Ventas de otros canales')}</button></>}</div></div>
-    <RecordCelebration lang={language} money={money} onShare={setShare}/>
-    {meliOps&&<MeliDispatchBanner ops={meliOps} onNavigate={onNavigate}/>}
-    <RentiAlerts language={language} onNavigate={onNavigate}/>
-    {monthGoal&&<MonthGoal result={monthGoal.result} revenue={monthGoal.revenue} money={money} canManage={canManage} onNavigate={onNavigate}/>}
-    {metrics&&<BreakEvenStrip metrics={metrics} money={value=>money(value)} onOpen={()=>onNavigate('publicidad')}/>}
+    <div className="p-dashHead"><div><div className="p-eyebrow">{greeting.date||t('MÉTRICAS PRINCIPALES')}</div><h1>{greeting.text}, <em>{storeName}</em></h1></div><DashboardMenu items={[
+      {label:'Compartir',icon:<Share2 className="p-i" aria-hidden="true"/>,disabled:!metrics,run:shareStats},
+      ...(canManage?[{label:arranging?'Terminar de personalizar':'Personalizar',icon:<SlidersHorizontal className="p-i" aria-hidden="true"/>,run:()=>setArranging(value=>!value)},{label:'Ventas de otros canales',icon:<Plus className="p-i" aria-hidden="true"/>,run:()=>onNavigate('facturacion')}]:[]),
+    ]}/></div>
      {share&&<ShareDialog content={share} storeName={storeName} onClose={()=>setShare(null)}/>}
-    {arranging&&<div className="p-arrangeBar p-reveal"><span><GripVertical className="p-i" aria-hidden="true"/><b>Ordená las tarjetas</b><small>Arrastrá una caja a la posición o sección que quieras.</small></span><span><em>{savingLayout?'Guardando…':'Los cambios se guardan automáticamente'}</em><button type="button" className="p-btn p-small" onClick={onEdit}>Editar secciones y métricas</button></span></div>}
-    <div className="p-grid p-g3" style={{margin:'0 0 16px'}}>
-      <HeroChart dashboard={dashboard} previousDashboard={previousDashboard} days={days} periodLabel={periodLabel} onPeriodChange={onPeriodChange} onLoadCosts={()=>onNavigate('costos')}/>
+    {arranging&&<div className="p-arrangeBar p-reveal"><span><GripVertical className="p-i" aria-hidden="true"/><b>Ordená las tarjetas</b><small>Arrastrá una caja a la posición o sección que quieras.</small></span><span><em>{savingLayout?'Guardando…':'Los cambios se guardan automáticamente'}</em><button type="button" className="p-btn p-small p-primary" onClick={()=>setArranging(false)}>Finalizar</button><button type="button" className="p-btn p-small" onClick={onEdit}>Editar secciones y métricas</button></span></div>}
+    {/* Primero la ganancia. Debajo, una línea con todo lo que hay para mirar, la meta y las ventas de hoy. */}
+    <div className="p-dashTop">
+      <HeroChart dashboard={dashboard} previousDashboard={previousDashboard} days={days} periodLabel={periodName||periodLabel} onPeriodChange={onPeriodChange} onLoadCosts={()=>onNavigate('costos')}/>
+      {watch&&<WatchList {...watch} onNavigate={onNavigate}>{extras}</WatchList>}
+      {monthGoal&&<MonthGoal result={monthGoal.result} revenue={monthGoal.revenue} money={money} canManage={canManage} onNavigate={onNavigate}/>}
       <TodayLive dashboard={dashboard} onNavigate={onNavigate}/>
     </div>
+    {!watch&&extras}
+    <MascotGreeting lang={language} money={money} refreshKey={dashboard?.orders?.[0]?.external_order_id}/>
+    <RecordCelebration lang={language} money={money} onShare={setShare}/>
+    {notices}
     {metrics&&<TaxDashboardNotice setup={dashboard?.taxSetup} profit={metrics.profit} periodText={days===1?'de hoy':`de ${days} días`} money={money}/>}
     {dashboardSections(layout.sections,connected??null,channel=>Number(channelFor(dashboard,channel)?.orders||0)>0).map(section=>{const channel=section.channel||'custom';const logo=logoFor(channel);return <section className={`p-mSection ch-${channel} ${dropTarget?.sectionId===section.id&&dropTarget.index===section.metrics.length?'p-dropSection':''}`} key={section.id}
       onDragOver={event=>{if(!arranging||!draggedCard)return;event.preventDefault();setDropTarget({sectionId:section.id,index:section.metrics.length});}}
       onDrop={event=>{if(!arranging)return;event.preventDefault();moveDashboardCard(section.id,section.metrics.length);setDraggedCard(null);setDropTarget(null);}}>
-      <div className="p-mHead"><div><span className="p-chIcon">{logo?<img src={logo} alt=""/>:'◇'}</span><span><h3>{section.title}{channel==='mercadolibre'&&meliOps?<MeliReputationDot ops={meliOps}/>:null}</h3><small>{sectionDetail(section)}</small></span></div><span className="p-sub">{section.metrics.length} métricas</span></div>
+      <div className="p-mHead"><div><span className="p-chIcon">{logo?<img src={logo} alt=""/>:'◇'}</span><span><h3>{section.title}{channel==='mercadolibre'&&meliOps?<MeliReputationDot ops={meliOps} onOpen={()=>onNavigate('despachos')}/>:null}</h3><small>{sectionDetail(section)}</small></span></div><span className="p-sub">{section.metrics.length} métricas</span></div>
       {(channel==='mercadolibre'||channel==='tiendanube'||channel==='shopify')&&channelFor(dashboard,channel)?.orders===0&&!arranging?<div className="p-empty" style={{padding:'14px 0'}}>{t(`No hubo ventas de ${STORE_CHANNEL_LABELS[channel]} en este período.`)}</div>:<div className={`p-grid p-g4 p-mGrid p-n${Math.min(section.metrics.length,9)}`}>{section.metrics.map((metricKey,index)=>metricCard(metricKey,section.id,index,channel,cardOrder++))}{!section.metrics.length&&<div className="p-empty" style={{gridColumn:'1/-1'}}>Arrastrá o agregá métricas a esta sección.</div>}</div>}
     </section>;})}
     <div className="p-grid p-g2" style={{marginBottom:16}}>
@@ -290,6 +299,23 @@ export function DashboardOverview({connected,dashboard,previousDashboard,days,st
 // "Hoy · En vivo": lo que entró hoy (hora local), con su ganancia, la curva del día, el reparto
 // por canal y las últimas ventas. Se actualiza solo: el panel revisa cambios cada 30 segundos.
 const CHANNEL_COLORS:Record<string,string>={tiendanube:'#4f8cff',mercadolibre:'#ffd23f'};
+// Los tres puntos del Dashboard: lo que se usa cada tanto no ocupa lugar arriba de los números.
+function DashboardMenu({items}:{items:Array<{label:string;icon:React.ReactNode;disabled?:boolean;run:()=>void}>}) {
+  const [open,setOpen]=useState(false);
+  const box=useRef<HTMLDivElement>(null);
+  useEffect(()=>{
+    if(!open)return;
+    const outside=(event:PointerEvent)=>{if(!(event.target instanceof Node&&box.current?.contains(event.target)))setOpen(false);};
+    const escape=(event:KeyboardEvent)=>{if(event.key==='Escape'){setOpen(false);box.current?.querySelector('button')?.focus();}};
+    document.addEventListener('pointerdown',outside);document.addEventListener('keydown',escape);
+    return ()=>{document.removeEventListener('pointerdown',outside);document.removeEventListener('keydown',escape);};
+  },[open]);
+  return <div className="p-ctrl p-dashMenu" ref={box}>
+    <button type="button" className="p-iconBtn" aria-label="Más opciones" title="Más opciones" aria-expanded={open} onClick={()=>setOpen(value=>!value)}><MoreHorizontal className="p-i" aria-hidden="true"/></button>
+    <div className={`p-menu ${open?'p-open':''}`}>{items.map(item=><button type="button" key={item.label} disabled={item.disabled} onClick={()=>{setOpen(false);item.run();}}>{item.icon}<span>{item.label}</span></button>)}</div>
+  </div>;
+}
+
 function TodayLive({dashboard,onNavigate}:{dashboard:Dashboard|null;onNavigate:(section:string)=>void}) {
   const money=useMoney();
   const [now,setNow]=useState<Date|null>(null);
@@ -299,6 +325,8 @@ function TodayLive({dashboard,onNavigate}:{dashboard:Dashboard|null;onNavigate:(
   const today=now?valid.filter(order=>localDay(new Date(order.source_created_at))===localDay(now)):[];
   const revenue=today.reduce((sum,order)=>sum+Number(order.total||0),0);
   const profit=today.reduce((sum,order)=>sum+Number(order.profit||0),0);
+  // En el celular va en una línea y se abre al tocarla.
+  const [open,setOpen]=useState(false);
   const hours=now?now.getHours()+1:24;
   const perHour=Array.from({length:hours},(_,hour)=>today.filter(order=>new Date(order.source_created_at).getHours()===hour).reduce((sum,order)=>sum+Number(order.total||0),0));
   let running=0;const cumulative=perHour.map(value=>(running+=value));
@@ -309,7 +337,8 @@ function TodayLive({dashboard,onNavigate}:{dashboard:Dashboard|null;onNavigate:(
   const mix=[...byChannel.entries()].sort((a,b)=>b[1]-a[1]).map(([provider,value])=>({provider,label:salesChannelLabel(provider),share:revenue?Math.round(value/revenue*100):0,color:CHANNEL_COLORS[provider]||'#8b6cff'}));
   const latest=(today.length?today:valid).slice().sort((a,b)=>b.source_created_at.localeCompare(a.source_created_at)).slice(0,4);
   const ago=(iso:string)=>{if(!now)return '';const minutes=Math.max(0,Math.round((now.getTime()-new Date(iso).getTime())/60000));return minutes<60?`hace ${minutes} min`:minutes<1440?`hace ${Math.round(minutes/60)} h`:new Intl.DateTimeFormat('es-AR',{day:'numeric',month:'short'}).format(new Date(iso));};
-  return <div className="p-card p-reveal p-todayLive" style={{'--i':1} as React.CSSProperties}>
+  return <div className={`p-card p-reveal p-todayLive ${open?'is-open':''}`} style={{'--i':1} as React.CSSProperties}>
+    <button type="button" className="p-todayToggle" aria-expanded={open} onClick={()=>setOpen(value=>!value)}><span className="p-pulse" aria-hidden="true"/><b>Hoy en vivo</b><span className="p-todayShort"><b className="p-mono">{money(revenue)}</b><small>{`${today.length} ${today.length===1?'orden':'órdenes'}`}</small></span><ChevronDown className="p-i" aria-hidden="true"/></button>
     <div className="p-cardHead"><div><h3 style={{margin:0}}>Hoy</h3><span className="p-sub">Se actualiza con cada venta</span></div><span className="p-liveChip tone-healthy" role="status"><span className="p-pulse"/>En vivo</span></div>
     <div className="p-todayTop"><div><b className="p-mono p-todayValue">{money(revenue)}</b><span className="p-sub">facturados · ganancia <b className={profit<0?'p-neg':'p-pos'}>{money(profit)}</b> · {today.length} {today.length===1?'orden':'órdenes'}</span></div>
       <svg width="96" height="38" viewBox="0 0 96 38" aria-hidden="true"><defs><linearGradient id="p-todayGrad" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#21d4c2" stopOpacity=".45"/><stop offset="1" stopColor="#21d4c2" stopOpacity="0"/></linearGradient></defs><path d={`${spark} L96 38 L0 38 Z`} fill="url(#p-todayGrad)"/><path d={spark} fill="none" stroke="#3ee6d4" strokeWidth="2" strokeLinejoin="round"/></svg></div>
@@ -320,7 +349,7 @@ function TodayLive({dashboard,onNavigate}:{dashboard:Dashboard|null;onNavigate:(
   </div>;
 }
 
-export function DecisionCenter({dashboard,previous,products,costs,alerts,campaigns,alertSettings,canManage,onAlertSettings,onNavigate,query='days=30',days=30}:{query?:string;days?:number;dashboard:Dashboard|null;previous?:{totalOrders:number;totalRevenue:number}|null;products:ProductAnalyticsRow[];costs:ProductCostRow[];alerts:BusinessAlert[];campaigns:CampaignProfitRow[];alertSettings:AlertSettings;canManage:boolean;onAlertSettings:(settings:AlertSettings)=>void;onNavigate:(section:string)=>void}) {
+export function DecisionCenter({dashboard,alertsPrevious,products,costs,alerts,campaigns,alertSettings,canManage,onAlertSettings,onNavigate,query='days=30',days=30}:{query?:string;days?:number;dashboard:Dashboard|null;alertsPrevious?:{totalOrders:number;totalRevenue:number}|null;products:ProductAnalyticsRow[];costs:ProductCostRow[];alerts:BusinessAlert[];campaigns:CampaignProfitRow[];alertSettings:AlertSettings;canManage:boolean;onAlertSettings:(settings:AlertSettings)=>void;onNavigate:(section:string)=>void}) {
   const money=useMoney();
   const metrics=dashboard?.metrics;
   const losingProducts=products.filter(row=>row.units_sold>0&&row.profit<0).sort((a,b)=>a.profit-b.profit);
@@ -348,11 +377,11 @@ export function DecisionCenter({dashboard,previous,products,costs,alerts,campaig
   const tones={danger:['ALTA PRIORIDAD','r'],warning:['REVISAR','a'],info:['OPORTUNIDAD','b'],success:['TODO EN ORDEN','g']} as const;
   const pending=decisions.filter(item=>item.kind!=='success').length;
   // Sin base en el período anterior no se avisan caídas de margen ni de ventas: una línea explica por qué.
-  const noBase=Boolean(metrics)&&comparisonBase(previous)==='no';
+  const noBase=Boolean(metrics)&&comparisonBase(alertsPrevious)==='no';
   return <>
-    <div className="p-head"><div><div className="p-eyebrow">CENTRO DE DECISIONES</div><h1>Qué necesita <em>tu atención hoy</em></h1><p>Rentia cruza ventas, costos, inventario y publicidad para convertir los números en acciones. Todas las conclusiones usan datos reales del período seleccionado.</p></div><div className="p-actions"><div className={`p-scorePill ${pending?'':'p-ok'}`}><b>{pending}</b><span>{pending===1?'acción detectada':'acciones detectadas'}</span></div></div></div>
+    <div className="p-head"><div><div className="p-eyebrow">CENTRO DE DECISIONES</div><h1>Qué necesita <em>tu atención hoy</em></h1><p>Rentia cruza ventas, costos, inventario y publicidad para convertir los números en acciones. Las alertas miran siempre tus últimos 30 días.</p></div><div className="p-actions"><div className={`p-scorePill ${pending?'':'p-ok'}`}><b>{pending}</b><span>{pending===1?'acción detectada':'acciones detectadas'}</span></div></div></div>
     <div className="p-grid p-g4" style={{marginBottom:16}}>{([['ROAS de equilibrio estimado',breakEvenRoas?`${breakEvenRoas.toFixed(2).replace('.',',')}x`:'—','Facturación / margen antes de publicidad'],['Campañas activas que pierden',campaigns.length?String(losingCampaigns.length):'—','Ganancia estimada negativa'],['Productos con pérdida',String(losingProducts.length),'Con ventas en el período'],['Alertas de stock',String(lowStock.length),`Hasta ${alertSettings.stockDays} días de inventario`]] as const).map(([label,value,detail],index)=><div className="p-card p-kpi p-reveal" style={{'--i':index} as React.CSSProperties} key={label}><small>{label}</small><b className="p-mono">{value}</b><span className="p-sub" style={{fontSize:11.5}}>{detail}</span></div>)}</div>
-    <div className="p-grid p-g2" style={{marginBottom:16}}>{decisions.map((item,index)=>{const [label,tone]=tones[item.kind];return <div className="p-action p-reveal" style={{'--i':index+4} as React.CSSProperties} key={`${item.title}-${index}`}><span className={`p-aic p-tone-${tone}`}>{item.icon}</span><div style={{flex:1}}><span className={`p-chip p-${tone}`} style={{marginBottom:8}}>{label}</span><b>{item.title}</b><p>{item.detail}</p><button type="button" className="p-btn p-small" onClick={()=>onNavigate(item.section)}>{item.action} <ArrowRight className="p-i" aria-hidden="true"/></button></div></div>;})}{noBase&&<div className="p-note p-cmp-actionNote p-reveal"><Info aria-hidden="true"/><span>{alertsNoBaseNote(previous)}</span></div>}</div>
+    <div className="p-grid p-g2" style={{marginBottom:16}}>{decisions.map((item,index)=>{const [label,tone]=tones[item.kind];return <div className="p-action p-reveal" style={{'--i':index+4} as React.CSSProperties} key={`${item.title}-${index}`}><span className={`p-aic p-tone-${tone}`}>{item.icon}</span><div style={{flex:1}}><span className={`p-chip p-${tone}`} style={{marginBottom:8}}>{label}</span><b>{item.title}</b><p>{item.detail}</p><button type="button" className="p-btn p-small" onClick={()=>onNavigate(item.section)}>{item.action} <ArrowRight className="p-i" aria-hidden="true"/></button></div></div>;})}{noBase&&<div className="p-note p-cmp-actionNote p-reveal"><Info aria-hidden="true"/><span>{alertsNoBaseNote(alertsPrevious)}</span></div>}</div>
     {winnerCount>0&&<div className="p-card p-reveal" style={{marginBottom:16}}><div className="p-cardHead"><div><span className="p-eyebrowS">LO QUE ESTÁ FUNCIONANDO</span><h3>Ganadores del período</h3>{winnerAds.length>0&&<span className="p-sub">Ninguna campaña entera dio ganancia en el período, así que te mostramos los anuncios que mejor anduvieron.</span>}</div><Trophy className="p-i" aria-hidden="true" style={{flex:'none'}}/></div><div className={`p-grid ${winnerCount>=3?'p-g3':winnerCount===2?'p-g2':''}`}>{winnerAds.map(ad=><div className="p-win" key={ad.adId}><small>Anuncio que más dejó</small><b title={ad.name}>{ad.name}</b><span className="p-sub">Dejó <b className="p-pos">{money(ad.profit||0,creatives?.currency||'ARS')}</b> de ganancia estimada después de publicidad</span></div>)}{topProduct&&<div className="p-win"><small>Producto más rentable</small><b>{topProduct.product_name}</b><span className="p-sub">{money(topProduct.profit)} de ganancia antes de publicidad · {topProduct.margin.toFixed(1).replace('.',',')}% de margen</span></div>}{bestCampaign&&<div className="p-win"><small>Campaña que más ganancia deja</small><b>{bestCampaign.name}</b><span className="p-sub">{money(bestCampaign.profit||0)} estimados · ROAS {bestCampaign.roas.toFixed(2).replace('.',',')}x frente a un equilibrio de {(bestCampaign.breakEvenRoas||0).toFixed(2).replace('.',',')}x</span></div>}</div></div>}
     <AlertSettingsCard key={JSON.stringify(alertSettings)} settings={alertSettings} canManage={canManage} onSaved={onAlertSettings}/>
     <div className="p-note p-reveal" style={{marginTop:16}}><b>Sobre las campañas:</b> la ganancia por campaña es una estimación con las ventas que atribuye cada plataforma y tu margen real. La ves en detalle en <button type="button" className="p-linkBtn" onClick={()=>onNavigate('publicidad')}>Publicidad → Ganancia por campaña</button>.</div>

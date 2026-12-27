@@ -24,6 +24,7 @@ import type { PanelChannel } from '../../lib/panel-channels';
 import { brandBreakEven, campaignMargins, campaignProfits, productBreakEvens } from '../../lib/campaign-profit';
 import { campaignAverages, campaignDailyBudget, campaignIsActive, dailySeries, overBudgetStreak, spendPacing } from '../../lib/ad-pacing';
 import { formatDisplayRange } from '../../lib/display-dates';
+import { buildAlerts, defaultAlertSettings, urgentAlerts } from '../../lib/alerts';
 import { loadDictionary, translateDocument } from '../../lib/ui-translate';
 import { buildPanelDemo, demoIncomeMonth, lastClosedMonth, DEMO_STORE_NAME } from '../../lib/panel-demo-data';
 import { LANG_LOCALE, type Lang } from '../../lib/landing-i18n';
@@ -99,6 +100,9 @@ function DemoPanel({lang}:{lang:Lang}) {
   const brand=brandBreakEven(metaMargins.overall,metrics.revenue,metrics.totalAdSpend||0);
   const productRoas=productBreakEvens(demo.products);
   const campaignRows=campaignProfits({meta:metaAds.campaigns,mercadolibre:demo.meliCampaigns,tiktok:demo.dashboard.tiktokAds?.campaigns||[],google:demo.dashboard.googleAds?.campaigns||[],metaMargin:metaMargins.meta,meliMargin:metaMargins.mercadolibre});
+  // Las mismas "cosas para mirar" que arma el panel, con los datos de ejemplo.
+  const alertMetrics=(value:typeof metrics)=>({revenue:value.totalRevenue,profit:value.profit,margin:value.margin,orders:value.totalOrders});
+  const watched=urgentAlerts(buildAlerts({metrics:alertMetrics(metrics),previous:alertMetrics(demo.previousDashboard.metrics),quality:demo.dashboard.quality,adsConnected:true,products:demo.products,missingCosts:0,campaigns:campaignRows,settings:defaultAlertSettings,money})).map(alert=>({alert,state:'new' as const}));
   const navGroups:Array<[string,NavItem[],boolean]>=[['RESUMEN',overviewSections,false],['OPERACIÓN',operationSections,false],['CONFIGURACIÓN',configurationSections,true]];
   const activeLabel=DEMO_SECTIONS.find(item=>item.id===active)?.label||'Dashboard';
   const quality=demo.dashboard.quality;
@@ -139,7 +143,7 @@ function DemoPanel({lang}:{lang:Lang}) {
         </header>
         <main className="p-content appPage">
           <fieldset className="managementFields">
-            {active==='resumen'?<DashboardOverview connected={CONNECTED} dashboard={demo.dashboard} previousDashboard={demo.previousDashboard} syncing={false} days={30} storeName={store} periodLabel={periodLabel} layout={layout} savingLayout={false} onNavigate={open} onEdit={()=>showToast(ONLY_DEMO)} onLayoutReorder={setLayout} onChartChange={noop} onPeriodChange={()=>showToast('En la demo se ven los últimos 30 días.')}/>
+            {active==='resumen'?<DashboardOverview periodName="Últimos 30 días" watch={{items:watched,ready:true,onMark:noop}} connected={CONNECTED} dashboard={demo.dashboard} previousDashboard={demo.previousDashboard} syncing={false} days={30} storeName={store} periodLabel={periodLabel} layout={layout} savingLayout={false} onNavigate={open} onEdit={()=>showToast(ONLY_DEMO)} onLayoutReorder={setLayout} onChartChange={noop} onPeriodChange={()=>showToast('En la demo se ven los últimos 30 días.')}/>
             :active==='productos'?<ProductAnalyticsSection rows={demo.products} period={periodLabel} syncing={false} onSync={noop}/>
             :active==='publicidad'?<><div style={{marginBottom:18}}><div className="p-tabs" role="tablist" aria-label="Plataforma publicitaria" style={{display:'inline-flex'}}><button type="button" role="tab" aria-selected={advertisingTab==='ganancia'} className={advertisingTab==='ganancia'?'p-on':''} onClick={()=>setAdvertisingTab('ganancia')}>Ganancia por campaña</button><button type="button" role="tab" aria-selected={advertisingTab==='meta'} className={advertisingTab==='meta'?'p-on':''} onClick={()=>setAdvertisingTab('meta')}>Meta Ads</button></div></div>
               {advertisingTab==='ganancia'?<CampaignProfit rows={campaignRows} money={money} metaMargin={metaMargins.meta} meliMargin={metaMargins.mercadolibre} metaComparable meliComparable metaConnected meliConnected tiktokConnected tiktokComparable googleConnected googleComparable period={periodLabel} onNavigate={open} brand={brand} products={productRoas}/>

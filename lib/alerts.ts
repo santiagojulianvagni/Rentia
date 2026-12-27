@@ -21,7 +21,10 @@ export type AlertSettings={marginMin:number;marginDrop:number;salesDrop:number;s
 export const defaultAlertSettings:AlertSettings={marginMin:10,marginDrop:5,salesDrop:30,stockDays:14,campaignMinSpend:0,alertEmail:false,weeklyEmail:false};
 
 export type AlertKind='danger'|'warning'|'info'|'success';
-export type BusinessAlert={id:string;kind:AlertKind;icon:string;title:string;detail:string;action:string;section:string};
+// De qué habla la alerta y cuánto: cada cosa (una campaña, un pago, el margen) con su nivel, donde más alto
+// es peor. Con esto la campanita sabe si algo ya visto empeoró de verdad (ver lib/alert-marks).
+export type AlertThing={name:string;level:number};
+export type BusinessAlert={id:string;kind:AlertKind;icon:string;title:string;detail:string;action:string;section:string;things?:AlertThing[]};
 
 type Metrics={revenue:number;profit:number;margin:number;orders:number};
 type ProductInput={product_name:string;units_sold:number;profit:number;stock:number|null;days_stock:number|null};
@@ -47,31 +50,59 @@ export type AlertInput={
   shippingRuleChange?:{threshold:number;previous:number;changedAt:string}|null;
   // Pagos de importaciones: los que vencen en los próximos días y los vencidos sin marcar como pagados.
   importPayments?:{soon:PaymentNotice[];overdue:PaymentNotice[]}|null;
+  // Reputación de Mercado Libre en rojo, naranja o por bajar. Sale de lib/meli-reputation-notice.
+  reputation?:{kind:'danger'|'warning';title:string;detail:string;things:AlertThing[]}|null;
+  // Día de hoy en Argentina (AAAA-MM-DD): cada día con despachos que vencen es un aviso nuevo.
+  today?:string;
 };
+
+// Cuántas campañas o pagos se recuerdan por separado en una misma alerta.
+const MAX_THINGS=25;
+const one=(level:number,name=''):AlertThing[]=>[{name,level:Math.round(level*10)/10}];
+const completeCosts=(input:Pick<AlertInput,'quality'>)=>!input.quality||input.quality.totalOrders===0||input.quality.completeOrders===input.quality.totalOrders;
+const comparablePeriod=(previous:Metrics|null)=>Boolean(previous&&previous.orders>=5&&previous.revenue>0);
+
+// Alertas que hoy se pudieron revisar con datos completos. Si una de estas no aparece en la lista, está
+// resuelta (y no es que todavía falten datos): si vuelve a pasar, se avisa de nuevo.
+export function reviewedAlerts(input:AlertInput,loaded:{products:boolean;costs:boolean;reputation:boolean;syncDone:boolean}):string[] {
+  const {metrics,previous}=input,ids:string[]=[];
+  if(loaded.syncDone)ids.push('sync');
+  if(input.adsConnected&&input.metaProblem!==undefined)ids.push('meta-account');
+  if(input.dispatch)ids.push('meli-dispatch-overdue');
+  if(loaded.reputation)ids.push('meli-reputation');
+  if(loaded.costs)ids.push('costs');
+  if(loaded.products)ids.push('products','stock');
+  if(metrics&&metrics.revenue>0&&completeCosts(input)){ids.push('margin-low');if(comparablePeriod(previous))ids.push('margin-drop');}
+  if(metrics&&comparablePeriod(previous))ids.push('sales-drop');
+  return ids;
+}
 
 const pct=(value:number)=>`${value.toFixed(1).replace('.',',')}%`;
 const order:Record<AlertKind,number>={danger:0,warning:1,info:2,success:3};
 
+const paymentThings=(list:PaymentNotice[]):AlertThing[]=>list.slice(0,MAX_THINGS).map(item=>({name:`${item.ref}/${item.date}`.slice(0,200),level:1}));
+
 export function buildAlerts(input:AlertInput):BusinessAlert[] {
   const {metrics,previous,settings,money}=input;
   const alerts:BusinessAlert[]=[];
-  const complete=!input.quality||input.quality.totalOrders===0||input.quality.completeOrders===input.quality.totalOrders;
+  const complete=completeCosts(input);
 
   if(input.syncError)alerts.push({id:'sync',kind:'danger',icon:'!',title:'Una conexión necesita atención',detail:'La última sincronización falló. Los números pueden no incluir las ventas más recientes.',action:'Revisar integraciones',section:'integraciones'});
   const metaProblem=input.adsConnected?input.metaProblem:null;
-  if(metaProblem)alerts.push({id:metaProblem.id,kind:metaProblem.kind,icon:'!',title:metaProblem.title,detail:metaProblem.detail,action:'Ver publicidad',section:'publicidad'});
-  if(input.dispatch?.overdue)alerts.push({id:'meli-dispatch-overdue',kind:'danger',icon:'⏱',title:input.dispatch.overdue===1?'1 venta de Mercado Libre atrasada para despachar':`${input.dispatch.overdue} ventas de Mercado Libre atrasadas para despachar`,detail:'Ya pasó el plazo que dio Mercado Libre. Despachalas cuanto antes: cada venta con demora cuenta para tu reputación.',action:'Ver despachos',section:'despachos'});
-  if(input.dispatch?.today)alerts.push({id:'meli-dispatch-today',kind:'warning',icon:'📦',title:input.dispatch.today===1?'Hoy vence 1 despacho de Mercado Libre':`Hoy vencen ${input.dispatch.today} despachos de Mercado Libre`,detail:input.dispatch.firstTodayTime?`El primero hay que despacharlo antes de las ${input.dispatch.firstTodayTime}.`:'Despachalos hoy para no sumar demoras en tu reputación.',action:'Ver despachos',section:'despachos'});
+  if(metaProblem)alerts.push({id:metaProblem.id,kind:metaProblem.kind,icon:'!',title:metaProblem.title,detail:metaProblem.detail,action:'Ver publicidad',section:'publicidad',things:one(1)});
+  if(input.dispatch?.overdue)alerts.push({id:'meli-dispatch-overdue',kind:'danger',icon:'⏱',title:input.dispatch.overdue===1?'1 venta de Mercado Libre atrasada para despachar':`${input.dispatch.overdue} ventas de Mercado Libre atrasadas para despachar`,detail:'Ya pasó el plazo que dio Mercado Libre. Despachalas cuanto antes: cada venta con demora cuenta para tu reputación.',action:'Ver despachos',section:'despachos',things:one(input.dispatch.overdue)});
+  if(input.reputation)alerts.push({id:'meli-reputation',icon:'★',action:'Ver qué hacer',section:'despachos',...input.reputation});
+  if(input.dispatch?.today)alerts.push({id:'meli-dispatch-today',kind:'warning',icon:'📦',title:input.dispatch.today===1?'Hoy vence 1 despacho de Mercado Libre':`Hoy vencen ${input.dispatch.today} despachos de Mercado Libre`,detail:input.dispatch.firstTodayTime?`El primero hay que despacharlo antes de las ${input.dispatch.firstTodayTime}.`:'Despachalos hoy para no sumar demoras en tu reputación.',action:'Ver despachos',section:'despachos',things:one(input.dispatch.today,input.today)});
   if(input.shippingRuleChange){const rule=input.shippingRuleChange;alerts.push({id:`meli-shipping-rule-${rule.threshold}`,kind:'warning',icon:'🚚',title:`Mercado Libre cambió el envío gratis obligatorio a ${money(rule.threshold)}`,detail:`Ahora es desde ${money(rule.threshold)} (antes, desde ${money(rule.previous)}). Mirá en el simulador cuánto te queda con tus precios.`,action:'Simular precios',section:'precio-meli'});}
   if(input.importPayments?.overdue.length){
     const list=input.importPayments.overdue,first=list[0];
-    alerts.push({id:'import-payments-overdue',kind:'danger',icon:'$',title:list.length===1?`Venció un pago de ${first.importName}: ${paymentAmount(first)}`:`Vencieron ${list.length} pagos de tus importaciones`,detail:list.length===1?`${first.label}, del ${paymentDay(first.date)}. Si ya lo pagaste, marcalo como pagado para que no siga en tu calendario.`:list.slice(0,3).map(item=>`${item.importName} · ${item.label}: ${paymentAmount(item)} (${paymentDay(item.date)})`).join(' · '),action:'Ver importaciones',section:'importaciones'});
+    alerts.push({id:'import-payments-overdue',kind:'danger',icon:'$',title:list.length===1?`Venció un pago de ${first.importName}: ${paymentAmount(first)}`:`Vencieron ${list.length} pagos de tus importaciones`,detail:list.length===1?`${first.label}, del ${paymentDay(first.date)}. Si ya lo pagaste, marcalo como pagado para que no siga en tu calendario.`:list.slice(0,3).map(item=>`${item.importName} · ${item.label}: ${paymentAmount(item)} (${paymentDay(item.date)})`).join(' · '),action:'Ver importaciones',section:'importaciones',things:paymentThings(list)});
   }
   if(input.importPayments?.soon.length){
     const list=input.importPayments.soon,first=list[0];
-    alerts.push({id:'import-payments-soon',kind:'warning',icon:'$',title:list.length===1?`${paymentWhen(first).replace(/^./,char=>char.toUpperCase())} vence ${first.label.toLowerCase()} de ${first.importName}: ${paymentAmount(first)}`:`Se acercan ${list.length} pagos de tus importaciones`,detail:list.length===1?'Tenelo en cuenta en tu plata disponible. Cuando lo pagues, marcalo como pagado.':list.slice(0,3).map(item=>`${paymentWhen(item)}: ${item.importName} · ${item.label}, ${paymentAmount(item)}`).join(' · '),action:'Ver importaciones',section:'importaciones'});
+    alerts.push({id:'import-payments-soon',kind:'warning',icon:'$',title:list.length===1?`${paymentWhen(first).replace(/^./,char=>char.toUpperCase())} vence ${first.label.toLowerCase()} de ${first.importName}: ${paymentAmount(first)}`:`Se acercan ${list.length} pagos de tus importaciones`,detail:list.length===1?'Tenelo en cuenta en tu plata disponible. Cuando lo pagues, marcalo como pagado.':list.slice(0,3).map(item=>`${paymentWhen(item)}: ${item.importName} · ${item.label}, ${paymentAmount(item)}`).join(' · '),action:'Ver importaciones',section:'importaciones',things:paymentThings(list)});
   }
-  if(input.missingCosts>0)alerts.push({id:'costs',kind:'danger',icon:'$',title:`${input.missingCosts} SKU sin costo`,detail:'La ganancia de las órdenes con estos productos puede estar sobreestimada.',action:'Completar costos',section:'costos'});
+  if(input.missingCosts>0)alerts.push({id:'costs',kind:'danger',icon:'$',title:`${input.missingCosts} SKU sin costo`,detail:'La ganancia de las órdenes con estos productos puede estar sobreestimada.',action:'Completar costos',section:'costos',things:one(input.missingCosts)});
 
   // Solo las campañas activas: una pausada ya no deja nada para hacer. Las pausadas que perdieron se mencionan aparte.
   const losers=input.campaigns.filter(row=>row.verdict==='pierde'&&row.spend>=settings.campaignMinSpend).sort((a,b)=>(a.profit||0)-(b.profit||0));
@@ -80,29 +111,29 @@ export function buildAlerts(input:AlertInput):BusinessAlert[] {
     const worst=losingCampaigns[0];
     const lost=losingCampaigns.reduce((sum,row)=>sum+(row.profit||0),0);
     const paused=pausedLosers.length?` Además, ${pausedLosers.length===1?'1 campaña ya pausada perdió':`${pausedLosers.length} campañas ya pausadas perdieron`} ${money(Math.abs(pausedLosers.reduce((sum,row)=>sum+(row.profit||0),0)))}.`:'';
-    alerts.push({id:'campaigns',kind:'danger',icon:'↘',title:`${losingCampaigns.length} campaña${losingCampaigns.length===1?' activa pierde':'s activas pierden'} plata`,detail:`En conjunto, ${money(Math.abs(lost))} estimados. La que más pierde es ${worst.name}: ${money(Math.abs(worst.profit||0))}. Pausala o bajale el presupuesto.${paused}`,action:'Ver ganancia por campaña',section:'publicidad'});
+    alerts.push({id:'campaigns',kind:'danger',icon:'↘',title:`${losingCampaigns.length} campaña${losingCampaigns.length===1?' activa pierde':'s activas pierden'} plata`,detail:`En conjunto, ${money(Math.abs(lost))} estimados. La que más pierde es ${worst.name}: ${money(Math.abs(worst.profit||0))}. Pausala o bajale el presupuesto.${paused}`,action:'Ver ganancia por campaña',section:'publicidad',things:losingCampaigns.slice(0,MAX_THINGS).map(row=>({name:row.key.slice(0,200),level:Math.round(Math.abs(row.profit||0))}))});
   }
 
   const losingProducts=input.products.filter(row=>row.units_sold>0&&row.profit<0).sort((a,b)=>a.profit-b.profit);
-  if(losingProducts.length)alerts.push({id:'products',kind:'danger',icon:'↓',title:`${losingProducts.length} producto${losingProducts.length===1?' pierde':'s pierden'} dinero`,detail:`El más urgente es ${losingProducts[0].product_name}: ${money(losingProducts[0].profit)} en el período.`,action:'Analizar productos',section:'productos'});
+  if(losingProducts.length)alerts.push({id:'products',kind:'danger',icon:'↓',title:`${losingProducts.length} producto${losingProducts.length===1?' pierde':'s pierden'} dinero`,detail:`El más urgente es ${losingProducts[0].product_name}: ${money(losingProducts[0].profit)} en el período.`,action:'Analizar productos',section:'productos',things:one(losingProducts.length)});
 
-  if(metrics&&complete&&metrics.revenue>0&&metrics.margin<settings.marginMin)alerts.push({id:'margin-low',kind:'warning',icon:'%',title:`Margen real de ${pct(metrics.margin)}`,detail:`Es el mismo margen real del tablero: después de productos, envíos, comisiones, publicidad y gastos fijos. Está por debajo del mínimo que configuraste (${pct(settings.marginMin)}).`,action:'Ver desglose',section:'resumen'});
+  if(metrics&&complete&&metrics.revenue>0&&metrics.margin<settings.marginMin)alerts.push({id:'margin-low',kind:'warning',icon:'%',title:`Margen real de ${pct(metrics.margin)}`,detail:`Es el mismo margen real del tablero: después de productos, envíos, comisiones, publicidad y gastos fijos. Está por debajo del mínimo que configuraste (${pct(settings.marginMin)}).`,action:'Ver desglose',section:'resumen',things:one(settings.marginMin-metrics.margin)});
   // Misma regla que el tablero (comparisonBase en lib/period-compare, acá copiada para no cargar otros módulos):
   // con menos de 5 ventas en el período anterior no se compara, sería una alarma falsa.
   // Ojo: quien llama pasa orders = totalOrders y revenue = totalRevenue (con la facturación externa),
   // igual que comparisonBase; si no, el tablero compararía y estas alertas no.
-  const comparable=Boolean(previous&&previous.orders>=5&&previous.revenue>0);
-  if(metrics&&previous&&complete&&comparable&&metrics.revenue>0&&previous.margin-metrics.margin>=settings.marginDrop)alerts.push({id:'margin-drop',kind:'warning',icon:'%',title:`El margen real bajó ${(previous.margin-metrics.margin).toFixed(1).replace('.',',')} puntos`,detail:`Pasó de ${pct(previous.margin)} a ${pct(metrics.margin)} respecto del período anterior (${previous.orders.toLocaleString('es-AR')} ventas; margen real, como en el tablero).`,action:'Ver desglose',section:'resumen'});
+  const comparable=comparablePeriod(previous);
+  if(metrics&&previous&&complete&&comparable&&metrics.revenue>0&&previous.margin-metrics.margin>=settings.marginDrop)alerts.push({id:'margin-drop',kind:'warning',icon:'%',title:`El margen real bajó ${(previous.margin-metrics.margin).toFixed(1).replace('.',',')} puntos`,detail:`Pasó de ${pct(previous.margin)} a ${pct(metrics.margin)} respecto del período anterior (${previous.orders.toLocaleString('es-AR')} ventas; margen real, como en el tablero).`,action:'Ver desglose',section:'resumen',things:one(previous.margin-metrics.margin-settings.marginDrop)});
   if(metrics&&previous&&comparable) {
     const change=(metrics.revenue-previous.revenue)/previous.revenue*100;
-    if(-change>=settings.salesDrop)alerts.push({id:'sales-drop',kind:'warning',icon:'↘',title:`Las ventas cayeron ${Math.abs(change).toFixed(0)}%`,detail:`Facturaste ${money(metrics.revenue)} contra ${money(previous.revenue)} del período anterior.`,action:'Ver órdenes',section:'ordenes'});
+    if(-change>=settings.salesDrop)alerts.push({id:'sales-drop',kind:'warning',icon:'↘',title:`Las ventas cayeron ${Math.abs(change).toFixed(0)}%`,detail:`Facturaste ${money(metrics.revenue)} contra ${money(previous.revenue)} del período anterior.`,action:'Ver órdenes',section:'ordenes',things:one(-change-settings.salesDrop)});
   }
 
   const lowStock=input.products.filter(row=>row.stock!==null&&row.units_sold>0&&(row.days_stock===null||row.days_stock<=settings.stockDays)).sort((a,b)=>(a.days_stock??0)-(b.days_stock??0));
-  if(lowStock.length)alerts.push({id:'stock',kind:'warning',icon:'◈',title:`${lowStock.length} SKU requieren reposición`,detail:`${lowStock[0].product_name} tiene ${lowStock[0].stock||0} unidades y ${Math.max(0,lowStock[0].days_stock||0).toFixed(0)} días estimados de stock.`,action:'Revisar inventario',section:'inventario'});
+  if(lowStock.length)alerts.push({id:'stock',kind:'warning',icon:'◈',title:`${lowStock.length} SKU requieren reposición`,detail:`${lowStock[0].product_name} tiene ${lowStock[0].stock||0} unidades y ${Math.max(0,lowStock[0].days_stock||0).toFixed(0)} días estimados de stock.`,action:'Revisar inventario',section:'inventario',things:one(lowStock.length)});
 
   // Recién desde la segunda semana del mes, para no alarmar con pocos días de datos.
-  if(input.cashflow&&input.cashflow.status==='en-riesgo'&&input.cashflow.elapsed>=7)alerts.push({id:'cashflow',kind:'warning',icon:'$',title:`A este ritmo no cubrís los gastos fijos de ${input.cashflow.monthName}`,detail:`Te faltarían ${money(input.cashflow.shortfall)}.${input.cashflow.perDay?` Necesitás vender ${money(input.cashflow.perDay)} por día.`:''}`,action:'Ver cashflow',section:'cashflow'});
+  if(input.cashflow&&input.cashflow.status==='en-riesgo'&&input.cashflow.elapsed>=7)alerts.push({id:'cashflow',kind:'warning',icon:'$',title:`A este ritmo no cubrís los gastos fijos de ${input.cashflow.monthName}`,detail:`Te faltarían ${money(input.cashflow.shortfall)}.${input.cashflow.perDay?` Necesitás vender ${money(input.cashflow.perDay)} por día.`:''}`,action:'Ver cashflow',section:'cashflow',things:one(1,input.cashflow.monthName)});
 
   if(!input.adsConnected)alerts.push({id:'ads',kind:'info',icon:'∞',title:'Meta Ads todavía no está conectado',detail:'Conectalo para ver qué campañas dejan ganancia y cuáles la pierden.',action:'Conectar Meta',section:'integraciones'});
 
@@ -111,10 +142,4 @@ export function buildAlerts(input:AlertInput):BusinessAlert[] {
 
 export function urgentAlerts(alerts:BusinessAlert[]) {
   return alerts.filter(alert=>alert.kind==='danger'||alert.kind==='warning');
-}
-
-// Clave de una alerta para marcarla como vista: incluye el título, que trae las cifras, así
-// que si la situación cambia (por ejemplo, de 3 a 4 campañas) vuelve a aparecer como nueva.
-export function alertKey(alert:BusinessAlert) {
-  return `${alert.id}:${alert.title}`.slice(0,300);
 }
