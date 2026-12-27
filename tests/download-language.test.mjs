@@ -6,6 +6,7 @@ registerHooks({resolve(specifier,context,next){try{return next(specifier,context
 const {buildDictionary,translateText}=await import('../lib/ui-translate.ts');
 const {fileNameIn}=await import('../lib/download-language.ts');
 const {buildCostImport,costTemplate,guessCostMapping}=await import('../lib/cost-import.ts');
+const {PAYMENT_LABELS,RETURNED_LABEL,adStatusLabel,orderPaymentLabel,paymentLabel}=await import('../lib/order-status.ts');
 const {parseCsv}=await import('../lib/sales-import.ts');
 const read=path=>readFileSync(new URL(`../${path}`,import.meta.url),'utf8');
 const sayers=Object.fromEntries(['en','pt'].map(lang=>{const dictionary=buildDictionary(lang,JSON.parse(read(`lib/i18n/ui-${lang}.json`)));return [lang,text=>translateText(dictionary,text)];}));
@@ -43,4 +44,12 @@ test('file names follow the language and stay the same in Spanish',()=>{
   assert.equal(fileNameIn('rentia-productos-últimos-30 días.csv','es'),'rentia-productos-últimos-30 días.csv');
   assert.equal(fileNameIn('rentia-informe-combined-30-dias.csv','en'),'rentia-report-combined-30-days.csv');
   assert.equal(fileNameIn('rentia-estado-de-resultados-2026-12.csv','pt'),'rentia-demonstrativo-de-resultados-2026-12.csv');
+});
+
+test('the status column uses the same words as the screen, never internal codes',()=>{
+  for(const label of [...Object.values(PAYMENT_LABELS),RETURNED_LABEL])for(const lang of ['en','pt'])assert.equal(label[lang],sayers[lang](label.es),label.es);
+  assert.equal(paymentLabel('paid'),'Pagada');assert.equal(paymentLabel('PAID','en'),'Paid');
+  assert.equal(paymentLabel(''),'—');assert.equal(paymentLabel('constructor'),'constructor');
+  assert.equal(orderPaymentLabel({payment_status:'refunded'},'pt'),'Devolvida');
+  assert.deepEqual(['active','paused','hold'].map(adStatusLabel),['Activa','Pausada','hold']);
 });

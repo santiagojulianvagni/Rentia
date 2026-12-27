@@ -4,6 +4,7 @@ import {analyticsWindow,getSettings,getCostRules,getPaidOrderTotals,iterateAnaly
 import {allocateOrderCosts,costSettings,orderCosts} from '../../../../lib/order-calculations';
 import {calculateVariableAdditionalCosts,type CostRule} from '../../../../lib/cost-engine';
 import {orderCounting} from '../../../../lib/sales-channels';
+import {orderPaymentLabel} from '../../../../lib/order-status';
 
 function csvCell(value:unknown) {
   let text=String(value??'');
@@ -24,7 +25,7 @@ export const GET=route({},async({user,request})=>{
   const config=costSettings(settings as Record<string,unknown>|null),rules=rulesData.results as unknown as CostRule[];
   const additional=calculateVariableAdditionalCosts(totals.revenue,days,rules,new Date(analyticsWindow(days,0,range).periodEnd));
   const iterator=iterateAnalyticsOrders(user.id,days,0,range,query)[Symbol.asyncIterator](),encoder=new TextEncoder();
-  const lang=url.searchParams.get('lang'),file=lang==='en'||lang==='pt'?FILES[lang]:FILES.es;
+  const lang=url.searchParams.get('lang'),language=lang==='en'||lang==='pt'?lang:'es',file=FILES[language];
   let header=true;
   const stream=new ReadableStream<Uint8Array>({
     async pull(controller) {
@@ -36,7 +37,7 @@ export const GET=route({},async({user,request})=>{
           const order=allocateOrderCosts(orderCosts(next.value,config,rules),totals.revenue,totals.orders,additional);
           // Pendientes de pago y anuladas no suman costos ni ganancia (igual que en el panel); los reembolsos, su pérdida si ya se registró.
           const counting=orderCounting({payment_status:String(order.payment_status||''),status:order.status===undefined||order.status===null?null:String(order.status)}),counted=counting==='counted',refundKnown=counting==='refund'&&order.refund_loss!==null;
-          output+=[order.order_number||order.external_order_id,order.provider,order.source_created_at,order.payment_status,order.total,counted?order.product_cost+order.shipping_cost+order.commission_cost+order.tax_cost+order.additional_cost:refundKnown?order.refund_loss:'',counted||refundKnown?order.profit:'',counted?order.margin.toFixed(2):''].map(csvCell).join(',')+'\r\n';
+          output+=[order.order_number||order.external_order_id,order.provider,order.source_created_at,orderPaymentLabel({payment_status:String(order.payment_status||'')},language),order.total,counted?order.product_cost+order.shipping_cost+order.commission_cost+order.tax_cost+order.additional_cost:refundKnown?order.refund_loss:'',counted||refundKnown?order.profit:'',counted?order.margin.toFixed(2):''].map(csvCell).join(',')+'\r\n';
         }
         controller.enqueue(encoder.encode(output));
       }catch(error){controller.error(error);}
