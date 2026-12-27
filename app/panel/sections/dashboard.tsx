@@ -253,7 +253,8 @@ export function DashboardOverview({connected,dashboard,previousDashboard,days,st
     ]}/></div>
      {share&&<ShareDialog content={share} storeName={storeName} onClose={()=>setShare(null)}/>}
     {arranging&&<div className="p-arrangeBar p-reveal"><span><GripVertical className="p-i" aria-hidden="true"/><b>Ordená las tarjetas</b><small>Arrastrá una caja a la posición o sección que quieras.</small></span><span><em>{savingLayout?'Guardando…':'Los cambios se guardan automáticamente'}</em><button type="button" className="p-btn p-small p-primary" onClick={()=>setArranging(false)}>Finalizar</button><button type="button" className="p-btn p-small" onClick={onEdit}>Editar secciones y métricas</button></span></div>}
-    {/* Primero la ganancia. Debajo, una línea con todo lo que hay para mirar, la meta y las ventas de hoy. */}
+    <MascotGreeting lang={language} money={money} refreshKey={dashboard?.orders?.[0]?.external_order_id}/>
+    {/* Renti saluda y enseguida viene la ganancia. Debajo, una línea con todo lo que hay para mirar, la meta y las ventas de hoy. */}
     <div className="p-dashTop">
       <HeroChart dashboard={dashboard} previousDashboard={previousDashboard} days={days} periodLabel={periodName||periodLabel} onPeriodChange={onPeriodChange} onLoadCosts={()=>onNavigate('costos')}/>
       {watch&&<WatchList {...watch} onNavigate={onNavigate}>{extras}</WatchList>}
@@ -261,7 +262,6 @@ export function DashboardOverview({connected,dashboard,previousDashboard,days,st
       <TodayLive dashboard={dashboard} onNavigate={onNavigate}/>
     </div>
     {!watch&&extras}
-    <MascotGreeting lang={language} money={money} refreshKey={dashboard?.orders?.[0]?.external_order_id}/>
     <RecordCelebration lang={language} money={money} onShare={setShare}/>
     {notices}
     {metrics&&<TaxDashboardNotice setup={dashboard?.taxSetup} profit={metrics.profit} periodText={days===1?'de hoy':`de ${days} días`} money={money}/>}

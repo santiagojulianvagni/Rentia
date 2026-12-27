@@ -85,6 +85,10 @@
 @media (max-width:760px){.p-root .p-update{bottom:84px}}
 @media (prefers-reduced-motion:reduce){.p-root .p-watchArrow,.p-root .p-todayToggle>svg,.p-root .p-goalMore svg{transition:none}}
 
+/* Renti, entre el saludo y la ganancia: chico, para que la ganancia siga entrando en la primera pantalla. */
+.p-root .p-dashHead+.p-kGreet{margin:-4px 0 14px}
+@media (max-width:760px){.p-root .p-dashHead+.p-kGreet{gap:11px;margin:-2px 0 10px}.p-root .p-dashHead+.p-kGreet .p-kBubble{flex:1;min-width:0;padding:8px 34px 8px 12px;font-size:13px;line-height:1.4}}
+
 /* Campanita: el subtítulo va entero debajo del título, y el fondo tapa lo que hay atrás. */
 .p-root.p-glass .p-topRight .p-alertsMenu{background:linear-gradient(165deg,#12223a,#0a1626)}
 @media (max-width:520px){
