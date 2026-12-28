@@ -72,7 +72,27 @@
   .p-root .p-cf-list li>b{grid-column:2;grid-row:1 / span 2;text-align:right;white-space:nowrap}
 }
 
-/* Pagos anotados (pedidos de stock desde Inventario), debajo del calendario. */
+/* Detalle que se abre, nota de los 30 días y mes que se planifica. */
+.p-root .p-cf-more{margin-top:12px}
+.p-root .p-cf-more summary{width:fit-content;color:var(--cyan);font-size:12.5px;font-weight:700;cursor:pointer}
+.p-root .p-cf-more ul,.p-root .p-cf-more p{margin:10px 0}
+.p-root .p-cf-refNote{margin:12px 0 0}
+.p-root .p-cf-scope{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:4px 0 12px}
+.p-root .p-cf-scope b{font-size:14px}
+.p-root .p-cf-list li>button{justify-self:end}
+
+/* Pagos anotados (acá o desde Inventario), debajo del calendario. */
+.p-root .p-cf-plannedHead{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.p-root .p-cf-plannedHead>div{display:grid;gap:2px;flex:1 1 260px;min-width:0;font-size:13px}
+.p-root .p-cf-payForm{margin-top:10px;padding:14px;border:1px solid var(--line);border-radius:14px;background:var(--surface2)}
+.p-root .p-cf-payFields{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr) minmax(0,1fr);gap:12px;margin:12px 0}
+.p-root .p-cf-payFields label,.p-root .p-cf-payDate{display:grid;gap:6px;align-content:start;min-width:0;color:var(--muted);font-size:12px;font-weight:600}
+.p-root .p-cf-payFields .p-input,.p-root .p-cf-payFields .p-input input{min-width:0;max-width:100%;box-sizing:border-box}
+.p-root .p-cf-payFields .p-input{width:100%}
+.p-root .p-cashHero .p-sub+.p-sub{margin-top:4px}
+.p-root .p-cashBarLabels span:last-child{white-space:nowrap}
+.p-root .p-cf-payError{margin:10px 0;font-size:13px;font-weight:600}
+@media (max-width:700px){.p-root .p-cf-payFields{grid-template-columns:1fr}.p-root .p-cashTable .p-cf-today td.p-cf-none{display:none}}
 .p-root .p-cf-planned{display:grid;gap:4px;margin-top:14px;padding-top:12px;border-top:1px solid var(--line)}
 .p-root .p-cf-planned>b{font-size:13px}
 .p-root .p-cf-plannedList{margin-top:6px}

@@ -15,7 +15,9 @@ import { getMercadoPagoReceivables } from '../db/mercadopago';
 export type ReceivableDay={date:string;amount:number;orders:number};
 // otherOrders: solo transferencia, efectivo u otros procesadores. Las de Pago Nube sin plazo
 // configurado y las de Mercado Pago van aparte, para no decir que se cobraron "con otros medios".
-export type Receivables={pagoNube:ReceivableDay[];payoutDays:number|null;mercadolibre:{amount:number;orders:number};otherOrders:number;pagoNubeUnscheduled?:number;mercadoPagoOrders?:number;mercadoPago?:MercadoPagoReceivables|null};
+export type Receivables={pagoNube:ReceivableDay[];payoutDays:number|null;mercadolibre:{amount:number;orders:number};otherOrders:number;pagoNubeUnscheduled?:number;mercadoPagoOrders?:number;mercadoPago?:MercadoPagoReceivables|null;salesDelay?:{days:number;share:number}|null};
+// salesDelay: qué parte de las ventas de los últimos 30 días se cobra con Pago Nube y a cuántos días (con el
+// plazo cargado). El calendario pone esa plata cuando entra, no el día de la venta.
 // Con Mercado Pago conectado (y la opción prendida): lo que libera cada día, leído de Mercado Pago.
 export type MercadoPagoReceivables={days:ReceivableDay[];amount:number;updatedAt:string};
 
@@ -29,12 +31,14 @@ export async function getReceivables(userId:string,today:string):Promise<Receiva
   const todayTime=Date.parse(`${today}T00:00:00Z`);
   const byDate=new Map<string,ReceivableDay>();
   const meli={amount:0,orders:0};
+  let recentTotal=0,recentPagoNube=0;
   let otherOrders=0,pagoNubeUnscheduled=0,mercadoPagoOrders=0;
   for await (const order of iterateAnalyticsOrders(userId,60)) {
     if(order.payment_status!=='paid'||order.status==='cancelled')continue;
     const calculated=orderCosts(order,settings,rules.results as unknown as CostRule[]);
     const total=Number(order.total||0);
     const kind=receivableKind(order,payoutDays);
+    if(Date.parse(order.source_created_at)>=todayTime-30*DAY){recentTotal+=total;if(kind==='pagonube')recentPagoNube+=total;}
     if(kind==='mercadolibre') {
       if(!IN_TRANSIT.has(String(order.shipping_status||'')))continue;
       meli.amount+=total-calculated.commission_cost-calculated.shipping_cost;meli.orders++;
@@ -53,5 +57,5 @@ export async function getReceivables(userId:string,today:string):Promise<Receiva
     else if(kind==='mercadopago')mercadoPagoOrders++;
     else otherOrders++;
   }
-  return {pagoNube:[...byDate.values()].sort((a,b)=>a.date.localeCompare(b.date)),payoutDays,mercadolibre:meli,otherOrders,pagoNubeUnscheduled,mercadoPagoOrders,mercadoPago};
+  return {pagoNube:[...byDate.values()].sort((a,b)=>a.date.localeCompare(b.date)),payoutDays,mercadolibre:meli,otherOrders,pagoNubeUnscheduled,mercadoPagoOrders,mercadoPago,salesDelay:payoutDays&&recentPagoNube>0?{days:payoutDays,share:recentPagoNube/recentTotal}:null};
 }

@@ -97,9 +97,9 @@ export default function FlujoDeCajaDemo() {
 
     {tab==='month'&&<>
       <div className="fjHero">
-        <small>PUNTO DE EQUILIBRIO · VAS BIEN</small>
-        <h4>Cubrís los gastos fijos de diciembre alrededor del {month.coverDay} de diciembre.</h4>
-        <p>Llevás {money(month.revenue)} de {money(month.breakEven)}. Necesitás {money(month.perDay)} por día (unas {month.ordersNeeded} órdenes más).</p>
+        <small>CÓMO CERRÁS DICIEMBRE</small>
+        <h4>Cerrás diciembre con unos {money(month.projectedProfit)} de ganancia</h4>
+        <p>Cubrís los gastos fijos alrededor del {month.coverDay} de diciembre. Llevás {money(month.revenue)} de {money(month.breakEven)}. Necesitás {money(month.perDay)} por día (unas {month.ordersNeeded} órdenes más).</p>
         <div className="fjBar" role="progressbar" aria-label="Punto de equilibrio cubierto" aria-valuenow={Math.round(progress)} aria-valuemin={0} aria-valuemax={100}><i style={{width:`${progress}%`}}/></div>
         <div className="fjBarText"><span>{Math.round(progress)} % cubierto</span><span>Día {ELAPSED} de {MONTH_DAYS}</span></div>
       </div>
@@ -124,7 +124,7 @@ export default function FlujoDeCajaDemo() {
     {tab==='weeks'&&<>
       <div className="fjAccounts">{ACCOUNTS.map(account=><span key={account.name}>{account.name}<b>{account.value}</b></span>)}<strong>Saldo de hoy<b>{money(ACCOUNTS.reduce((sum,account)=>sum+account.ars,0))}</b></strong></div>
       <div role="group" aria-label="Calendario de plata de ejemplo">
-        <div className="fjRow fjHead"><span>Semana</span><span>Cobros</span><span>Margen de ventas*</span><span>Gastos fijos</span><span>Publicidad</span><span>Importac.</span><span>Neto</span><span>Saldo</span></div>
+        <div className="fjRow fjHead"><span>Semana</span><span>Cobros</span><span>Ventas nuevas*</span><span>Gastos fijos</span><span>Publicidad</span><span>Importac.</span><span>Neto</span><span>Saldo</span></div>
         {weeks.map(week=>{const isOpen=open===week.index;return <Fragment key={week.from}>
           <button type="button" className={`fjRow${isOpen?' open':''}`} onClick={()=>setOpen(isOpen?-1:week.index)} aria-expanded={isOpen}>
             <span><ChevronDown aria-hidden="true"/>{short(week.from)} al {short(week.to)}</span>

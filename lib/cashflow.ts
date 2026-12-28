@@ -8,10 +8,13 @@
 
 export type CashflowRule={category:string;calculation:string;amount:number;percentage:number;starts_at:string|null;ends_at:string|null;enabled:number|boolean;name:string};
 export type CashflowMetrics={revenue:number;productCost:number;shipping:number;commissions:number;taxes:number;refundLoss?:number;totalAdSpend?:number;adSpend?:number;orders:number};
-export type CashflowInput={month:string;today:string;metrics:CashflowMetrics;rules:CashflowRule[];recentDaily:number[];recentAdsDaily?:number|null};
+export type CashflowInput={month:string;today:string;metrics:CashflowMetrics;rules:CashflowRule[];recentDaily:number[];recentAdsDaily?:number|null;reference?:CashflowMetrics|null};
 export type CashflowStatus='cubierto'|'en-camino'|'en-riesgo'|'sin-datos';
 // Debajo de este margen de contribución (del mes completo) avisamos que el margen es finito.
 export const THIN_MARGIN=0.05;
+// Con menos órdenes que estas en el mes, lo que deja cada venta nueva sale de los últimos 30 días (reference):
+// el día 1 no hay ventas y con una o dos una sola venta definiría todo el mes.
+export const MIN_MONTH_ORDERS=10;
 
 const DAY=24*60*60*1000;
 const time=(date:string)=>Date.parse(`${date}T00:00:00Z`);
@@ -49,7 +52,10 @@ export function cashflow(input:CashflowInput) {
   const variable=metrics.productCost+metrics.shipping+metrics.commissions+metrics.taxes+(metrics.refundLoss||0)+ads;
   // Margen de lo que va del mes (después de publicidad) y margen antes de publicidad.
   const marginSoFar=metrics.revenue>0?1-variable/metrics.revenue-percentageCostRate(input.rules):null;
-  const marginBeforeAds=marginSoFar!==null?marginSoFar+ads/metrics.revenue:null;
+  const monthMarginBeforeAds=marginSoFar!==null?marginSoFar+ads/metrics.revenue:null;
+  const reference=input.reference&&metrics.orders<MIN_MONTH_ORDERS&&input.reference.revenue>0&&input.reference.orders>metrics.orders?input.reference:null;
+  // Lo que deja cada peso de ventas nuevas antes de publicidad: el del mes o, con pocas ventas, el de referencia.
+  const marginBeforeAds=reference?1-(reference.productCost+reference.shipping+reference.commissions+reference.taxes+(reference.refundLoss||0))/reference.revenue-percentageCostRate(input.rules):monthMarginBeforeAds;
   // Ritmo diario: promedio de los últimos días con datos (incluye días sin ventas como cero).
   const recent=input.recentDaily.length?input.recentDaily:[metrics.revenue/elapsed];
   const pace=recent.reduce((sum,value)=>sum+value,0)/recent.length;
@@ -66,7 +72,8 @@ export function cashflow(input:CashflowInput) {
   const newSales=pace*daysLeft;
   const newContribution=leftPerDay===null?null:leftPerDay*daysLeft;
   const projectedRevenue=metrics.revenue+newSales;
-  const contributionSoFar=marginSoFar===null?null:metrics.revenue*marginSoFar;
+  // Sin ventas todavía pero con referencia: lo que pasó es la publicidad (y otros costos) ya gastada.
+  const contributionSoFar=marginSoFar!==null?metrics.revenue*marginSoFar:reference?-variable:null;
   // Margen de contribución del mes completo (lo real más lo proyectado), para mostrar.
   const margin=contributionSoFar===null||newContribution===null||projectedRevenue<=0?null:(contributionSoFar+newContribution)/projectedRevenue;
   // Punto de equilibrio con la misma cuenta que la proyección (no con el margen mezclado del mes):
@@ -89,7 +96,7 @@ export function cashflow(input:CashflowInput) {
   const thin=margin!==null&&margin>0&&margin<THIN_MARGIN;
   const remaining=breakEven===null?null:covered?0:Math.max(0,breakEven-metrics.revenue);
   const perDay=remaining===null||daysLeft<=0?null:remaining/daysLeft;
-  const averageOrder=metrics.orders>0?metrics.revenue/metrics.orders:null;
+  const averageOrder=reference?reference.revenue/reference.orders:metrics.orders>0?metrics.revenue/metrics.orders:null;
   // Órdenes que faltan EN TOTAL hasta fin de mes (no por día); y las de por día, aparte.
   const ordersNeeded=remaining!==null&&averageOrder?ceilCount(remaining/averageOrder):null;
   const ordersPerDayNeeded=perDay!==null&&averageOrder?perDay/averageOrder:null;
@@ -104,7 +111,7 @@ export function cashflow(input:CashflowInput) {
   // En camino = la ganancia proyectada no es negativa (lo mismo que facturación proyectada ≥ equilibrio).
   const status:CashflowStatus=breakEven===null?'sin-datos':covered?'cubierto':projectedProfit!==null&&projectedProfit>=0?'en-camino':'en-riesgo';
   // marginBeforeAds dice si la pérdida viene de los anuncios o de los costos de lo que se vende.
-  return {month,totalDays,elapsed,daysLeft,fixed,fixedItems,fixedLeft,margin,newMargin,marginSoFar,marginBeforeAds,thin,breakEven,pace,dailyAds,leftPerDay,newSales,newContribution,projectedRevenue,profitSoFar,projectedProfit,dailyNet,profitIfAdsUp1,remaining,perDay,averageOrder,ordersNeeded,ordersPerDayNeeded,ordersPerDayNow,breakEvenDay,status,shortfall:breakEven!==null&&!covered&&projectedRevenue<breakEven?breakEven-projectedRevenue:0};
+  return {month,totalDays,elapsed,daysLeft,fixed,fixedItems,fixedLeft,margin,newMargin,marginSoFar,marginBeforeAds,monthMarginBeforeAds,contributionSoFar,usesReference:reference!==null,thin,breakEven,pace,dailyAds,leftPerDay,newSales,newContribution,projectedRevenue,profitSoFar,projectedProfit,dailyNet,profitIfAdsUp1,remaining,perDay,averageOrder,ordersNeeded,ordersPerDayNeeded,ordersPerDayNow,breakEvenDay,status,shortfall:breakEven!==null&&!covered&&projectedRevenue<breakEven?breakEven-projectedRevenue:0};
 }
 
 // Por qué no hay punto de equilibrio, para no decir "sin datos" cuando los datos alcanzan:
@@ -149,9 +156,11 @@ export const NO_BREAK_EVEN_TEXT:Record<NoBreakEvenReason,string>={
 // arranca mañana (hoy ya está en lo ganado hasta hoy), corta una semana en el último día del mes y
 // lleva la ganancia del mes acumulada, que en ese último día da justo la ganancia proyectada.
 // Los cobros, pagos de hoy y vencidos van en la primera semana.
+// salesDelay: la parte de las ventas (share) que se acredita a los N días (Pago Nube con plazo cargado). Esa
+// plata entra N días después (salesCash, y con ella la mercadería ya pagada); la ganancia no cambia (newSales).
 export type ScheduleRule=CashflowRule&{due_day?:number|null};
-export type ScheduleInput={today:string;weeks?:number;receivables:{pagoNube:Array<{date:string;amount:number}>;mercadolibre:{amount:number}};rules:ScheduleRule[];dailySales:number;marginBeforeAds:number|null;dailyAds:number;openingBalance?:number|null;importPayments?:Array<{name:string;date:string;amount:number}>;plannedPayments?:Array<{name:string;date:string;amount:number;units?:number|null;dailyUnits?:number|null}>;goodsRate?:number|null;closeMonth?:{month:string;profitSoFar:number;fixed:number}|null};
-export type ScheduleWeek={start:string;end:string;days:number;collections:number;newSales:number;fixed:number;fixedItems:Array<{name:string;date:string;amount:number}>;ads:number;imports:number;importItems:Array<{name:string;date:string;amount:number}>;planned:number;plannedItems:Array<{name:string;date:string;amount:number}>;stockCovered:number;net:number;balance:number|null;profitChange:number|null;monthProfit:number|null};
+export type ScheduleInput={today:string;weeks?:number;receivables:{pagoNube:Array<{date:string;amount:number}>;mercadolibre:{amount:number}};rules:ScheduleRule[];dailySales:number;marginBeforeAds:number|null;dailyAds:number;openingBalance?:number|null;importPayments?:Array<{name:string;date:string;amount:number}>;plannedPayments?:Array<{name:string;date:string;amount:number;units?:number|null;dailyUnits?:number|null}>;goodsRate?:number|null;salesDelay?:{days:number;share:number}|null;closeMonth?:{month:string;profitSoFar:number;fixed:number}|null};
+export type ScheduleWeek={start:string;end:string;days:number;collections:number;newSales:number;salesCash:number;fixed:number;fixedItems:Array<{name:string;date:string;amount:number}>;ads:number;imports:number;importItems:Array<{name:string;date:string;amount:number}>;planned:number;plannedItems:Array<{name:string;date:string;amount:number}>;stockCovered:number;net:number;balance:number|null;profitChange:number|null;monthProfit:number|null};
 
 export function weeklySchedule(input:ScheduleInput):ScheduleWeek[] {
   const close=input.closeMonth??null,today=time(input.today),weeks=input.weeks??5;
@@ -162,6 +171,8 @@ export function weeklySchedule(input:ScheduleInput):ScheduleWeek[] {
   const goodsPerDay=input.marginBeforeAds!==null&&(input.goodsRate||0)>0?Math.max(0,input.dailySales)*input.goodsRate!:0;
   const stock=(input.plannedPayments||[]).filter(item=>(item.units||0)>0&&item.amount>0).map(item=>({start:time(item.date),left:item.amount,perDay:(item.dailyUnits||0)>0?item.amount/item.units!*item.dailyUnits!:Infinity}));
   let from=close?today+DAY:today;
+  const firstDay=from,delay=Math.max(0,Math.round(input.salesDelay?.days||0)),late=delay>0?Math.min(1,Math.max(0,input.salesDelay?.share||0)):0;
+  const coveredByDay=new Map<number,number>();
   for(let index=0;index<weeks;index++){
     let to=from+6*DAY;
     // La semana que cruza el fin de mes se corta en el último día.
@@ -184,6 +195,8 @@ export function weeklySchedule(input:ScheduleInput):ScheduleWeek[] {
     const fixed=fixedItems.reduce((sum,item)=>sum+item.amount,0)+spread;
     // Mismo margen que la proyección: si las ventas no cubren sus propios costos, restan.
     const newSales=input.marginBeforeAds!==null?input.dailySales*input.marginBeforeAds*days:0;
+    const lateDays=Math.min(days,Math.max(0,Math.round((to-delay*DAY-firstDay)/DAY)+1));
+    const salesCash=late>0&&input.marginBeforeAds!==null?input.dailySales*input.marginBeforeAds*(days*(1-late)+lateDays*late):newSales;
     const ads=input.dailyAds*days;
     const importItems=(input.importPayments||[]).filter(item=>first?time(item.date)<=to:inRange(item.date));
     const imports=importItems.reduce((sum,item)=>sum+item.amount,0);
@@ -192,19 +205,21 @@ export function weeklySchedule(input:ScheduleInput):ScheduleWeek[] {
     const planned=plannedItems.reduce((sum,item)=>sum+item.amount,0);
     let stockCovered=0;
     for(let day=from;day<=to&&goodsPerDay>0;day+=DAY){
-      let room=goodsPerDay;
+      let room=goodsPerDay,covered=0;
       for(const item of stock){
         if(item.start>day||item.left<=0||room<=0)continue;
         const used=Math.min(item.left,item.perDay,room);
-        item.left-=used;room-=used;stockCovered+=used;
+        item.left-=used;room-=used;covered+=used;
       }
+      coveredByDay.set(day,covered);
+      stockCovered+=covered*(1-late)+(late>0?(coveredByDay.get(day-delay*DAY)||0)*late:0);
     }
-    const net=collections+newSales+stockCovered-fixed-ads-imports-planned;
+    const net=collections+salesCash+stockCovered-fixed-ads-imports-planned;
     if(balance!==null)balance+=net;
     // Ganancia del mes: los gastos fijos cuentan por día (no en su día de pago), igual que en la proyección.
     let profitChange:number|null=null;
     if(close&&monthEnd!==null&&to<=monthEnd){profitChange=newSales-ads-close.fixed*days/daysInMonth(close.month);monthProfit=(monthProfit??0)+profitChange;}
-    result.push({start:iso(from),end:iso(to),days,collections,newSales,fixed,fixedItems,ads,imports,importItems,planned,plannedItems,stockCovered,net,balance,profitChange,monthProfit:profitChange===null?null:monthProfit});
+    result.push({start:iso(from),end:iso(to),days,collections,newSales,salesCash,fixed,fixedItems,ads,imports,importItems,planned,plannedItems,stockCovered,net,balance,profitChange,monthProfit:profitChange===null?null:monthProfit});
     from=to+DAY;
   }
   return result;
@@ -296,6 +311,34 @@ export function ordersPerDayText(value:number) {
   if(value<1)return 'Casi 1 orden por día';
   if(value<1.05)return '1 orden por día';
   return `Unas ${value<10?value.toFixed(1).replace('.',','):Math.round(value).toLocaleString('es-AR')} órdenes por día`;
+}
+
+// ¿Se frenó la tienda? Compara los últimos 5 días completos (más lo de hoy) con el promedio de 14. Solo avisa si
+// en 5 días se esperaban al menos 2 órdenes (si no, unos días sin ventas son normales) y se vendió un tercio o menos.
+const SLOW_DAYS=5;
+export type Slowdown={salesPerDay:number;adsPerDay:number;noSalesDays:number;noAdsDays:number};
+export function recentSlowdown(input:{sales:number[];ads:number[];orders:number;todayRevenue?:number}):Slowdown|null {
+  const {sales,ads}=input,total=sales.reduce((sum,value)=>sum+value,0);
+  if(sales.length<=SLOW_DAYS||total<=0||input.orders/sales.length*SLOW_DAYS<2)return null;
+  const last=(list:number[])=>list.slice(-SLOW_DAYS).reduce((sum,value)=>sum+(value||0),0)/SLOW_DAYS;
+  const salesPerDay=last(sales)+Math.max(0,input.todayRevenue||0)/SLOW_DAYS;
+  if(salesPerDay>total/sales.length*0.35)return null;
+  const trailing=(list:number[])=>{let days=0;for(let index=list.length-1;index>=0&&!(list[index]>0);index--)days++;return days;};
+  return {salesPerDay,adsPerDay:last(ads),noSalesDays:(input.todayRevenue||0)>0?0:trailing(sales),noAdsDays:ads.some(value=>value>0)?trailing(ads):0};
+}
+
+// El mes que viene completo, al mismo ritmo y con lo que deja hoy cada venta. Sirve también de base para el
+// objetivo (goalPaths) y para el simulador: todo el mes por delante y nada vendido.
+export function nextMonth(result:Pick<ReturnType<typeof cashflow>,'month'|'pace'|'leftPerDay'|'newMargin'|'dailyAds'|'averageOrder'>,rules:CashflowRule[]) {
+  if(result.leftPerDay===null)return null;
+  const [year,index]=result.month.split('-').map(Number);
+  const month=index===12?`${year+1}-01`:`${year}-${String(index+1).padStart(2,'0')}`;
+  const totalDays=daysInMonth(month),fixed=monthlyFixedCosts(rules,month).reduce((sum,item)=>sum+item.amount,0);
+  const projectedRevenue=result.pace*totalDays,breakEven=fixed>0&&result.newMargin!==null&&result.newMargin>0?fixed/result.newMargin:null;
+  const orders=(value:number)=>result.averageOrder?ceilCount(value/result.averageOrder):null;
+  return {month,totalDays,daysLeft:totalDays,fixed,fixedLeft:fixed,profitSoFar:0,projectedRevenue,projectedProfit:result.leftPerDay*totalDays-fixed,breakEven,
+    ordersNeeded:breakEven===null?null:orders(breakEven),ordersAtPace:result.averageOrder?Math.round(projectedRevenue/result.averageOrder):null,
+    pace:result.pace,leftPerDay:result.leftPerDay,dailyAds:result.dailyAds,averageOrder:result.averageOrder};
 }
 
 // Ganancia del mes acumulada día por día, para el gráfico. Días que ya pasaron: las ventas de cada día

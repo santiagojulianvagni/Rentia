@@ -1,7 +1,7 @@
 import { getAccount, getCostRules, getMetaAnalyticsData } from '../db/database';
 import { argentinaDay } from '../lib/local-date';
 import { brandBreakEven, campaignMargins, campaignProfits, type CampaignProfitRow } from '../lib/campaign-profit';
-import { cashflow, type CashflowRule } from '../lib/cashflow';
+import { cashflow, MIN_MONTH_ORDERS, type CashflowRule } from '../lib/cashflow';
 import { dashboardPayload } from './dashboard-payload';
 import { planAnalyticsRange } from './analytics-window';
 import { productAnalytics } from './product-analytics';
@@ -130,7 +130,9 @@ export async function storeSnapshot(userId:string,now=new Date()) {
   const recentDaily=Array.from({length:14},(_,index)=>recentByDate.get(iso(base-(14-index)*DAY))||0);
   // Publicidad de los mismos 14 días que el ritmo de venta: misma cuenta que el Cashflow del panel.
   const recentAds=recent.metrics as {totalAdSpend?:number;adSpend?:number};
-  const flow=cashflow({month,today,metrics:m as never,rules:rulesResult.results as unknown as CashflowRule[],recentDaily,recentAdsDaily:Number(recentAds.totalAdSpend??recentAds.adSpend??0)/14});
+  // Principio de mes con pocas ventas: lo que deja cada venta sale de los últimos 30 días, igual que en el panel.
+  const reference=Number((m as {orders?:number}).orders||0)<MIN_MONTH_ORDERS?(await dashboardPayload(userId,url(iso(base-30*DAY),recentEnd))).metrics:null;
+  const flow=cashflow({month,today,metrics:m as never,reference:reference as never,rules:rulesResult.results as unknown as CashflowRule[],recentDaily,recentAdsDaily:Number(recentAds.totalAdSpend??recentAds.adSpend??0)/14});
 
   const profile=account as unknown as {store_name?:string;business_category?:string;business_category_detail?:string;tax_condition?:string}|null;
   const header=[`# Tienda: ${label(profile?.store_name)}`,`- Hoy es ${today} (hora de Argentina). Moneda: pesos argentinos.`,profile?.business_category?`- Rubro: ${label(profile.business_category_detail||profile.business_category)}`:'',profile?.tax_condition?`- Condición fiscal: ${label(profile.tax_condition)}`:'',current.historyFrom?`- Su plan solo deja ver datos desde ${current.historyFrom}.`:''].filter(Boolean).join('\n');

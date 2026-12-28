@@ -9,6 +9,7 @@ import '../../app/panel/area-evento-en-vivo.css';
 import { REFRESH_MS, adAdvice, adPace, adReturn, argentinaClock, compareEditions, dayHours, daySoFar, daysBetween, eventClock, freshnessLabel, lastHour, liveForecast, normalCurve, previousEdition, reliableCurve, slotTotal, stockRisks, whenLabel, type HourSlot, type LiveEvent } from '../../lib/sales-event-live';
 import { MIN_NORMAL_ORDERS, missingCosts, rangeDays, type EventMetrics, type EventQuality, type EventRow } from '../../lib/sales-events';
 import { pointsText } from '../../lib/week-compare';
+import RetryNotice from './retry-notice';
 import CardTable from './card-table';
 
 type Money=(value:number)=>string;
@@ -66,10 +67,6 @@ function useEventData(event:LiveEvent,live:boolean) {
 }
 
 // Barras: ventas de cada hora del día elegido. Línea punteada: un día normal del mismo día de la semana.
-// Aviso de algo que no cargó, con el botón para volver a pedirlo.
-export function RetryNotice({title,text,onRetry}:{title:string;text?:string;onRetry:()=>void}) {
-  return <div className="p-notice p-warning" role="alert"><div><b>{title}</b>{text&&<p>{text}</p>}</div><button type="button" className="p-btn p-small" onClick={onRetry}>Reintentar</button></div>;
-}
 // Sin un día normal confiable se dice por qué: no hay ventas en esas semanas o hay muy pocas.
 function NoNormalDays({sample,historyFrom,live}:{sample:number;historyFrom:string|null;live:boolean}) {
   return <p className="p-sub" style={{marginTop:6}}>{sample>0?(sample===1?'En las 4 semanas normales hubo solo 1 orden: no alcanza para saber cómo es un día normal.':`En las 4 semanas normales hubo solo ${nf.format(sample)} órdenes: no alcanza para saber cómo es un día normal.`):historyFrom?'No hay ventas en las 4 semanas anteriores al evento que muestra tu plan.':'No hay ventas en las 4 semanas anteriores al evento.'}{live?' Repartimos la meta pareja entre todas las horas.':''}</p>;

@@ -824,7 +824,7 @@ function PanelApp() {
       </>:active==='acciones'?<DecisionCenter query={analyticsQuery(selectedPeriodDays,customRange)} days={selectedPeriodDays} dashboard={dashboard} products={productAnalytics.filter(row=>!row.rentia_archived)} costs={costRows.filter(row=>!row.rentia_archived)} alerts={businessAlerts} alertsPrevious={alertBase.previous?.metrics} campaigns={campaignRows} alertSettings={alertSettings} canManage={canManage} onAlertSettings={setAlertSettings} onNavigate={section=>{if(section==='publicidad:creativos'){setAdvertisingTab('creativos');selectSection('publicidad');}else selectSection(section);}}/>
       :active==='medios-de-pago'?<PaymentCosts query={analyticsQuery(periodOptions.find(option=>option.label===period)?.days||30,customRange)} period={displayPeriod} money={money} canManage={canManage} onNavigate={selectSection}/>
       :active==='mercado-pago'?<MercadoPagoSection money={money} canManage={canManage} onNavigate={selectSection}/>
-      :active==='cashflow'?<Cashflow data={cashflowState.data} error={cashflowState.error} rules={costRules} money={money} onNavigate={selectSection} canManage={canManage} usdRate={rates.USD||null}/>
+      :active==='cashflow'?<Cashflow data={cashflowState.data} error={cashflowState.error} onRetry={cashflowState.reload} rules={costRules} money={money} onNavigate={selectSection} canManage={canManage} usdRate={rates.USD||null}/>
       :active==='monotributo'?<Monotributo canManage={canManage}/>
       :active==='eventos'?<SalesEvents money={money} canManage={canManage} onNavigate={selectSection}/>
       :active==='semanal'?<WeeklySummary money={money} storeName={store} settings={alertSettings} offset={weekOffset} onOffset={setWeekOffset} onNavigate={openWeek}/>

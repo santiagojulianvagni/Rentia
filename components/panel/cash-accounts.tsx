@@ -4,9 +4,11 @@ import { FormEvent, useCallback, useEffect, useState } from 'react';
 import { Banknote, CircleDollarSign, Landmark, Pencil, Plus, Trash2, Wallet, type LucideIcon } from 'lucide-react';
 import { ACCOUNT_KINDS, ACCOUNT_LABELS, cashTotal, type AccountKind, type CashAccount, type Currency } from '../../lib/imports';
 import { confirmDialog } from './rp-confirm';
+import RetryNotice from './retry-notice';
 
 // Plata disponible: el saldo de cada cuenta (Mercado Pago, banco, dólares, efectivo), cargado a mano.
-// La suma en pesos es el saldo de hoy del calendario del Cashflow.
+// La suma en pesos es el saldo de hoy del calendario del Cashflow. handwritten: el saldo suelto que antes se
+// escribía en el calendario; la primera cuenta arranca con ese monto.
 const KIND_ICONS:Record<AccountKind,LucideIcon>={mercadopago:Wallet,banco:Landmark,dolares:CircleDollarSign,efectivo:Banknote,otro:Wallet};
 const KIND_DEFAULTS:Record<AccountKind,{name:string;currency:Currency}>={mercadopago:{name:'Mercado Pago',currency:'ARS'},banco:{name:'Banco',currency:'ARS'},dolares:{name:'Dólares',currency:'USD'},efectivo:{name:'Efectivo',currency:'ARS'},otro:{name:'',currency:'ARS'}};
 const ERRORS:Record<string,string>={account_name_taken:'Ya tenés una cuenta con ese nombre.',too_many_accounts:'Podés tener hasta 20 cuentas.'};
@@ -24,7 +26,7 @@ const usd=(value:number)=>`US$ ${value.toLocaleString('es-AR',{maximumFractionDi
 const daysAgo=(iso:string)=>Math.max(0,Math.floor((Date.now()-Date.parse(iso))/86400000));
 const ago=(iso:string)=>{const days=daysAgo(iso);return days===0?'hoy':days===1?'ayer':`hace ${days} días`;};
 
-export default function CashAccounts({money,canManage,usdRate,onTotal}:{money:(value:number)=>string;canManage:boolean;usdRate:number|null;onTotal:(total:number|null)=>void}) {
+export default function CashAccounts({money,canManage,usdRate,handwritten=null,onTotal}:{money:(value:number)=>string;canManage:boolean;usdRate:number|null;handwritten?:number|null;onTotal:(total:number|null)=>void}) {
   const [accounts,setAccounts]=useState<CashAccount[]|null>(null);
   const [failed,setFailed]=useState(false);
   const [editing,setEditing]=useState<number|'new'|null>(null);
@@ -44,7 +46,7 @@ export default function CashAccounts({money,canManage,usdRate,onTotal}:{money:(v
   const total=accounts?cashTotal(accounts,usdRate):null;
   useEffect(()=>{onTotal(accounts&&accounts.length&&total?total.totalArs:null);},[accounts,total?.totalArs,onTotal]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const start=(target:number|'new')=>{setEditing(target);setMessage('');setDraft(target==='new'?toDraft():toDraft(accounts?.find(item=>item.id===target)));};
+  const start=(target:number|'new')=>{setEditing(target);setMessage('');setDraft(target==='new'?{...toDraft(),balance:!accounts?.length&&handwritten!==null?String(handwritten).replace('.',','):''}:toDraft(accounts?.find(item=>item.id===target)));};
   const pickKind=(kind:AccountKind)=>setDraft(current=>{const defaults=KIND_DEFAULTS[kind];const autoName=!current.name.trim()||Object.values(KIND_DEFAULTS).some(item=>item.name===current.name);return {...current,kind,currency:defaults.currency,name:autoName?defaults.name:current.name};});
 
   async function submit(event:FormEvent) {
@@ -82,10 +84,10 @@ export default function CashAccounts({money,canManage,usdRate,onTotal}:{money:(v
     <div className="p-cashAccActions"><button type="submit" className="p-btn p-primary p-small" disabled={saving}>{saving?'Guardando…':editing==='new'?'Agregar cuenta':'Guardar saldo'}</button><button type="button" className="p-btn p-small" disabled={saving} onClick={()=>{setEditing(null);setMessage('');}}>Cancelar</button>{message&&<span className="p-sub" role="status">{message}</span>}</div>
   </form>;
 
-  return <div className="p-card p-reveal p-cashAccounts">
+  return <div className="p-card p-reveal p-cashAccounts" id="plata-disponible">
     <div className="p-cardHead"><div><span className="p-eyebrowS">PLATA DISPONIBLE</span><h3>Cuánta plata tenés hoy</h3><span className="p-sub">El saldo de tus cuentas. Con esto calculamos el saldo de cada semana.</span></div>
-      {canManage&&accounts&&editing===null&&accounts.length<20&&<button type="button" className="p-btn p-small" onClick={()=>start('new')}><Plus className="p-i" aria-hidden="true"/> Agregar cuenta</button>}</div>
-    {failed&&<div className="p-notice p-warning" role="alert"><div><b>No pudimos cargar tus cuentas</b><p>Recargá la página para intentar de nuevo.</p></div></div>}
+      {canManage&&accounts&&accounts.length>0&&editing===null&&accounts.length<20&&<button type="button" className="p-btn p-small" onClick={()=>start('new')}><Plus className="p-i" aria-hidden="true"/> Agregar cuenta</button>}</div>
+    {failed&&<RetryNotice title="No pudimos cargar tus cuentas" onRetry={()=>{setFailed(false);load().catch(()=>setFailed(true));}}/>}
     {accounts&&!accounts.length&&editing===null&&<div className="p-cashAccEmpty"><p>Cargá cuánto tenés en Mercado Pago, en el banco o en dólares, y Rentia te muestra el total y cómo te queda cada semana.</p>{canManage?<button type="button" className="p-btn p-primary p-small" onClick={()=>start('new')}><Plus className="p-i" aria-hidden="true"/> Cargar mi primera cuenta</button>:<span className="p-sub">Las carga el propietario o un administrador.</span>}</div>}
     {accounts&&accounts.length>0&&<ul className="p-cashAccList">
       {accounts.map(account=>{const Icon=KIND_ICONS[account.kind]||Wallet;return editing===account.id?<li key={account.id} className="p-cashAccEditing">{form}</li>
