@@ -3,7 +3,7 @@
 import { salesChannelLabel } from '../../../lib/sales-channels';
 import { dashboardSections, STORE_CHANNEL_LABELS, type PanelChannel } from '../../../lib/panel-channels';
 import { useContext, useEffect, useRef, useState } from 'react';
-import { Share2, Trophy, ArrowRight, ChevronDown, GripVertical, Info, MoreHorizontal, Plus, SlidersHorizontal, X } from 'lucide-react';
+import { Share2, ArrowRight, ChevronDown, GripVertical, MoreHorizontal, Plus, SlidersHorizontal, X } from 'lucide-react';
 import RpChart from '../../../components/panel/rp-chart';
 import HeroChart from './hero-chart';
 import '../area-comparaciones.css';
@@ -16,17 +16,12 @@ import MonthGoal from '../../../components/panel/month-goal';
 import { BreakEvenStrip } from '../../../components/panel/ad-breakeven';
 import { TaxDashboardNotice } from '../../../components/panel/tax-notice';
 import { MeliReputationDot, type useMeliOps } from '../../../components/panel/meli-dispatch';
-import type { ProductCostRow } from '../../../components/product-costs';
 import type { ShareContent } from '../../../components/panel/share-card';
-import { type AlertSettings, type BusinessAlert } from '../../../lib/alerts';
-import { campaignMargins, type CampaignProfitRow } from '../../../lib/campaign-profit';
-import { type CreativeRow } from '../../../lib/creative-analysis';
-import { creativeActions, creativePeriodText } from '../../../lib/creative-actions';
-import { bestAds } from '../../../lib/best-ads';
-import { alertsNoBaseNote, comparisonBase, previousPeriodName, shareGrowth } from '../../../lib/period-compare';
+import { type BusinessAlert } from '../../../lib/alerts';
+import { comparisonBase, previousPeriodName, shareGrowth } from '../../../lib/period-compare';
 import { roundAccount } from '../../../lib/rounding';
 import { compactMoney, emptyTimelinePoint, fillDays, seriesTotal } from '../../../lib/chart-series';
-import { AlertSettingsCard, ShareDialog, ProductAnalyticsRow, TimelinePoint, Dashboard, DashboardMetricKey, DashboardChannel, DashboardLayoutSection, DashboardLayoutConfig, dashboardMetricKeys, dashboardPresets, AccessContext, useT, useMoney, useMoneyUnit, usePreferences, TermHelp, Granularity, timelineGranularity, aggregateTimeline, dashboardMetricLabels, dashboardMetricHelp, Sparkline, RpDelta, dailySeries } from '../shared';
+import { ShareDialog, TimelinePoint, Dashboard, DashboardMetricKey, DashboardChannel, DashboardLayoutSection, DashboardLayoutConfig, dashboardMetricKeys, dashboardPresets, AccessContext, useT, useMoney, useMoneyUnit, usePreferences, TermHelp, Granularity, timelineGranularity, aggregateTimeline, dashboardMetricLabels, dashboardMetricHelp, Sparkline, RpDelta, dailySeries } from '../shared';
 import CardTable from '../../../components/panel/card-table';
 
 export function DashboardEditor({layout,saving,message,onClose,onSave,onPreview}:{layout:DashboardLayoutConfig;saving:boolean;message:string;onClose:()=>void;onSave:(layout:DashboardLayoutConfig)=>void;onPreview:(layout:DashboardLayoutConfig)=>void}) {
@@ -90,7 +85,7 @@ function adPlatformValues(platform:'google'|'tiktok',source:DashboardMetrics|und
     :{Spend:finite(source.tiktokAdSpend),Revenue:finite(source.tiktokReportedRevenue),Roas:finite(source.tiktokRoas),Cpa:finite(source.tiktokCpa),currency:source.tiktokCurrency||'ARS',comparable:Boolean(source.tiktokAdsComparable)};
 }
 
-export function DashboardOverview({connected,dashboard,previousDashboard,days,storeName,periodLabel,layout,savingLayout,onNavigate,onEdit,onLayoutReorder,onPeriodChange,monthGoal,meliOps,periodName,watch,notices}:{periodName?:string;watch?:{items:WatchedAlert[];ready:boolean;onMark:(alerts:BusinessAlert[],state:AlertMark)=>void};notices?:React.ReactNode;connected?:Set<PanelChannel>|null;meliOps?:ReturnType<typeof useMeliOps>;dashboard:Dashboard|null;previousDashboard:Dashboard|null;syncing:boolean;days:number;storeName:string;periodLabel:string;layout:DashboardLayoutConfig;savingLayout:boolean;onNavigate:(section:string)=>void;onEdit:()=>void;onLayoutReorder:(layout:DashboardLayoutConfig)=>void;onChartChange:(chart:DashboardLayoutConfig['chart'])=>void;onPeriodChange?:(days:number)=>void;monthGoal?:{result:{breakEven:number|null;elapsed:number;totalDays:number;projectedRevenue:number;month:string}|null;revenue:number}}) {
+export function DashboardOverview({connected,dashboard,previousDashboard,days,storeName,periodLabel,layout,savingLayout,onNavigate,onEdit,onLayoutReorder,onPeriodChange,monthGoal,meliOps,periodName,watch,notices}:{periodName?:string;watch?:{items:WatchedAlert[];ready:boolean;onMark:(alerts:BusinessAlert[],state:AlertMark)=>void;onOpen?:(alert:BusinessAlert)=>void};notices?:React.ReactNode;connected?:Set<PanelChannel>|null;meliOps?:ReturnType<typeof useMeliOps>;dashboard:Dashboard|null;previousDashboard:Dashboard|null;syncing:boolean;days:number;storeName:string;periodLabel:string;layout:DashboardLayoutConfig;savingLayout:boolean;onNavigate:(section:string)=>void;onEdit:()=>void;onLayoutReorder:(layout:DashboardLayoutConfig)=>void;onChartChange:(chart:DashboardLayoutConfig['chart'])=>void;onPeriodChange?:(days:number)=>void;monthGoal?:{result:{breakEven:number|null;elapsed:number;totalDays:number;projectedRevenue:number;month:string}|null;revenue:number}}) {
   const canManage=useContext(AccessContext);
   const money=useMoney();
   const moneyUnit=useMoneyUnit();
@@ -347,44 +342,5 @@ function TodayLive({dashboard,onNavigate}:{dashboard:Dashboard|null;onNavigate:(
       {latest.map(order=><button type="button" key={`${order.provider}-${order.external_order_id}`} className="p-todaySale" onClick={()=>onNavigate('ordenes')}><i style={{background:CHANNEL_COLORS[order.provider]||'#8b6cff'}}/><span><b>#{order.order_number||order.external_order_id}</b><small>{order.items?.[0]?.name?`${order.items[0].name}${order.items.length>1?` +${order.items.length-1}`:''} · `:''}{salesChannelLabel(order.provider)} · {ago(order.source_created_at)}</small></span><span className="p-r"><b className="p-mono">{money(order.total)}</b><small className={`p-mono ${order.profit<0?'p-neg':'p-pos'}`}>{order.profit<0?'−':'+'} {money(Math.abs(order.profit))}</small></span></button>)}
     </div>
   </div>;
-}
-
-export function DecisionCenter({dashboard,alertsPrevious,products,costs,alerts,campaigns,alertSettings,canManage,onAlertSettings,onNavigate,query='days=30',days=30}:{query?:string;days?:number;dashboard:Dashboard|null;alertsPrevious?:{totalOrders:number;totalRevenue:number}|null;products:ProductAnalyticsRow[];costs:ProductCostRow[];alerts:BusinessAlert[];campaigns:CampaignProfitRow[];alertSettings:AlertSettings;canManage:boolean;onAlertSettings:(settings:AlertSettings)=>void;onNavigate:(section:string)=>void}) {
-  const money=useMoney();
-  const metrics=dashboard?.metrics;
-  const losingProducts=products.filter(row=>row.units_sold>0&&row.profit<0).sort((a,b)=>a.profit-b.profit);
-  const lowStock=products.filter(row=>row.stock!==null&&row.units_sold>0&&(row.days_stock===null||row.days_stock<=14)).sort((a,b)=>(a.days_stock??0)-(b.days_stock??0));
-  const contribution=metrics?metrics.revenue-metrics.productCost-metrics.shipping-metrics.commissions-metrics.taxes-metrics.additional:0;
-  const breakEvenRoas=metrics&&metrics.revenue>0&&contribution>0?metrics.revenue/contribution:0;
-  const topProduct=products.filter(row=>row.units_sold>0&&row.profit>0).sort((a,b)=>b.profit-a.profit)[0];
-  // Creativos de Meta del período elegido (activos, con las mismas compras que "Ganancia por campaña"):
-  // qué apagar y qué escalar, sin recomendar escalar un anuncio de una campaña que pierde plata.
-  const [creatives,setCreatives]=useState<{query:string;ads:CreativeRow[];currency:string|null}|null>(null);
-  useEffect(()=>{
-    const controller=new AbortController();
-    fetch(`/api/ads/creatives?${query}`,{cache:'no-store',signal:controller.signal}).then(response=>response.ok?response.json():null).then(data=>{if(data?.connected&&Array.isArray(data.ads))setCreatives({query,ads:data.ads,currency:data.currency});}).catch(()=>undefined);
-    return ()=>controller.abort();
-  },[query]);
-  const creativeAlerts:BusinessAlert[]=creatives&&creatives.query===query?creativeActions({ads:creatives.ads,campaigns,margin:campaignMargins(dashboard).meta,averageTicket:dashboard?.channels?.find(row=>row.provider==='tiendanube')?.aov||null,periodText:creativePeriodText(days,query.startsWith('start=')),money:value=>money(value,creatives.currency||'ARS')}):[];
-  const pendingAlerts=[...creativeAlerts.filter(item=>item.kind==='danger'),...alerts,...creativeAlerts.filter(item=>item.kind!=='danger')];
-  const decisions:BusinessAlert[]=pendingAlerts.length?pendingAlerts:[{id:'ok',kind:'success',icon:'✓',title:'No detectamos urgencias con los datos actuales',detail:'Costos, margen, stock y publicidad están dentro de los umbrales que configuraste.',action:'Ver dashboard',section:'resumen'}];
-  // Solo las activas: sobre una campaña pausada ya no hay nada que hacer (igual que la alerta).
-  const losingCampaigns=campaigns.filter(row=>row.verdict==='pierde'&&row.active);
-  const bestCampaign=campaigns.filter(row=>row.verdict==='gana').sort((a,b)=>(b.profit||0)-(a.profit||0))[0];
-  // Sin campaña rentable entera: los anuncios que más dejaron (misma cuenta que las acciones de arriba).
-  const winnerAds=!bestCampaign&&creatives&&creatives.query===query?bestAds(creatives.ads,{margin:campaignMargins(dashboard).meta,averageTicket:dashboard?.channels?.find(row=>row.provider==='tiendanube')?.aov||null}):[];
-  const winnerCount=(topProduct?1:0)+(bestCampaign?1:0)+winnerAds.length;
-  const tones={danger:['ALTA PRIORIDAD','r'],warning:['REVISAR','a'],info:['OPORTUNIDAD','b'],success:['TODO EN ORDEN','g']} as const;
-  const pending=decisions.filter(item=>item.kind!=='success').length;
-  // Sin base en el período anterior no se avisan caídas de margen ni de ventas: una línea explica por qué.
-  const noBase=Boolean(metrics)&&comparisonBase(alertsPrevious)==='no';
-  return <>
-    <div className="p-head"><div><div className="p-eyebrow">CENTRO DE DECISIONES</div><h1>Qué necesita <em>tu atención hoy</em></h1><p>Rentia cruza ventas, costos, inventario y publicidad para convertir los números en acciones. Las alertas miran siempre tus últimos 30 días.</p></div><div className="p-actions"><div className={`p-scorePill ${pending?'':'p-ok'}`}><b>{pending}</b><span>{pending===1?'acción detectada':'acciones detectadas'}</span></div></div></div>
-    <div className="p-grid p-g4" style={{marginBottom:16}}>{([['ROAS de equilibrio estimado',breakEvenRoas?`${breakEvenRoas.toFixed(2).replace('.',',')}x`:'—','Facturación / margen antes de publicidad'],['Campañas activas que pierden',campaigns.length?String(losingCampaigns.length):'—','Ganancia estimada negativa'],['Productos con pérdida',String(losingProducts.length),'Con ventas en el período'],['Alertas de stock',String(lowStock.length),`Hasta ${alertSettings.stockDays} días de inventario`]] as const).map(([label,value,detail],index)=><div className="p-card p-kpi p-reveal" style={{'--i':index} as React.CSSProperties} key={label}><small>{label}</small><b className="p-mono">{value}</b><span className="p-sub" style={{fontSize:11.5}}>{detail}</span></div>)}</div>
-    <div className="p-grid p-g2" style={{marginBottom:16}}>{decisions.map((item,index)=>{const [label,tone]=tones[item.kind];return <div className="p-action p-reveal" style={{'--i':index+4} as React.CSSProperties} key={`${item.title}-${index}`}><span className={`p-aic p-tone-${tone}`}>{item.icon}</span><div style={{flex:1}}><span className={`p-chip p-${tone}`} style={{marginBottom:8}}>{label}</span><b>{item.title}</b><p>{item.detail}</p><button type="button" className="p-btn p-small" onClick={()=>onNavigate(item.section)}>{item.action} <ArrowRight className="p-i" aria-hidden="true"/></button></div></div>;})}{noBase&&<div className="p-note p-cmp-actionNote p-reveal"><Info aria-hidden="true"/><span>{alertsNoBaseNote(alertsPrevious)}</span></div>}</div>
-    {winnerCount>0&&<div className="p-card p-reveal" style={{marginBottom:16}}><div className="p-cardHead"><div><span className="p-eyebrowS">LO QUE ESTÁ FUNCIONANDO</span><h3>Ganadores del período</h3>{winnerAds.length>0&&<span className="p-sub">Ninguna campaña entera dio ganancia en el período, así que te mostramos los anuncios que mejor anduvieron.</span>}</div><Trophy className="p-i" aria-hidden="true" style={{flex:'none'}}/></div><div className={`p-grid ${winnerCount>=3?'p-g3':winnerCount===2?'p-g2':''}`}>{winnerAds.map(ad=><div className="p-win" key={ad.adId}><small>Anuncio que más dejó</small><b title={ad.name}>{ad.name}</b><span className="p-sub">Dejó <b className="p-pos">{money(ad.profit||0,creatives?.currency||'ARS')}</b> de ganancia estimada después de publicidad</span></div>)}{topProduct&&<div className="p-win"><small>Producto más rentable</small><b>{topProduct.product_name}</b><span className="p-sub">{money(topProduct.profit)} de ganancia antes de publicidad · {topProduct.margin.toFixed(1).replace('.',',')}% de margen</span></div>}{bestCampaign&&<div className="p-win"><small>Campaña que más ganancia deja</small><b>{bestCampaign.name}</b><span className="p-sub">{money(bestCampaign.profit||0)} estimados · ROAS {bestCampaign.roas.toFixed(2).replace('.',',')}x frente a un equilibrio de {(bestCampaign.breakEvenRoas||0).toFixed(2).replace('.',',')}x</span></div>}</div></div>}
-    <AlertSettingsCard key={JSON.stringify(alertSettings)} settings={alertSettings} canManage={canManage} onSaved={onAlertSettings}/>
-    <div className="p-note p-reveal" style={{marginTop:16}}><b>Sobre las campañas:</b> la ganancia por campaña es una estimación con las ventas que atribuye cada plataforma y tu margen real. La ves en detalle en <button type="button" className="p-linkBtn" onClick={()=>onNavigate('publicidad')}>Publicidad → Ganancia por campaña</button>.</div>
-  </>;
 }
 

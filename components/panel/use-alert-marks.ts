@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { alertKeys, marksToLower, withMarks, type AlertMark, type AlertReads } from '../../lib/alert-marks';
+import { alertKeys, marksToLower, withMarks, withoutMarks, type AlertMark, type AlertReads } from '../../lib/alert-marks';
 import type { BusinessAlert } from '../../lib/alerts';
 
 const BATCH=50;
@@ -27,6 +27,12 @@ export function useAlertMarks(alerts:BusinessAlert[],reviewed:string[]) {
     setReads(current=>withMarks(current||{},keys,state));
     save(keys,state).then(next=>{if(next)setReads(next);}).catch(()=>setReads(previous));
   };
+  // Volver a mostrar algo que se había sacado de la lista.
+  const restore=(alert:BusinessAlert)=>{
+    const keys=alertKeys(alert),previous=reads||{};
+    setReads(current=>withoutMarks(current||{},keys));
+    fetch('/api/alerts/reads',{method:'DELETE',headers:{'content-type':'application/json'},body:JSON.stringify({keys:keys.slice(0,BATCH)})}).then(async response=>{if(!response.ok)throw new Error('alert_reads');const next=((await response.json()) as {reads?:AlertReads}).reads;if(next)setReads(next);}).catch(()=>setReads(previous));
+  };
   // Lo que ya estaba marcado y mejoró (o se resolvió) baja su marca, una sola vez por cambio.
   const lower=reads?JSON.stringify(marksToLower(alerts,reviewed,reads)):'[]';
   const tried=useRef(new Set<string>());
@@ -34,7 +40,7 @@ export function useAlertMarks(alerts:BusinessAlert[],reviewed:string[]) {
     const pending=(JSON.parse(lower) as Array<{key:string;state:AlertMark}>).filter(item=>!tried.current.has(item.key));
     if(!pending.length)return;
     for(const item of pending)tried.current.add(item.key);
-    void (async()=>{for(const state of ['seen','dismissed'] as const){const keys=pending.filter(item=>item.state===state).map(item=>item.key);if(keys.length){const next=await save(keys,state);if(next)setReads(next);}}})().catch(()=>undefined);
+    void (async()=>{for(const state of new Set(pending.map(item=>item.state))){const keys=pending.filter(item=>item.state===state).map(item=>item.key);if(keys.length){const next=await save(keys,state);if(next)setReads(next);}}})().catch(()=>undefined);
   },[lower]);
-  return {reads,mark};
+  return {reads,mark,restore};
 }

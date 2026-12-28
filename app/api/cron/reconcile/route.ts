@@ -14,6 +14,7 @@ import {activeInvoicingUsers,runInvoicing} from '../../../../server/arca-invoici
 import {dailyImportPaymentNotices} from '../../../../lib/import-payment-notices';
 import {dailyMonotributoNotices} from '../../../../server/monotributo-notices';
 import {dailyLosingAds} from '../../../../server/launched-ads';
+import {dailyAlertEmails} from '../../../../server/alert-email';
 import {rejectUnauthorizedCron} from '../../../../lib/cron-auth';
 
 export async function POST(request:Request) {
@@ -48,7 +49,9 @@ export async function POST(request:Request) {
   const losingAds=await dailyLosingAds().catch(()=>({error:'losing_ads_failed'}));
   // Monotributo: mail de la recategorización, solo a quien le toca cambiar de categoría (tope de 20 s).
   const monotributo=await dailyMonotributoNotices().catch(()=>({error:'monotributo_notices_failed'}));
-  return NextResponse.json({ok:true,monotributo,billing,trials,weekly,dispatch,shippingRule,listingFees,mercadoPago,losingAds,cleanup,seats,invoicing,importPayments});
+  // Mail de cosas urgentes: solo a quien lo prendió en Acciones y solo si hay algo nuevo (tope de 30 s).
+  const alerts=await dailyAlertEmails().catch(()=>({error:'alert_emails_failed'}));
+  return NextResponse.json({ok:true,alerts,monotributo,billing,trials,weekly,dispatch,shippingRule,listingFees,mercadoPago,losingAds,cleanup,seats,invoicing,importPayments});
 }
 
 // Vercel Cron Jobs call the path with GET.

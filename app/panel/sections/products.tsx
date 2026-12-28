@@ -10,11 +10,11 @@ import { productTotals, type CampaignAdInput } from '../../../lib/ad-allocation'
 import { roundAccount, roundTotals } from '../../../lib/rounding';
 import CardTable from '../../../components/panel/card-table';
 
-export function ProductAnalyticsSection({rows,period,syncing,onSync,adSpend=null,campaigns=[],refundLoss=0}:{rows:ProductAnalyticsRow[];period:string;syncing:boolean;onSync:()=>void;adSpend?:number|null;campaigns?:CampaignAdInput[];refundLoss?:number}) {
+export function ProductAnalyticsSection({rows,period,syncing,onSync,adSpend=null,campaigns=[],refundLoss=0,initialFilter}:{initialFilter?:string;rows:ProductAnalyticsRow[];period:string;syncing:boolean;onSync:()=>void;adSpend?:number|null;campaigns?:CampaignAdInput[];refundLoss?:number}) {
   const money=useMoney();
   const moneyUnit=useMoneyUnit();
   const [query,setQuery]=useState('');
-  const [filter,setFilter]=useState<'todos'|'ganancia'|'perdida'|'sin_ventas'>('todos');
+  const [filter,setFilter]=useState<'todos'|'ganancia'|'perdida'|'sin_ventas'>(initialFilter==='perdida'?'perdida':'todos');
   const [category,setCategory]=useState<string|null>(null);
   const filtered=rows.filter(row=>inCategory(row,category)&&`${row.product_name} ${row.sku||''}`.toLowerCase().includes(query.toLowerCase())&&(filter==='todos'||(filter==='ganancia'&&row.profit>0)||(filter==='perdida'&&row.profit<0)||(filter==='sin_ventas'&&row.units_sold===0))).sort((a,b)=>b.profit-a.profit||b.units_sold-a.units_sold||a.product_name.localeCompare(b.product_name,'es'));
   const revenue=rows.reduce((sum,row)=>sum+Number(row.revenue||0),0);

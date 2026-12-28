@@ -29,13 +29,14 @@ import { formatDisplayRange, rollingDisplayRange } from '../../lib/display-dates
 import type { LiveRates } from '../../lib/exchange-rates';
 import { accountAppearance } from '../../lib/account-appearance';
 import AlertsBell from '../../components/panel/alerts-bell';
+import FocusFlash from '../../components/panel/focus-flash';
 import { useAlertMarks } from '../../components/panel/use-alert-marks';
-import { alertState } from '../../lib/alert-marks';
+import { alertState, isHidden } from '../../lib/alert-marks';
 import { AppUpdateNotice, useAppUpdate } from '../../components/panel/app-update';
 import { reputationNotice } from '../../lib/meli-reputation-notice';
 import { cashflowView, useCashflowData } from '../../components/panel/use-cashflow';
 import { metaAccountProblem } from '../../lib/meta-account-status';
-import { buildAlerts, defaultAlertSettings, reviewedAlerts, urgentAlerts, type AlertInput, type AlertSettings } from '../../lib/alerts';
+import { buildAlerts, defaultAlertSettings, reviewedAlerts, urgentAlerts, type AlertInput, type BusinessAlert, type AlertSettings } from '../../lib/alerts';
 import type { LosingAd } from '../../lib/launched-ads';
 import { importPaymentNotices, type ImportRecord } from '../../lib/imports';
 import { orderNowCount, type StockLink } from '../../lib/inventory-plan';
@@ -79,7 +80,7 @@ const TeamSection=dynamic(()=>import('./sections/team').then(module=>module.Team
 const DashboardEditor=dynamic(()=>import('./sections/dashboard').then(module=>module.DashboardEditor),{loading:sectionLoading});
 const DashboardOverview=dynamic(()=>import('./sections/dashboard').then(module=>module.DashboardOverview),{loading:sectionLoading});
 const EventLiveBanner=dynamic(()=>import('../../components/panel/event-live-banner'));
-const DecisionCenter=dynamic(()=>import('./sections/dashboard').then(module=>module.DecisionCenter),{loading:sectionLoading});
+const ActionsCenter=dynamic(()=>import('../../components/panel/actions-center'),{loading:sectionLoading});
 const DataQualitySection=dynamic(()=>import('./sections/quality').then(module=>module.DataQualitySection),{loading:sectionLoading});
 const ReportsSection=dynamic(()=>import('./sections/reports').then(module=>module.ReportsSection),{loading:sectionLoading});
 const AdvertisingSection=dynamic(()=>import('./sections/advertising').then(module=>module.AdvertisingSection),{loading:sectionLoading});
@@ -285,6 +286,8 @@ function PanelApp() {
     return ()=>controller.abort();
   },[active]);
   const [advertisingTab,setAdvertisingTab]=useState('ganancia');
+  // Con qué filtro se llegó a la sección y qué fila marcar; «at» cambia con cada llegada.
+  const [arrival,setArrival]=useState({filter:'',focus:'',at:0});
   // Mercado Pago avisa desde su tarjeta de Integraciones si está conectado (para el orden de las tarjetas).
   const [mpConnected,setMpConnected]=useState(false);
   // Anuncios creados desde Rentia que pierden plata, para la campanita.
@@ -623,8 +626,16 @@ function PanelApp() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   },[]);
 
-  // «publicidad:crear» abre directo Crear anuncios, dentro de Meta Ads (aviso de un anuncio que pierde plata).
-  function selectSection(target:string) { const [section,tab]=target.split(':');if(tab)setAdvertisingTab(tab);setActive(section);setMobileNavOpen(false);setProfileOpen(false);setPeriodOpen(false);setCustomRangeOpen(false);setCurrencyOpen(false);setLanguageOpen(false);setDashboardMenuOpen(false);history.replaceState(null,'',`/panel?section=${sectionSlug(section)}`); }
+  // «publicidad:crear» abre directo Crear anuncios, dentro de Meta Ads; «productos:perdida», la sección ya filtrada.
+  function selectSection(target:string,focus='') { const [section,tab]=target.split(':');if(tab&&section==='publicidad')setAdvertisingTab(tab);setArrival(current=>({filter:section==='publicidad'?'':tab||'',focus,at:tab||focus?current.at+1:current.at}));setActive(section);setMobileNavOpen(false);setProfileOpen(false);setPeriodOpen(false);setCustomRangeOpen(false);setCurrencyOpen(false);setLanguageOpen(false);setDashboardMenuOpen(false);history.replaceState(null,'',`/panel?section=${sectionSlug(section)}`); }
+
+  // Desde una alerta: abre la sección filtrada y marca la fila de la que habla. Las alertas miran siempre los
+  // últimos 30 días, así que si había otro período elegido se vuelve a ese para que los números sean los mismos.
+  function openAlert(alert:BusinessAlert) {
+    const [section]=alert.section.split(':');
+    if((customRange||selectedPeriodDays!==30)&&['resumen','productos','ordenes','publicidad','resultados','medios-de-pago','carritos'].includes(section))changePeriod(30);
+    selectSection(alert.section,alert.focus);
+  }
 
   // Desde Resumen semanal: abre la sección con las fechas de esa semana, si la sección usa fechas.
   function openWeek(section:string,week?:CustomDateRange) {
@@ -739,7 +750,7 @@ function PanelApp() {
   const cashflowNow=cashflowViewNow?.result??null;
   const cashflowAlert=cashflowNow?{status:cashflowNow.status,shortfall:cashflowNow.shortfall,perDay:cashflowNow.perDay,monthName:new Intl.DateTimeFormat('es-AR',{month:'long',timeZone:'UTC'}).format(new Date(`${cashflowNow.month}-01T00:00:00Z`)),elapsed:cashflowNow.elapsed}:null;
   // Las alertas de margen miran el margen antes de gastos fijos; la cobertura de los fijos la avisa Cashflow.
-  const alertMetrics=(value:Dashboard|null)=>value?{revenue:value.metrics.totalRevenue,profit:value.metrics.profit,margin:value.metrics.margin,orders:value.metrics.totalOrders}:null;
+  const alertMetrics=(value:Dashboard|null)=>value?{revenue:value.metrics.totalRevenue,profit:value.metrics.profit,margin:value.metrics.margin,orders:value.metrics.totalOrders,parts:{ads:value.metrics.totalAdSpend??value.metrics.adSpend,productCost:value.metrics.productCost,shipping:value.metrics.shipping,commissions:value.metrics.commissions,taxes:value.metrics.taxes,additional:value.metrics.additional,fixed:value.metrics.fixedCosts||0}}:null;
   const metaAccount=dashboard?.ads.connected&&(!permissions||permissions[areaForSection('publicidad')]!=='none')?dashboard.ads.selected:null;
   const alertDashboard=alertBase.dashboard,alertMargins=campaignMargins(alertDashboard);
   const alertInput:AlertInput={metrics:alertMetrics(alertDashboard),previous:alertMetrics(alertBase.previous),quality:alertDashboard?.quality?{completeOrders:alertDashboard.quality.completeOrders,totalOrders:alertDashboard.quality.totalOrders}:null,adsConnected:Boolean(dashboard?.ads.connected),metaProblem:metaAccount?metaAccountProblem(metaAccount):undefined,syncError:dashboard?.sync?.status==='error',products:sharedStockRows((alertBase.products||[]).filter(row=>!row.rentia_archived),alertBase.stockLinks),missingCosts:costRows.filter(row=>!row.rentia_archived&&row.effective_cost<=0).length,
@@ -757,7 +768,7 @@ function PanelApp() {
     costs:costRows.filter(row=>!row.rentia_archived&&row.effective_cost<=0).length,
     // Misma regla que «Pedir ya» en Inventario (con el ritmo del período elegido y el plan por defecto).
     inventory:orderNowCount(mergeLinkedStock(activeProducts,stockLinks).map(row=>({...row,incoming:onTheWay.get(row.variant_id)})),selectedPeriodDays),
-    actions:alertsReady?watched.filter(item=>item.state!=='dismissed').length:0,
+    actions:alertsReady?watched.filter(item=>!isHidden(item.state)).length:0,
   };
   const activeLabel=t(sections.find(item=>item.id===active)?.label||'Configuración');
   const storeInitials=store.split(/\s+/).filter(Boolean).map(word=>word[0]).join('').slice(0,2).toUpperCase()||'R';
@@ -806,7 +817,7 @@ function PanelApp() {
           <div className="p-ctrl p-hideSm"><button type="button" className="p-ctrlBtn" onClick={()=>toggleMenu('language')} aria-expanded={languageOpen} aria-label="Idioma"><Languages className="p-i" aria-hidden="true"/><span className="p-ctrlLabel">{language.toUpperCase()}</span></button>
             <div className={`p-menu ${languageOpen?'p-open':''}`}>{([['es','Español'],['pt','Português'],['en','English']] as const).map(([value,label])=><button type="button" key={value} className={language===value?'p-on':''} onClick={()=>{setLanguage(value);setLanguageOpen(false);}}><span>{label}</span>{language===value&&'✓'}</button>)}</div></div>
           {canManage&&<button type="button" className="p-btn p-primary p-small p-costBtn" onClick={()=>{closeMenus();selectSection('costos');}}><Plus className="p-i" aria-hidden="true"/><span className="p-hideSm">Cargar costo</span></button>}
-          <AlertsBell items={watched} ready={alertsReady} open={alertsOpen} onToggle={()=>toggleMenu('alerts')} onClose={closeMenus} onMark={alertMarks.mark} onNavigate={section=>{closeMenus();selectSection(section);}}/>
+          <AlertsBell items={watched} ready={alertsReady} open={alertsOpen} onToggle={()=>toggleMenu('alerts')} onClose={closeMenus} onMark={alertMarks.mark} onOpen={alert=>{closeMenus();openAlert(alert);}} onNavigate={section=>{closeMenus();selectSection(section);}}/>
           <div className="p-ctrl"><button type="button" className="p-avatar" onClick={()=>toggleMenu('profile')} aria-label="Abrir mi cuenta" aria-expanded={profileOpen}>{profileUser?.imageUrl?<img src={profileUser.imageUrl} alt=""/>:storeInitials}</button>
             <div className={`p-menu p-accountMenu ${profileOpen?'p-open':''}`}><div className="p-accHead"><span className="p-accAvatar">{profileUser?.imageUrl?<img src={profileUser.imageUrl} alt=""/>:storeInitials}</span><span><b>{profileUser?.fullName||'Mi cuenta'}</b><small>{profileUser?.primaryEmailAddress?.emailAddress||'Perfil personal de Rentia'}</small></span></div><button type="button" className="p-accStore" onClick={()=>{closeMenus();selectSection('plan');}}><span className="p-avatarSq">{storeInitials}</span><span><small className="p-menuCap">TIENDA ACTUAL</small><b>{store}</b></span>{planLabel&&<em className="p-planPill">{planLabel}</em>}</button><hr/><button type="button" onClick={openAccountSettings} disabled={!profileLoaded}><ShieldCheck className="p-i" aria-hidden="true"/><span>Administrar mi cuenta<small>Perfil, seguridad y dispositivos</small></span></button><button type="button" onClick={()=>{closeMenus();selectSection('logros');}}><Trophy className="p-i" aria-hidden="true"/><span>{t('Mis logros')}<small>{t('Tus récords y metas, con la fecha')}</small></span></button><button type="button" onClick={()=>{closeMenus();selectSection('plan');}}><CreditCard className="p-i" aria-hidden="true"/><span>{t('Plan y facturación')}<small>Tu plan, pagos y comprobantes</small></span></button>{canManage&&<button type="button" onClick={()=>{closeMenus();selectSection('equipo');}}><UsersRound className="p-i" aria-hidden="true"/><span>{t('Equipo')}<small>Invitá a quienes trabajan con vos</small></span></button>}<button type="button" onClick={()=>{closeMenus();selectSection('integraciones');}}><PlugZap className="p-i" aria-hidden="true"/><span>{t('Integraciones')}<small>{t(connections.label)}</small></span></button><a href="mailto:hola@rentiaapp.com" onClick={closeMenus}><LifeBuoy className="p-i" aria-hidden="true"/><span>Ayuda y soporte<small>hola@rentiaapp.com</small></span></a><hr/><div className="p-showSm"><small className="p-menuCap">MONEDA</small><div className="p-menuSeg">{(['ARS','USD','EUR'] as DisplayCurrency[]).map(value=><button type="button" key={value} className={currency===value?'p-on':''} disabled={!rates[value]} onClick={()=>setCurrency(value)}>{value}</button>)}</div><small className="p-menuCap">IDIOMA</small><div className="p-menuSeg">{([['es','ES'],['pt','PT'],['en','EN']] as const).map(([value,label])=><button type="button" key={value} className={language===value?'p-on':''} onClick={()=>setLanguage(value)}>{label}</button>)}</div><hr/></div><button type="button" onClick={logout}><LogOut className="p-i" aria-hidden="true"/>{t('Cerrar sesión')}</button></div></div>
         </div>
@@ -824,12 +835,12 @@ function PanelApp() {
         {integrationsLoaded&&!hasSalesConnection&&<div className="p-notice p-import"><PlugZap className="p-i" aria-hidden="true"/><div><b>{t('Conectá tu tienda para empezar')}</b><p>Enlazar el canal es independiente de cargar envío, comisiones e impuestos.</p></div><button type="button" className="p-btn p-small p-primary" onClick={()=>selectSection('integraciones')}>Ver conexiones</button></div>}
         <ConnectionNotice health={connections} onOpen={()=>selectSection('integraciones')}/>
         {setupFirst&&setupGuide}
-        <DashboardOverview periodName={customRange?undefined:periodLabel} watch={{items:watched,ready:alertsReady,onMark:alertMarks.mark}} notices={<>
+        <DashboardOverview periodName={customRange?undefined:periodLabel} watch={{items:watched,ready:alertsReady,onMark:alertMarks.mark,onOpen:openAlert}} notices={<>
           {!setupFirst&&setupGuide}
           {hasSalesConnection&&<EventLiveBanner onOpen={()=>selectSection('eventos')}/>}
           {(!permissions||permissions[areaForSection('monotributo')]!=='none')&&<MonotributoAlert onNavigate={selectSection}/>}
         </>} connected={connectedSet} meliOps={meliOps} monthGoal={cashflowViewNow?{result:cashflowViewNow.result,revenue:cashflowViewNow.revenue}:undefined} dashboard={dashboard} previousDashboard={previousDashboard} onPeriodChange={changePeriod} syncing={syncing} days={selectedPeriodDays} storeName={store} periodLabel={displayPeriod} layout={dashboardLayout} savingLayout={savingDashboard} onNavigate={selectSection} onEdit={()=>{setDashboardEditorOpen(true);setDashboardPreferenceMessage('');}} onLayoutReorder={next=>{setDashboardLayout(next);void saveDashboardPreferences(next,false);}} onChartChange={chart=>{const next={...dashboardLayout,chart};setDashboardLayout(next);void saveDashboardPreferences(next,false);}}/>
-      </>:active==='acciones'?<DecisionCenter query={analyticsQuery(selectedPeriodDays,customRange)} days={selectedPeriodDays} dashboard={dashboard} products={productAnalytics.filter(row=>!row.rentia_archived)} costs={costRows.filter(row=>!row.rentia_archived)} alerts={businessAlerts} alertsPrevious={alertBase.previous?.metrics} campaigns={campaignRows} alertSettings={alertSettings} canManage={canManage} onAlertSettings={setAlertSettings} onNavigate={section=>{if(section==='publicidad:creativos'){setAdvertisingTab('creativos');selectSection('publicidad');}else selectSection(section);}}/>
+      </>:active==='acciones'?<ActionsCenter dashboard={alertDashboard} previous={alertBase.previous?.metrics} products={alertBase.products?.filter(row=>!row.rentia_archived)||null} stockLinks={alertBase.stockLinks} campaigns={alertInput.campaigns} alerts={businessAlerts} marks={alertMarks} ready={alertsReady} metaStopped={Boolean(alertInput.metaProblem?.stopped)} sees={section=>!permissions||permissions[areaForSection(section)]!=='none'} alertSettings={alertSettings} canManage={canManage} onAlertSettings={setAlertSettings} onOpen={openAlert} onNavigate={selectSection}/>
       :active==='medios-de-pago'?<PaymentCosts query={analyticsQuery(periodOptions.find(option=>option.label===period)?.days||30,customRange)} period={displayPeriod} money={money} canManage={canManage} onNavigate={selectSection}/>
       :active==='mercado-pago'?<MercadoPagoSection query={analyticsQuery(periodOptions.find(option=>option.label===period)?.days||30,customRange)} period={displayPeriod} money={money} canManage={canManage} onNavigate={selectSection}/>
       :active==='cashflow'?<Cashflow data={cashflowState.data} error={cashflowState.error} onRetry={cashflowState.reload} rules={costRules} money={money} onNavigate={selectSection} canManage={canManage} usdRate={rates.USD||null}/>
@@ -840,16 +851,16 @@ function PanelApp() {
       :active==='informes'?<ReportsSection dashboard={dashboard} products={productAnalytics} ads={adsData} period={displayPeriod} days={selectedPeriodDays} onPeriodChange={changePeriod} storeName={store}/>
       :active==='despachos'?<MeliDispatchSection ops={meliOps} onNavigate={selectSection}/>
       :active==='ordenes'?<OrdersSection orders={dashboard?.orders||[]} days={periodDaysRef.current} range={activeRangeRef.current} refreshKey={dashboard} period={displayPeriod} syncing={syncing} onSync={()=>void runSync()} onRefresh={()=>loadDashboard(periodDaysRef.current)} expandedOrder={expandedOrder} setExpandedOrder={setExpandedOrder}/>
-      :active==='productos'?<ProductAnalyticsSection rows={productAnalytics.filter(row=>!row.rentia_archived)} period={displayPeriod} syncing={syncing} onSync={()=>void runSync()} adSpend={dashboard?dashboard.metrics.totalAdSpend??0:null} campaigns={[...(dashboard?.countedCampaigns?.meta||[]),...(dashboard?.countedCampaigns?.tiktok||[]),...(dashboard?.countedCampaigns?.google||[])].map(campaign=>({name:campaign.name,spend:campaign.spend}))} refundLoss={dashboard?.metrics.refundLoss??0}/>
+      :active==='productos'?<ProductAnalyticsSection key={`productos-${arrival.at}`} initialFilter={arrival.filter} rows={productAnalytics.filter(row=>!row.rentia_archived)} period={displayPeriod} syncing={syncing} onSync={()=>void runSync()} adSpend={dashboard?dashboard.metrics.totalAdSpend??0:null} campaigns={[...(dashboard?.countedCampaigns?.meta||[]),...(dashboard?.countedCampaigns?.tiktok||[]),...(dashboard?.countedCampaigns?.google||[])].map(campaign=>({name:campaign.name,spend:campaign.spend}))} refundLoss={dashboard?.metrics.refundLoss??0}/>
       :active==='facturas'?<Invoicing canManage={canManage}/>
       :active==='importaciones'?<Imports money={money} canManage={canManage} usdRate={rates.USD||null} onCostApplied={()=>Promise.all([loadDashboard(periodDaysRef.current),costsLoaded?loadProductCosts():undefined])}/>
-      :active==='inventario'?<InventorySection onLinksChange={setStockLinks} onIncomingChange={setIncomingStock} rows={productAnalytics.filter(row=>!row.rentia_archived)} period={displayPeriod} periodDays={selectedPeriodDays} syncing={syncing} onSync={()=>void runSync()}/>
+      :active==='inventario'?<InventorySection key={`inventario-${arrival.at}`} initialFilter={arrival.filter} onLinksChange={setStockLinks} onIncomingChange={setIncomingStock} rows={productAnalytics.filter(row=>!row.rentia_archived)} period={displayPeriod} periodDays={selectedPeriodDays} syncing={syncing} onSync={()=>void runSync()}/>
       :active==='carritos'?<AbandonedCarts query={analyticsQuery(periodOptions.find(option=>option.label===period)?.days||30,customRange)} period={displayPeriod} money={money} tiendanubeConnected={Boolean(tiendanube||connectedSet?.has('shopify'))} onConnect={()=>selectSection('integraciones')}/>
       :active==='lifetime'?<LifetimeValue query={analyticsQuery(periodOptions.find(option=>option.label===period)?.days||30,customRange)} period={displayPeriod} money={money} marginBeforeAds={dashboard?.metrics.revenue?dashboard.metrics.profitBeforeAds/dashboard.metrics.revenue:null} adSpend={dashboard?.metrics.totalAdSpend??dashboard?.metrics.adSpend??0}/>
       :active==='clientes'?<Customers query={analyticsQuery(periodOptions.find(option=>option.label===period)?.days||30,customRange)} period={displayPeriod} money={money}/>
       :active==='origen'?<SaleOrigin query={analyticsQuery(periodOptions.find(option=>option.label===period)?.days||30,customRange)} period={displayPeriod} money={money} canManage={canManage} onNavigate={selectSection}/>
       :active==='publicidad'?<><AdNav tabs={adTabList} active={adTab} onChange={setAdvertisingTab}/>{['ganancia','meta','creativos','crear','utm'].includes(adTab)&&<MetaAccountNotice account={metaAccount}/>}{adTab==='crear'?<AdLauncher money={money} margin={campaignMarginsNow.meta} averageTicket={dashboard?.channels?.find(row=>row.provider==='tiendanube')?.aov||null} period={displayPeriod} results={Object.fromEntries(campaignRows.filter(row=>row.channel==='meta').map(row=>[row.key.replace('meta:',''),row.profit]))}/>:adTab==='creativos'?<MetaCreatives money={money} margin={campaignMarginsNow.meta} averageTicket={dashboard?.channels?.find(row=>row.provider==='tiendanube')?.aov||null} onConnect={()=>selectSection('integraciones')}/>:adTab==='utm'?<UtmTools canManage={canManage} onConnect={()=>selectSection('integraciones')}/>:adTab==='ganancia'?<><CampaignProfit rows={campaignRows} money={money} metaMargin={campaignMarginsNow.meta} meliMargin={campaignMarginsNow.mercadolibre} metaComparable={adsInStoreCurrency||Boolean(dashboard?.metrics.adSpendComparable)||!(adsData?.campaigns||[]).some(campaign=>campaign.spend>0)} meliComparable={Boolean(dashboard?.metrics.meliAdsComparable)||!(productAdsState.data?.campaigns||[]).some(campaign=>campaign.spend>0)} metaConnected={Boolean(dashboard?.ads.connected)} meliConnected={Boolean(productAdsState.data?.connected)} tiktokConnected={Boolean(dashboard?.tiktokAds?.connected)} tiktokComparable={adsInStoreCurrency||Boolean(dashboard?.metrics.tiktokAdsComparable)||!(dashboard?.tiktokAds?.campaigns||[]).some(campaign=>campaign.spend>0)} googleConnected={Boolean(dashboard?.googleAds?.connected)} googleComparable={adsInStoreCurrency||Boolean(dashboard?.metrics.googleAdsComparable)||!(dashboard?.googleAds?.campaigns||[]).some(campaign=>campaign.spend>0)} period={displayPeriod} onNavigate={selectSection} brand={brandRoas} products={productRoas} control={adsData?.control} onCampaignChanged={canManage?campaignChanged:undefined} metrics={dashboard?.metrics||null} complete={!dashboard?.quality||dashboard.quality.completeOrders>=dashboard.quality.totalOrders}/>{dashboard?.adConversion&&<AdCurrencyNote sources={convertedSources(dashboard)} usdRate={dashboard.adConversion.usdRate} missingDays={dashboard.adConversion.missingDays} money={value=>money(value)}/>}<ManualAdSpend canManage={canManage} money={value=>money(value)} onChanged={()=>void loadDashboard(periodDaysRef.current)}/></>:adTab==='tiktok'&&tiktokAds?<PlatformAds platform="tiktok" data={tiktokAds} rows={campaignRows} money={money} period={displayPeriod} syncing={tiktokState.syncing} canManage={canManage} onSync={()=>void tiktokState.sync()}/>:adTab==='google'&&googleAds?<PlatformAds platform="google_ads" data={googleAds} rows={campaignRows} money={money} period={displayPeriod} syncing={googleAdsState.syncing} canManage={canManage} onSync={()=>void googleAdsState.sync()}/>:adTab==='mercadolibre'?<ProductAds state={productAdsState} canManage={canManage} money={money} margin={campaignMarginsNow.mercadolibre}/>:<AdvertisingSection connected={Boolean(meta)} data={adsData} dashboard={dashboard} margin={campaignMarginsNow.meta} period={displayPeriod} syncing={syncingMeta} message={metaMessage} onSync={()=>void runMetaSync()} onConnect={()=>selectSection('integraciones')} onAccountChange={accountId=>void changeMetaAccount(accountId)} onCampaignChanged={canManage?campaignChanged:undefined}/>}</>
-      :active==='costos'?<ProductCosts rows={costRows} draft={costDraft} onDraft={updates=>setCostDraft(current=>({...current,...updates}))} onSave={()=>void saveProductCosts()} saving={savingCosts} message={costState} onMessage={setCostState} onChanged={()=>Promise.all([loadProductCosts(),loadProductAnalytics(periodDaysRef.current)])} canManage={canManage} money={money}/>
+      :active==='costos'?<ProductCosts key={`costos-${arrival.at}`} initialFilter={arrival.filter} rows={costRows} draft={costDraft} onDraft={updates=>setCostDraft(current=>({...current,...updates}))} onSave={()=>void saveProductCosts()} saving={savingCosts} message={costState} onMessage={setCostState} onChanged={()=>Promise.all([loadProductCosts(),loadProductAnalytics(periodDaysRef.current)])} canManage={canManage} money={money}/>
       :active==='facturacion'?<ExternalRevenueSection onChanged={()=>loadDashboard(periodDaysRef.current)}/>
       :active==='moneda'?<ExchangeRateSection onChanged={()=>loadDashboard(periodDaysRef.current)}/>
       :active==='integraciones'?<section className="p-integrations">
@@ -875,12 +886,13 @@ function PanelApp() {
         <div className="p-head"><div><div className="p-eyebrow">CÁLCULO DE RENTABILIDAD</div><h1>Envíos y <em>comisiones</em></h1><p>Todos tus costos, en un solo lugar. Elegí cómo calcularlos y separá los importados de los personalizados.</p></div></div>
         <ShippingCommissionSettings shopify={Boolean(connectedSet?.has('shopify'))} shipping={shipping} shippingMode={shippingMode} fees={fees} taxes={taxes} pagoNubePlan={pagoNubePlan} detectedPlan={detectedPlan} pagoNubePayoutDays={pagoNubePayoutDays} connected={integrations.some(item=>item.provider==='tiendanube'&&item.status==='connected')} loaded={settingsLoaded} saving={savingSettings} message={settingsState}
           onShipping={value=>{setShipping(value);setSettingsState('')}} onShippingMode={value=>{setShippingMode(value);setSettingsState('')}} onFees={value=>{setFees(value);setSettingsState('')}} onTaxes={value=>{setTaxes(value);setSettingsState('')}} onPlan={value=>{setPagoNubePlan(value);setSettingsState('')}} onPayout={value=>{setPagoNubePayoutDays(value);setSettingsState('')}} onSubmit={saveSettings}/>
-        <div id="impuestos" style={{margin:'18px 0'}}><div className="p-cardHead"><div><span className="p-eyebrowS">IMPUESTOS DE LA TIENDA</span><h3>Carga guiada, según tu provincia</h3></div></div><TaxSetup money={money}/></div>
+        <div id="impuestos" data-focus="impuestos" style={{margin:'18px 0'}}><div className="p-cardHead"><div><span className="p-eyebrowS">IMPUESTOS DE LA TIENDA</span><h3>Carga guiada, según tu provincia</h3></div></div><TaxSetup money={money}/></div>
         <AdvancedCostRules rules={costRules} paymentMethods={dashboard?.paymentMethods||[]} onChanged={refreshCostConfiguration}/>
         <RentiSettings/>
       </section>
       :<ComingSoonSection eyebrow="PRÓXIMAMENTE" title="Esta sección está en desarrollo" description="Seguimos construyendo el análisis multicanal de Rentia." action="Volver al resumen" onAction={()=>selectSection('resumen')}/>}
       </fieldset>
+      {arrival.focus&&<FocusFlash key={arrival.at} target={arrival.focus}/>}
       </main>
     </div></div>
     <AskRentia hidden={mobileNavOpen||termsBlocking}/>

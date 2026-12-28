@@ -97,7 +97,7 @@ test('campaign alerts only talk about active campaigns; paused ones are mentione
 });
 
 test('Acciones never says to scale an ad of a losing campaign and calls its profit an estimate',()=>{
-  const ad=(id,campaignName,extra)=>({adId:id,name:id,campaign:campaignName,adset:'Frío',status:'ACTIVE',kind:'video',thumbnail:null,spend:100000,impressions:10000,linkClicks:150,purchases:5,purchaseValue:600000,purchasesClick:5,purchaseValueClick:600000,videoViews3s:3000,thruplays:600,...extra});
+  const ad=(id,campaignName,extra)=>({adId:id,name:id,campaign:campaignName,adset:'Frío',status:'ACTIVE',kind:'video',thumbnail:null,spend:100000,impressions:10000,linkClicks:150,purchases:12,purchaseValue:600000,purchasesClick:12,purchaseValueClick:600000,videoViews3s:3000,thruplays:600,...extra});
   const ads=[ad('UGC Sillon','DEOS Testing'),ad('Ganador','Ventas'),ad('Pausado','Ventas',{status:'PAUSED'})];
   const actions=creativeActions({ads,campaigns:[campaign('DEOS Testing',true,-244019),campaign('Ventas',true,5000)],margin:0.6,averageTicket:50000,periodText:creativePeriodText(7,false),money});
   const titles=actions.map(item=>item.title);

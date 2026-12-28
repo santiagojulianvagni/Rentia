@@ -2,7 +2,7 @@
 
 import { useState, type ReactNode } from 'react';
 import { ArrowRight, Check, ChevronDown, X } from 'lucide-react';
-import type { AlertMark } from '../../lib/alert-marks';
+import { isHidden, type AlertMark } from '../../lib/alert-marks';
 import type { BusinessAlert } from '../../lib/alerts';
 import { alertTone, type WatchedAlert } from './alerts-bell';
 import '../../app/panel/area-dashboard-top.css';
@@ -13,9 +13,9 @@ const topicOf=(id:string)=>TOPIC[id]||(id.startsWith('meta-account')?'tu cuenta 
 
 // Dashboard: una sola línea con todo lo que hay para mirar. Al tocarla se abre la misma lista de la
 // campanita y, abajo, los avisos de Renti y la publicidad (children).
-export default function WatchList({items,ready,onMark,onNavigate,children}:{items:WatchedAlert[];ready:boolean;onMark:(alerts:BusinessAlert[],state:AlertMark)=>void;onNavigate:(section:string)=>void;children?:ReactNode}) {
+export default function WatchList({items,ready,onMark,onOpen,onNavigate,children}:{onOpen?:(alert:BusinessAlert)=>void;items:WatchedAlert[];ready:boolean;onMark:(alerts:BusinessAlert[],state:AlertMark)=>void;onNavigate:(section:string)=>void;children?:ReactNode}) {
   const [open,setOpen]=useState(false);
-  const visible=ready?items.filter(item=>item.state!=='dismissed'):[],count=visible.length;
+  const visible=ready?items.filter(item=>!isHidden(item.state)):[],count=visible.length;
   const tone=count?alertTone[visible[0].alert.kind]:'g';
   return <section className={`p-watch p-reveal ${open?'is-open':''}`} aria-label="Cosas para mirar">
     <button type="button" className="p-watchHead" aria-expanded={open} aria-controls="p-watch-body" onClick={()=>setOpen(value=>!value)}>
@@ -27,7 +27,7 @@ export default function WatchList({items,ready,onMark,onNavigate,children}:{item
       {count>0&&<ul className="p-watchList">{visible.map(({alert})=><li key={alert.id}>
         <span className={`p-aic p-tone-${alertTone[alert.kind]}`} aria-hidden="true">{alert.icon}</span>
         <span className="p-watchItem"><b>{alert.title}</b><small>{alert.detail}</small>
-          <button type="button" className="p-linkBtn" onClick={()=>{onMark([alert],'seen');onNavigate(alert.section);}}>{alert.action} <ArrowRight className="p-i" aria-hidden="true"/></button></span>
+          <button type="button" className="p-linkBtn" onClick={()=>{onMark([alert],'seen');if(onOpen)onOpen(alert);else onNavigate(alert.section);}}>{alert.action} <ArrowRight className="p-i" aria-hidden="true"/></button></span>
         <button type="button" className="p-watchHide" onClick={()=>onMark([alert],'dismissed')} aria-label={`Ocultar: ${alert.title}`} title="Ocultar"><X className="p-i" aria-hidden="true"/></button>
       </li>)}</ul>}
       {children}

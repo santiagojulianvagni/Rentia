@@ -2,24 +2,27 @@
 
 import { FormEvent, useState } from 'react';
 import type { AlertSettings } from '../../lib/alerts';
+import { amountFromText } from '../../lib/plain-labels';
+
+const shown=(value:number)=>value.toLocaleString('es-AR',{maximumFractionDigits:2});
 
 // Umbrales de alertas de la tienda. Los cambia el propietario o un administrador.
 export default function AlertSettingsCard({settings,canManage,onSaved}:{settings:AlertSettings;canManage:boolean;onSaved:(settings:AlertSettings)=>void}) {
   const [draft,setDraft]=useState(settings);
   const numericKeys=['marginMin','marginDrop','salesDrop','stockDays','campaignMinSpend'] as const;
-  const [texts,setTexts]=useState<Record<string,string>>(()=>Object.fromEntries(numericKeys.map(key=>[key,String(settings[key]).replace('.',',')])));
+  const [texts,setTexts]=useState<Record<string,string>>(()=>Object.fromEntries(numericKeys.map(key=>[key,shown(settings[key])])));
   const [saving,setSaving]=useState(false);
   const [message,setMessage]=useState('');
   const number=(key:typeof numericKeys[number])=>({value:texts[key]??'',onChange:(event:React.ChangeEvent<HTMLInputElement>)=>setTexts(current=>({...current,[key]:event.target.value.replace(/[^0-9.,]/g,'')})),inputMode:'decimal' as const,disabled:!canManage});
   async function save(event:FormEvent) {
     event.preventDefault();if(!canManage||saving)return;setSaving(true);setMessage('');
     const parsed={...draft};
-    for(const key of numericKeys){const value=Number((texts[key]||'0').replace(',','.'));if(!Number.isFinite(value)){setSaving(false);setMessage('Revisá los números: usá solo cifras.');return;}parsed[key]=key==='stockDays'?Math.round(value):value;}
+    for(const key of numericKeys){const value=amountFromText(texts[key]||'0');parsed[key]=key==='stockDays'?Math.round(value):value;}
     try {
       const response=await fetch('/api/alerts/settings',{method:'PUT',headers:{'content-type':'application/json'},body:JSON.stringify(parsed)});
       const data=await response.json() as {settings?:AlertSettings};
       if(!response.ok||!data.settings)throw new Error();
-      onSaved(data.settings);setDraft(data.settings);setTexts(Object.fromEntries(numericKeys.map(key=>[key,String(data.settings![key]).replace('.',',')])));setMessage('Alertas guardadas.');
+      onSaved(data.settings);setDraft(data.settings);setTexts(Object.fromEntries(numericKeys.map(key=>[key,shown(data.settings![key])])));setMessage('Alertas guardadas.');
     } catch {setMessage('No pudimos guardar las alertas. Revisá los valores e intentá de nuevo.');}
     finally {setSaving(false);}
   }
@@ -33,7 +36,8 @@ export default function AlertSettingsCard({settings,canManage,onSaved}:{settings
       <label>Inversión mínima por campaña<span><input {...number('campaignMinSpend')} aria-label="Inversión mínima por campaña"/></span><small>Ignorar campañas que gastaron menos (en tu moneda).</small></label>
     </div>
     <div className="p-alertEmails">
-      {/* Las alertas urgentes por email todavía no se envían: la casilla vuelve cuando exista el envío (la preferencia guardada no se toca). */}
+      <label className="p-check"><input type="checkbox" checked={draft.alertEmail} disabled={!canManage} onChange={event=>setDraft(current=>({...current,alertEmail:event.target.checked}))}/><span><b>Avisarme por mail cuando aparezca algo urgente</b></span></label>
+      <p className="p-sub" style={{margin:0}}>Como mucho un mail por día, a la mañana, y solo si hay algo nuevo. Llega al email del propietario.</p>
       <label className="p-check"><input type="checkbox" checked={draft.weeklyEmail} disabled={!canManage} onChange={event=>setDraft(current=>({...current,weeklyEmail:event.target.checked}))}/><span><b>Recibir el resumen semanal cada lunes</b></span></label>
       <p className="p-sub" style={{margin:0}}>El resumen semanal llega los lunes al email del propietario. Podés desactivarlo cuando quieras desde acá.</p>
     </div>

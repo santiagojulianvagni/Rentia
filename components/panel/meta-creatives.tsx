@@ -139,7 +139,7 @@ export default function MetaCreatives({money,margin,averageTicket,onConnect}:{mo
       <label className="p-crSort"><span className="p-sub">Ordenar por</span><span className="p-input" style={{height:34}}><RpSelect value={sort} onChange={event=>setSort(event.target.value as Sort)} aria-label="Ordenar por">{(Object.keys(SORTS) as Sort[]).map(key=><option key={key} value={key}>{SORTS[key]}</option>)}</RpSelect></span></label>
     </div>
     {!shown.length&&<div className="p-empty">No hay anuncios activos con inversión en este período. Destildá “Solo activos” para ver los pausados.</div>}
-    <div className="p-crGrid">{shown.map(ad=>{const [label,tone]=VERDICTS[ad.verdict];const [state,stateName]=adState(ad.status),halted=stopped&&state==='activo',stateLabel=halted?'Frenado por Meta':stateName,split=splitOf(ad);return <article className="p-crCard" key={ad.adId}>
+    <div className="p-crGrid">{shown.map(ad=>{const [label,tone]=VERDICTS[ad.verdict];const [state,stateName]=adState(ad.status),halted=stopped&&state==='activo',stateLabel=halted?'Frenado por Meta':stateName,split=splitOf(ad);return <article className="p-crCard" key={ad.adId} data-focus={ad.name}>
       <button type="button" className="p-crThumb" onClick={()=>void openPreview(ad)} aria-label={`Ver la vista previa de ${ad.name}`}>{ad.thumbnail?<img src={ad.thumbnail} alt="" loading="lazy" referrerPolicy="no-referrer"/>:ad.kind==='video'?<Play aria-hidden="true"/>:<ImageIcon aria-hidden="true"/>}<span className={`p-chip ${tone}`}>{label}</span><span className={`p-crState p-${halted?'frenado':state}`}>{stateLabel}</span><i className="p-crPlay"><Play aria-hidden="true"/></i></button>
       <div className="p-crBody">
         <b className="p-crName" title={ad.name}>{ad.name}</b>

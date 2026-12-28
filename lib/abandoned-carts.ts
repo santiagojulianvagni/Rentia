@@ -133,6 +133,7 @@ export function cartSummary<T extends SummaryCart>(carts:T[],paidOrders:number) 
     recoveredAfterContact:recoveredAfterContact.length,
     recoveredAfterContactValue:orderAmounts(recoveredAfterContact),
     pendingContact:open.filter(cart=>!cart.contactedAt).length,
+    pendingContactValue:open.reduce((sum,cart)=>cart.contactedAt?sum:sum+cart.total,0),
     // De cada 100 compras que empezaron con datos de contacto, cuántas no se terminaron. Los carritos
     // que se compraron después ya no cuentan como abandonados (su orden está en paidOrders).
     rate:open.length+paidOrders?open.length/(open.length+paidOrders):0,

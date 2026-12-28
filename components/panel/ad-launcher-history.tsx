@@ -24,7 +24,7 @@ function Launched({ad,money,onStatus}:{ad:AdLaunch;money:Money;onStatus:(adId:st
     catch(error) { setFailure(failureOf(error)); }
     setBusy(false);
   }
-  return <li className={ad.losing&&status.live?'p-lz-losing':undefined}><span><b translate="no">{ad.name}</b><small className="p-sub"><span>{FORMAT_NAME[ad.format]}</span> · <span translate="no">{ad.actor}</span> · {dateTimeLabel(ad.at)}</small>
+  return <li className={ad.losing&&status.live?'p-lz-losing':undefined} data-focus={ad.name}><span><b translate="no">{ad.name}</b><small className="p-sub"><span>{FORMAT_NAME[ad.format]}</span> · <span translate="no">{ad.actor}</span> · {dateTimeLabel(ad.at)}</small>
       {spent>0&&<small><span>{`Gastó ${money(spent)}`}</span>{ad.profit!==null&&<> · <span className={ad.profit<0?'p-neg':'p-pos'}>{ad.profit<0?`Va perdiendo ${money(-ad.profit)}`:`Dejó ${money(ad.profit)}`}</span></>}</small>}
       {ad.losing&&status.live&&<small className="p-neg">Ya gastó más de lo que dejan sus ventas. Conviene pausarlo.</small>}
       <Refusal failure={failure}/></span>

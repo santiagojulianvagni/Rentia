@@ -40,7 +40,7 @@ test('Acciones: sin base no avisa caídas de margen ni de ventas (alarma falsa c
   assert.match(drop.detail,/\(28 ventas; margen real/);
   // Caída de ventas con base: sigue avisando.
   const sales=buildAlerts({...base,metrics:{...base.metrics,revenue:1000000},previous:{revenue:3600000,profit:388800,margin:4.7,orders:28}});
-  assert.equal(sales.find(alert=>alert.id==='sales-drop').title,'Las ventas cayeron 72%');
+  assert.equal(sales.find(alert=>alert.id==='sales-drop').title,'Las ventas cayeron 72 %');
   // Justo 5 ventas alcanza; 4 no (lib/alerts.ts copia el mínimo de lib/period-compare).
   assert.equal(MIN_PREVIOUS_ORDERS,5);
   assert.ok(buildAlerts({...base,previous:{revenue:3600000,profit:388800,margin:20,orders:5}}).some(alert=>alert.id==='margin-drop'));

@@ -7,15 +7,24 @@ import { analyzeCreatives, type CreativeRow } from './creative-analysis';
 // - Cuenta las compras igual que "Ganancia por campaña" (todas las que informa Meta), para no contradecirla.
 // - Solo anuncios activos: sobre los pausados no hay nada que hacer.
 // - Nunca recomienda subirle presupuesto a un anuncio cuya campaña pierde plata en el período.
+// - Con menos de 10 compras no recomienda subir: con tan pocas, el ROAS es casi suerte.
 // - La ganancia de cada anuncio es una estimación (ventas atribuidas × margen − gasto), no la ganancia real.
-export function creativeActions(input:{ads:CreativeRow[];campaigns:CampaignProfitRow[];margin:number|null;averageTicket:number|null;periodText:string;money:(value:number)=>string}):BusinessAlert[] {
+export const MIN_SCALE_PURCHASES=10;
+// El presupuesto diario que tiene hoy y cuánto sería un 20 % más.
+function budgetStep(ad:CreativeRow,money:(value:number)=>string) {
+  const budget=ad.budget;
+  return budget?.period==='día'&&budget.amount>0?` Hoy ${budget.level==='conjunto'?'su conjunto':'su campaña'} tiene ${money(budget.amount)} por día: probá con ${money(budget.amount*1.2)}.`:'';
+}
+export function creativeActions(input:{ads:CreativeRow[];campaigns:CampaignProfitRow[];margin:number|null;averageTicket:number|null;periodText:string;money:(value:number)=>string;stopped?:boolean}):BusinessAlert[] {
+  // Con la cuenta frenada los anuncios no se muestran: ni apagar ni subir presupuesto cambia nada.
+  if(input.stopped)return [];
   const active=input.ads.filter(ad=>ad.status.toUpperCase()==='ACTIVE');
   const analysis=analyzeCreatives(active,{margin:input.margin,averageTicket:input.averageTicket,clickOnly:false});
   const losingCampaigns=new Set(input.campaigns.filter(row=>row.channel==='meta'&&row.verdict==='pierde').map(row=>row.name));
   const roas=(value:number|null)=>value===null?'—':`${value.toLocaleString('es-AR',{maximumFractionDigits:1})}x`;
   const purchases=(count:number)=>`${Math.round(count)} ${Math.round(count)===1?'compra':'compras'}`;
-  const stop=analysis.ads.filter(ad=>ad.verdict==='apagar').sort((a,b)=>b.spend-a.spend).slice(0,3).map((ad):BusinessAlert=>({id:`creativo-${ad.adId}`,kind:'danger',icon:'⏸',title:`Apagá el anuncio “${ad.name}”`,detail:`${ad.reason} Gastó ${input.money(ad.spend)} ${input.periodText} con ${purchases(ad.purchases)} según Meta.`,action:'Ver creativos',section:'publicidad:creativos'}));
-  const scale=analysis.ads.filter(ad=>ad.verdict==='escalar'&&!losingCampaigns.has(ad.campaign)).sort((a,b)=>(b.profit||0)-(a.profit||0)).slice(0,2).map((ad):BusinessAlert=>({id:`creativo-${ad.adId}`,kind:'info',icon:'↗',title:`Subile presupuesto a “${ad.name}”`,detail:`Gana bien por encima de tu equilibrio: ROAS ${roas(ad.roas)} contra ${roas(analysis.breakEven)}. Dejó ${input.money(ad.profit||0)} de ganancia estimada ${input.periodText}.`,action:'Ver creativos',section:'publicidad:creativos'}));
+  const stop=analysis.ads.filter(ad=>ad.verdict==='apagar').sort((a,b)=>b.spend-a.spend).slice(0,3).map((ad):BusinessAlert=>({id:`creativo-${ad.adId}`,kind:'info',icon:'⏸',title:`Apagá el anuncio “${ad.name}”`,detail:`${ad.reason} Gastó ${input.money(ad.spend)} ${input.periodText} con ${purchases(ad.purchases)} según Meta.`,action:'Ver el anuncio',section:'publicidad:creativos',focus:ad.name,amount:{value:ad.spend,label:'gastados'}}));
+  const scale=analysis.ads.filter(ad=>ad.verdict==='escalar'&&ad.purchases>=MIN_SCALE_PURCHASES&&!losingCampaigns.has(ad.campaign)).sort((a,b)=>(b.profit||0)-(a.profit||0)).slice(0,2).map((ad):BusinessAlert=>({id:`creativo-${ad.adId}`,kind:'info',icon:'↗',title:`Subile presupuesto a “${ad.name}”`,detail:`Gana bien por encima de tu equilibrio: ROAS ${roas(ad.roas)} contra ${roas(analysis.breakEven)}, con ${purchases(ad.purchases)}. Dejó ${input.money(ad.profit||0)} de ganancia estimada ${input.periodText}.${budgetStep(ad,input.money)}`,action:'Ver el anuncio',section:'publicidad:creativos',focus:ad.name,amount:{value:ad.profit||0,label:'de ganancia estimada'}}));
   return [...stop,...scale];
 }
 

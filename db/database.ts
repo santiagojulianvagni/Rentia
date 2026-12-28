@@ -2,7 +2,7 @@ import { learnedFees } from '../lib/pago-nube-learned';
 import { nextCommissionCheck } from '../lib/commission-retries';
 import type { StockPlace } from '../lib/stock-places';
 import { defaultAlertSettings, type AlertSettings } from '../lib/alerts';
-import { markPrefix } from '../lib/alert-marks';
+import { markPrefix, type AlertMark } from '../lib/alert-marks';
 import { database, type Statement } from './client';
 import {SKU_COST_LOOKUP,ITEM_COST_JOINS,ITEM_UNIT_COST_SQL,ITEM_COST_SOURCE_SQL,ORDER_ANALYTICS_BATCH_SQL,ORDER_COUNT_SQL,ORDER_PAGE_SQL,PAID_TOTAL_SQL,PRODUCT_SALES_BATCH_SQL} from '../lib/commerce-queries';
 import type {AnalyticsOrder} from '../lib/order-calculations';
@@ -1251,6 +1251,11 @@ export async function getAlertSettings(userId:string):Promise<AlertSettings> {
   return {marginMin:Number(row.margin_min),marginDrop:Number(row.margin_drop),salesDrop:Number(row.sales_drop),stockDays:Number(row.stock_days),campaignMinSpend:Number(row.campaign_min_spend),alertEmail:Boolean(row.alert_email),weeklyEmail:Boolean(row.weekly_email)};
 }
 
+// Tiendas que pidieron el mail de cosas urgentes.
+export async function alertEmailUsers() {
+  return (await database().prepare('SELECT user_id FROM alert_settings WHERE alert_email=TRUE ORDER BY user_id').all<{user_id:string}>()).results.map(row=>row.user_id);
+}
+
 export async function saveAlertSettings(userId:string,settings:AlertSettings) {
   await database().prepare('INSERT INTO alert_settings (user_id,margin_min,margin_drop,sales_drop,stock_days,campaign_min_spend,alert_email,weekly_email,updated_at) VALUES (?,?,?,?,?,?,?,?,?) ON CONFLICT(user_id) DO UPDATE SET margin_min=excluded.margin_min,margin_drop=excluded.margin_drop,sales_drop=excluded.sales_drop,stock_days=excluded.stock_days,campaign_min_spend=excluded.campaign_min_spend,alert_email=excluded.alert_email,weekly_email=excluded.weekly_email,updated_at=excluded.updated_at')
     .bind(userId,settings.marginMin,settings.marginDrop,settings.salesDrop,settings.stockDays,settings.campaignMinSpend,settings.alertEmail,settings.weeklyEmail,new Date().toISOString()).run();
@@ -1260,19 +1265,26 @@ export async function saveAlertSettings(userId:string,settings:AlertSettings) {
 // Alertas vistas u ocultadas por persona, con qué tan grave estaba cada una al marcarla (ver
 // lib/alert-marks). Se guardan 60 días.
 export async function getAlertReads(userId:string,viewerId:string) {
-  const rows=await database().prepare('SELECT alert_key,state FROM alert_reads WHERE user_id=? AND viewer_id=?').bind(userId,viewerId).all<{alert_key:string;state:'seen'|'dismissed'}>();
-  return Object.fromEntries(rows.results.map(row=>[row.alert_key,row.state])) as Record<string,'seen'|'dismissed'>;
+  const rows=await database().prepare('SELECT alert_key,state FROM alert_reads WHERE user_id=? AND viewer_id=?').bind(userId,viewerId).all<{alert_key:string;state:AlertMark}>();
+  return Object.fromEntries(rows.results.map(row=>[row.alert_key,row.state])) as Record<string,AlertMark>;
+}
+
+export async function deleteAlertReads(userId:string,viewerId:string,keys:string[]) {
+  await database().batch(keys.map(key=>{const own=markPrefix(key);return own
+    ?database().prepare('DELETE FROM alert_reads WHERE user_id=? AND viewer_id=? AND starts_with(alert_key,?)').bind(userId,viewerId,own)
+    :database().prepare('DELETE FROM alert_reads WHERE user_id=? AND viewer_id=? AND alert_key=?').bind(userId,viewerId,key);}));
+  return getAlertReads(userId,viewerId);
 }
 
 // Cada persona guarda como mucho ALERT_READS_PER_VIEWER marcas: las más viejas se borran.
 export const ALERT_READS_PER_VIEWER=300;
-export async function saveAlertReads(userId:string,viewerId:string,keys:string[],state:'seen'|'dismissed') {
-  const now=new Date().toISOString(),cutoff=new Date(Date.now()-60*24*60*60*1000).toISOString();
-  // Una alerta ocultada no vuelve a "vista" si después se marcan todas como vistas. De cada cosa queda una
+export async function saveAlertReads(userId:string,viewerId:string,keys:string[],state:AlertMark) {
+  const now=new Date().toISOString(),day=argentinaDay(now),cutoff=new Date(Date.now()-60*24*60*60*1000).toISOString();
+  // Una alerta ocultada (o guardada hasta una fecha que no llegó) no vuelve a "vista" si después se marcan todas como vistas. De cada cosa queda una
   // sola marca: la nueva reemplaza a la que tenía otro nivel.
   const statements=[database().prepare('DELETE FROM alert_reads WHERE user_id=? AND viewer_id=? AND updated_at<?').bind(userId,viewerId,cutoff),
     ...keys.flatMap(key=>{const own=markPrefix(key);return own?[database().prepare('DELETE FROM alert_reads WHERE user_id=? AND viewer_id=? AND starts_with(alert_key,?) AND alert_key<>?').bind(userId,viewerId,own,key)]:[];}),
-    ...keys.map(key=>database().prepare(`INSERT INTO alert_reads (user_id,viewer_id,alert_key,state,updated_at) VALUES (?,?,?,?,?) ON CONFLICT(user_id,viewer_id,alert_key) DO UPDATE SET state=CASE WHEN alert_reads.state='dismissed' THEN 'dismissed' ELSE excluded.state END,updated_at=excluded.updated_at`).bind(userId,viewerId,key,state,now)),
+    ...keys.map(key=>database().prepare(`INSERT INTO alert_reads (user_id,viewer_id,alert_key,state,updated_at) VALUES (?,?,?,?,?) ON CONFLICT(user_id,viewer_id,alert_key) DO UPDATE SET state=CASE WHEN excluded.state='seen' AND (alert_reads.state='dismissed' OR split_part(alert_reads.state,':',2)>?) THEN alert_reads.state ELSE excluded.state END,updated_at=excluded.updated_at`).bind(userId,viewerId,key,state,now,day)),
     database().prepare('DELETE FROM alert_reads WHERE user_id=? AND viewer_id=? AND alert_key IN (SELECT alert_key FROM alert_reads WHERE user_id=? AND viewer_id=? ORDER BY updated_at DESC,alert_key OFFSET ?)').bind(userId,viewerId,userId,viewerId,ALERT_READS_PER_VIEWER)];
   await database().batch(statements);
   return getAlertReads(userId,viewerId);

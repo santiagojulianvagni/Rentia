@@ -82,7 +82,7 @@ export default function CampaignProfit({rows,money,metaMargin,meliMargin,metaCom
     :!rows.length?<div className="p-empty">No hay campañas con inversión en este período.</div>
     :<CardTable className="p-fit p-reveal">{names.prefix&&<div className="p-cd-groupHead">Campañas de {names.prefix}<span className="p-soloMouse"> · pasá el mouse para ver el nombre completo</span></div>}<table>
       <thead><tr><th>Campaña</th><th className="p-r">Presupuesto</th><th className="p-r">Inversión</th><th className="p-r">Ventas atribuidas</th><th className="p-r">ROAS</th><th className="p-r">Equilibrio</th><th className="p-r">Ganancia estimada</th><th>Estado</th>{switchable&&<th data-label="">En Meta</th>}</tr></thead>
-      <tbody>{rows.map(row=>{const [label,tone]=verdictChip[row.verdict];return <tr key={row.key}>
+      <tbody>{rows.map(row=>{const [label,tone]=verdictChip[row.verdict];return <tr key={row.key} data-focus={row.name}>
         <td><span className="p-chan"><img src={channelLogo[row.channel]} alt=""/><span className="p-campaignName p-cd-campaign" title={row.name}><b>{nameOf.get(row.key)?.name||row.name}</b><small className="p-sub">{[nameOf.get(row.key)?.tail,channelLabel[row.channel]].filter(Boolean).join(' · ')}{row.active?'':' · pausada'}</small>{row.profit!==null&&<span className="p-keySm">Ganancia <b className={`p-mono ${row.profit<0?'p-neg':'p-pos'}`}>{money(row.profit)}</b></span>}</span></span></td>
         <td className="p-r p-mono">{row.dailyBudget?<>{money(row.dailyBudget)}<small className="p-sub">/día</small></>:'—'}</td>
         <td className="p-r p-mono">{money(row.spend)}</td>

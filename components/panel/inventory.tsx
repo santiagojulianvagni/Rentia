@@ -33,13 +33,13 @@ function Hint({children}:{children:ReactNode}) { return <span className="p-op-hi
 const getJson=<T,>(url:string)=>fetch(url,{cache:'no-store'}).then(response=>response.ok?response.json() as Promise<T>:null).catch(()=>null);
 const send=(url:string,method:string,body:unknown)=>fetch(url,{method,headers:{'content-type':'application/json'},body:JSON.stringify(body)}).then(response=>response.ok?response.json():Promise.reject(new Error(String(response.status))));
 
-export function InventorySection({rows,periodDays,syncing,onSync,onLinksChange,onIncomingChange}:{rows:ProductAnalyticsRow[];period:string;periodDays?:number;syncing:boolean;onSync:()=>void;onLinksChange?:(links:StockLink[])=>void;onIncomingChange?:(incoming:Incoming[])=>void}) {
+export function InventorySection({rows,periodDays,syncing,onSync,onLinksChange,onIncomingChange,initialFilter}:{initialFilter?:string;rows:ProductAnalyticsRow[];period:string;periodDays?:number;syncing:boolean;onSync:()=>void;onLinksChange?:(links:StockLink[])=>void;onIncomingChange?:(incoming:Incoming[])=>void}) {
   const money=useMoney();
   const [paceRows,setPaceRows]=useState<ProductAnalyticsRow[]|null>(null);
   const [paceError,setPaceError]=useState(false);
   const [tab,setTab]=useState<'stock'|'pedido'|'depositos'|'packs'>('stock');
   const [query,setQuery]=useState('');
-  const [filter,setFilter]=useState<'todos'|'pedir'|'sobre'|'sinmov'>('todos');
+  const [filter,setFilter]=useState<'todos'|'pedir'|'sobre'|'sinmov'>(initialFilter==='sinmov'||initialFilter==='pedir'?initialFilter:'todos');
   const [settings,setSettings]=useState<PlanSettings>(DEFAULT_PLAN);
   const [pick,setPick]=useState<number|null>(null);
   const [now,setNow]=useState(0);
