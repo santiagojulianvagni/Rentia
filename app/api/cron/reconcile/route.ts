@@ -12,6 +12,7 @@ import {dailyMeliListingWatch} from '../../../../server/meli-listing-watch';
 import {dailyMercadoPagoRefresh} from '../../../../server/mercadopago-sync';
 import {activeInvoicingUsers,runInvoicing} from '../../../../server/arca-invoicing';
 import {dailyImportPaymentNotices} from '../../../../lib/import-payment-notices';
+import {dailyMonotributoNotices} from '../../../../server/monotributo-notices';
 import {dailyLosingAds} from '../../../../server/launched-ads';
 import {rejectUnauthorizedCron} from '../../../../lib/cron-auth';
 
@@ -45,7 +46,9 @@ export async function POST(request:Request) {
   const mercadoPago=await dailyMercadoPagoRefresh().catch(()=>({error:'mercadopago_failed'}));
   // Anuncios creados desde Rentia que empezaron a perder plata: un mail por anuncio (tope de 30 s).
   const losingAds=await dailyLosingAds().catch(()=>({error:'losing_ads_failed'}));
-  return NextResponse.json({ok:true,billing,trials,weekly,dispatch,shippingRule,listingFees,mercadoPago,losingAds,cleanup,seats,invoicing,importPayments});
+  // Monotributo: mail de la recategorización, solo a quien le toca cambiar de categoría (tope de 20 s).
+  const monotributo=await dailyMonotributoNotices().catch(()=>({error:'monotributo_notices_failed'}));
+  return NextResponse.json({ok:true,monotributo,billing,trials,weekly,dispatch,shippingRule,listingFees,mercadoPago,losingAds,cleanup,seats,invoicing,importPayments});
 }
 
 // Vercel Cron Jobs call the path with GET.

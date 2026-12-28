@@ -45,9 +45,11 @@ test('monthly sales: paid and not cancelled, all channels plus other channels, i
   try {
     const data=await mono.getMonotributoData('s',NOW);
     assert.equal(data.today,'2026-12-20');
-    // Desde enero de 2026: los 12 meses móviles y lo que mira la recategorización de febrero.
-    assert.deepEqual(data.months,{'2026-01':600,'2026-11':1000,'2026-12':2400});
-    assert.deepEqual(data.orders,{'2026-01':1,'2026-11':1,'2026-12':4});
+    // Desde octubre de 2025: 14 meses hacia atrás, para comparar con la temporada del año anterior.
+    assert.deepEqual(data.months,{'2025-11':9000,'2025-12':800,'2026-01':600,'2026-11':1000,'2026-12':2400});
+    assert.deepEqual(data.orders,{'2025-11':1,'2025-12':1,'2026-01':1,'2026-11':1,'2026-12':4});
+    assert.deepEqual(data.detail.filter(row=>row.month==='2026-12'),[{month:'2026-12',channel:'mercadolibre',orders:1,sales:2000},{month:'2026-12',channel:'otros',orders:3,sales:400}]);
+    assert.equal(data.invoiced,null);assert.equal(data.overpriced,null);
     assert.equal(data.foreignOrders,1);
     assert.equal(data.firstMonth,'2025-11');
     assert.deepEqual(data.settings,{enabled:null,category:null,activity:'bienes',source:null});
@@ -60,11 +62,11 @@ test('during the February filing days the closed recategorization still reads Ja
   try {
     // 3 de febrero de 2027: la de febrero (hasta el 5) mira enero a diciembre de 2026, 13 meses atrás.
     const data=await mono.getMonotributoData('s',new Date('2027-02-03T15:00:00Z'));
-    assert.equal(data.months['2026-01'],600);assert.equal(data.months['2025-12'],undefined);
+    assert.equal(data.months['2026-01'],600);assert.equal(data.months['2025-12'],800);assert.equal(data.months['2025-11'],undefined);
     // 3 de agosto de 2027: la de agosto mira julio de 2026 a junio de 2027.
     await db.pg.query("INSERT INTO orders (user_id,provider,external_order_id,currency,status,payment_status,total,source_created_at,synced_at) VALUES ('s','tiendanube','jul','ARS','open','paid',4000,'2026-07-02T12:00:00.000Z','2026-07-02T12:00:00.000Z')");
     assert.equal((await mono.getMonotributoData('s',new Date('2027-08-03T15:00:00Z'))).months['2026-07'],4000);
-    assert.equal((await mono.getMonotributoData('s',new Date('2027-08-06T15:00:00Z'))).months['2026-07'],undefined,'pasado el 5 ya no hace falta');
+    assert.equal((await mono.getMonotributoData('s',new Date('2027-10-06T15:00:00Z'))).months['2026-07'],undefined);
   } finally {await db.close();}
 });
 
@@ -124,4 +126,50 @@ test('the API saves per store, needs Finanzas edit access and same origin, and v
     globalThis.__monoUser=null;
     assert.equal((await endpoint.GET(request('GET'))).status,401);
   } finally {globalThis.__monoUser=null;await db.close();}
+});
+
+test('invoiced sales since the invoicing started, products above the maximum unit price and the menu flag',async()=>{
+  const db=await fixture();
+  try {
+    assert.equal(await mono.isMonotributista('s'),null);
+    await db.pg.query("INSERT INTO monotributo_settings (user_id,enabled,category,activity,updated_at) VALUES ('s',1,'D','bienes',$1)",[STAMP]);
+    assert.equal(await mono.isMonotributista('s'),true);
+    let data=await mono.getMonotributoData('s',NOW);
+    assert.equal(data.invoiced,null,'sin facturador no se compara');assert.deepEqual(data.overpriced,{count:0,items:[]});
+    await db.pg.query("INSERT INTO arca_settings (user_id,cuit,business_name,iva_condition,point_of_sale,padron_checked_at,start_date,activated_at,created_at,updated_at) VALUES ('s','20111111112','Tienda','monotributo',1,$1,'2026-12-01',$1,$1,$1)",[STAMP]);
+    const order=(id,total)=>db.pg.query("INSERT INTO orders (user_id,provider,external_order_id,currency,status,payment_status,total,source_created_at,synced_at) VALUES ('s','tiendanube',$1,'ARS','open','paid',$2,'2026-12-15T12:00:00.000Z','2026-12-15T12:00:00.000Z')",[id,total]);
+    const invoice=(id,status,kind='factura')=>db.pg.query("INSERT INTO invoices (user_id,provider,external_order_id,kind,letter,voucher_type,point_of_sale,sale_date,total_cents,net_cents,iva_cents,status,environment,cuit,created_at,updated_at) VALUES ('s','tiendanube',$1,$2,'C',11,1,'2026-12-15',100,100,0,$3,'production','20111111112',$4,$4)",[id,kind,status,STAMP]);
+    await order('f1',100);await order('f2',200);await order('f3',300);
+    await invoice('f1','authorized');await invoice('f2','external');await invoice('f3','rejected');await invoice('f3','authorized','nota_credito');
+    data=await mono.getMonotributoData('s',NOW);
+    // Diciembre: f1 y f2 con factura; f3 y la de Mercado Libre de 2000, sin.
+    assert.deepEqual(data.invoiced,{since:'2026-12-01',orders:4,sales:2600,missingOrders:2,missingSales:2300});
+    const product=async(id,name,prices,{provider='tiendanube',published=1,archived=0}={})=>{await db.pg.query("INSERT INTO products (user_id,provider,external_product_id,name,published,rentia_archived,synced_at) VALUES ('s',$1,$2,$3,$4,$5,$6)",[provider,id,name,published,archived,STAMP]);for(const [index,price] of prices.entries())await db.pg.query("INSERT INTO product_variants (user_id,provider,external_product_id,external_variant_id,price,synced_at) VALUES ('s',$1,$2,$3,$4,$5)",[provider,id,`${id}-${index}`,price,STAMP]);};
+    await product('p1','Sillón',[800_000,900_000]);await product('p2','Mesa',[716_840.77]);await product('p3','Oculto',[900_000],{published:0});await product('p4','Archivado',[900_000],{archived:1});await product('p5','En dólares',[900_000],{provider:'shopify'});
+    assert.deepEqual((await mono.getMonotributoData('s',NOW)).overpriced,{count:1,items:[{name:'Sillón',price:900_000}]});
+  } finally {await db.close();}
+});
+
+test('recategorization email: only when the category changes, once at 15 days and once at 3',async()=>{
+  const {pg,driver}=await createTestDatabase();setDatabase(driver);
+  const {monotributoNoticeFor,dailyMonotributoNotices}=await import('../server/monotributo-notices.ts');
+  try {
+    const store=async(id,category,total)=>{
+      await pg.query("INSERT INTO accounts (user_id,email,owner_name,store_name,trial_started_at,created_at,updated_at) VALUES ($1,$2,'Ana Pérez','Casa',$3,$3,$3)",[id,`${id}@example.com`,STAMP]);
+      await pg.query('INSERT INTO monotributo_settings (user_id,enabled,category,activity,updated_at) VALUES ($1,1,$2,\'bienes\',$3)',[id,category,STAMP]);
+      const add=(ref,value,at)=>pg.query("INSERT INTO orders (user_id,provider,external_order_id,currency,status,payment_status,total,source_created_at,synced_at) VALUES ($1,'tiendanube',$2,'ARS','open','paid',$3,$4,$4)",[id,ref,value,at]);
+      await add('viejo',1,'2025-12-20T12:00:00.000Z');await add('año',total,'2026-06-10T12:00:00.000Z');
+    };
+    await store('up','C',28_000_000);await store('same','D',28_000_000);await store('down','E',28_000_000);await store('out','K',130_000_000);
+    const mails=[],send=async(to,email)=>{mails.push([to.split('@')[0],email.subject,email.html]);return {sent:true,id:'x'};};
+    const day=async date=>{mails.length=0;await dailyMonotributoNotices(new Date(`${date}T12:00:00Z`),send);return mails.map(([id])=>id).sort();};
+    assert.deepEqual(await day('2027-01-10'),[],'todavía falta mucho');
+    assert.deepEqual(await day('2027-01-21'),['down','out','up']);
+    const up=mails.find(([id])=>id==='up');
+    assert.equal(up[1],'Te toca la categoría D del monotributo: el trámite vence en 15 días');assert.match(up[2],/28\.000\.000/);
+    assert.deepEqual(await day('2027-01-25'),[],'no se repite');
+    assert.deepEqual(await day('2027-02-03'),['out','up'],'recordatorio solo a quien está obligado');
+    assert.deepEqual(await day('2027-02-04'),[]);assert.deepEqual(await day('2027-02-06'),[]);
+    assert.equal((await monotributoNoticeFor('same',{now:new Date('2027-02-03T12:00:00Z'),send})).reason,'nothing_new');
+  } finally {setDatabase(null);await pg.close();}
 });

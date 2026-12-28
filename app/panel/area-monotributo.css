@@ -13,7 +13,7 @@
 
 /* Barra */
 .p-root .p-mono-thermo{position:relative;height:22px;margin:34px 0 58px;border-radius:99px;background:rgba(255,255,255,.07)}
-.p-root .p-mono-fill{position:absolute;left:0;top:0;bottom:0;border-radius:99px;background:linear-gradient(90deg,#21d4c2,#3b8cff 60%,#f5c451 85%,#ff6678);transition:width .5s var(--ease)}
+.p-root .p-mono-fill{position:absolute;left:0;top:0;bottom:0;border-radius:99px;background:#ff6678 linear-gradient(90deg,#21d4c2,#3b8cff 60%,#f5c451 85%,#ff6678) no-repeat;transition:width .5s var(--ease)}
 .p-root .p-mono-proj{position:absolute;top:0;bottom:0;border-radius:0 99px 99px 0;background:repeating-linear-gradient(135deg,rgba(245,196,81,.35) 0 6px,rgba(245,196,81,.12) 6px 12px);transition:all .5s var(--ease)}
 .p-root .p-mono-mark{position:absolute;top:-8px;bottom:-8px;width:2px;margin-left:-1px;background:rgba(255,255,255,.4)}
 .p-root .p-mono-markMine{background:#fff}
@@ -76,7 +76,44 @@
   .p-root .p-mono-split3{grid-template-columns:1fr}
   .p-root .p-mono-cardHead{flex-wrap:wrap}
   .p-root .p-mono-cardHead .p-chip{margin-left:0}
-  .p-root .p-mono-months{grid-template-columns:repeat(4,1fr)}
+  .p-root .p-mono-months{grid-template-columns:repeat(4,minmax(0,1fr))}
+  .p-root .p-mono-month{padding:8px 2px}
+  .p-root .p-mono-month b{font-size:12px;white-space:nowrap}
   .p-root .p-mono-mark em{display:none}
   .p-root .p-mono-mark:not(.p-mono-markMine) span{display:none}
+}
+
+/* Qué hacer ahora */
+.p-root .p-mono-advice{display:flex;align-items:stretch;gap:20px;margin-bottom:16px;border-left:3px solid var(--line2)}
+.p-root .p-mono-advice-green{border-left-color:var(--green)}
+.p-root .p-mono-advice-amber{border-left-color:var(--amber)}
+.p-root .p-mono-advice-red{border-left-color:#ff6678}
+.p-root .p-mono-adviceBody{flex:1;min-width:0}
+.p-root .p-mono-advice h3{margin:4px 0 6px;font-size:19px;line-height:1.3}
+.p-root .p-mono-advice p{margin:3px 0 0;color:var(--muted);font-size:13.5px;line-height:1.5}
+.p-root .p-mono-adviceSide{display:flex;flex-direction:column;justify-content:space-between;gap:12px;flex:0 0 210px;padding-left:20px;border-left:1px solid var(--line)}
+.p-root .p-mono-adviceSide small,.p-root .p-mono-adviceSide span{display:block;color:var(--muted);font-size:12px}
+.p-root .p-mono-adviceSide div>b{display:block;margin:4px 0 2px;font-size:18px}
+.p-root .p-mono-season{margin:8px 0 0}
+/* Facturas y precio máximo */
+.p-root .p-mono-half{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;align-items:start}
+.p-root .p-mono-half>*,.p-root .p-mono-table{min-width:0;margin-bottom:16px}
+.p-root .p-mono-cardTitle{margin:4px 0 6px;font-size:17px;line-height:1.35}
+.p-root .p-mono-half .p-sub,.p-root .p-mono-table .p-sub{margin:4px 0 0}
+.p-root .p-mono-half .p-btn{margin-top:12px}
+.p-root .p-mono-half .p-mono-dim{margin:10px 0 0}
+.p-root .p-mono-table .p-mono-dim{margin:8px 0 0}
+.p-root .p-mono-bar{height:8px;margin:10px 0;border-radius:99px;background:rgba(245,196,81,.3);overflow:hidden}
+.p-root .p-mono-bar i{display:block;height:100%;border-radius:99px;background:var(--green)}
+.p-root .p-mono-over{display:grid;grid-template-columns:minmax(0,1fr);gap:6px;margin:12px 0 0;padding:0;list-style:none;font-size:13px}
+.p-root .p-mono-over li{display:flex;justify-content:space-between;gap:12px}
+.p-root .p-mono-over span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.p-root .p-mono-over b{white-space:nowrap;font-variant-numeric:tabular-nums}
+.p-root .p-mono-warn{display:flex;gap:8px;margin:12px 0 0;color:var(--amber);font-size:13px;line-height:1.45}
+.p-root .p-mono-warn svg{flex:0 0 16px;width:16px;height:16px;margin-top:2px}
+@media (max-width:900px){
+  .p-root .p-mono-half{grid-template-columns:minmax(0,1fr);gap:0}
+  .p-root .p-mono-advice{flex-direction:column;gap:14px}
+  .p-root .p-mono-advice h3{font-size:17px}
+  .p-root .p-mono-adviceSide{flex:none;padding:12px 0 0;border-left:0;border-top:1px solid var(--line)}
 }

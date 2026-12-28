@@ -52,16 +52,35 @@ test('recategorizations: until February 5 (January to December) and August 5 (Ju
   assert.equal(mono.monotributoDataStart('2027-08-06'),'2026-09');
 });
 
-test('default pace: last 3 closed months, only the ones with data, or this month scaled to the month',()=>{
-  close(mono.defaultPace(months2026(),'2026-12-20'),(3_050_000+3_300_000+3_600_000)/3);
-  close(mono.defaultPace(months2026(),'2026-12-20','2026-11'),3_600_000,'tienda que empezó en noviembre');
-  close(mono.defaultPace(months2026(),'2026-12-20','2026-12'),2_450_000/20*31,'sin meses cerrados');
+// El mes en curso (2,45 M en 20 días) llevado a 31 días.
+const DEC=2_450_000/20*31;
+test('default pace: last 3 months, with the current one scaled from day 10 and only months with data',()=>{
+  close(mono.defaultPace(months2026(),'2026-12-20'),(DEC+3_600_000+3_300_000)/3);
+  close(mono.defaultPace(months2026(),'2026-12-05'),(3_050_000+3_300_000+3_600_000)/3,'los primeros días no dicen nada: tres meses cerrados');
+  close(mono.defaultPace(months2026(),'2026-12-20','2026-11'),(DEC+3_600_000)/2,'tienda que empezó en noviembre');
+  close(mono.defaultPace(months2026(),'2026-12-20','2026-12'),DEC,'sin meses cerrados');
+  close(mono.defaultPace(months2026(),'2026-12-05','2026-12'),2_450_000/5*31);
   close(mono.defaultPace({},'2026-12-20'),0);
+});
+
+test('season: each coming month is last year\'s month adjusted by the recent growth, only with enough history',()=>{
+  const months={};for(let back=0;back<=14;back++)months[mono.addMonths('2026-12',-back)]=1_000_000;
+  months['2025-12']=2_000_000;months['2026-05']=3_000_000;           // diciembre y mayo son meses fuertes
+  months['2026-10']=1_500_000;months['2026-11']=1_500_000;months['2026-12']=3_000_000/31*20; // viene 50 % arriba
+  const plan=mono.seasonPlan(months,'2026-12-20','2025-08','2027-06');
+  close(plan.growth,1.5);close(plan.byMonth['2027-01'],1_500_000);close(plan.byMonth['2027-05'],4_500_000);close(plan.byMonth['2026-12'],3_000_000);
+  assert.equal(mono.seasonPlan(months,'2026-12-20','2025-11','2027-06'),null,'noviembre de 2025 puede estar incompleto: queda un solo mes para comparar');
+  assert.equal(mono.seasonPlan(months,'2026-12-20',null,'2027-06'),null);
+  assert.equal(mono.seasonPlan({...months,'2026-03':0},'2026-12-20','2025-08','2027-06'),null,'un mes sin ventas el año pasado');
+  assert.equal(mono.seasonPlan({...months,'2026-10':9e6,'2026-11':9e6},'2026-12-20','2025-08','2027-06'),null,'creció más de 5 veces: la temporada vieja ya no sirve');
+  const input={today:'2026-12-20',months,category:'F',firstMonth:'2025-08'},model=mono.monotributoModel(input);
+  assert.equal(model.seasonal,true);close(model.path[1].value-model.path[0].value,1_500_000-1_000_000);close(model.path[0].value,model.actual12+3_000_000*11/31);
+  assert.equal(mono.monotributoModel({...input,flat:true}).seasonal,false);assert.equal(mono.monotributoModel({...input,pace:1}).seasonal,false);
 });
 
 test('the thermometer: 12 months sold, projection and both recategorizations with the fee difference',()=>{
   const model=mono.monotributoModel({today:'2026-12-20',months:months2026(),category:'F'});
-  const pace=(3_050_000+3_300_000+3_600_000)/3,sold=28_600_000+2_450_000;
+  const pace=(DEC+3_300_000+3_600_000)/3,sold=28_600_000+2_450_000;
   assert.equal(model.windowStart,'2026-01');
   close(model.actual12,sold,'enero a hoy; diciembre de 2025 queda afuera');
   close(model.cap,45_151_659.41);close(model.left,45_151_659.41-sold);close(model.usedShare,sold/45_151_659.41);
@@ -132,6 +151,27 @@ test('during the filing days the closed recategorization decides the alert, even
 test('pace slider range is round and covers twice the pace',()=>{
   assert.deepEqual(mono.paceRange((3_050_000+3_300_000+3_600_000)/3,45_151_659.41),{min:0,max:7_600_000,step:100_000});
   const small=mono.paceRange(0,12_009_410.45);assert.ok(small.max>=12_009_410.45/6);assert.equal(small.max%small.step,0);
+});
+
+test('what to do now: one answer per situation, always about the next recategorization',()=>{
+  const at=(today,category,months,over={})=>mono.monotributoModel({today,months,category,firstMonth:'2025-01',...over}),kind=(...args)=>mono.monotributoAdvice(at(...args));
+  const open=at('2026-12-20','F',months2026());
+  close(open.recats[0].sold,31_050_000);close(open.recats[0].room,45_151_659.41-31_050_000);
+  assert.equal(mono.monotributoAdvice(open),'room');
+  assert.equal(kind('2026-12-20','D',months2026()),'over','ya vendió 31,05 M y el tope de la D es 30,63 M');
+  assert.equal(kind('2026-12-20','E',months2026(),{pace:20_000_000}),'tight');
+  assert.equal(kind('2026-12-20','K',{...months2026(),'2026-11':120_000_000}),'exit','pasó el tope de la K: queda afuera ese día');
+  const closed={...months2026(),'2026-12':4_000_000,'2027-01':500_000}; // 32,6 M en 2026
+  assert.equal(kind('2027-01-10','D',closed),'up');assert.equal(kind('2027-01-10','E',closed),'same');assert.equal(kind('2027-01-10','G',closed),'down');
+  assert.equal(mono.monotributoAlertKind(at('2027-01-10','G',closed)),'lower');
+  assert.equal(mono.monotributoAlertKind(at('2027-01-10','G',closed,{firstMonth:'2026-06'})),null,'faltan meses: no se dice que puede bajar');
+  assert.equal(at('2027-01-10','G',closed,{firstMonth:'2026-06'}).recats[0].partial,true);
+});
+
+test('the chip uses the same limits as the Dashboard alert',()=>{
+  const status=(category,pace)=>mono.monotributoStatus(mono.monotributoModel({today:'2026-12-20',months:months2026(),category,pace}));
+  assert.equal(status('E',0),'near','86 % del tope no es «Vas tranquilo»');assert.equal(status('D',0),'over');assert.equal(status('H',0),'calm');assert.equal(status('F',6_000_000),'cross');
+  assert.equal(mono.lastDay('2027-02'),'2027-02-28');assert.equal(mono.daysBetween('2026-12-28','2027-02-05'),39);
 });
 
 test('settings: what the store saved wins; otherwise ARCA, the tax setup and the signup answer',()=>{

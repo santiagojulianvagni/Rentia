@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { Gauge } from 'lucide-react';
-import { monotributoAlertKind, monotributoModel, monthLong, monthShort } from '../../lib/monotributo';
+import { monotributoAdvice, monotributoAlertKind, monotributoModel, monthLong, monthShort } from '../../lib/monotributo';
 import { loadMonotributo, pctOf, pesos, type MonotributoData } from './monotributo';
 
 // Aviso corto del Dashboard: solo para monotributistas con categoría, cuando lo vendido en 12 meses
@@ -16,11 +16,13 @@ export default function MonotributoAlert({onNavigate}:{onNavigate:(section:strin
   const kind=model?monotributoAlertKind(model):null;
   if(!model||!kind)return null;
   const recat=model.recats[0];
-  const title=kind==='over'?`Pasaste el tope de la categoría ${model.category} del monotributo`
+  const title=kind==='lower'?`Podés bajar a la categoría ${recat.category} del monotributo y pagar ${pesos(-(recat.feeDiff||0))} menos por mes`
+    :kind==='over'?`Pasaste el tope de la categoría ${model.category} del monotributo`
     :kind==='recat'?(recat.change==='out'?`En la recategorización de ${monthLong(recat.month)} te pasás del monotributo`:`En la recategorización de ${monthLong(recat.month)} pasás a la categoría ${recat.category}`)
     :kind==='cross'&&model.cross?`A este ritmo pasás el tope de la categoría ${model.category} en ${monthLong(model.cross.month)}`
     :`Llegaste al ${pctOf(model.usedShare)} del tope de la categoría ${model.category} del monotributo`;
-  const detail=kind==='recat'
+  // Pasado el tope de la K no hay recategorización que esperar.
+  const detail=monotributoAdvice(model,data?.table)==='exit'?'Es el tope máximo: la ley te deja afuera desde el día en que lo pasaste. Hablá hoy con tu contador.':kind==='lower'?`De ${monthShort(recat.firstCounted)} a ${monthShort(recat.lastCounted)} vendiste ${pesos(recat.value)}. El trámite es hasta el 5 de ${monthLong(recat.month)}.`:kind==='recat'
     ?`De ${monthShort(recat.firstCounted)} a ${monthShort(recat.lastCounted)} vendiste ${pesos(recat.value)} y el tope de la ${model.category} es ${pesos(model.cap)}. El trámite es hasta el 5 de ${monthLong(recat.month)}.`
     :`Vendiste ${pesos(model.actual12)} en 12 meses y el tope es ${pesos(model.cap)}.${recat?` La próxima recategorización es hasta el 5 de ${monthLong(recat.month)}.`:''}`;
   return <div className="p-notice p-warning" role="status"><Gauge className="p-i" aria-hidden="true"/><div><b>{title}</b><p>{detail} Es una estimación: revisala con tu contador.</p></div><button type="button" className="p-btn p-small p-primary" onClick={()=>onNavigate('monotributo')}>Ver el termómetro</button></div>;

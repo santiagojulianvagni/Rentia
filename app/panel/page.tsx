@@ -186,6 +186,7 @@ function PanelApp() {
   const [alertBase,setAlertBase]=useState<{dashboard:Dashboard|null;previous:Dashboard|null;products:ProductAnalyticsRow[]|null;stockLinks:StockLink[]}>({dashboard:null,previous:null,products:null,stockLinks:[]});
   const alertBaseVersion=useRef<string|null>(null);
   useEffect(()=>{fetch('/api/alerts/settings',{cache:'no-store'}).then(response=>response.ok?response.json() as Promise<{settings?:AlertSettings}>:null).then(data=>{if(data?.settings)setAlertSettings(data.settings);}).catch(()=>undefined);},[]);
+  const [monotributo,setMonotributo]=useState<boolean|null>(null);
   const [paletteOpen,setPaletteOpen]=useState(false);
   const [paletteQuery,setPaletteQuery]=useState('');
   const [paletteIndex,setPaletteIndex]=useState(0);
@@ -596,7 +597,7 @@ function PanelApp() {
       // Sincronizar y guardar el dashboard pide editar Ventas; el servidor igual lo vuelve a revisar.
       managementRef.current=granted.ventas==='edit';
     }).catch(()=>window.location.href='/onboarding');
-    fetch('/api/settings').then(response=>{if(!response.ok)throw new Error('settings');return response.json() as Promise<{settings?:CostSettings}>;}).then(data=>{const settings=data?.settings;if(!settings)throw new Error('settings');setShipping(String(settings.shipping_cost_ars||''));setShippingMode(settings.shipping_mode==='average_only'?'average_only':'actual');setFees(String(settings.commission_percent||''));setTaxes(String(settings.tax_percent||''));setPagoNubePayoutDays(settings.pago_nube_payout_days?String(settings.pago_nube_payout_days):'');setPagoNubePlan(String(settings.pago_nube_plan_override||''));setDetectedPlan(settings.tiendanube_plan_name||null);setSettingsLoaded(true);}).catch(()=>setSettingsState('No pudimos cargar los valores guardados. Recargá la página antes de editarlos.'));
+    fetch('/api/settings').then(response=>{if(!response.ok)throw new Error('settings');return response.json() as Promise<{settings?:CostSettings;monotributo?:boolean|null}>;}).then(data=>{setMonotributo(data?.monotributo??null);const settings=data?.settings;if(!settings)throw new Error('settings');setShipping(String(settings.shipping_cost_ars||''));setShippingMode(settings.shipping_mode==='average_only'?'average_only':'actual');setFees(String(settings.commission_percent||''));setTaxes(String(settings.tax_percent||''));setPagoNubePayoutDays(settings.pago_nube_payout_days?String(settings.pago_nube_payout_days):'');setPagoNubePlan(String(settings.pago_nube_plan_override||''));setDetectedPlan(settings.tiendanube_plan_name||null);setSettingsLoaded(true);}).catch(()=>setSettingsState('No pudimos cargar los valores guardados. Recargá la página antes de editarlos.'));
     fetch('/api/integrations').then(r=>r.ok?r.json() as Promise<{integrations?:Integration[]}>:null).then(async data=>{
       if(!data?.integrations)return;
       const connected:Integration[]=data.integrations; setIntegrations(connected);setIntegrationsLoaded(true);
@@ -765,8 +766,10 @@ function PanelApp() {
 
   const closeMenus=()=>{setPeriodOpen(false);setCustomRangeOpen(false);setCurrencyOpen(false);setLanguageOpen(false);setDashboardMenuOpen(false);setProfileOpen(false);setAlertsOpen(false);};
   const toggleMenu=(menu:'period'|'currency'|'language'|'dashboard'|'profile'|'alerts')=>{const open={period:periodOpen||customRangeOpen,currency:currencyOpen,language:languageOpen,dashboard:dashboardMenuOpen,profile:profileOpen,alerts:alertsOpen}[menu];closeMenus();if(open)return;({period:setPeriodOpen,currency:setCurrencyOpen,language:setLanguageOpen,dashboard:setDashboardMenuOpen,profile:setProfileOpen,alerts:setAlertsOpen})[menu](true);};
+  // Monotributo no aparece en el menú de quien no es monotributista (sigue en el buscador).
+  const menuItems=(items:NavItem[])=>visibleItems(items).filter(item=>item.id!=='monotributo'||monotributo!==false||active==='monotributo');
   const visibleItems=(items:NavItem[])=>items.filter(item=>sectionVisible(item.channels,connectedSet)&&(!permissions||permissions[areaForSection(item.id)]!=='none'));
-  const navGroups:Array<[string,NavItem[],boolean]>=[[t('RESUMEN'),visibleItems(overviewSections),false],[t('OPERACIÓN'),visibleItems(operationSections),false],[t('CONFIGURACIÓN'),visibleItems(configurationSections),true]];
+  const navGroups:Array<[string,NavItem[],boolean]>=[[t('RESUMEN'),menuItems(overviewSections),false],[t('OPERACIÓN'),visibleItems(operationSections),false],[t('CONFIGURACIÓN'),visibleItems(configurationSections),true]];
   const navCount:Record<string,number>={despachos:dispatchBadge(meliOps),acciones:navBadges.actions,inventario:navBadges.inventory,costos:navBadges.costs};
   const periodLabel=customRange?displayPeriod:selectedPeriodDays===90?t('Trimestre'):selectedPeriodDays===365?t('Año'):`${t('Últimos')} ${t(period)}`;
   // La guía de primeros pasos va arriba de todo solo hasta que hay ventas para mostrar; después, debajo de la ganancia.
@@ -826,7 +829,7 @@ function PanelApp() {
       :active==='medios-de-pago'?<PaymentCosts query={analyticsQuery(periodOptions.find(option=>option.label===period)?.days||30,customRange)} period={displayPeriod} money={money} canManage={canManage} onNavigate={selectSection}/>
       :active==='mercado-pago'?<MercadoPagoSection query={analyticsQuery(periodOptions.find(option=>option.label===period)?.days||30,customRange)} period={displayPeriod} money={money} canManage={canManage} onNavigate={selectSection}/>
       :active==='cashflow'?<Cashflow data={cashflowState.data} error={cashflowState.error} onRetry={cashflowState.reload} rules={costRules} money={money} onNavigate={selectSection} canManage={canManage} usdRate={rates.USD||null}/>
-      :active==='monotributo'?<Monotributo canManage={canManage}/>
+      :active==='monotributo'?<Monotributo canManage={canManage} onNavigate={selectSection} onRegime={setMonotributo}/>
       :active==='eventos'?<SalesEvents money={money} canManage={canManage} onNavigate={selectSection}/>
       :active==='semanal'?<WeeklySummary money={money} storeName={store} settings={alertSettings} offset={weekOffset} onOffset={setWeekOffset} onNavigate={openWeek}/>
       :active==='calidad'?<DataQualitySection dashboard={dashboard} onNavigate={selectSection}/>

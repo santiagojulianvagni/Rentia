@@ -22,6 +22,7 @@ const FILE_NAMES:Record<string,[en:string,pt:string]>={
   'rentia-ordenes':['rentia-orders','rentia-pedidos'],
   'rentia-estado-de-resultados':['rentia-income-statement','rentia-demonstrativo-de-resultados'],
   'rentia-medios-de-pago':['rentia-payment-methods','rentia-meios-de-pagamento'],
+  'rentia-monotributo':['rentia-monotributo','rentia-monotributo'],
   'costos-de-mis-productos':['my-product-costs','custos-dos-meus-produtos'],
 };
 // "rentia-inventario.csv" o "rentia-productos-30 días.csv": se traduce el comienzo y el resto se deja sin acentos ni espacios.
