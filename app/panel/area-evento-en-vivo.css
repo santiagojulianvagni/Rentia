@@ -80,6 +80,17 @@
 .p-root .p-ev-preset small{margin-left:6px;color:var(--dim);font-size:11px;font-weight:500}
 .p-root .p-ev-detailHead{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:12px}
 
+/* Edición del evento (la que pasó o la que viene) y aviso de costos que faltan */
+.p-root .p-ev-editions{margin:0 0 12px}
+.p-root .p-ev-editions .p-tabs{display:inline-flex;max-width:100%;height:auto}
+.p-root .p-ev-editions .p-tabs button{display:grid;gap:2px;height:auto;min-height:0;padding:8px 14px;line-height:1.25;text-align:left}
+.p-root .p-ev-editions .p-tabs small{color:var(--dim);font-size:11px;font-weight:500}
+.p-root .p-ev-editions p{margin:8px 0 0}
+.p-root .p-ev-missing{display:flex;align-items:center;gap:10px;margin-top:10px;padding:10px 14px;border:1px solid rgba(245,196,81,.35);border-radius:12px;background:rgba(245,196,81,.06);font-size:13px}
+.p-root .p-ev-missing svg{flex:0 0 17px;width:17px;height:17px;color:var(--amber)}
+.p-root .p-ev-missing span{flex:1;min-width:0}
+.p-root .p-ev-mini .p-linkBtn{font-size:inherit;text-align:left}
+
 /* Entrada del Dashboard */
 .p-root .p-ev-banner{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-bottom:16px;padding:14px 18px;border:1px solid rgba(255,102,120,.38);border-radius:16px;background:linear-gradient(90deg,rgba(255,102,120,.1),rgba(15,27,43,.7) 60%)}
 .p-root .p-ev-banner.p-ev-bannerSoon{border-color:rgba(33,212,194,.35);background:linear-gradient(90deg,rgba(33,212,194,.09),rgba(15,27,43,.7) 60%)}
@@ -89,6 +100,10 @@
 @media (max-width:1100px){.p-root .p-ev-minis{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media (max-width:900px){.p-root .p-ev-split{grid-template-columns:1fr}}
 @media (max-width:640px){
+  .p-root .p-simChips .p-ev-preset{max-width:100%;height:auto;min-height:32px;padding-top:6px;padding-bottom:6px;line-height:1.3;white-space:normal;text-align:left}
+  .p-root .p-ev-editions .p-tabs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+  .p-root .p-ev-missing{flex-wrap:wrap}
+  .p-root .p-ev-missing span{flex-basis:calc(100% - 40px)}
   .p-root .p-ev-big{font-size:28px}
   .p-root .p-ev-fields{grid-template-columns:1fr}
   .p-root .p-ev-mini{padding:12px}

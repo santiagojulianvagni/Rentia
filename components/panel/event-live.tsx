@@ -3,11 +3,12 @@
 // Modo evento en vivo: mientras pasa el evento, ventas y ganancia contra la meta, ventas por hora contra un
 // día normal, ritmo de la publicidad, stock que se agota y lo más vendido. Al terminar, el resultado y la
 // comparación con la edición anterior. Las cuentas están en lib/sales-event-live.ts.
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Pencil } from 'lucide-react';
 import '../../app/panel/area-evento-en-vivo.css';
-import { REFRESH_MS, adPace, adReturn, argentinaClock, compareEditions, dayHours, daySoFar, daysBetween, eventClock, freshnessLabel, lastHour, liveForecast, normalCurve, previousEdition, slotTotal, stockRisks, whenLabel, type HourSlot, type LiveEvent } from '../../lib/sales-event-live';
-import { rangeDays, type EventMetrics, type EventRow } from '../../lib/sales-events';
+import { REFRESH_MS, adAdvice, adPace, adReturn, argentinaClock, compareEditions, dayHours, daySoFar, daysBetween, eventClock, freshnessLabel, lastHour, liveForecast, normalCurve, previousEdition, reliableCurve, slotTotal, stockRisks, whenLabel, type HourSlot, type LiveEvent } from '../../lib/sales-event-live';
+import { MIN_NORMAL_ORDERS, missingCosts, rangeDays, type EventMetrics, type EventQuality, type EventRow } from '../../lib/sales-events';
+import { pointsText } from '../../lib/week-compare';
 import CardTable from './card-table';
 
 type Money=(value:number)=>string;
@@ -23,15 +24,15 @@ const shortDay=(day:string)=>dayLabel.format(new Date(`${day}T12:00:00Z`));
 const getJson=async<T,>(url:string):Promise<T|null>=>{const response=await fetch(url,{cache:'no-store'}).catch(()=>null);return response?.ok?response.json() as Promise<T>:null;};
 
 async function metricsFor(start:string,end:string) {
-  const data=await getJson<{metrics:Metrics;historyFrom?:string|null}>(`/api/dashboard?start=${start}&end=${end}`);
-  return data?{metrics:data.metrics,historyFrom:data.historyFrom||null}:null;
+  const data=await getJson<{metrics:Metrics;historyFrom?:string|null;quality?:EventQuality}>(`/api/dashboard?start=${start}&end=${end}`);
+  return data?{metrics:data.metrics,historyFrom:data.historyFrom||null,missing:missingCosts(data.quality)}:null;
 }
 
 // Carga los datos del evento y, si está en curso, los vuelve a pedir cada minuto mientras la pestaña se ve
 // (solo cuando cambió algo: lo dice /api/dashboard/version, una consulta liviana).
 function useEventData(event:LiveEvent,live:boolean) {
   const [data,setData]=useState<LivePayload|null>(null);
-  const [metrics,setMetrics]=useState<{metrics:Metrics;historyFrom:string|null}|null>(null);
+  const [metrics,setMetrics]=useState<{metrics:Metrics;historyFrom:string|null;missing:number}|null>(null);
   const [error,setError]=useState(false);
   const [now,setNow]=useState(()=>Date.now());
   const version=useRef<string|null>(null);
@@ -61,10 +62,18 @@ function useEventData(event:LiveEvent,live:boolean) {
     document.addEventListener('visibilitychange',onVisible);
     return ()=>{window.clearInterval(timer);document.removeEventListener('visibilitychange',onVisible);};
   },[live,load]);
-  return {data,metrics,error,now};
+  return {data,metrics,error,now,reload:load};
 }
 
 // Barras: ventas de cada hora del día elegido. Línea punteada: un día normal del mismo día de la semana.
+// Aviso de algo que no cargó, con el botón para volver a pedirlo.
+export function RetryNotice({title,text,onRetry}:{title:string;text?:string;onRetry:()=>void}) {
+  return <div className="p-notice p-warning" role="alert"><div><b>{title}</b>{text&&<p>{text}</p>}</div><button type="button" className="p-btn p-small" onClick={onRetry}>Reintentar</button></div>;
+}
+// Sin un día normal confiable se dice por qué: no hay ventas en esas semanas o hay muy pocas.
+function NoNormalDays({sample,historyFrom,live}:{sample:number;historyFrom:string|null;live:boolean}) {
+  return <p className="p-sub" style={{marginTop:6}}>{sample>0?(sample===1?'En las 4 semanas normales hubo solo 1 orden: no alcanza para saber cómo es un día normal.':`En las 4 semanas normales hubo solo ${nf.format(sample)} órdenes: no alcanza para saber cómo es un día normal.`):historyFrom?'No hay ventas en las 4 semanas anteriores al evento que muestra tu plan.':'No hay ventas en las 4 semanas anteriores al evento.'}{live?' Repartimos la meta pareja entre todas las horas.':''}</p>;
+}
 function HourChart({hours,currentHour,money}:{hours:ReturnType<typeof dayHours>;currentHour:number|null;money:Money}) {
   const [hover,setHover]=useState<number|null>(null);
   // En el celular el gráfico se desplaza de costado: arranca mostrando la hora actual.
@@ -75,23 +84,23 @@ function HourChart({hours,currentHour,money}:{hours:ReturnType<typeof dayHours>;
   const y=(value:number)=>T+(1-value/max)*(H-T-B);
   const passed=(hour:number)=>currentHour===null||hour<=currentHour;
   const line=hours.map((hour,index)=>`${index?'L':'M'}${(L+index*bw).toFixed(1)},${y(hour.normal).toFixed(1)}H${(L+(index+1)*bw).toFixed(1)}`).join('');
-  const shown=hover===null?null:hours[hover];
+  const shown=hover===null?null:hours[hover],withNormal=hours.some(hour=>hour.normal>0);
   return <><div className="p-ev-chartScroll" ref={scroller}><div className="p-ev-chart" onMouseLeave={()=>setHover(null)}>
     <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Ventas por hora contra un día normal">
       {[0,0.5,1].map(f=><g key={f}><line x1={L} x2={W-R} y1={y(max*f/1.1)} y2={y(max*f/1.1)} stroke="rgba(255,255,255,.07)"/><text x={L-6} y={y(max*f/1.1)+4} textAnchor="end" fill="#7890a5" fontSize="11">{money(max*f/1.1)}</text></g>)}
       {hours.map((hour,index)=><rect key={index} x={L+index*bw+2} y={y(passed(index)?hour.revenue:0)} width={bw-4} height={H-B-y(passed(index)?hour.revenue:0)} rx="3"
         fill={index===currentHour?'rgba(33,212,194,.55)':'#21d4c2'} opacity={hover===null||hover===index?1:.55}/>)}
-      <path d={line} fill="none" stroke="#f5c451" strokeWidth="1.5" strokeDasharray="4 4"/>
+      {withNormal&&<path d={line} fill="none" stroke="#f5c451" strokeWidth="1.5" strokeDasharray="4 4"/>}
       {hours.map((_,index)=><rect key={`h${index}`} x={L+index*bw} y={T} width={bw} height={H-T-B} fill="transparent" onMouseEnter={()=>setHover(index)} onFocus={()=>setHover(index)} tabIndex={0} aria-label={`${index} a ${index+1} h`}/>)}
       {[0,6,12,18,23].map(index=><text key={index} x={L+index*bw+bw/2} y={H-8} textAnchor="middle" fill="#7890a5" fontSize="11">{index} h</text>)}
     </svg>
     {shown&&hover!==null&&<div className="p-ev-tip" style={{left:`${(L+hover*bw+bw/2)/W*100}%`,top:`${y(Math.max(passed(hover)?shown.revenue:0,shown.normal))/H*100}%`}}>
       <b>{hover} a {hover+1} h{hover===currentHour?' (en curso)':''}</b>
       {passed(hover)?<>{money(shown.revenue)} · {nf.format(shown.orders)} {shown.orders===1?'orden':'órdenes'}<br/></>:<>Todavía no pasó<br/></>}
-      Un día normal a esta hora: {money(shown.normal)}
+      {withNormal&&<>Un día normal a esta hora: {money(shown.normal)}</>}
     </div>}
     </div></div>
-    <div className="p-ev-legend"><span><i style={{background:'#21d4c2'}}/>Ventas del evento</span><span><i className="p-ev-dash"/>Un día normal (mismo día de la semana)</span></div>
+    <div className="p-ev-legend"><span><i style={{background:'#21d4c2'}}/>Ventas del evento</span>{withNormal&&<span><i className="p-ev-dash"/>Un día normal (mismo día de la semana)</span>}</div>
   </>;
 }
 
@@ -129,15 +138,15 @@ function HowItWorks({live}:{live:boolean}) {
 }
 
 // Vista en vivo de un evento en curso.
-export default function EventLive({event,money,canManage,onEdit}:{event:LiveEvent;money:Money;canManage:boolean;onEdit:()=>void}) {
-  const {data,metrics,error,now}=useEventData(event,true);
+export default function EventLive({event,money,canManage,onEdit,onCosts}:{event:LiveEvent;money:Money;canManage:boolean;onEdit:()=>void;onCosts:()=>void}) {
+  const {data,metrics,error,now,reload}=useEventData(event,true);
   const clock=eventClock(event.start,event.end,now);
   const days=useMemo(()=>daysBetween(event.start,event.end),[event.start,event.end]);
   const [pickedDay,setPickedDay]=useState<string|null>(null);
   const day=pickedDay&&pickedDay<=clock.today?pickedDay:days.includes(clock.today)?clock.today:days[days.length-1];
-  const curve=useMemo(()=>data?normalCurve(data.normalSlots,data.normalDays):null,[data]);
+  const curve=useMemo(()=>data?reliableCurve(normalCurve(data.normalSlots,data.normalDays)):null,[data]);
 
-  if(error&&!data)return <div className="p-notice p-warning" role="alert"><div><b>No pudimos cargar el evento en vivo</b><p>Reintentamos solos en un minuto. Si sigue, recargá la página.</p></div></div>;
+  if(error&&!data)return <RetryNotice title="No pudimos cargar el evento en vivo" text="Volvemos a probar solos en un minuto." onRetry={()=>void reload()}/>;
   if(!data||!metrics||!curve)return <div className="p-card p-ev-live p-loading" aria-busy="true"><span className="p-sub">Cargando el evento en vivo…</span></div>;
 
   const m=metrics.metrics,sold=m.revenue;
@@ -148,6 +157,7 @@ export default function EventLive({event,money,canManage,onEdit}:{event:LiveEven
   const last=lastHour(data.eventSlots,curve,now);
   const ads=adReturn({revenue:m.revenue,profitBeforeAds:m.profitBeforeAds,adSpend:m.totalAdSpend});
   const pace=adPace({spent:m.totalAdSpend,budget:event.budget,elapsedHours:clock.elapsedHours,totalHours:clock.totalHours});
+  const advice=adAdvice({tone:ads.tone,pace:pace.tone,elapsedHours:clock.elapsedHours,orders:m.orders,adSpend:m.totalAdSpend});
   const risks=stockRisks(data.stock,clock,now);
   const hours=dayHours(data.eventSlots,day,curve);
   const goal=forecast.goal;
@@ -189,19 +199,19 @@ export default function EventLive({event,money,canManage,onEdit}:{event:LiveEven
     </div>
 
     <div className="p-ev-minis">
-      <div className="p-ev-mini"><small>Ganancia del evento</small><b className={profit>=0?'p-ev-cyan':'p-ev-red'}>{money(profit)}</b><span>Después de costos y publicidad</span></div>
+      <div className="p-ev-mini"><small>Ganancia del evento</small><b className={profit>=0?'p-ev-cyan':'p-ev-red'}>{money(profit)}</b><span>{metrics.missing?<button type="button" className="p-linkBtn" onClick={onCosts}>{metrics.missing===1?'Falta el costo de 1 venta: puede ser menos':`Falta el costo de ${metrics.missing} ventas: puede ser menos`}</button>:'Después de costos y publicidad'}</span></div>
       <div className="p-ev-mini"><small>Órdenes de hoy</small><b>{nf.format(ordersToday)}</b><span>{ordersToday?`Ticket de ${money(revenueToday/ordersToday)}`:'Todavía ninguna'}</span></div>
-      <div className="p-ev-mini"><small>Última hora ({lastLabel})</small><b>{money(last.revenue)}</b><span>{last.times!==null?(last.revenue?`${times(last.times)} veces esa hora en un día normal`:'Sin ventas en esa hora'):'Un día normal no vende a esa hora'}</span></div>
+      <div className="p-ev-mini"><small>Última hora ({lastLabel})</small><b>{money(last.revenue)}</b><span>{last.times!==null?(last.revenue?`${times(last.times)} veces esa hora en un día normal`:'Sin ventas en esa hora'):forecast.withHistory?'Un día normal no vende a esa hora':'Sin días normales para comparar'}</span></div>
       <div className="p-ev-mini"><small>Publicidad del evento</small><b>{money(m.totalAdSpend)}</b><span>{ads.roas!==null&&ads.breakEven!==null?`Rinde ${ratio(ads.roas)} · necesitás ${ratio(ads.breakEven)}`:ads.roas!==null?`Rinde ${ratio(ads.roas)}`:'Sin publicidad cargada en el evento'}</span></div>
     </div>
 
     <div className="p-ev-split">
       <div className="p-card">
         <h3>Ventas por hora</h3>
-        <div className="p-sub">Barras: el día del evento. Línea punteada: un {new Intl.DateTimeFormat('es-AR',{weekday:'long',timeZone:'UTC'}).format(new Date(`${day}T12:00:00Z`))} normal tuyo.</div>
+        <div className="p-sub">{!forecast.withHistory?'Lo que vendiste en cada hora del evento.':<>Barras: el día del evento. Línea punteada: un {new Intl.DateTimeFormat('es-AR',{weekday:'long',timeZone:'UTC'}).format(new Date(`${day}T12:00:00Z`))} normal tuyo.</>}</div>
         <DayTabs days={days} value={day} onChange={setPickedDay} today={clock.today}/>
         <HourChart hours={hours} currentHour={day===clock.today?clock.hour:null} money={money}/>
-        {!forecast.withHistory&&<p className="p-sub" style={{marginTop:6}}>Falta el dato de días normales: no hay ventas en las 4 semanas anteriores al evento{data.historyFrom?' que muestra tu plan':''}. Comparamos contra un ritmo parejo.</p>}
+        {!forecast.withHistory&&<NoNormalDays sample={curve.sample} historyFrom={data.historyFrom} live/>}
       </div>
 
       <div className="p-ev-stack">
@@ -233,9 +243,11 @@ export default function EventLive({event,money,canManage,onEdit}:{event:LiveEven
           :data.stock.length?<div className="p-ev-alert p-ev-alertGreen"><div><b>Stock: todo bien</b><p>Ningún producto que se vende en el evento se agota antes de que termine, al ritmo de ahora.</p></div></div>
           :<div className="p-ev-alert"><div><b>Falta el dato de stock</b><p>Los productos que se venden en el evento no tienen stock cargado en la tienda, así que no podemos avisarte si se agotan.</p></div></div>}
 
-        {ads.tone==='good'&&<div className="p-ev-alert p-ev-alertGreen"><div><b>La publicidad rinde: podés subir el presupuesto</b><p>En el evento cada $ 1 en anuncios trajo $ {times(ads.roas!)} en ventas. Con más de $ {times(ads.breakEven!)} ganás plata.</p></div></div>}
-        {ads.tone==='tight'&&<div className="p-ev-alert p-ev-alertAmber"><div><b>La publicidad está justa</b><p>Rinde {ratio(ads.roas!)} y necesitás {ratio(ads.breakEven!)}. Todavía no subas el presupuesto.</p></div></div>}
-        {ads.tone==='bad'&&<div className="p-ev-alert p-ev-alertRed"><div><b>La publicidad está perdiendo plata</b><p>Rinde {ratio(ads.roas!)} y necesitás {ratio(ads.breakEven!)} para no perder. Revisá las campañas que menos venden.</p></div></div>}
+        {advice==='wait'&&<div className="p-ev-alert"><div><b>Publicidad: todavía es pronto</b><p>Esperamos 6 horas de evento y 10 ventas para decirte si rinde y si conviene subir el presupuesto.</p></div></div>}
+        {advice==='good-fast'&&<div className="p-ev-alert p-ev-alertGreen"><div><b>La publicidad rinde, pero vas rápido con el presupuesto</b><p>En el evento cada $ 1 en anuncios trajo $ {times(ads.roas!)} en ventas. A este ritmo el presupuesto se termina antes que el evento: decidí si lo subís o si frenás un poco.</p></div></div>}
+        {advice==='raise'&&<div className="p-ev-alert p-ev-alertGreen"><div><b>La publicidad rinde: podés subir el presupuesto</b><p>En el evento cada $ 1 en anuncios trajo $ {times(ads.roas!)} en ventas. Con más de $ {times(ads.breakEven!)} ganás plata.</p></div></div>}
+        {advice==='tight'&&<div className="p-ev-alert p-ev-alertAmber"><div><b>La publicidad está justa</b><p>Rinde {ratio(ads.roas!)} y necesitás {ratio(ads.breakEven!)}. Todavía no subas el presupuesto.</p></div></div>}
+        {advice==='bad'&&<div className="p-ev-alert p-ev-alertRed"><div><b>La publicidad está perdiendo plata</b><p>Rinde {ratio(ads.roas!)} y necesitás {ratio(ads.breakEven!)} para no perder. Revisá las campañas que menos venden.</p></div></div>}
       </div>
     </div>
 
@@ -248,7 +260,7 @@ export default function EventLive({event,money,canManage,onEdit}:{event:LiveEven
           return <div style={{marginTop:10}}>
             <div className="p-kv"><span>Ventas del día</span><b>{money(sales)}</b></div>
             <div className="p-kv"><span>Un día normal a esta altura</span><b>{money(normal)}</b></div>
-            <div className="p-kv" style={{borderBottom:0}}><span>Diferencia</span><b className={sales>=normal?'p-ev-green':'p-ev-amber'}>{normal>0?`${times(sales/normal)} veces lo normal`:'Sin días normales para comparar'}</b></div>
+            <div className="p-kv" style={{borderBottom:0}}><span>Diferencia</span><b className={normal<=0?'p-sub':sales>=normal?'p-ev-green':'p-ev-amber'}>{normal>0?`${times(sales/normal)} veces lo normal`:forecast.withHistory?'Un día normal todavía no vendió':'Sin días normales para comparar'}</b></div>
           </div>;})()}
       </div>
     </div>
@@ -267,38 +279,41 @@ function ResultValue({row,money}:{row:EventRow;money:Money}) {
 }
 function ChangeChip({row}:{row:EventRow}) {
   if(row.change===null)return <span className="p-sub">—</span>;
-  const label=row.kind==='percent'?`${row.change>0?'+':''}${row.change.toFixed(1).replace('.',',')} pts`:`${row.change>0?'+':''}${Math.round(row.change)}%`;
-  const tone=Math.abs(row.change)<1?'p-n':row.inverse?(row.change>0?'p-a':'p-g'):row.change>0?'p-g':'p-r';
+  const label=row.kind==='percent'?pointsText(row.change):`${row.change>0?'+':''}${Math.round(row.change)}%`;
+  const tone=Math.abs(row.change)<1?'p-n':row.neutral?'p-n':row.change>0?'p-g':'p-r';
   return <span className={`p-chip ${tone}`}>{label}</span>;
 }
 
-// Resumen de un evento que ya terminó: meta, presupuesto, ventas por hora, lo más vendido y la edición anterior.
-export function EventWrapUp({event,events,money}:{event:LiveEvent;events:LiveEvent[];money:Money}) {
-  const {data,metrics,error,now}=useEventData(event,false);
+// Resumen de un evento que ya terminó. Primero la respuesta (verdict) y la meta; después la comparación contra
+// días normales (comparison) y el detalle: edición anterior, ventas por hora, lo más vendido y la edición anterior.
+export function EventWrapUp({event,events,money,verdict,comparison}:{event:LiveEvent;events:LiveEvent[];money:Money;verdict:ReactNode;comparison:ReactNode}) {
+  const {data,metrics,error,now,reload}=useEventData(event,false);
   const days=useMemo(()=>daysBetween(event.start,event.end),[event.start,event.end]);
   const [day,setDay]=useState(days[0]);
   const previous=useMemo(()=>previousEdition(events,event),[events,event]);
   const [before,setBefore]=useState<{metrics:Metrics;historyFrom:string|null}|null|'error'>(null);
+  const [attempt,setAttempt]=useState(0);
   useEffect(()=>{
     if(!previous)return;
     let cancelled=false;
     metricsFor(previous.start,previous.end).then(result=>{if(!cancelled)setBefore(result||'error');});
     return ()=>{cancelled=true;};
-  },[previous]);
-  const curve=useMemo(()=>data?normalCurve(data.normalSlots,data.normalDays):null,[data]);
-  if(error&&!data)return <div className="p-notice p-warning" role="alert"><div><b>No pudimos cargar el resumen del evento</b><p>Recargá la página para intentar de nuevo.</p></div></div>;
-  if(!data||!metrics||!curve)return <div className="p-card p-loading" aria-busy="true" style={{marginBottom:16}}><span className="p-sub">Armando el resumen del evento…</span></div>;
+  },[previous,attempt]);
+  const curve=useMemo(()=>data?reliableCurve(normalCurve(data.normalSlots,data.normalDays)):null,[data]);
+  if(error&&!data)return <>{verdict}{comparison}<RetryNotice title="No pudimos cargar el detalle del evento" onRetry={()=>{setBefore(null);setAttempt(value=>value+1);void reload();}}/></>;
+  if(!data||!metrics||!curve)return <>{verdict}{comparison}<div className="p-card p-loading" aria-busy="true" style={{marginBottom:16}}><span className="p-sub">Armando el detalle del evento…</span></div></>;
   const m=metrics.metrics;
   const editions=previous&&before&&before!=='error'?compareEditions({current:m,previous:before.metrics,currentDays:rangeDays(event.start,event.end),previousDays:rangeDays(previous.start,previous.end),previousName:previous.name,money}):null;
   const previousHidden=previous&&before&&before!=='error'&&before.historyFrom&&before.historyFrom>previous.start;
   const verdictTone=editions?{good:'p-tone-g',warn:'p-warning',bad:'p-tone-r',neutral:''}[editions.verdict.tone]:'';
   const pace=adPace({spent:m.totalAdSpend,budget:event.budget,elapsedHours:1,totalHours:1});
-  return <div className="p-reveal" style={{marginBottom:16}}>
-    <div className="p-ev-row" style={{marginBottom:12}}><span className="p-ev-dot p-ev-soon"><i/>TERMINADO</span><span className="p-ev-dim">{freshnessLabel(data.freshness.sales,now)||''}</span></div>
+  return <div>
+    {verdict}
     {(event.goal||event.budget)&&<div className="p-ev-minis" style={{marginTop:0,marginBottom:16}}>
       {event.goal&&<div className="p-ev-mini"><small>Meta de ventas</small><b className={m.revenue>=event.goal?'p-ev-green':'p-ev-amber'}>{pct(m.revenue/event.goal)}</b><span>{money(m.revenue)} de {money(event.goal)} · {m.revenue>=event.goal?'llegaste':`faltaron ${money(event.goal-m.revenue)}`}</span></div>}
       {event.budget&&<div className="p-ev-mini"><small>Presupuesto de publicidad</small><b className={(pace.spentShare||0)>1.05?'p-ev-red':''}>{pct(pace.spentShare||0)}</b><span>{money(m.totalAdSpend)} de {money(event.budget)}</span></div>}
     </div>}
+    {comparison}
     {editions&&<div className="p-card" style={{marginBottom:16}}>
       <div className="p-cardHead"><div><span className="p-eyebrowS">CONTRA LA EDICIÓN ANTERIOR</span><h3>{previous!.name}</h3>{editions.scaled&&<span className="p-sub">Duraron distinto: comparamos el promedio por día llevado a {rangeDays(event.start,event.end)} días.</span>}</div></div>
       <div className={`p-card p-kpi p-eventVerdict ${verdictTone}`} style={{marginTop:10}}><small>{event.name} contra {previous!.name}</small><b>{editions.verdict.title}</b><span className="p-sub">{editions.verdict.text}</span></div>
@@ -308,14 +323,15 @@ export function EventWrapUp({event,events,money}:{event:LiveEvent;events:LiveEve
       </table></CardTable>
       <p className="p-sub" style={{marginTop:10}}>Los montos no están ajustados por inflación: con precios más altos, más pesos no siempre son más ventas. Mirá también las órdenes.{previousHidden?' Tu plan no muestra todas las fechas de la edición anterior: la comparación puede quedar corta.':''}</p>
     </div>}
-    {previous&&before==='error'&&<div className="p-notice p-warning" role="alert"><div><b>No pudimos cargar {previous.name}</b><p>Recargá la página para intentar de nuevo.</p></div></div>}
-    {!previous&&<p className="p-sub" style={{marginBottom:12}}>No encontramos una edición anterior con el mismo nombre (por ejemplo «{event.name.replace(/(19|20)\d{2}/,'').trim()||event.name} {Number(event.start.slice(0,4))-1}»): abajo lo comparamos contra días normales.</p>}
+    {previous&&before==='error'&&<RetryNotice title={`No pudimos cargar ${previous.name}`} onRetry={()=>{setBefore(null);setAttempt(value=>value+1);}}/>}
+    {!previous&&<p className="p-sub" style={{marginBottom:12}}>{`Si también cargás «${event.name.replace(/(19|20)\d{2}/,'').trim()||event.name} ${Number(event.start.slice(0,4))-1}», acá ves cuál de los dos te dejó más.`}</p>}
     <div className="p-ev-split" style={{marginTop:0}}>
       <div className="p-card">
         <h3>Ventas por hora</h3>
-        <div className="p-sub">Barras: el día del evento. Línea punteada: un día normal del mismo día de la semana.</div>
+        <div className="p-sub">{curve.sample>=MIN_NORMAL_ORDERS?'Barras: el día del evento. Línea punteada: un día normal del mismo día de la semana.':'Lo que vendiste en cada hora del evento.'}</div>
         <DayTabs days={days} value={day} onChange={setDay} today={argentinaClock(now).day}/>
         <HourChart hours={dayHours(data.eventSlots,day,curve)} currentHour={null} money={money}/>
+        {curve.sample<MIN_NORMAL_ORDERS&&<NoNormalDays sample={curve.sample} historyFrom={data.historyFrom} live={false}/>}
       </div>
       <TopProducts products={data.products} money={money} finished/>
     </div>

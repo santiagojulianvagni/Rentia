@@ -826,7 +826,7 @@ function PanelApp() {
       :active==='mercado-pago'?<MercadoPagoSection money={money} canManage={canManage} onNavigate={selectSection}/>
       :active==='cashflow'?<Cashflow data={cashflowState.data} error={cashflowState.error} rules={costRules} money={money} onNavigate={selectSection} canManage={canManage} usdRate={rates.USD||null}/>
       :active==='monotributo'?<Monotributo canManage={canManage}/>
-      :active==='eventos'?<SalesEvents money={money} canManage={canManage}/>
+      :active==='eventos'?<SalesEvents money={money} canManage={canManage} onNavigate={selectSection}/>
       :active==='semanal'?<WeeklySummary money={money} storeName={store} settings={alertSettings} offset={weekOffset} onOffset={setWeekOffset} onNavigate={openWeek}/>
       :active==='calidad'?<DataQualitySection dashboard={dashboard} onNavigate={selectSection}/>
       :active==='informes'?<ReportsSection dashboard={dashboard} products={productAnalytics} ads={adsData} period={displayPeriod} days={selectedPeriodDays} onPeriodChange={changePeriod} storeName={store}/>

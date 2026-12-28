@@ -27,7 +27,7 @@ const pct=(current:number,base:number)=>base?(current-base)/Math.abs(base)*100:0
 const signedPct=(value:number)=>`${value>0?'+':value<0?'−':''}${Math.abs(Math.round(value))} %`;
 
 type Kind='money'|'count'|'percent'|'ratio';
-type Row={key:string;label:string;event:number;normal:number;kind:Kind;inverse?:boolean;how:ReactNode};
+type Row={key:string;label:string;event:number;normal:number;kind:Kind;neutral?:boolean;how:ReactNode};
 
 function compare(item:SalesEvent) {
   const {event:e,baseline:b,days}=item,factor=days/BASELINE_DAYS;
@@ -42,13 +42,16 @@ function compare(item:SalesEvent) {
     {key:'orders',label:'Órdenes',event:e.orders,normal:normal.orders,kind:'count',how:perDay(b.orders,value=>num(value,value%1?1:0))},
     {key:'ticket',label:'Ticket promedio',event:e.revenue/e.orders,normal:normal.revenue/normal.orders,kind:'money',how:<>Ventas ÷ órdenes. En el evento: {money(e.revenue)} ÷ {e.orders} = <b>{money(e.revenue/e.orders)}</b>.</>},
     {key:'margin',label:'Margen antes de publicidad',event:margin,normal:normalMargin,kind:'percent',how:<>Lo que te queda después de producto, envío, comisión e impuestos, sobre las ventas. En el evento: {money(e.beforeAds)} ÷ {money(e.revenue)} = <b>{num(margin)} %</b>.</>},
-    {key:'ads',label:'Publicidad',event:e.ads,normal:normal.ads,kind:'money',inverse:true,how:<>Lo que invertiste esos días en las cuentas que conectaste (Meta, Google, TikTok y Mercado Libre Ads). Normal: {money(b.ads)} en 28 días, <b>{money(normal.ads)}</b> por {days} días.</>},
+    {key:'ads',label:'Publicidad',event:e.ads,normal:normal.ads,kind:'money',neutral:true,how:<>Lo que invertiste esos días en las cuentas que conectaste (Meta, Google, TikTok y Mercado Libre Ads). Normal: {money(b.ads)} en 28 días, <b>{money(normal.ads)}</b> por {days} días.</>},
     {key:'roas',label:'ROAS total (ventas ÷ publicidad)',event:roas,normal:normalRoas,kind:'ratio',how:<>Cuántos pesos vendiste por cada peso de publicidad: {money(e.revenue)} ÷ {money(e.ads)} = <b>{num(roas,2)}x</b>.</>},
     {key:'profit',label:'Ganancia antes de gastos fijos',event:profit,normal:normalProfit,kind:'money',how:<>Ganancia antes de publicidad menos publicidad: {money(e.beforeAds)} − {money(e.ads)} = <b>{money(profit)}</b>. Sin gastos fijos, porque esos se pagan igual haya evento o no.</>},
   ];
 
+  // Igual que en el panel: manda la ganancia, no las ventas.
   const verdict=e.revenue<normal.revenue
-    ?{tone:'r',word:'Vendió menos',title:'Vendiste menos que en días normales',text:`Las ventas quedaron ${money(normal.revenue-e.revenue)} por debajo de ${daysLabel}.`}
+    ?extra>0
+      ?{tone:'g',word:'Dejó más plata',title:`Vendiste menos, pero ganaste ${money(extra)} más`,text:`Las ventas quedaron ${money(normal.revenue-e.revenue)} por debajo de ${daysLabel}, pero después de costos y publicidad te quedó más plata.`}
+      :{tone:'r',word:'Vendió menos',title:`Ganaste ${money(Math.abs(extra))} menos que en días normales`,text:`Las ventas quedaron ${money(normal.revenue-e.revenue)} por debajo de ${daysLabel}.`}
     :extra>0
       ?{tone:'g',word:'Dejó más plata',title:`El evento dejó ${money(extra)} más de ganancia`,text:`Comparado con ${daysLabel}, después de costos y publicidad.`}
       :{tone:'a',word:'Más ventas, menos ganancia',title:'Vendiste más, pero no ganaste más',text:`Las ventas subieron, pero la ganancia quedó ${money(Math.abs(extra))} por debajo de ${daysLabel}: los descuentos, las cuotas o la publicidad se llevaron la diferencia.`};
@@ -79,8 +82,8 @@ function show(kind:Kind,value:number) {
 }
 function Change({row}:{row:Row}) {
   const change=row.kind==='percent'?row.event-row.normal:pct(row.event,row.normal);
-  const label=row.kind==='percent'?`${change>0?'+':change<0?'−':''}${num(Math.abs(change))} pts`:signedPct(change);
-  const tone=Math.abs(change)<1?'p':row.inverse?(change>0?'a':'g'):change>0?'g':'r';
+  const label=row.kind==='percent'?`${change>0?'+':change<0?'−':''}${num(Math.abs(change))} puntos`:signedPct(change);
+  const tone=Math.abs(change)<1?'p':row.neutral?'p':change>0?'g':'r';
   return <i className={`pnState ${tone}`}>{label}</i>;
 }
 

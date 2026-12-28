@@ -17,11 +17,15 @@
 // - Edición anterior: el evento más reciente con el mismo nombre sin el año («Hot Sale 2026» para
 //   «Hot Sale 2027»). Si duró otra cantidad de días, se compara el promedio por día.
 import { DEFAULT_PLAN, inventoryPlan } from './inventory-plan';
-import { rangeDays, type EventMetrics, type EventRow, type EventVerdict } from './sales-events';
+import { MIN_NORMAL_ORDERS, rangeDays, type EventMetrics, type EventRow, type EventVerdict } from './sales-events';
+
+import { MIN_PREVIOUS_ORDERS } from './period-compare';
 
 const HOUR=3_600_000,DAY=24*HOUR,OFFSET=3*HOUR;
 export const MIN_PROJECTION_HOURS=2;
 export const MIN_STOCK_HOURS=1;
+export const MIN_ADS_HOURS=6;
+export const MIN_ADS_ORDERS=10;
 export const BANNER_DAYS_BEFORE=7;
 export const REFRESH_MS=60_000;
 
@@ -63,16 +67,26 @@ export function normalCurve(slots:HourSlot[],normalDays:string[]) {
   const counts=Array<number>(7).fill(0);
   for(const day of normalDays)counts[weekdayOf(day)]++;
   const valid=new Set(normalDays);
+  let sample=0;
   const revenue=Array.from({length:7},()=>Array<number>(24).fill(0)),orders=Array.from({length:7},()=>Array<number>(24).fill(0));
   for(const slot of slots) {
     if(!valid.has(slot.day)||slot.hour<0||slot.hour>23)continue;
     const weekday=weekdayOf(slot.day);
+    sample+=Number(slot.orders)||0;
     revenue[weekday][slot.hour]+=Number(slot.revenue)||0;orders[weekday][slot.hour]+=Number(slot.orders)||0;
   }
   const average=(table:number[][])=>table.map((hours,weekday)=>hours.map(value=>counts[weekday]?value/counts[weekday]:0));
-  return {counts,revenue:average(revenue),orders:average(orders)};
+  // sample: órdenes de los días normales. Con muy pocas no hay un «día normal»: ver reliableCurve.
+  return {counts,revenue:average(revenue),orders:average(orders),sample};
 }
 export type NormalCurve=ReturnType<typeof normalCurve>;
+// Con menos de 10 órdenes en las 4 semanas normales la curva no sirve (daría «50 veces lo normal»): queda en
+// cero, y las cuentas usan el ritmo parejo, igual que sin historial.
+export function reliableCurve(curve:NormalCurve):NormalCurve {
+  if(curve.sample>=MIN_NORMAL_ORDERS)return curve;
+  const zero=(table:number[][])=>table.map(hours=>hours.map(()=>0));
+  return {...curve,revenue:zero(curve.revenue),orders:zero(curve.orders)};
+}
 
 // Ventas de días normales entre dos momentos del evento (horas desde el inicio, con fracción).
 export function normalBetween(curve:NormalCurve,start:string,from:number,to:number) {
@@ -158,6 +172,13 @@ export function adReturn(input:{revenue:number;profitBeforeAds:number;adSpend:nu
   return {margin,breakEven,roas,tone};
 }
 
+// Qué decir de la publicidad: en las primeras horas o con pocas ventas, un pedido más o menos cambia todo.
+export function adAdvice(input:{tone:ReturnType<typeof adReturn>['tone'];pace:ReturnType<typeof adPace>['tone'];elapsedHours:number;orders:number;adSpend:number}):'none'|'wait'|'raise'|'good-fast'|'tight'|'bad' {
+  if(input.adSpend<=0)return 'none';
+  if(input.elapsedHours<MIN_ADS_HOURS||input.orders<MIN_ADS_ORDERS)return 'wait';
+  return input.tone==='good'?(input.pace==='fast'?'good-fast':'raise'):input.tone;
+}
+
 // Productos que se quedan sin stock antes de que termine el evento, al ritmo del evento.
 export type StockInput={name:string;sku:string|null;stock:number|null;unitsSold:number};
 export function stockRisks(rows:StockInput[],clock:Pick<EventClock,'elapsedHours'|'hoursLeft'|'status'>,now:number) {
@@ -206,25 +227,56 @@ export function eventForBanner<T extends {start:string;end:string}>(events:T[],n
 // Fechas del calendario argentino. Son estimadas: la CACE confirma el Hot Sale y el CyberMonday cada año.
 // Hot Sale: segundo lunes de mayo, 3 días. CyberMonday: primer lunes desde el 30 de octubre, 3 días.
 // Black Friday: el viernes después del cuarto jueves de noviembre, hasta el domingo.
+// Día de la Madre (tercer domingo de octubre) y del Padre (tercer domingo de junio): esa semana, de lunes a
+// domingo. Navidad: del 10 al 24 de diciembre.
 export const EVENT_PRESETS=[
   {key:'hotsale',name:'Hot Sale',hint:'Mayo · 3 días'},
   {key:'cybermonday',name:'CyberMonday',hint:'Fin de octubre o noviembre · 3 días'},
   {key:'blackfriday',name:'Black Friday',hint:'Noviembre · viernes a domingo'},
+  {key:'madre',name:'Día de la Madre',hint:'Octubre · esa semana'},
+  {key:'padre',name:'Día del Padre',hint:'Junio · esa semana'},
+  {key:'navidad',name:'Navidad',hint:'10 al 24 de diciembre'},
 ] as const;
 export type PresetKey=typeof EVENT_PRESETS[number]['key'];
 const firstWeekdayFrom=(day:string,weekday:number)=>shiftDay(day,(weekday-weekdayOf(day)+7)%7);
 function presetStart(key:PresetKey,year:number) {
   if(key==='hotsale')return shiftDay(firstWeekdayFrom(`${year}-05-01`,1),7);
   if(key==='cybermonday')return firstWeekdayFrom(`${year}-10-30`,1);
+  if(key==='madre')return shiftDay(firstWeekdayFrom(`${year}-10-01`,0),8);
+  if(key==='padre')return shiftDay(firstWeekdayFrom(`${year}-06-01`,0),8);
+  if(key==='navidad')return `${year}-12-10`;
   return shiftDay(firstWeekdayFrom(`${year}-11-01`,4),22);
 }
+const PRESET_DAYS:Partial<Record<PresetKey,number>>={madre:7,padre:7,navidad:15};
+export type PresetEdition={name:string;start:string;end:string};
+function presetEdition(key:PresetKey,year:number):PresetEdition {
+  const start=presetStart(key,year);
+  return {name:`${EVENT_PRESETS.find(item=>item.key===key)!.name} ${year}`,start,end:shiftDay(start,(PRESET_DAYS[key]||3)-1)};
+}
 export function presetDates(key:PresetKey,today:string) {
-  const preset=EVENT_PRESETS.find(item=>item.key===key)!;
   for(const year of [Number(today.slice(0,4)),Number(today.slice(0,4))+1]) {
-    const start=presetStart(key,year),end=shiftDay(start,2);
-    if(end>=today)return {name:`${preset.name} ${year}`,start,end};
+    const edition=presetEdition(key,year);
+    if(edition.end>=today)return edition;
   }
   throw new Error('preset');
+}
+// La última edición que terminó y la que viene (o está en curso), y cuál queda más cerca de hoy.
+export function presetEditions(key:PresetKey,today:string) {
+  const next=presetDates(key,today),last=presetEdition(key,Number(next.name.slice(-4))-1);
+  const until=next.start<=today?0:rangeDays(today,next.start),since=rangeDays(last.end,today);
+  return {last,next,closest:until<=since?next:last};
+}
+
+// Otros eventos que cayeron en las 4 semanas «normales»: los cargados por la tienda y los del calendario.
+export function eventsInBaseline(baseline:{start:string;end:string},current:{id:number;name:string},events:Array<{id:number;name:string;start:string;end:string}>) {
+  const years=[...new Set([baseline.start.slice(0,4),baseline.end.slice(0,4)])].map(Number);
+  const calendar=years.flatMap(year=>(['hotsale','cybermonday','blackfriday'] as const).map(key=>presetEdition(key,year)));
+  const found=new Map<string,string>();
+  for(const item of [...events.filter(event=>event.id!==current.id),...calendar]) {
+    const key=editionKey(item.name);
+    if(item.start<=baseline.end&&item.end>=baseline.start&&key!==editionKey(current.name)&&!found.has(key))found.set(key,item.name);
+  }
+  return [...found.values()];
 }
 
 // Ediciones: mismo nombre sin años, acentos ni espacios («Cyber Monday 2025» = «CyberMonday 2026»).
@@ -250,12 +302,17 @@ export function compareEditions(input:{current:EventMetrics;previous:EventMetric
     {key:'orders',label:'Órdenes',event:now.orders,normal:before.orders,change:change(now.orders,before.orders),kind:'count'},
     {key:'ticket',label:'Ticket promedio',event:nowTicket,normal:beforeTicket,change:change(nowTicket,beforeTicket),kind:'money'},
     {key:'margin',label:'Margen antes de publicidad',event:nowMargin??0,normal:beforeMargin??0,change:nowMargin!==null&&beforeMargin!==null?nowMargin-beforeMargin:null,kind:'percent'},
-    {key:'ads',label:'Publicidad',event:now.totalAdSpend,normal:before.totalAdSpend,change:change(now.totalAdSpend,before.totalAdSpend),kind:'money',inverse:true},
+    {key:'ads',label:'Publicidad',event:now.totalAdSpend,normal:before.totalAdSpend,change:change(now.totalAdSpend,before.totalAdSpend),kind:'money',neutral:true},
     {key:'profit',label:'Ganancia antes de gastos fijos',event:now.contribution,normal:before.contribution,change:change(now.contribution,before.contribution),kind:'money'},
   ];
   const extra=now.contribution-before.contribution;
   let verdict:EventVerdict;
   if(!previous.revenue&&!previous.orders)verdict={tone:'neutral',title:'Sin ventas en la edición anterior',text:`No hay ventas guardadas para ${input.previousName}.`};
+  else if(previous.orders<MIN_PREVIOUS_ORDERS){
+    for(const row of rows)row.change=null;
+    verdict={tone:'neutral',title:`Muy pocas ventas en ${input.previousName}`,text:`Hubo solo ${previous.orders===1?'1 orden':`${previous.orders} órdenes`}: no alcanza para decir si este salió mejor o peor.`};
+  }
+  else if(Math.round(now.contribution)<0)verdict={tone:'bad',title:`Perdiste ${money(Math.abs(now.contribution))}`,text:`Después de costos y publicidad. En ${input.previousName} ${before.contribution<0?`habías perdido ${money(Math.abs(before.contribution))}`:`habías ganado ${money(before.contribution)}`}.`};
   else if(extra>0)verdict={tone:'good',title:`Ganaste ${money(extra)} más que en ${input.previousName}`,text:'Después de costos y publicidad, sin gastos fijos.'};
   else if(now.revenue>before.revenue)verdict={tone:'warn',title:`Vendiste más que en ${input.previousName}, pero ganaste ${money(Math.abs(extra))} menos`,text:'Los descuentos, las cuotas o la publicidad se llevaron la diferencia.'};
   else verdict={tone:'bad',title:`Ganaste ${money(Math.abs(extra))} menos que en ${input.previousName}`,text:'Después de costos y publicidad, sin gastos fijos.'};

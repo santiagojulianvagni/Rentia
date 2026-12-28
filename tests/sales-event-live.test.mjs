@@ -203,7 +203,7 @@ test('editions compare totals, or the per-day average when they lasted different
   assert.equal(better.verdict.tone,'good');assert.equal(better.verdict.title,'Ganaste $500000 más que en Hot Sale 2026');
   const row=key=>better.rows.find(item=>item.key===key);
   close(row('revenue').change,60);close(row('orders').change,25);close(row('ticket').event,80000);close(row('ticket').normal,62500);
-  close(row('margin').change,35-32);assert.equal(row('ads').inverse,true);
+  close(row('margin').change,35-32);assert.equal(row('ads').neutral,true);
   // La edición anterior duró 4 días: se lleva a 3 (×0,75).
   const scaled=live.compareEditions({current:metrics(3000000,30,900000,300000),previous:metrics(4000000,40,1200000,400000),currentDays:3,previousDays:4,previousName:'Black Friday 2026',money});
   assert.equal(scaled.scaled,true);close(scaled.rows[0].normal,3000000);close(scaled.extra,0);

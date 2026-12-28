@@ -40,6 +40,8 @@ export type StoryPart={text:string;tone?:'perdida'};
 export function weekStoryLead({revenue,orders,profit,margin,revenueChange,previousProfit,money,ongoing=false}:{revenue:number;orders:number;profit:number;margin:number;revenueChange:number|null;previousProfit:number|null;money:Money;ongoing?:boolean}):StoryPart[] {
   const loss=Math.round(profit)<0;
   if(!orders) {
+    // La semana recién empieza: sin ventas todavía, solo van corriendo los gastos.
+    if(ongoing)return loss?[{text:'Todavía no hubo ventas esta semana. Los gastos ya suman '},{text:money(Math.abs(profit)),tone:'perdida'},{text:'.'}]:[{text:'Todavía no hubo ventas esta semana.'}];
     if(!loss)return [{text:'No hubo ventas registradas esta semana.'}];
     return [{text:'No hubo ventas registradas esta semana y '},{text:`perdiste ${money(Math.abs(profit))}`,tone:'perdida'},{text:'.'}];
   }
