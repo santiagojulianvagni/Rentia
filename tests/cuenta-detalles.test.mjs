@@ -120,18 +120,6 @@ test('price inputs show thousands and still read back as the same number',()=>{
   assert.equal(labels.priceInputText(51802.4),'51.802,4');
 });
 
-test('channels without sales are collapsed, unless every channel is empty',()=>{
-  const tn={provider:'tiendanube',orders:35,revenue:3110408,netRevenue:2455557};
-  const ml={provider:'mercadolibre',orders:0,revenue:0,netRevenue:0};
-  const external={provider:'external',orders:0,revenue:0,netRevenue:0};
-  const refunds={provider:'mercadolibre',orders:0,revenue:0,netRevenue:0,refundLoss:5000};
-  assert.deepEqual(labels.idleChannelRows([tn,ml,external]),[ml,external]);
-  assert.deepEqual(labels.idleChannelRows([tn,refunds]),[]);
-  assert.deepEqual(labels.idleChannelRows([ml,external]),[]);
-  assert.equal(labels.shareOfSales(512000,3165407).toFixed(1),'16.2');
-  assert.equal(labels.shareOfSales(10,0),null);
-});
-
 test('best ads: only ads that left money, highest first, same math as Acciones',()=>{
   const ad=(adId,spend,purchaseValue,status='ACTIVE')=>({adId,name:adId,campaign:'C',adset:'S',status,kind:'imagen',thumbnail:null,spend,impressions:1000,linkClicks:10,purchases:purchaseValue?2:0,purchaseValue,purchasesClick:0,purchaseValueClick:0,videoViews3s:0,thruplays:0});
   // Margen 50 %: deja purchaseValue × 0,5 − spend.

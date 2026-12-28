@@ -26,8 +26,11 @@ export function useAdGaps(enabled:boolean) {
   return {gaps,reload};
 }
 
-const monthName=(month:string,withYear:boolean)=>new Intl.DateTimeFormat('es-AR',withYear?{month:'long',year:'numeric',timeZone:'UTC'}:{month:'long',timeZone:'UTC'}).format(new Date(`${month}-01T12:00:00Z`));
+const monthName=(month:string,withYear:boolean,locale='es-AR')=>new Intl.DateTimeFormat(locale,withYear?{month:'long',year:'numeric',timeZone:'UTC'}:{month:'long',timeZone:'UTC'}).format(new Date(`${month}-01T12:00:00Z`));
+const notThisYear=(month:string)=>month.slice(0,4)!==new Date().toISOString().slice(0,4);
 const join=(items:string[])=>items.length>1?`${items.slice(0,-1).join(', ')} y ${items.at(-1)}`:items[0]||'';
+// «diciembre de 2025, agosto y octubre»: el año solo cuando no es el actual.
+export const adMonthNames=(months:string[],locale='es-AR')=>new Intl.ListFormat(locale).format([...months].sort().map(month=>monthName(month,notThisYear(month),locale)));
 const share=(value:number)=>`${Math.round(value*100)} %`;
 
 async function review(months:string[],value:boolean) {
@@ -54,13 +57,13 @@ export function AdGapAlert({missing,reviewed=[],revenue,gaps,money,onChanged}:{m
     <button type="button" className="p-btn p-small" disabled={busy} onClick={()=>void mark(done,false)}><RotateCcw className="p-i" aria-hidden="true"/>Volver a ver el aviso</button>
   </div></div>;
   if(!missing.length)return reviewed.length?<ReviewedAdMonths months={reviewed} onChanged={onChanged}/>:null;
-  const year=missing[0].slice(0,4),refs=gaps.reference.slice(0,2);
-  const names=join(missing.map(month=>monthName(month,false)));
-  const refNames=join([...refs].reverse().map(row=>monthName(row.month,row.month.slice(0,4)!==year)));
+  const refs=gaps.reference.slice(0,2);
+  const names=adMonthNames(missing),lastMissing=[...missing].sort().at(-1)!;
+  const refNames=join([...refs].reverse().map(row=>monthName(row.month,notThisYear(row.month))));
   const shares=refs.map(row=>row.share),low=Math.min(...shares),high=Math.max(...shares);
   return <div className="p-pg-alert" role="alert"><TriangleAlert aria-hidden="true"/><div>
     <b>En {names} no figura publicidad, y seguramente falta</b>
-    <p>Vendiste {money(revenue)} en {monthName(missing[missing.length-1],false)} y la publicidad está en $ 0. En {refNames} la publicidad fue {refs.length>1&&Math.round(low*100)!==Math.round(high*100)?`entre el ${share(low)} y el ${share(high)}`:`el ${share(high)}`} de lo que vendiste. Lo más probable es que {missing.length>1?'esos meses hayas':'ese mes hayas'} pagado con otra cuenta de Meta que hoy no está sumando Rentia. Mientras tanto, el resultado se ve mucho mejor de lo que fue.</p>
+    <p>Vendiste {money(revenue)} en {monthName(lastMissing,notThisYear(lastMissing))} y la publicidad está en $ 0. En {refNames} la publicidad fue {refs.length>1&&Math.round(low*100)!==Math.round(high*100)?`entre el ${share(low)} y el ${share(high)}`:`el ${share(high)}`} de lo que vendiste. Lo más probable es que {missing.length>1?'esos meses hayas':'ese mes hayas'} pagado con otra cuenta de Meta que hoy no está sumando Rentia. Mientras tanto, el resultado se ve mucho mejor de lo que fue.</p>
     <div className="p-pg-actions">
       <a className="p-btn p-primary p-small" href="/panel?section=integraciones">{gaps.metaAccounts>1?'Sumar la otra cuenta de Meta':'Revisar mis cuentas de Meta'}</a>
       <button type="button" className={`p-btn p-small ${manual?'p-on':''}`} aria-expanded={manual} onClick={()=>setManual(value=>!value)}>Cargar la publicidad a mano</button>

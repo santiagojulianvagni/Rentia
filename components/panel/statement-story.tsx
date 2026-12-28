@@ -13,6 +13,8 @@ const COSTS:Record<string,(up:boolean,difference:string,before:string,now:string
   ads:(up,d,a,b)=>up?`El costo que más cambió: la publicidad subió ${d} (de ${a} a ${b}).`:`El costo que más cambió: la publicidad bajó ${d} (de ${a} a ${b}).`,
   fixed:(up,d,a,b)=>up?`El costo que más cambió: los costos fijos subieron ${d} (de ${a} a ${b}).`:`El costo que más cambió: los costos fijos bajaron ${d} (de ${a} a ${b}).`,
 };
+// Solo la frase del costo que más cambió: la usa también Informes.
+export const costSentence=(cost:ChangeStory['cost'],money:Money)=>cost?COSTS[cost.key]?.(cost.up,money(cost.difference),money(cost.before),money(cost.now))||null:null;
 const shortName=(month:string)=>new Intl.DateTimeFormat('es-AR',{month:'long',timeZone:'UTC'}).format(new Date(`${month}-01T12:00:00Z`));
 
 function sold(value:number,month:string,sameDays:boolean,money:Money) {
@@ -36,7 +38,7 @@ export default function StatementStory({story,month,sameDays,net,netBefore,estim
     <span className="p-eyebrowS">QUÉ CAMBIÓ</span>
     <h3>{sold(story.revenue,shortName(month),sameDays,money)}</h3>
     <p className="p-stKept">{kept(net,netBefore,money)}</p>
-    {cost&&<p>{COSTS[cost.key]?.(cost.up,money(cost.difference),money(cost.before),money(cost.now))}</p>}
+    {cost&&<p>{costSentence(cost,money)}</p>}
     {keptNow!==null&&keptBefore!==null&&keptNow>0&&keptBefore>0&&<p>{`Te quedó el ${percent(keptNow)} de lo que vendiste; antes, el ${percent(keptBefore)}.`}</p>}
     {estimated&&<p>Incluye los impuestos estimados.</p>}
   </div>;

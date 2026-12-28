@@ -1,0 +1,56 @@
+/* Informes: elegir el período, el resultado contra el anterior y de dónde salió */
+.p-root .p-infActions{flex-wrap:wrap}
+.p-root .p-infBar{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-bottom:16px}
+.p-root .p-infPick{width:auto;min-width:220px;height:40px}
+.p-root .p-infDates{display:flex;align-items:center;gap:8px}
+.p-root .p-infDates>.p-input{height:40px}
+.p-root .p-infGap{margin-bottom:16px}
+.p-root .p-infNotes{display:flex;align-items:flex-start;gap:12px;margin-bottom:16px;padding:14px 16px;border:1px solid rgba(245,196,81,.35);border-radius:14px;background:rgba(245,196,81,.07);font-size:13.5px;line-height:1.5}
+.p-root .p-infNotes>svg{flex:none;width:18px;height:18px;margin-top:1px;color:var(--amber)}
+.p-root .p-infNotes>div{flex:1;min-width:0}
+.p-root .p-infNotes ul{display:grid;gap:3px;margin:5px 0 0;padding-left:17px;list-style:disc;color:var(--muted)}
+.p-root .p-infNotes>.p-btn{flex:none;align-self:center}
+.p-root .p-infHero{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1.4fr);gap:18px 28px;align-items:center;margin-bottom:16px}
+.p-root .p-infMain{display:grid;gap:4px}
+.p-root .p-infMain>b{font-size:34px;line-height:1.2}
+.p-root .p-infStory{margin:8px 0 0;font-size:13.5px;line-height:1.5}
+.p-root .p-infKpis{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px 20px;padding-left:28px;border-left:1px solid var(--line)}
+.p-root .p-infKpis>div{display:grid;gap:3px;align-content:start}
+.p-root .p-infKpis b{font-size:20px}
+.p-root .p-infKpis span{font-size:12.5px}
+.p-root .p-infAgainst{grid-column:1/-1;margin:0;padding-top:12px;border-top:1px solid var(--line);font-size:12.5px}
+.p-root .p-card>h3.p-infTitle{margin:0 0 14px}
+.p-root .p-infFall{display:grid;gap:11px;font-size:13.5px}
+.p-root .p-infFall>div{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 12px}
+.p-root .p-infFall>div>i{grid-column:1/-1;height:7px;overflow:hidden;border-radius:99px;background:var(--surface2)}
+.p-root .p-infFall>div>i>i{display:block;height:100%;border-radius:99px;background:#ff6678}
+.p-root .p-infFall>div>i>.p-infAds{background:var(--amber)}
+.p-root .p-infFall .p-infEnd{font-weight:700}
+.p-root .p-infFall .p-infEnd:last-child{padding-top:11px;border-top:1px solid var(--line);font-size:15px}
+.p-root .p-infWait{color:var(--amber);font-family:var(--font-geist-sans),system-ui,sans-serif;font-size:12.5px;font-style:normal;font-weight:700}
+.p-root .p-infSum{display:grid;gap:8px;margin:14px 0 0 auto;max-width:360px;font-size:14px}
+.p-root .p-infSum>div{display:flex;justify-content:space-between;gap:16px}
+.p-root .p-infSum .p-infEnd{padding-top:8px;border-top:1px solid var(--line);font-weight:700}
+.p-root .p-infMore{margin:12px 0 0;font-size:12.5px}
+.p-root .p-infCamp>div{min-width:0}
+.p-root .p-infCamp>div>b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.p-root .p-rank .p-infLeft{display:grid;flex:none;justify-items:end;gap:4px;width:auto;height:auto;background:none;color:inherit}
+@media (max-width:1100px){
+  .p-root .p-infHero{grid-template-columns:1fr}
+  .p-root .p-infKpis{padding:16px 0 0;border-left:0;border-top:1px solid var(--line)}
+}
+@media (max-width:640px){
+  .p-root .p-infActions{width:100%}
+  .p-root .p-infActions .p-btn{flex:1;justify-content:center}
+  .p-root .p-infBar .p-seg{width:100%}
+  .p-root .p-infBar .p-seg button{flex:1 1 auto;padding:4px 6px;font-size:12px;line-height:1.2}
+  .p-root .p-infPick{width:100%}
+  .p-root .p-infDates{width:100%}
+  .p-root .p-infDates>.p-input{flex:1;min-width:0}
+  .p-root .p-infNotes{flex-wrap:wrap}
+  .p-root .p-infNotes>div{flex-basis:calc(100% - 40px)}
+  .p-root .p-infNotes>.p-btn{width:100%;justify-content:center;min-height:40px}
+  .p-root .p-infMain>b{font-size:29px}
+  .p-root .p-infKpis b{font-size:17px}
+  .p-root .p-infSum{max-width:none}
+}

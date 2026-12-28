@@ -6,7 +6,7 @@ const read=path=>readFileSync(new URL(`../${path}`,import.meta.url),'utf8');
 const css=read('app/panel/area-celular.css');
 
 test('las tablas anchas del panel se ven como tarjetas en el celular',()=>{
-  const files=['app/panel/sections/advertising.tsx','app/panel/sections/dashboard.tsx','app/panel/sections/products.tsx','app/panel/sections/quality.tsx','components/product-costs.tsx','components/report-details.tsx',...['campaign-profit','cashflow','category-summary','customer-origin','event-live','launch-simulator','product-ad-profit','sales-events','utm-tools'].map(name=>`components/panel/${name}.tsx`)];
+  const files=['app/panel/sections/advertising.tsx','app/panel/sections/dashboard.tsx','app/panel/sections/products.tsx','app/panel/sections/quality.tsx','components/product-costs.tsx','app/panel/sections/reports.tsx',...['campaign-profit','cashflow','category-summary','customer-origin','event-live','launch-simulator','product-ad-profit','sales-events','utm-tools'].map(name=>`components/panel/${name}.tsx`)];
   for(const file of files){
     const source=read(file);
     assert.match(source,/<CardTable/,file);

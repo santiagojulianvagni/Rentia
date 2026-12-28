@@ -12,7 +12,7 @@ const read=path=>readFileSync(new URL(`../${path}`,import.meta.url),'utf8');
 const sayers=Object.fromEntries(['en','pt'].map(lang=>{const dictionary=buildDictionary(lang,JSON.parse(read(`lib/i18n/ui-${lang}.json`)));return [lang,text=>translateText(dictionary,text)];}));
 
 test('every title of the Excel downloads has its English and Portuguese version',()=>{
-  const files=['components/panel/inventory.tsx','components/panel/stock-depots.tsx','components/panel/stock-order.tsx','app/panel/sections/advertising.tsx','app/panel/sections/products.tsx','app/panel/sections/reports.tsx','components/product-ads.tsx','components/panel/income-statement.tsx'];
+  const files=['components/panel/inventory.tsx','components/panel/stock-depots.tsx','components/panel/stock-order.tsx','app/panel/sections/advertising.tsx','app/panel/sections/products.tsx','lib/report-book.ts','components/product-ads.tsx','components/panel/income-statement.tsx'];
   let checked=0;
   for(const file of files) {
     const source=read(file);
@@ -23,11 +23,6 @@ test('every title of the Excel downloads has its English and Portuguese version'
   }
   assert.equal(sayers.en('Detalle por canal'),'Breakdown by channel');assert.equal(sayers.pt('Detalle por canal'),'Detalhe por canal');
   assert.ok(checked>120,String(checked));
-});
-
-test('the report rows are translated whole, with their amounts untouched',()=>{
-  assert.equal(sayers.en('Facturación 1200.50 · Ganancia 300.00 (provisoria si faltan costos) · Publicidad 90.00 · Órdenes 4'),'Revenue 1200.50 · Profit 300.00 (provisional if costs are missing) · Advertising 90.00 · Orders 4');
-  assert.equal(sayers.pt('Facturación 1200.50 · Ganancia Pendiente (órdenes completas, ajustes y publicidad conocida) · Publicidad 90.00 · Órdenes 4'),'Faturamento 1200.50 · Lucro Pendente (pedidos completos, ajustes e publicidade conhecida) · Publicidade 90.00 · Pedidos 4');
 });
 
 test('the costs sheet downloaded in any language can be uploaded back',()=>{

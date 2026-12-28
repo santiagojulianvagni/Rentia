@@ -77,17 +77,6 @@
   .p-root .p-cd-items{width:190px}
 }
 
-/* Tarjetas vacías: canales sin ventas en una línea, Product Ads en $0 en un renglón */
-.p-root .p-cd-collapsed{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 14px 0;color:var(--dim);font-size:12.5px}
-.p-root .p-cd-collapsed button{border:0;background:none;color:var(--cyan);font:inherit;font-weight:700;padding:0;cursor:pointer}
-.p-root .p-cd-oneLine{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:16px;padding:12px 16px;border:1px solid var(--line);border-radius:14px;color:var(--muted);font-size:13px}
-/* Informes: las aclaraciones chicas de las celdas de números ("0 por conciliar", "te alcanza para unos 5 meses")
-   van en letra normal, no monoespaciada, para que las tablas no se salgan del ancho y no tapen la última columna. */
-.p-root .p-reportDetails td.p-mono small{font-family:var(--font-geist-sans),system-ui,sans-serif;font-size:11.5px}
-/* Stock: "más de 10 años de stock" y "Sobra stock" pueden ir en dos renglones, así la columna no se sale de la tabla. */
-.p-root .p-reportDetails td.p-cd-stock{white-space:normal;min-width:150px;max-width:190px}
-.p-root .p-reportDetails td.p-cd-stock .p-chip{margin-top:3px}
-
 /* Logros: la fecha va debajo del título, en un renglón; "Compartir" es un ícono */
 .p-root .p-lgItem.p-cd-ach{grid-template-columns:40px minmax(0,1fr) auto auto}
 .p-root .p-cd-achDate{color:var(--dim);white-space:nowrap}
@@ -104,7 +93,7 @@
 .p-cd-sheetMeta{text-align:right}
 .p-cd-brand{display:flex;align-items:center;gap:8px;font-weight:800;font-size:16px;color:#0f6b66}
 .p-cd-brand i{display:inline-block;width:18px;height:18px;border-radius:5px;background:linear-gradient(135deg,#21d4c2,#3b8cff);print-color-adjust:exact;-webkit-print-color-adjust:exact}
-.p-cd-sheetKpis{display:grid;grid-template-columns:1.4fr repeat(4,1fr);gap:8px;margin:16px 0}
+.p-cd-sheetKpis{display:grid;grid-template-columns:1.5fr repeat(4,1fr);gap:8px;margin:16px 0}
 .p-cd-sheetKpis div{padding:10px 12px;border:1px solid #d7e1e6;border-radius:8px;break-inside:avoid}
 .p-cd-sheetKpis div:first-child{background:#edf9f7;border-color:#9fdcd3;print-color-adjust:exact;-webkit-print-color-adjust:exact}
 .p-cd-sheetKpis div:first-child:has(.p-cd-neg){background:#fdf1f3;border-color:#efb7c1}
@@ -117,6 +106,11 @@
 .p-cd-sheet tr{break-inside:avoid}
 .p-cd-sheet .p-cd-r{text-align:right}
 .p-cd-sheet .p-cd-neg{color:#c7354f}
+.p-cd-sheetNote{margin:-8px 0 12px;color:#5a6b7b;font-size:11px}
+.p-cd-sheetWarn{margin:0 0 14px;padding:10px 12px;border:1px solid #ecd28b;border-radius:8px;background:#fdf8ea;font-size:11.5px;break-inside:avoid;print-color-adjust:exact;-webkit-print-color-adjust:exact}
+.p-cd-sheetWarn ul{margin:4px 0 0;padding-left:16px;list-style:disc}
+.p-cd-sheet h4{break-after:avoid}
+.p-cd-sheet .p-cd-total td{font-weight:700;border-top:1px solid #b9c6cf}
 .p-cd-sheetFoot{display:flex;justify-content:space-between;margin-top:18px;padding-top:10px;border-top:1px solid #d7e1e6;color:#7a8a99;font-size:10.5px}
 @media print{
   body:has(>.p-cd-printRoot)>*:not(.p-cd-printRoot){display:none!important}

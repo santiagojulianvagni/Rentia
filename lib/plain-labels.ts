@@ -34,19 +34,6 @@ export function splitCampaignNames(names:string[]) {
   return {prefix,rows};
 }
 
-// Canales sin nada en el período (ni órdenes, ni facturación, ni reembolsos, ni publicidad): se juntan
-// en una línea. Si todos están vacíos no se esconde ninguno (la tabla no queda vacía).
-type ChannelActivity={orders:number;revenue:number;netRevenue?:number;refundLoss?:number;refundPending?:number;adSpend?:number};
-export function idleChannelRows<T extends ChannelActivity>(channels:T[]):T[] {
-  const idle=channels.filter(c=>!c.orders&&!c.revenue&&!c.netRevenue&&!c.refundLoss&&!c.refundPending&&!c.adSpend);
-  return idle.length===channels.length?[]:idle;
-}
-
-// Qué parte de lo vendido es un monto, en % (null si no hubo ventas).
-export function shareOfSales(value:number,revenue:number) {
-  return revenue>0&&Number.isFinite(value)?value/revenue*100:null;
-}
-
 // "A", "A y B", "A, B y C".
 export function listJoin(items:string[]) {
   return items.length>1?`${items.slice(0,-1).join(', ')} y ${items[items.length-1]}`:items[0]||'';
