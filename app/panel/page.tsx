@@ -163,6 +163,8 @@ function PanelApp() {
   const [period,setPeriod]=useState('30 días');
   const [periodOpen,setPeriodOpen]=useState(false);
   const [customRangeOpen,setCustomRangeOpen]=useState(false);
+  // Semana que se mira en Resumen semanal: queda elegida al ir a otra sección y volver.
+  const [weekOffset,setWeekOffset]=useState(0);
   const [customRange,setCustomRange]=useState<CustomDateRange|null>(null);
   // Fechas del período: hasta que el navegador dice qué día es, quedan vacías (ver useToday).
   const today=useToday();
@@ -623,6 +625,12 @@ function PanelApp() {
   // «publicidad:crear» abre directo Crear anuncios, dentro de Meta Ads (aviso de un anuncio que pierde plata).
   function selectSection(target:string) { const [section,tab]=target.split(':');if(tab)setAdvertisingTab(tab);setActive(section);setMobileNavOpen(false);setProfileOpen(false);setPeriodOpen(false);setCustomRangeOpen(false);setCurrencyOpen(false);setLanguageOpen(false);setDashboardMenuOpen(false);history.replaceState(null,'',`/panel?section=${sectionSlug(section)}`); }
 
+  // Desde Resumen semanal: abre la sección con las fechas de esa semana, si la sección usa fechas.
+  function openWeek(section:string,week?:CustomDateRange) {
+    if(week&&['resumen','productos','ordenes','publicidad'].includes(section.split(':')[0]))applyRange(week);
+    selectSection(section);
+  }
+
   function toggleSidebar() {
     setSidebarCollapsed(current=>{
       const next=!current;
@@ -698,7 +706,11 @@ function PanelApp() {
     const days=inclusiveRangeDays(rangeDraft);
     if (!rangeDraft.start||!rangeDraft.end||days<1) {setRangeError('La fecha desde debe ser anterior a la fecha hasta.');return;}
     if (days>731) {setRangeError('Podés consultar hasta 2 años por vez.');return;}
-    const next={...rangeDraft};
+    applyRange({...rangeDraft});
+  }
+
+  function applyRange(next:CustomDateRange) {
+    const days=inclusiveRangeDays(next);
     periodDaysRef.current=days;activeRangeRef.current=next;setCustomRange(next);setPeriod(formatDisplayRange(next,locales[language]));setRangeError('');setPeriodOpen(false);setCustomRangeOpen(false);
     void Promise.all([loadDashboard(days,next),loadProductAnalytics(days,next),loadMetaAds(days,next)]);
   }
@@ -815,7 +827,7 @@ function PanelApp() {
       :active==='cashflow'?<Cashflow data={cashflowState.data} error={cashflowState.error} rules={costRules} money={money} onNavigate={selectSection} canManage={canManage} usdRate={rates.USD||null}/>
       :active==='monotributo'?<Monotributo canManage={canManage}/>
       :active==='eventos'?<SalesEvents money={money} canManage={canManage}/>
-      :active==='semanal'?<WeeklySummary money={money} storeName={store} settings={alertSettings} onNavigate={selectSection}/>
+      :active==='semanal'?<WeeklySummary money={money} storeName={store} settings={alertSettings} offset={weekOffset} onOffset={setWeekOffset} onNavigate={openWeek}/>
       :active==='calidad'?<DataQualitySection dashboard={dashboard} onNavigate={selectSection}/>
       :active==='informes'?<ReportsSection dashboard={dashboard} products={productAnalytics} ads={adsData} period={displayPeriod} days={selectedPeriodDays} onPeriodChange={changePeriod} storeName={store}/>
       :active==='despachos'?<MeliDispatchSection ops={meliOps} onNavigate={selectSection}/>

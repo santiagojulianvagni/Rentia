@@ -1,0 +1,34 @@
+/* Resumen semanal: selector de semana, la cuenta de la plata y las campañas. */
+.p-root .p-sem-tabs{display:inline-flex;flex-wrap:nowrap}
+.p-root .p-sem-tabs button{white-space:nowrap}
+.p-root .p-sem-account{margin-bottom:16px}
+.p-root .p-sem-account ul{display:grid;margin:0;padding:0;list-style:none}
+.p-root .p-sem-account li{display:grid;grid-template-columns:190px minmax(0,1fr) 130px 120px;gap:14px;align-items:center;padding:9px 0;border-top:1px solid var(--line);font-size:13.5px}
+.p-root .p-sem-account li:first-child{border-top:0}
+.p-root .p-sem-account li>i{height:8px;border-radius:99px}
+.p-root .p-sem-account li>i>em{display:block;height:100%;min-width:3px;border-radius:inherit;background:var(--blue)}
+.p-root .p-sem-account li>b,.p-root .p-sem-account li>small{text-align:right;white-space:nowrap}
+.p-root .p-sem-account .p-sem-total{font-size:15px;font-weight:700}
+.p-root .p-sem-gain>b{color:var(--cyan)}
+.p-root .p-sem-loss>b{color:#ff6678}
+.p-root .p-sem-foot{margin:10px 0 0}
+.p-root .p-starProduct:has(>.p-btn){grid-template-columns:88px minmax(0,1fr) auto}
+.p-root .p-starProduct p{margin:3px 0}
+.p-root .p-sem-star{font-size:18px}
+.p-root ol.p-sem-rest{margin-top:12px;counter-reset:week 1}
+.p-root .p-weekList.p-sem-ads{grid-template-columns:minmax(0,1fr)}
+.p-root .p-sem-ads li>div{flex:1;min-width:0}
+.p-root .p-sem-ads li>div>b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px}
+.p-root .p-sem-ads li>.p-chip,.p-root .p-sem-ads li>b{flex-shrink:0;white-space:nowrap}
+@media(max-width:700px){
+  .p-root .p-sem-account li{grid-template-columns:minmax(0,1fr) auto;gap:4px 10px}
+  .p-root .p-sem-account li>i,.p-root .p-sem-account .p-sem-total>small{display:none}
+  .p-root .p-sem-account li>small{grid-column:2;font-size:11.5px}
+  .p-root .p-starProduct:has(>.p-btn){grid-template-columns:72px minmax(0,1fr)}
+  .p-root .p-starProduct img{width:72px;height:72px}
+  .p-root .p-starProduct>.p-btn{grid-column:1/-1;justify-self:start}
+  .p-root .p-sem-ads li{flex-wrap:wrap}
+  .p-root .p-sem-ads li>div{flex-basis:100%}
+  .p-root .p-sem-ads li>div>b{white-space:normal}
+  .p-root .p-sem-ads li>b{margin-left:auto}
+}

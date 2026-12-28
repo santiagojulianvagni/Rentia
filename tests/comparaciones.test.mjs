@@ -103,12 +103,12 @@ test('resumen semanal: frases de la diferencia en pesos',()=>{
 
 test('resumen semanal: "En pocas palabras" dice la pérdida con palabras',()=>{
   const loss=weekStoryLead({revenue:881267,orders:11,profit:-48332,margin:-5.48,revenueChange:-16.04,previousProfit:134255,money});
-  assert.equal(text(loss),'Vendiste $ 881.267 en 11 órdenes (-16% frente a la semana anterior), pero perdiste $ 48.332: por cada $ 100 vendidos se fueron $ 5,48. La semana anterior habías ganado $ 134.255.');
+  assert.equal(text(loss),'Vendiste $ 881.267 (-16% frente a la semana anterior) en 11 órdenes, pero perdiste $ 48.332: por cada $ 100 vendidos se fueron $ 5,48. La semana anterior habías ganado $ 134.255.');
   assert.deepEqual(loss.filter(part=>part.tone==='perdida').map(part=>part.text),['perdiste $ 48.332']);
   // Sin base no hay porcentaje entre paréntesis; si la anterior también perdió, se dice.
   assert.equal(text(weekStoryLead({revenue:881267,orders:11,profit:-48332,margin:-5.48,revenueChange:null,previousProfit:-20150,money})),'Vendiste $ 881.267 en 11 órdenes, pero perdiste $ 48.332: por cada $ 100 vendidos se fueron $ 5,48. La semana anterior habías perdido $ 20.150.');
-  assert.equal(text(weekStoryLead({revenue:881267,orders:11,profit:61210,margin:6.94,revenueChange:-16.04,previousProfit:48968,money})),'Vendiste $ 881.267 en 11 órdenes (-16% frente a la semana anterior) y te quedó una ganancia de $ 61.210, un margen de 6,9%.');
+  assert.equal(text(weekStoryLead({revenue:881267,orders:11,profit:61210,margin:6.94,revenueChange:-16.04,previousProfit:48968,money})),'Vendiste $ 881.267 (-16% frente a la semana anterior) en 11 órdenes y te quedó una ganancia de $ 61.210, un margen de 6,9%.');
   assert.equal(text(weekStoryLead({revenue:0,orders:0,profit:0,margin:0,revenueChange:null,previousProfit:null,money})),'No hubo ventas registradas esta semana.');
   assert.equal(text(weekStoryLead({revenue:0,orders:0,profit:-77301,margin:0,revenueChange:null,previousProfit:null,money})),'No hubo ventas registradas esta semana y perdiste $ 77.301.');
-  assert.equal(text(weekStoryLead({revenue:15000,orders:1,profit:2500,margin:16.67,revenueChange:12.4,previousProfit:null,money})),'Vendiste $ 15.000 en 1 orden (+12% frente a la semana anterior) y te quedó una ganancia de $ 2.500, un margen de 16,7%.');
+  assert.equal(text(weekStoryLead({revenue:15000,orders:1,profit:2500,margin:16.67,revenueChange:12.4,previousProfit:null,money})),'Vendiste $ 15.000 (+12% frente a la semana anterior) en 1 orden y te quedó una ganancia de $ 2.500, un margen de 16,7%.');
 });

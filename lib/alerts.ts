@@ -138,7 +138,7 @@ export function buildAlerts(input:AlertInput):BusinessAlert[] {
   }
 
   const lowStock=input.products.filter(row=>row.stock!==null&&row.units_sold>0&&(row.days_stock===null||row.days_stock<=settings.stockDays)).sort((a,b)=>(a.days_stock??0)-(b.days_stock??0));
-  if(lowStock.length)alerts.push({id:'stock',kind:'warning',icon:'◈',title:`${lowStock.length} SKU requieren reposición`,detail:`${lowStock[0].product_name} tiene ${lowStock[0].stock||0} unidades y ${Math.max(0,lowStock[0].days_stock||0).toFixed(0)} días estimados de stock.`,action:'Revisar inventario',section:'inventario',things:one(lowStock.length)});
+  if(lowStock.length)alerts.push({id:'stock',kind:'warning',icon:'◈',title:lowStock.length===1?'1 SKU requiere reposición':`${lowStock.length} SKU requieren reposición`,detail:`${lowStock[0].product_name} tiene ${lowStock[0].stock||0} unidades y ${Math.max(0,lowStock[0].days_stock||0).toFixed(0)} días estimados de stock.`,action:'Revisar inventario',section:'inventario',things:one(lowStock.length)});
 
   // Recién desde la segunda semana del mes, para no alarmar con pocos días de datos.
   if(input.cashflow&&input.cashflow.status==='en-riesgo'&&input.cashflow.elapsed>=7)alerts.push({id:'cashflow',kind:'warning',icon:'$',title:`A este ritmo no cubrís los gastos fijos de ${input.cashflow.monthName}`,detail:`Te faltarían ${money(input.cashflow.shortfall)}.${input.cashflow.perDay?` Necesitás vender ${money(input.cashflow.perDay)} por día.`:''}`,action:'Ver cashflow',section:'cashflow',things:one(1,input.cashflow.monthName)});
