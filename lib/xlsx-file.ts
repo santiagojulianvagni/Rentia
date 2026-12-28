@@ -1,6 +1,8 @@
-// Arma un archivo de Excel (.xlsx) de una hoja, sin librerías. A diferencia de un .csv, se abre bien con
+// Arma un archivo de Excel (.xlsx) de una o varias hojas, sin librerías. A diferencia de un .csv, se abre bien con
 // cualquier configuración regional: las fechas y los números llegan como tales y cada dato en su columna.
-export type XlsxCell=string|number|Date|null|undefined;
+export type XlsxCell=string|number|Date|{value:number;format:'money'|'percent'}|null|undefined;
+// bold: filas (0 = la primera debajo del encabezado) que van en negrita.
+export type XlsxSheet={name:string;headers:string[];rows:XlsxCell[][];bold?:number[]};
 
 const encoder=new TextEncoder();
 const escape=(value:string)=>value.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffe\uffff]/g,'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
@@ -8,11 +10,12 @@ function columnName(index:number) { let name='';for (let n=index+1;n>0;n=Math.fl
 // Días desde el 30/12/1899, que es como Excel guarda las fechas (en el horario de la persona).
 const serial=(value:Date)=>Math.floor((value.getTime()-value.getTimezoneOffset()*60000)/86400000)+25569;
 
-function cell(value:XlsxCell,ref:string,header:boolean) {
+function cell(value:XlsxCell,ref:string,strong:boolean) {
   if (value===null||value===undefined||value==='') return '';
   if (value instanceof Date) return Number.isNaN(value.getTime())?'':`<c r="${ref}" s="1"><v>${serial(value)}</v></c>`;
   if (typeof value==='number') return Number.isFinite(value)?`<c r="${ref}"><v>${value}</v></c>`:'';
-  return `<c r="${ref}" t="inlineStr"${header?' s="2"':''}><is><t xml:space="preserve">${escape(value)}</t></is></c>`;
+  if (typeof value==='object') return Number.isFinite(value.value)?`<c r="${ref}" s="${(value.format==='money'?3:4)+(strong?2:0)}"><v>${value.value}</v></c>`:'';
+  return `<c r="${ref}" t="inlineStr"${strong?' s="2"':''}><is><t xml:space="preserve">${escape(value)}</t></is></c>`;
 }
 
 const CRC=Array.from({length:256},(_,n)=>{let c=n;for (let k=0;k<8;k++) c=c&1?0xedb88320^(c>>>1):c>>>1;return c>>>0;});
@@ -45,16 +48,23 @@ function zip(files:Array<[string,string]>) {
 
 const HEAD='<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n';
 const MAIN='http://schemas.openxmlformats.org/spreadsheetml/2006/main',DOC='http://schemas.openxmlformats.org/officeDocument/2006/relationships',PACKAGE='http://schemas.openxmlformats.org/package/2006';
-export function xlsxFile(sheet:string,headers:string[],rows:XlsxCell[][]) {
-  const widths=headers.map((header,index)=>Math.min(48,Math.max(12,header.length+2,...rows.map(row=>typeof row[index]==='string'?(row[index] as string).length+2:0))));
-  const line=(values:XlsxCell[],number:number)=>`<row r="${number}">${values.map((value,index)=>cell(value,`${columnName(index)}${number}`,number===1)).join('')}</row>`;
-  const name=escape(sheet.replace(/[\\/?*[\]:]/g,' ').slice(0,31));
+export const xlsxFile=(sheet:string,headers:string[],rows:XlsxCell[][])=>xlsxBook([{name:sheet,headers,rows}]);
+
+export function xlsxBook(sheets:XlsxSheet[]) {
+  const each=(item:(number:number,sheet:XlsxSheet)=>string)=>sheets.map((sheet,index)=>item(index+1,sheet)).join('');
   return zip([
-    ['[Content_Types].xml',`${HEAD}<Types xmlns="${PACKAGE}/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>`],
+    ['[Content_Types].xml',`${HEAD}<Types xmlns="${PACKAGE}/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>${each(number=>`<Override PartName="/xl/worksheets/sheet${number}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`)}<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>`],
     ['_rels/.rels',`${HEAD}<Relationships xmlns="${PACKAGE}/relationships"><Relationship Id="rId1" Type="${DOC}/officeDocument" Target="xl/workbook.xml"/></Relationships>`],
-    ['xl/workbook.xml',`${HEAD}<workbook xmlns="${MAIN}" xmlns:r="${DOC}"><sheets><sheet name="${name}" sheetId="1" r:id="rId1"/></sheets></workbook>`],
-    ['xl/_rels/workbook.xml.rels',`${HEAD}<Relationships xmlns="${PACKAGE}/relationships"><Relationship Id="rId1" Type="${DOC}/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="${DOC}/styles" Target="styles.xml"/></Relationships>`],
-    ['xl/styles.xml',`${HEAD}<styleSheet xmlns="${MAIN}"><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="3"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="14" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/></cellXfs></styleSheet>`],
-    ['xl/worksheets/sheet1.xml',`${HEAD}<worksheet xmlns="${MAIN}"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols>${widths.map((width,index)=>`<col min="${index+1}" max="${index+1}" width="${width}" customWidth="1"/>`).join('')}</cols><sheetData>${[headers,...rows].map((row,index)=>line(row,index+1)).join('')}</sheetData></worksheet>`],
+    ['xl/workbook.xml',`${HEAD}<workbook xmlns="${MAIN}" xmlns:r="${DOC}"><sheets>${each((number,sheet)=>`<sheet name="${escape(sheet.name.replace(/[\\/?*[\]:]/g,' ').slice(0,31))}" sheetId="${number}" r:id="rId${number}"/>`)}</sheets></workbook>`],
+    ['xl/_rels/workbook.xml.rels',`${HEAD}<Relationships xmlns="${PACKAGE}/relationships">${each(number=>`<Relationship Id="rId${number}" Type="${DOC}/worksheet" Target="worksheets/sheet${number}.xml"/>`)}<Relationship Id="rId${sheets.length+1}" Type="${DOC}/styles" Target="styles.xml"/></Relationships>`],
+    ['xl/styles.xml',`${HEAD}<styleSheet xmlns="${MAIN}"><numFmts count="1"><numFmt numFmtId="164" formatCode="0.0%"/></numFmts><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="7"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="14" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/><xf numFmtId="3" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="3" fontId="1" fillId="0" borderId="0" xfId="0" applyNumberFormat="1" applyFont="1"/><xf numFmtId="164" fontId="1" fillId="0" borderId="0" xfId="0" applyNumberFormat="1" applyFont="1"/></cellXfs></styleSheet>`],
+    ...sheets.map((sheet,index):[string,string]=>[`xl/worksheets/sheet${index+1}.xml`,sheetXml(sheet)]),
   ]);
+}
+
+function sheetXml({headers,rows,bold=[]}:XlsxSheet) {
+  const widths=headers.map((header,index)=>Math.min(48,Math.max(12,header.length+2,...rows.map(row=>typeof row[index]==='string'?(row[index] as string).length+2:0))));
+  const strong=new Set([1,...bold.map(row=>row+2)]);
+  const line=(values:XlsxCell[],number:number)=>`<row r="${number}">${values.map((value,index)=>cell(value,`${columnName(index)}${number}`,strong.has(number))).join('')}</row>`;
+  return `${HEAD}<worksheet xmlns="${MAIN}"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols>${widths.map((width,index)=>`<col min="${index+1}" max="${index+1}" width="${width}" customWidth="1"/>`).join('')}</cols><sheetData>${[headers,...rows].map((row,index)=>line(row,index+1)).join('')}</sheetData></worksheet>`;
 }

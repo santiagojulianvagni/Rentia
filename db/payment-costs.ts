@@ -2,7 +2,7 @@ import { database } from './client';
 import { getAccount, getCostRules, getSettings, iterateAnalyticsOrders, type AnalyticsDateRange } from './database';
 import { costSettings, orderCosts } from '../lib/order-calculations';
 import type { CostRule } from '../lib/cost-engine';
-import { groupPaymentOrders, type PaymentOrder } from '../lib/payment-costs';
+import { commissionParts, groupPaymentOrders, type PaymentOrder } from '../lib/payment-costs';
 
 // Medios de pago: las órdenes pagas del período agrupadas por canal, medio, procesador y cuotas, con la
 // misma comisión que usa la ganancia del panel, y el escenario guardado del descuento por transferencia.
@@ -24,7 +24,7 @@ export async function savePaymentCostSettings(userId:string,input:{discountPerce
   return {...input,updatedAt:stamp};
 }
 
-export async function getPaymentCostLines(userId:string,days:number,range?:AnalyticsDateRange) {
+async function readPaymentOrders(userId:string,days:number,range?:AnalyticsDateRange) {
   const [account,settings,rules]=await Promise.all([getAccount(userId),getSettings(userId),getCostRules(userId)]);
   const currency=String(account?.currency||'ARS').toUpperCase();
   const config=costSettings(settings as Record<string,unknown>|null);
@@ -41,5 +41,15 @@ export async function getPaymentCostLines(userId:string,days:number,range?:Analy
       productCostMissing:!(Number(raw.item_count)>0&&Number(raw.missing_product_costs)===0),
     });
   }
+  return {currency,otherCurrency,orders};
+}
+
+export async function getPaymentCostLines(userId:string,days:number,range?:AnalyticsDateRange) {
+  const {currency,otherCurrency,orders}=await readPaymentOrders(userId,days,range);
   return {currency,otherCurrency,lines:groupPaymentOrders(orders)};
+}
+
+// Las comisiones del período según quién las cobró, con la parte estimada (Estado de resultados).
+export async function getCommissionParts(userId:string,days:number,range?:AnalyticsDateRange) {
+  return commissionParts((await readPaymentOrders(userId,days,range)).orders);
 }

@@ -54,6 +54,11 @@ export function calculateFixedAdditionalCosts(revenue:number,days:number,rules:C
   return additionalCosts(revenue,days,rules,periodEnd,'fixed');
 }
 
+// Los mismos costos fijos, uno por uno: la suma es calculateFixedAdditionalCosts.
+export function fixedCostRows(days:number,rules:CostRule[],periodEnd=new Date()) {
+  return rules.filter(rule=>rule.category==='additional'&&rule.calculation==='fixed_monthly').map(rule=>({name:rule.name,amount:additionalCosts(0,days,[rule],periodEnd,'fixed')})).filter(row=>row.amount>0);
+}
+
 // Un gasto mensual repartido por los días reales de cada mes (diciembre tiene 31, febrero 28 o 29),
 // igual que en Cashflow: un mes completo suma exactamente el monto mensual.
 // Los meses se cortan en hora de Argentina (UTC−3): el 1 de noviembre empieza a las 03:00 UTC.

@@ -26,7 +26,7 @@ import { campaignAverages, campaignDailyBudget, campaignIsActive, dailySeries, o
 import { formatDisplayRange } from '../../lib/display-dates';
 import { buildAlerts, defaultAlertSettings, urgentAlerts } from '../../lib/alerts';
 import { loadDictionary, translateDocument } from '../../lib/ui-translate';
-import { buildPanelDemo, demoIncomeMonth, lastClosedMonth, DEMO_STORE_NAME } from '../../lib/panel-demo-data';
+import { buildPanelDemo, demoIncomeDetail, demoIncomeMonth, lastClosedMonth, DEMO_STORE_NAME } from '../../lib/panel-demo-data';
 import { LANG_LOCALE, type Lang } from '../../lib/landing-i18n';
 
 type DemoSection='resumen'|'productos'|'publicidad'|'resultados';
@@ -46,7 +46,8 @@ const BLOCKED_ICONS='.lucide-download,.lucide-share-2,.lucide-share,.lucide-prin
 const BLOCKED_TEXT=/exportar|export|descargar|download|baixar|compartir|share|compartilhar|actualizar|update|atualizar|reautorizar/i;
 const noop=()=>undefined;
 const preferences:Preferences={currency:'ARS',language:'es',rates:{ARS:1},rateSource:'Cotización en pesos argentinos',setCurrency:noop,setLanguage:noop,refreshRates:async()=>undefined};
-const loadDemoMonth=async(month:string):Promise<MonthData|null>=>demoIncomeMonth(month);
+const loadDemoMonth=async(month:string,until:string):Promise<MonthData|null>=>demoIncomeMonth(month,new Date(),until);
+const loadDemoDetail=async(month:string)=>demoIncomeDetail(month);
 
 export default function PanelDemoApp({lang}:{lang:Lang}) {
   return <PanelDemoContext.Provider value={true}><PreferencesContext.Provider value={preferences}><AccessContext.Provider value={true}><DemoPanel lang={lang}/></AccessContext.Provider></PreferencesContext.Provider></PanelDemoContext.Provider>;
@@ -148,7 +149,7 @@ function DemoPanel({lang}:{lang:Lang}) {
             :active==='publicidad'?<><div style={{marginBottom:18}}><div className="p-tabs" role="tablist" aria-label="Plataforma publicitaria" style={{display:'inline-flex'}}><button type="button" role="tab" aria-selected={advertisingTab==='ganancia'} className={advertisingTab==='ganancia'?'p-on':''} onClick={()=>setAdvertisingTab('ganancia')}>Ganancia por campaña</button><button type="button" role="tab" aria-selected={advertisingTab==='meta'} className={advertisingTab==='meta'?'p-on':''} onClick={()=>setAdvertisingTab('meta')}>Meta Ads</button></div></div>
               {advertisingTab==='ganancia'?<CampaignProfit rows={campaignRows} money={money} metaMargin={metaMargins.meta} meliMargin={metaMargins.mercadolibre} metaComparable meliComparable metaConnected meliConnected tiktokConnected tiktokComparable googleConnected googleComparable period={periodLabel} onNavigate={open} brand={brand} products={productRoas}/>
               :<AdvertisingSection connected data={metaAds} dashboard={demo.dashboard} margin={metaMargins.meta} period={periodLabel} syncing={false} message="" onSync={noop} onConnect={noop} onAccountChange={noop}/>}</>
-            :<IncomeStatement money={value=>money(value)} storeName={store} loadMonth={loadDemoMonth} initialMonth={initialMonth}/>}
+            :<IncomeStatement money={value=>money(value)} storeName={store} loadMonth={loadDemoMonth} loadDetail={loadDemoDetail} initialMonth={initialMonth}/>}
           </fieldset>
         </main>
       </div>

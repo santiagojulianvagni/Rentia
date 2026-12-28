@@ -297,3 +297,18 @@ export function paymentInsights(lines:PaymentLine[],channel:string|null):Payment
   if(total.missingOrders>0)out.push({tone:'neutral',kind:'missing',label:'Falta la comisión',orders:total.missingOrders,total:total.orders,amount:total.missingSales});
   return out;
 }
+
+// Comisiones que ya restó la ganancia, según quién las cobró. Suma exactamente lo mismo que el renglón
+// «Comisiones» del panel (sin los locales físicos); estimated es la parte que no informó la plataforma.
+export function commissionParts(orders:PaymentOrder[]) {
+  const parts=new Map<string,{label:string;amount:number;estimated:number}>();
+  for(const order of orders) {
+    if(!order.commission)continue;
+    const processor=paymentProcessor(order.provider,order.paymentMethod),label=processor||'Cobros directos';
+    const part=parts.get(label)||{label,amount:0,estimated:0};
+    part.amount+=order.commission;
+    if(!REAL_SOURCES.has(order.commissionSource))part.estimated+=order.commission;
+    parts.set(label,part);
+  }
+  return [...parts.values()].sort((a,b)=>b.amount-a.amount);
+}

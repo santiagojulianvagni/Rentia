@@ -304,20 +304,28 @@ export function buildPanelDemo(now=new Date()) {
   };
 }
 
-export type DemoIncomeMonth={metrics:{revenue:number;refundLoss:number;productCost:number;shipping:number;commissions:number;taxes:number;additional:number;profitBeforeAds:number;totalAdSpend:number;fixedCosts:number;profit:number;externalRevenue:number;orders:number};channels:Array<{provider:string;label:string;orders:number;revenue:number;productCost?:number;shipping?:number;commissions?:number;taxes?:number;profitBeforeAds?:number|null}>};
+export type DemoIncomeMonth={metrics:{revenue:number;refundLoss:number;productCost:number;shipping:number;commissions:number;taxes:number;additional:number;profitBeforeAds:number;totalAdSpend:number;fixedCosts:number;profit:number;externalRevenue:number;orders:number;metaAdSpend:number;googleAdSpendStore:number;tiktokAdSpendStore:number;meliAdSpend:number;meliAdsComparable:boolean};channels:Array<{provider:string;label:string;orders:number;revenue:number;productCost?:number;shipping?:number;commissions?:number;taxes?:number;profitBeforeAds?:number|null}>};
 
 // Un mes del estado de resultados (AAAA-MM), con las mismas órdenes y la misma publicidad que el dashboard.
-export function demoIncomeMonth(month:string,now=new Date()):DemoIncomeMonth|null {
-  const today=argentinaToday(now);
+// until: hasta qué día (para comparar los mismos días del mes anterior).
+export function demoIncomeMonth(month:string,now=new Date(),until?:string):DemoIncomeMonth|null {
+  const current=argentinaToday(now),today=until&&until<current?until:current;
   const start=`${month}-01`;
   if(start>today)return null;
   const last=new Date(Date.UTC(Number(month.slice(0,4)),Number(month.slice(5,7)),0)).toISOString().slice(0,10);
   const summary=summarize(start,last>today?today:last,now);
-  const {metrics,meli}=metricsOf(summary);
+  const {metrics,meli,meta,google,tiktok}=metricsOf(summary);
   return {
-    metrics:{revenue:metrics.revenue,refundLoss:metrics.refundLoss,productCost:metrics.productCost,shipping:metrics.shipping,commissions:metrics.commissions,taxes:metrics.taxes,additional:metrics.additional,profitBeforeAds:metrics.profitBeforeAds,totalAdSpend:metrics.totalAdSpend,fixedCosts:metrics.fixedCosts,profit:metrics.profit,externalRevenue:0,orders:metrics.orders},
+    metrics:{metaAdSpend:meta.spend,googleAdSpendStore:google.spend,tiktokAdSpendStore:tiktok.spend,meliAdSpend:meli.spend,meliAdsComparable:true,revenue:metrics.revenue,refundLoss:metrics.refundLoss,productCost:metrics.productCost,shipping:metrics.shipping,commissions:metrics.commissions,taxes:metrics.taxes,additional:metrics.additional,profitBeforeAds:metrics.profitBeforeAds,totalAdSpend:metrics.totalAdSpend,fixedCosts:metrics.fixedCosts,profit:metrics.profit,externalRevenue:0,orders:metrics.orders},
     channels:channelRows(summary,meli.spend).filter(row=>row.provider!=='external').map(row=>({provider:row.provider,label:row.label,orders:row.orders,revenue:row.revenue,productCost:row.productCost,shipping:row.shipping,commissions:row.commissions,taxes:row.taxes,profitBeforeAds:row.profitBeforeAds??row.profit})),
   };
+}
+
+// Quién cobró las comisiones y qué son los costos fijos de ese mes, para abrir los renglones.
+export function demoIncomeDetail(month:string,now=new Date()) {
+  const data=demoIncomeMonth(month,now),fixed=data?.metrics.fixedCosts||0;
+  const commissions=(data?.channels||[]).filter(row=>row.commissions).map(row=>({label:row.provider==='tiendanube'?'Pago Nube':row.label,amount:row.commissions||0,estimated:0}));
+  return {firstMonth:null,visibleFrom:null,commissions,fixed:fixed?[{name:'Alquiler y servicios',amount:fixed}]:[],withheld:0};
 }
 
 // El mes anterior al actual (el último mes cerrado), para abrir el estado de resultados ahí.
