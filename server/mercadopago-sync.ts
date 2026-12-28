@@ -1,12 +1,12 @@
-// Mercado Pago de la tienda: lee los pagos (solo lectura) y guarda la foto que muestra el panel.
+// Mercado Pago de la tienda: lee los pagos (solo lectura), los guarda y pone la comisión real en cada venta.
 // - A pedido (botón «Actualizar ahora», con espera mínima de 5 minutos) y en la tarea diaria.
 // - La tarea diaria también renueva el permiso antes de que venza (dura 180 días).
 // - Cada lectura tiene tope de tiempo y de páginas: si no entra todo, la foto queda marcada «parcial».
 // Nunca se llama a un endpoint que cambie algo en la cuenta de Mercado Pago.
 
-import { claimMercadoPagoRefresh, getMercadoPagoRow, markMercadoPagoReauthorize, mercadoPagoAccountsToRefresh, mercadoPagoTokensToRenew, saveMercadoPagoError, saveMercadoPagoSummary, saveMercadoPagoTokens, type MercadoPagoRow } from '../db/mercadopago';
+import { applyMercadoPagoCommissions, claimMercadoPagoRefresh, getMercadoPagoRow, markMercadoPagoReauthorize, mercadoPagoAccountsToRefresh, mercadoPagoTokensToRenew, saveMercadoPagoError, saveMercadoPagoPayments, saveMercadoPagoProgress, saveMercadoPagoSummary, saveMercadoPagoTokens, type MercadoPagoRow } from '../db/mercadopago';
 import { DAILY_RENEW_BEFORE_DAYS, MercadoPagoError, mercadoPagoConnectConfigured, mercadoPagoOAuthRuntime, refreshMercadoPagoToken, tokenNeedsRefresh } from '../lib/mercadopago-oauth';
-import { mpDay, parseBalance, parsePayment, RELEASE_HORIZON_DAYS, summarizeMercadoPago, type MpBalance, type MpPayment } from '../lib/mercadopago-money';
+import { mpDay, mpDayStart, parseBalance, parsePayment, RELEASE_HORIZON_DAYS, summarizeMercadoPago, type MpBalance, type MpPayment } from '../lib/mercadopago-money';
 import { decryptToken, encryptToken } from '../lib/token-crypto';
 
 const API='https://api.mercadopago.com';
@@ -30,6 +30,7 @@ export async function mpGet(path:string,token:string,fetcher:Fetcher=fetch,timeo
 
 // Fecha para la búsqueda: hora argentina con su desfase (−03:00).
 export const mpSearchDate=(day:string,end=false)=>`${day}T${end?'23:59:59.999':'00:00:00.000'}-03:00`;
+const mpSearchInstant=(time:number)=>new Date(time-3*60*60*1000).toISOString().replace('Z','-03:00');
 
 // Todas las páginas de una búsqueda, hasta el tope de páginas o de tiempo.
 export async function searchPayments(token:string,params:Record<string,string>,options:{deadline:number;maxPages?:number;fetcher?:Fetcher}) {
@@ -98,9 +99,28 @@ async function accessToken(row:MercadoPagoRow,now:Date,renewDays:number,fetcher?
   return {token:await decryptToken(row.encrypted_access_token,row.access_iv,key()),guard:row.encrypted_refresh_token};
 }
 
-// Lee Mercado Pago y guarda la foto. Dos búsquedas:
-// 1) por fecha de liberación, del 1 del mes a dentro de 30 días (a liberar y liberado);
-// 2) por última actualización desde el 1 del mes (cobros, comisiones, devoluciones, contracargos y reclamos).
+// Mercado Pago deja buscar los cobros de los últimos 12 meses.
+export const HISTORY_DAYS=364;
+// Trae los cobros viejos de a poco, del más nuevo al más viejo: cada vez sigue desde donde quedó.
+async function readHistory(row:MercadoPagoRow,token:string,options:{now:Date;deadline:number;fetcher?:Fetcher}) {
+  if(Number(row.history_done)===1)return {read:false,done:true};
+  const target=mpDayStart(mpDay(options.now.getTime()-HISTORY_DAYS*DAY));
+  const cursor=Math.min(Date.parse(row.history_from||'')||options.now.getTime(),options.now.getTime());
+  if(cursor<=target){await saveMercadoPagoProgress(row.user_id,{historyDone:true});return {read:false,done:true};}
+  if(Date.now()>options.deadline-5000)return {read:false,done:false};
+  const found=await searchPayments(token,{'collector.id':row.mp_user_id,sort:'date_approved',criteria:'desc',range:'date_approved',begin_date:mpSearchInstant(target),end_date:mpSearchInstant(cursor)},{deadline:options.deadline-2000,fetcher:options.fetcher});
+  await saveMercadoPagoPayments(row.user_id,found.payments);
+  const oldest=found.payments.reduce((min,payment)=>Math.min(min,Date.parse(payment.approved||'')||min),cursor);
+  const done=!found.partial;
+  await saveMercadoPagoProgress(row.user_id,{historyFrom:new Date(done?target:oldest).toISOString(),historyDone:done});
+  return {read:true,done};
+}
+
+// Lee Mercado Pago y guarda. Tres búsquedas:
+// 1) por fecha de liberación, de hoy a dentro de 60 días (plata por liberar);
+// 2) por última actualización, desde donde quedó la vez anterior (cobros nuevos, devoluciones y reclamos);
+// 3) los cobros viejos que falten, hasta 12 meses (con el tiempo que sobre).
+// Después pone la comisión real en las ventas.
 export async function refreshMercadoPagoSummary(userId:string,options:{now?:Date;deadline?:number;fetcher?:Fetcher;renewDays?:number}={}) {
   const now=options.now||new Date();
   const deadline=options.deadline??Date.now()+40_000;
@@ -110,14 +130,23 @@ export async function refreshMercadoPagoSummary(userId:string,options:{now?:Date
   try {
     const live=await accessToken(row,now,options.renewDays??1,options.fetcher);
     const token=live.token;guard=live.guard;
-    const today=mpDay(now.getTime()),monthStart=`${today.slice(0,7)}-01`;
+    const today=mpDay(now.getTime());
     const until=mpDay(now.getTime()+RELEASE_HORIZON_DAYS*DAY);
     const base={'collector.id':row.mp_user_id,sort:'date_last_updated',criteria:'desc'};
-    const releases=await searchPayments(token,{...base,sort:'money_release_date',criteria:'asc',range:'money_release_date',begin_date:mpSearchDate(monthStart),end_date:mpSearchDate(until,true)},{deadline,fetcher:options.fetcher});
-    const activity=await searchPayments(token,{...base,range:'date_last_updated',begin_date:mpSearchDate(monthStart),end_date:'NOW'},{deadline,fetcher:options.fetcher});
+    const releases=await searchPayments(token,{...base,sort:'money_release_date',criteria:'asc',range:'money_release_date',begin_date:mpSearchDate(today),end_date:mpSearchDate(until,true)},{deadline,fetcher:options.fetcher});
+    // Con un día de margen sobre la lectura anterior. De la más vieja a la más nueva: si no entra todo, la próxima sigue.
+    const activityFrom=row.synced_until?Date.parse(row.synced_until)-DAY:mpDayStart(today)-31*DAY;
+    const activity=await searchPayments(token,{...base,criteria:'asc',range:'date_last_updated',begin_date:mpSearchInstant(activityFrom),end_date:'NOW'},{deadline,fetcher:options.fetcher});
+    await saveMercadoPagoPayments(userId,[...releases.payments,...activity.payments]);
+    const lastUpdate=activity.payments.reduce((max,payment)=>Math.max(max,Date.parse(payment.updated||'')||0),0);
+    if(!activity.partial)await saveMercadoPagoProgress(userId,{syncedUntil:now.toISOString()});
+    else if(lastUpdate)await saveMercadoPagoProgress(userId,{syncedUntil:new Date(lastUpdate+DAY).toISOString()});
     const balance=Date.now()<deadline-3000?await readBalance(token,row.mp_user_id,options.fetcher):null;
-    const summary=summarizeMercadoPago({payments:[...releases.payments,...activity.payments],now,balance,partial:releases.partial||activity.partial});
+    const summary=summarizeMercadoPago({payments:releases.payments,now,balance,partial:releases.partial||activity.partial});
     await saveMercadoPagoSummary(userId,summary,now);
+    // Si los cobros viejos fallan, lo de ahora ya quedó guardado y la próxima vez sigue desde el mismo lugar.
+    const history=await readHistory(row,token,{now,deadline,fetcher:options.fetcher}).catch(()=>({read:false,done:false}));
+    await applyMercadoPagoCommissions(userId,new Date(now.getTime()-(history.read||!row.synced_until?HISTORY_DAYS+1:75)*DAY).toISOString());
     return {ok:true as const,summary};
   } catch(error) {
     const code=error instanceof MercadoPagoError?error.code:'unavailable';
@@ -135,6 +164,18 @@ export async function refreshMercadoPagoOnDemand(userId:string,now=new Date()) {
     return {ok:false as const,error:row?.status==='connected'?'too_soon':'not_connected'};
   }
   return refreshMercadoPagoSummary(userId,{now,deadline:Date.now()+25_000});
+}
+
+// Sigue trayendo los cobros viejos (la sección lo pide mientras falten). Devuelve si avanzó.
+export async function continueMercadoPagoHistory(userId:string,options:{now?:Date;deadline?:number;fetcher?:Fetcher}={}) {
+  const now=options.now||new Date(),row=await getMercadoPagoRow(userId);
+  if(!row||row.status!=='connected')return {ok:false as const,error:'not_connected'};
+  try {
+    const live=await accessToken(row,now,1,options.fetcher);
+    const history=await readHistory(row,live.token,{now,deadline:options.deadline??Date.now()+25_000,fetcher:options.fetcher});
+    if(history.read)await applyMercadoPagoCommissions(userId,new Date(now.getTime()-(HISTORY_DAYS+1)*DAY).toISOString());
+    return {ok:true as const,done:history.done};
+  } catch(error) { return {ok:false as const,error:error instanceof MercadoPagoError?error.code:'unavailable'}; }
 }
 
 // Tarea diaria, con su propio tope de tiempo: primero renueva permisos que vencen en 30 días o menos,

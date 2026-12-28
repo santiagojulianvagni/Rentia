@@ -103,7 +103,8 @@ test('connecting: authorization URL, browser-bound return, encrypted tokens and 
   const summary=JSON.parse(row.summary_json);
   assert.equal(summary.releases.total,100*9000+5000,'las dos páginas');
   assert.equal(summary.releases.meliTotal,5000);
-  assert.equal(summary.mediations.amount,55000);
+  assert.equal((await pg.query("SELECT COUNT(*) AS n FROM mercadopago_payments WHERE user_id='a'")).rows[0].n,102,'cada cobro queda guardado una sola vez');
+  assert.equal(row.history_done,1,'los cobros viejos también se leyeron');
   assert.equal(summary.balance,null,'sin saldo si Mercado Pago no lo da');
   // La misma vuelta no sirve dos veces, ni en otro navegador.
   const again=await callback.GET(new Request(`${origin}/api/integrations/mercadopago/callback?${new URLSearchParams({code:'x',state:location.searchParams.get('state')})}`,{headers:{cookie:cookies.join('; ')}}));
@@ -117,6 +118,7 @@ test('the API shows the summary only to its own store, never tokens; refresh wai
   await connect(pg);
   let body=await (await get()).json();
   assert.equal(body.available,true);
+  assert.deepEqual(body.money.mediations,{amount:55000,count:1});
   assert.equal(body.connection.summary.releases.total,905000);
   assert.ok(!JSON.stringify(body).includes('APP_USR')&&!JSON.stringify(body).includes('encrypted'));
   as('user_b','org_b');
@@ -178,6 +180,7 @@ test('daily job renews tokens that expire soon; a rejected refresh asks to recon
   assert.equal((await post({action:'refresh'})).status,409,'sin permiso vigente no consulta');
   assert.equal((await disconnect.POST(new Request(`${origin}/api/integrations/mercadopago/disconnect`,{method:'POST',headers:{origin}}))).status,200);
   assert.equal(Number((await pg.query('SELECT COUNT(*) AS n FROM mercadopago_accounts')).rows[0].n),0);
+  assert.equal(Number((await pg.query('SELECT COUNT(*) AS n FROM mercadopago_payments')).rows[0].n),0,'también los cobros');
   tokenReply=()=>({status:200,body:{access_token:'APP_USR-store-access',refresh_token:'TG-store-refresh',expires_in:15552000,user_id:777001}});
   await pg.close();
 });
@@ -242,4 +245,96 @@ test('without the app credentials the feature stays hidden and the start route s
     assert.equal(query(await start.GET(new Request(`${origin}/api/integrations/mercadopago/start`))).get('mp_error'),'not_configured');
     assert.deepEqual(await sync.dailyMercadoPagoRefresh(),{skipped:'not_configured'});
   } finally { process.env.MP_OAUTH_CLIENT_SECRET=saved;await pg.close(); }
+});
+
+// --- La comisión real en cada venta ---
+const {orderCosts,costSettings}=await import('../lib/order-calculations.ts');
+const {iterateAnalyticsOrders}=await import('../db/database.ts');
+const paymentCosts=await import('../db/payment-costs.ts');
+
+async function sale(pg,id,total,over={}) {
+  const o={user:'a',provider:'tiendanube',method:'mercado-pago',at:day(-1),status:'open',payment:'paid',currency:'ARS',fee:null,manual:null,...over};
+  await pg.query('INSERT INTO orders (user_id,provider,external_order_id,order_number,currency,status,payment_status,payment_method,source_commission_cost,manual_commission_cost,total,subtotal,source_created_at,synced_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$11,$12,$12)',[o.user,o.provider,id,'10'+id,o.currency,o.status,o.payment,o.method,o.fee,o.manual,total,o.at]);
+}
+const costs=async(pg,user='a')=>Object.fromEntries((await pg.query('SELECT external_order_id,mp_commission_cost,mp_withheld FROM orders WHERE user_id=$1',[user])).rows.map(row=>[row.external_order_id,[row.mp_commission_cost,row.mp_withheld]]));
+const parsed=async list=>{const {parsePayment}=await import('../lib/mercadopago-money.ts');return list.map(parsePayment);};
+const since=()=>day(-90);
+
+test('the profit uses what Mercado Pago really charged, once per sale and only on its own sales',async()=>{
+  const pg=await seed();
+  try {
+    await pg.query("INSERT INTO store_settings (user_id,shipping_mode,shipping_cost_ars,commission_percent,tax_percent,onboarding_complete,updated_at) VALUES ('a','average',0,10,0,1,$1)",[now]);
+    await sale(pg,'1',50000);
+    await sale(pg,'2',30000,{fee:3300});                         // Tiendanube informó comisión + retención
+    await sale(pg,'3',20000,{method:'pago-nube'});               // mismo monto que un cobro, otro medio
+    await sale(pg,'4',20000,{provider:'mercadolibre',method:'mercado-pago'});
+    await sale(pg,'5',20000,{provider:'directa_local'});
+    await sale(pg,'6',77777);                                    // sin cobro que coincida
+    await sale(pg,'1',50000,{user:'b'});
+    const fee=(id,amount,commission,net,over={})=>payment(id,{transaction_amount:amount,transaction_details:{net_received_amount:net},fee_details:[{type:'mercadopago_fee',amount:commission,fee_payer:'collector'}],...over});
+    await mpDb.saveMercadoPagoPayments('a',await parsed([fee(1,50000,4300,44700),fee(2,30000,2580,26820),fee(3,20000,1720,17880)]));
+    assert.deepEqual(await mpDb.applyMercadoPagoCommissions('a',since()),{linked:2,updated:2});
+    assert.deepEqual(await costs(pg),{1:[4300,1000],2:[2580,600],3:[null,null],4:[null,null],5:[null,null],6:[null,null]});
+    assert.deepEqual(await costs(pg,'b'),{1:[null,null]},'la otra tienda no se toca');
+    assert.deepEqual(await mpDb.applyMercadoPagoCommissions('a',since()),{linked:0,updated:0},'repetir no cambia nada');
+    assert.deepEqual(await mpDb.countMercadoPagoOrders('a',since(),day(1)),{total:3,matched:2});
+    // El motor de costos: real para las vinculadas, estimada (10 %) para la que no.
+    const settings=costSettings({commission_percent:10}),seen={};
+    for await(const raw of iterateAnalyticsOrders('a',30)){const order=orderCosts(raw,settings,[]);seen[order.external_order_id]=[order.commission_cost,order.commission_source];}
+    assert.deepEqual(seen[1],[4300,'Mercado Pago · cargo informado']);
+    assert.deepEqual(seen[2],[2580,'Mercado Pago · cargo informado'],'no suma lo que ya informó Tiendanube');
+    assert.deepEqual(seen[6],[7777.7,'Promedio general']);
+    // Medios de pago las muestra como reales, con el mismo número.
+    const {lines}=await paymentCosts.getPaymentCostLines('a',30);
+    const line=lines.find(item=>item.channel==='tiendanube'&&item.processor==='Mercado Pago');
+    assert.equal(line.realOrders,2);assert.equal(line.estimatedOrders,1);
+    // Mercado Pago devuelve parte del cargo: la venta se corrige sola, sin buscar otra.
+    await mpDb.saveMercadoPagoPayments('a',await parsed([fee(1,50000,4000,45000)]));
+    assert.deepEqual(await mpDb.applyMercadoPagoCommissions('a',since()),{linked:0,updated:1});
+    assert.deepEqual((await costs(pg))[1],[4000,1000]);
+  } finally {await pg.close();}
+});
+
+test('the section answers for the chosen period, compares with the one before and shows each sale',async()=>{
+  const pg=await seed();
+  try {
+    await connect(pg);await pg.query('DELETE FROM mercadopago_payments');
+    await sale(pg,'1',50000,{at:day(-2)});
+    const at=(id,offset,amount)=>payment(id,{date_approved:day(offset),transaction_amount:amount,transaction_details:{net_received_amount:amount-1000},money_release_date:day(offset),money_release_status:'released'});
+    await mpDb.saveMercadoPagoPayments('a',await parsed([at(1,-2,50000),at(2,-10,20000),at(3,-20,30000)]));
+    await mpDb.applyMercadoPagoCommissions('a',since());
+    const ask=async query=>(await (await api.GET(new Request(`${origin}/api/mercadopago?${query}`))).json()).money;
+    const week=await ask('days=7'),month=await ask('days=30');
+    assert.equal(week.period.collected,50000);assert.equal(week.previous.collected,20000);
+    assert.deepEqual(week.recent.map(item=>[item.id,item.order?.id,item.order?.number]),[['1','1','101']]);
+    assert.equal(month.period.collected,100000);assert.equal(month.period.payments,3);assert.equal(month.month.collected,100000);
+    assert.equal(week.month.collected,100000,'la cuenta de cobrar más tarde usa siempre 30 días');
+    assert.ok(month.previous,'ya se leyeron los 12 meses');
+    // Con el historial a medias no compara contra un período incompleto.
+    await pg.query("UPDATE mercadopago_accounts SET history_done=0,history_from=$1",[day(-9)]);
+    assert.equal((await ask('days=7')).previous,null);
+    assert.equal((await ask('days=30')).coveredFrom,(await mpDb.getMercadoPagoRow('a')).history_from);
+  } finally {await pg.close();}
+});
+
+test('old payments come in little by little and each round continues where the last one stopped',async()=>{
+  const pg=await seed();
+  const real=globalThis.fetch,asked=[];
+  try {
+    await connect(pg);
+    await pg.query('DELETE FROM mercadopago_payments');await pg.query('UPDATE mercadopago_accounts SET history_done=0,history_from=NULL');
+    // 2.600 cobros viejos: más de lo que entra en una vuelta (25 páginas de 100).
+    const old=Array.from({length:2600},(_,index)=>payment(500000+index,{date_approved:new Date(Date.now()-(index+1)*3600000).toISOString()}));
+    globalThis.fetch=async(input)=>{
+      const url=new URL(String(input)),offset=Number(url.searchParams.get('offset')),end=Date.parse(url.searchParams.get('end_date'));
+      assert.equal(url.searchParams.get('range'),'date_approved');if(!offset)asked.push(url.searchParams.get('end_date'));
+      const rows=old.filter(item=>Date.parse(item.date_approved)<=end);
+      return Response.json({paging:{total:rows.length,limit:100,offset},results:rows.slice(offset,offset+100)});
+    };
+    assert.deepEqual(await sync.continueMercadoPagoHistory('a'),{ok:true,done:false});
+    assert.deepEqual(await sync.continueMercadoPagoHistory('a'),{ok:true,done:true});
+    assert.ok(Date.parse(asked[1])<Date.parse(asked[0])-100*86400000,'la segunda vuelta sigue desde donde quedó');
+    assert.equal(Number((await pg.query('SELECT COUNT(*) AS n FROM mercadopago_payments')).rows[0].n),2600);
+    assert.deepEqual(await sync.continueMercadoPagoHistory('a'),{ok:true,done:true});assert.equal(asked.length,2,'terminado, no vuelve a consultar');
+  } finally {globalThis.fetch=real;await pg.close();}
 });

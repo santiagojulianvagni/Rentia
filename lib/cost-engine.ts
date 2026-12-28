@@ -3,7 +3,7 @@ import { taxPercentAt, type TaxPeriod } from './tax-setup';
 
 export type CostRule={id:number;category:'commission'|'additional';name:string;match_value:string|null;calculation:'hybrid'|'fixed_monthly'|'percentage_revenue';amount:number;percentage:number;starts_at:string|null;ends_at:string|null;enabled:number};
 export type CostSettings={shipping_cost_ars:number;shipping_mode:string;commission_percent:number;tax_percent:number;tiendanube_plan_name?:string|null;pago_nube_plan_override?:string|null;pago_nube_payout_days?:number|null;tax_history?:TaxPeriod[]|null;tax_zero_confirmed?:boolean};
-export type CostOrder={provider?:string;total:number;currency?:string|null;payment_method?:string|null;payment_type?:string|null;payment_installments?:number|null;source_shipping_cost?:number|null;source_commission_cost?:number|null;manual_commission_cost?:number|null;source_created_at:string};
+export type CostOrder={provider?:string;total:number;currency?:string|null;payment_method?:string|null;payment_type?:string|null;payment_installments?:number|null;source_shipping_cost?:number|null;source_commission_cost?:number|null;mp_commission_cost?:number|null;manual_commission_cost?:number|null;source_created_at:string};
 
 function normalized(value:string|null|undefined) { return (value||'').trim().toLocaleLowerCase('es'); }
 function dateValue(value:string|null,edge:'start'|'end') { if (!value) return edge==='start'?-Infinity:Infinity;const suffix=value.length===10?(edge==='start'?'T00:00:00.000Z':'T23:59:59.999Z'):'';const parsed=new Date(`${value}${suffix}`).getTime();return Number.isFinite(parsed)?parsed:(edge==='start'?-Infinity:Infinity); }
@@ -24,7 +24,12 @@ export function calculateOrderCosts(order:CostOrder,settings:CostSettings,rules:
   const shipping=useActual?Math.max(0,actualShipping):marketplace||direct?0:Math.max(0,Number(settings.shipping_cost_ars||0));
   const method=normalized(order.payment_method);
   const commissionRule=rules.find(rule=>rule.category==='commission'&&ruleIsActive(rule,order.source_created_at)&&method&&normalized(rule.match_value)&&method.includes(normalized(rule.match_value)));
-  const actualCommission=order.source_commission_cost===null||order.source_commission_cost===undefined?null:Number(order.source_commission_cost);
+  // Con Mercado Pago conectado, lo que cobró de verdad por esta venta: gana sobre lo que informa la tienda,
+  // que en estos cobros junta la comisión con las retenciones de impuestos.
+  const mercadoPagoFee=marketplace||order.mp_commission_cost===null||order.mp_commission_cost===undefined?null:Number(order.mp_commission_cost);
+  const hasMercadoPagoFee=mercadoPagoFee!==null&&Number.isFinite(mercadoPagoFee)&&mercadoPagoFee>=0;
+  const reported=order.source_commission_cost===null||order.source_commission_cost===undefined?null:Number(order.source_commission_cost);
+  const actualCommission=hasMercadoPagoFee?mercadoPagoFee:reported;
   const hasActualCommission=actualCommission!==null&&Number.isFinite(actualCommission)&&actualCommission>=0;
   const manualCommission=order.manual_commission_cost===null||order.manual_commission_cost===undefined?null:Number(order.manual_commission_cost);
   const hasManualCommission=manualCommission!==null&&Number.isFinite(manualCommission)&&manualCommission>=0;
@@ -32,7 +37,7 @@ export function calculateOrderCosts(order:CostOrder,settings:CostSettings,rules:
   const commissions=hasActualCommission?actualCommission:hasManualCommission?manualCommission:marketplace?0:estimatedCommission!==null?estimatedCommission:commissionRule?total*Number(commissionRule.percentage||0)/100+Number(commissionRule.amount||0):total*Number(settings.commission_percent||0)/100;
   // El % que valía el día de la venta: con «Solo desde hoy», las anteriores mantienen el suyo.
   const taxes=total*taxPercentAt(Number(settings.tax_percent||0),settings.tax_history,order.source_created_at)/100;
-  const commissionSource=hasActualCommission?(marketplace?'Mercado Libre · tarifa de venta informada':'Tiendanube · cargo informado'):hasManualCommission?'Costo exacto · cargado por la tienda':marketplace?'Mercado Libre · cargo pendiente':estimatedCommission!==null?'Pago Nube · calculada con tarifa pública':commissionRule?.name|| (Number(settings.commission_percent||0)>0?'Promedio general':'Sin costo de pago informado');
+  const commissionSource=hasActualCommission?(marketplace?'Mercado Libre · tarifa de venta informada':hasMercadoPagoFee?'Mercado Pago · cargo informado':'Tiendanube · cargo informado'):hasManualCommission?'Costo exacto · cargado por la tienda':marketplace?'Mercado Libre · cargo pendiente':estimatedCommission!==null?'Pago Nube · calculada con tarifa pública':commissionRule?.name|| (Number(settings.commission_percent||0)>0?'Promedio general':'Sin costo de pago informado');
   return {shipping,commissions,taxes,shippingSource:useActual?'real':marketplace?'pendiente':'promedio',commissionSource};
 }
 

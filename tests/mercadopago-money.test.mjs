@@ -23,24 +23,36 @@ const pay=(over={})=>({id:++seq,status:'approved',currency_id:'ARS',marketplace:
   transaction_details:{net_received_amount:9000},fee_details:[{type:'mercadopago_fee',amount:700,fee_payer:'collector'},{type:'financing_fee',amount:300,fee_payer:'collector'}],...over});
 const parse=list=>list.map(mp.parsePayment).filter(Boolean);
 const summary=(list,extra={})=>mp.summarizeMercadoPago({payments:parse(list),now:NOW,...extra});
+// Diciembre en hora argentina.
+const SINCE='2026-12-01T03:00:00.000Z',UNTIL='2027-01-01T03:00:00.000Z';
+const period=(list,since=SINCE,until=UNTIL)=>mp.summarizePeriod(parse(list),since,until);
 
 test('a payment keeps only what Rentia uses; collector fees by type, payer fees and junk ids are left out',()=>{
   const parsed=mp.parsePayment(pay({fee_details:[{type:'mercadopago_fee',amount:'700',fee_payer:'collector'},{type:'financing_fee',amount:500,fee_payer:'payer'},{type:'application_fee',amount:120}],description:'Crema hidratante 50 ml',order:{type:'mercadolibre'}}));
-  assert.deepEqual(parsed.fees,[{type:'processing',amount:700},{type:'platform',amount:120}],'el cargo que paga el comprador no es costo del vendedor');
+  assert.deepEqual(parsed.fees,[{type:'processing',name:'mercadopago_fee',amount:700},{type:'platform',name:'application_fee',amount:120}],'el cargo que paga el comprador no es costo del vendedor');
   assert.equal(parsed.meli,true,'una orden de Mercado Libre cuenta como venta de Mercado Libre');
   assert.equal(parsed.net,9000);
+  assert.equal(parsed.approved,'2026-12-10T15:00:00.000Z','las fechas quedan en UTC');
+  const buyer=mp.parsePayment(pay({payer:{email:'compra@example.invalid',first_name:'Ana'},external_reference:'1234567'}));
+  assert.equal(buyer.reference,'1234567');
+  assert.ok(!JSON.stringify(buyer).includes('example.invalid')&&!JSON.stringify(buyer).includes('Ana'),'nada de quien pagó');
   assert.equal(mp.parsePayment({id:'abc'}),null);
   assert.equal(mp.parsePayment(null),null);
   assert.equal(mp.parsePayment(pay({transaction_details:{}})).net,null,'sin neto no se inventa');
 });
 
-test('charges_details wins over fee_details and discounts what Mercado Pago already gave back',()=>{
+test('charges_details wins over fee_details, discounts what was given back and keeps taxes apart',()=>{
   const parsed=mp.parsePayment(pay({charges_details:[
     {name:'mercadopago_fee',type:'fee',accounts:{from:'collector',to:'mp'},amounts:{original:800,refunded:200}},
     {name:'financing_fee',type:'fee',accounts:{from:'payer',to:'mp'},amounts:{original:900,refunded:0}},
-    {name:'tax_withholding',type:'tax',accounts:{from:'collector',to:'mp'},amounts:{original:150,refunded:0}},
+    {name:'tax_withholding_sirtac-caba',type:'tax',accounts:{from:'collector',to:'mp'},amounts:{original:150,refunded:0}},
+    {name:'tax_payer',type:'tax',accounts:{from:'payer',to:'mp'},amounts:{original:99,refunded:0}},
   ]}));
-  assert.deepEqual(parsed.fees,[{type:'processing',amount:600}]);
+  assert.deepEqual(parsed.fees,[{type:'processing',name:'mercadopago_fee',amount:600}]);
+  assert.deepEqual(parsed.deductions,[{name:'tax_withholding_sirtac-caba',amount:150}]);
+  // Si charges_details solo trae impuestos, la comisión sale de fee_details.
+  const mixed=mp.parsePayment(pay({charges_details:[{name:'iva',type:'tax',accounts:{from:'collector'},amounts:{original:50}}]}));
+  assert.equal(mixed.fees.length,2);assert.equal(mixed.deductions.length,1);
 });
 
 test('fee names map to what the panel shows',()=>{
@@ -50,58 +62,98 @@ test('fee names map to what the panel shows',()=>{
   assert.equal(mp.feeType('shipping_fee'),'shipping');
   assert.equal(mp.feeType('coupon_fee'),'other');
   assert.ok(Object.values(mp.FEE_LABELS).every(label=>typeof label==='string'&&label.length>3));
+  assert.equal(mp.deductionLabel('tax_withholding_sirtac-caba'),'Retención de Ingresos Brutos');
+  assert.equal(mp.deductionLabel('tax_withholding_collector-debitos_creditos'),'Impuesto a los débitos y créditos');
+  assert.equal(mp.deductionLabel('tax_withholding_iva'),'Retención de IVA');
+  assert.equal(mp.deductionLabel('algo_nuevo'),'Algo nuevo','lo que no se reconoce se muestra como lo llama Mercado Pago');
+  assert.equal(mp.deductionLabel(''),'Otro descuento');
 });
 
-test('money to be released: next 30 days by Argentine day, net of refunds, only approved and not yet released',()=>{
+test('money to be released: next 60 days by Argentine day, net of refunds, only approved and not yet released',()=>{
   const result=summary([
     pay({money_release_date:'2026-12-21T23:30:00.000-03:00',transaction_details:{net_received_amount:9000}}),
     // 22/12 01:00 en UTC es 21/12 22:00 en Argentina: mismo día que el anterior.
     pay({money_release_date:'2026-12-22T01:00:00.000Z',transaction_details:{net_received_amount:4000},transaction_amount:5000,transaction_amount_refunded:1000}),
     pay({money_release_date:'2027-01-19T10:00:00.000-03:00',transaction_details:{net_received_amount:2000}}),
-    pay({money_release_date:'2027-01-20T10:00:00.000-03:00',transaction_details:{net_received_amount:7777}}),
+    pay({money_release_date:'2027-02-19T10:00:00.000-03:00',transaction_details:{net_received_amount:7777}}),
     pay({status:'rejected',money_release_date:'2026-12-23T10:00:00.000-03:00'}),
     pay({money_release_status:'released',money_release_date:'2026-12-23T10:00:00.000-03:00'}),
     pay({currency_id:'USD',money_release_date:'2026-12-23T10:00:00.000-03:00'}),
   ]);
-  assert.deepEqual(result.releases.days.map(day=>[day.date,day.amount,day.payments]),[['2026-12-21',12000,2],['2027-01-19',2000,1]],'el 20/1 ya pasa los 30 días');
+  assert.deepEqual(result.releases.days.map(day=>[day.date,day.amount,day.payments]),[['2026-12-21',12000,2],['2027-01-19',2000,1]],'el 19/2 ya pasa los 60 días; el de enero (plazo largo) entra');
   assert.equal(result.releases.total,14000);
-  assert.equal(result.otherCurrency,1);
-  assert.equal(result.today,'2026-12-20');assert.equal(result.month,'2026-12');
+  assert.equal(result.today,'2026-12-20');
 });
 
-test('released this month: approved payments whose release date is between the 1st and now',()=>{
-  const result=summary([
-    pay({money_release_date:'2026-12-01T00:30:00.000-03:00',money_release_status:'released',transaction_details:{net_received_amount:5000}}),
-    pay({money_release_date:'2026-12-20T14:00:00.000-03:00',money_release_status:'released',transaction_details:{net_received_amount:3000}}),
-    pay({money_release_date:'2026-11-30T23:00:00.000-03:00',money_release_status:'released'}),
-    // Vencida pero Mercado Pago todavía la marca pendiente: no se da por liberada.
-    pay({money_release_date:'2026-12-19T10:00:00.000-03:00',money_release_status:'pending'}),
-  ]);
-  assert.deepEqual(result.released,{amount:8000,payments:2});
-});
-
-test('fees this month: approved this month, no Mercado Libre, no refunded; total, rate and other deductions',()=>{
-  const result=summary([
+test('where the money went in a period: fees, withholdings and what is left always add up',()=>{
+  const result=period([
     pay(),
-    pay({transaction_amount:20000,transaction_details:{net_received_amount:18200},fee_details:[{type:'mercadopago_fee',amount:1500,fee_payer:'collector'}]}),
+    pay({transaction_amount:20000,transaction_details:{net_received_amount:18000},charges_details:[
+      {name:'mercadopago_fee',type:'fee',accounts:{from:'collector'},amounts:{original:1500}},{name:'coupon_fee',type:'fee',accounts:{from:'collector'},amounts:{original:200}},
+      {name:'sirtac',type:'tax',accounts:{from:'collector'},amounts:{original:100}}]}),
     pay({marketplace:'MELI',fee_details:[{type:'mercadopago_fee',amount:5000,fee_payer:'collector'}]}),
     pay({date_approved:'2026-11-30T23:59:00.000-03:00'}),
     pay({status:'refunded',transaction_amount_refunded:10000}),
     pay({status:'in_mediation'}),
+    pay({transaction_amount_refunded:2000}),
+    pay({currency_id:'USD'}),
   ]);
-  assert.equal(result.fees.payments,3,'dos aprobadas y una en reclamo');
-  assert.equal(result.fees.collected,40000);
-  assert.deepEqual(result.fees.byType,[{type:'processing',amount:2900},{type:'financing',amount:600}]);
-  assert.equal(result.fees.total,3500);
-  close(result.fees.rate,3500/40000);
-  // 10000−9000−1000=0, 20000−18200−1500=300, 10000−9000−1000=0
-  assert.equal(result.fees.otherDeductions,300);
-  // Liberación promedio ponderada: 14 días desde el 10/12 al 24/12.
-  assert.equal(result.fees.releaseDays,14);
+  assert.equal(result.payments,4,'tres aprobadas y una en reclamo');
+  assert.equal(result.collected,50000);
+  assert.deepEqual(result.fees.map(row=>[row.label,row.amount]),[['Comisión de Mercado Pago',3600],['Costo de las cuotas sin interés',900],['Otro cargo: Coupon fee',200]],'el cargo desconocido se muestra con su nombre');
+  assert.equal(result.feeTotal,4700);assert.equal(result.processing,3600);close(result.rate,4700/50000);
+  assert.deepEqual(result.deductions.map(row=>[row.label,row.amount]),[['Retención de Ingresos Brutos',100]]);
+  assert.equal(result.unnamed,200,'20000−18000−1700−100: retenido sin detalle');
+  assert.equal(result.partialRefunds,2000);
+  assert.equal(result.kept,50000-4700-300-2000);
+  assert.equal(result.otherCurrency,1);
+  assert.equal(result.releaseDays,14,'del 10/12 al 24/12');
+  assert.deepEqual([period([]).collected,period([]).rate,period([]).kept],[0,null,0]);
 });
 
-test('refunds, chargebacks and claims are counted in the month they happen',()=>{
-  const result=summary([
+test('a period starts and ends at Argentine midnight, and any range works',()=>{
+  const list=[pay({date_approved:'2026-12-01T00:00:00.000-03:00'}),pay({date_approved:'2026-11-30T23:59:59.000-03:00'}),pay({date_approved:'2026-12-31T23:59:59.000-03:00'})];
+  assert.equal(period(list).payments,2);
+  assert.equal(period(list,'2026-11-01T03:00:00.000Z',SINCE).payments,1);
+});
+
+test('the real cost of each sale: commission apart from withholdings, never invented',()=>{
+  const cost=over=>mp.paymentCost(mp.parsePayment(pay(over)));
+  assert.deepEqual(cost({transaction_details:{net_received_amount:8800}}),{commission:1000,withheld:200});
+  assert.deepEqual(cost({}),{commission:1000,withheld:0});
+  assert.deepEqual(cost({transaction_amount_refunded:3000,transaction_details:{net_received_amount:5000}}),{commission:1000,withheld:0},'con devolución, lo que falta no es retención');
+  assert.equal(cost({fee_details:[]}),null,'descontó algo y no dijo qué: no se da por real');
+  assert.equal(cost({fee_details:[],transaction_details:{}}),null);
+  assert.deepEqual(cost({fee_details:[],transaction_details:{net_received_amount:10000}}),{commission:0,withheld:0});
+});
+
+test('each payment goes with one sale: by reference, or same exact amount and nearest time',()=>{
+  const p=(id,amount,approved,reference='')=>({id,amount,approved,reference}),o=(id,total,created)=>({provider:'tiendanube',id,total,created});
+  const links=mp.matchPayments([
+    p('1',5000,'2026-12-10T12:01:00Z'),p('2',5000,'2026-12-10T18:00:30Z'),p('3',7000.1,'2026-12-10T12:00:00Z'),p('4',9000,'2026-12-20T12:00:00Z'),
+    p('5',8000,'2026-12-14T12:00:00Z'),p('6',3000,'2026-12-10T12:00:00Z','900100'),p('7',5000,'2026-12-10T12:02:00Z'),
+  ],[
+    o('B',5000,'2026-12-10T18:00:00Z'),o('A',5000,'2026-12-10T12:00:00Z'),o('C',7000.1,'2026-12-10T12:00:20Z'),o('D',9000,'2026-12-10T12:00:00Z'),
+    o('E',8000,'2026-12-11T12:00:00Z'),o('900200',3000,'2026-12-10T12:00:00Z'),o('900100',3000,'2026-12-09T08:00:00Z'),
+  ]);
+  const map=Object.fromEntries(links.map(link=>[link.paymentId,link.orderId]));
+  assert.deepEqual(map,{1:'A',2:'B',3:'C',5:'E',6:'900100'});
+  assert.equal(map[4],undefined,'diez días después no es la misma venta');
+  assert.equal(map[7],undefined,'sin una venta libre queda sin vincular');
+  assert.equal(new Set(links.map(link=>link.orderId)).size,links.length);
+});
+
+test('getting paid later: monthly saving against the offered rate, and the money left waiting',()=>{
+  const base={collected:1_200_000,processing:91_320,plusIva:true,days:18};
+  const result=mp.laterPayout({...base,offeredPercent:4});
+  close(result.offeredRate,.0484);close(result.saving,91_320-58_080);close(result.waiting,720_000);
+  assert.ok(mp.laterPayout({...base,offeredPercent:7}).saving<0);
+  close(mp.laterPayout({...base,offeredPercent:4,plusIva:false}).saving,43_320);
+  assert.equal(mp.laterPayout({...base,collected:0,offeredPercent:4}),null);
+});
+
+test('refunds, and chargebacks are counted in the period they happen',()=>{
+  const result=period([
     pay({status:'refunded',transaction_amount_refunded:10000,refunds:[{id:1,amount:6000,date_created:'2026-12-05T10:00:00.000-03:00'},{id:2,amount:4000,date_created:'2026-11-28T10:00:00.000-03:00'}]}),
     pay({status:'refunded',transaction_amount:2500,transaction_amount_refunded:2500,date_last_updated:'2026-12-18T10:00:00.000-03:00'}),
     pay({status:'charged_back',transaction_amount:30000,date_last_updated:'2026-12-15T10:00:00.000-03:00'}),
@@ -111,7 +163,6 @@ test('refunds, chargebacks and claims are counted in the month they happen',()=>
   ]);
   assert.deepEqual(result.refunds,{amount:8500,count:2});
   assert.deepEqual(result.chargebacks,{amount:30000,count:1});
-  assert.deepEqual(result.mediations,{amount:56000,count:2},'la plata retenida incluye la de Mercado Libre');
 });
 
 test('Mercado Libre money is kept apart so Cashflow does not count it twice',()=>{
@@ -139,7 +190,7 @@ test('the same payment in both searches counts once (the newest version)',()=>{
   const b={...a,transaction_details:{net_received_amount:800},date_last_updated:'2026-12-12T10:00:00.000-03:00'};
   const result=summary([a,b]);
   assert.equal(result.releases.total,800);
-  assert.equal(result.scanned,1);
+  assert.equal(result.releases.payments,1);
 });
 
 test('balance only when Mercado Pago sends a number; stored summary reads back or is ignored',()=>{
@@ -152,13 +203,6 @@ test('balance only when Mercado Pago sends a number; stored summary reads back o
   assert.equal(mp.readSummary('{"version":2}'),null);
   assert.equal(mp.readSummary('roto'),null);
   assert.equal(mp.readSummary(null),null);
-});
-
-test('recent payments: the last six approved, newest first, in pesos',()=>{
-  const list=Array.from({length:8},(_,index)=>pay({date_approved:`2026-12-${String(10+index).padStart(2,'0')}T10:00:00.000-03:00`,description:`Venta ${index}`}));
-  const result=summary([...list,pay({status:'rejected',date_approved:'2026-12-19T10:00:00.000-03:00'})]);
-  assert.equal(result.recent.length,6);
-  assert.equal(result.recent[0].description,'Venta 7');
 });
 
 test('OAuth: authorization URL, redirect URI and token parsing (Rentia billing token is never used)',()=>{
@@ -199,7 +243,7 @@ test('incoming transfers and own deposits are not sales: shown apart, out of eve
   const plain={fee_details:[],money_release_status:'released',money_release_date:'2026-12-10T12:00:00.000-03:00'};
   const transfer=(amount,over={})=>pay({...plain,transaction_amount:amount,transaction_details:{net_received_amount:amount},description:'Bank Transfer',...over});
   const sale=pay({money_release_status:'released',money_release_date:'2026-12-10T12:00:00.000-03:00',description:'Desodorante'});
-  const result=summary([
+  const list=[
     sale,
     transfer(250000,{operation_type:'money_transfer'}),
     transfer(25000,{operation_type:'account_fund',description:null}),
@@ -209,13 +253,13 @@ test('incoming transfers and own deposits are not sales: shown apart, out of eve
     transfer(7000,{operation_type:'money_transfer',money_release_date:'2026-12-24T12:00:00.000-03:00',money_release_status:'pending'}),
     transfer(9000,{operation_type:'money_transfer',status:'rejected'}),
     transfer(9000,{operation_type:'money_transfer',date_approved:'2026-11-29T12:00:00.000-03:00'}),
-  ]);
+  ];
+  const result=period(list);
   assert.deepEqual(result.transfers,{amount:310000,count:4});
-  assert.equal(result.fees.collected,10000);assert.equal(result.fees.payments,1);assert.equal(result.fees.rate,0.1);
-  assert.deepEqual(result.released,{amount:9000,payments:1});
-  assert.equal(result.releases.total,0);
-  assert.deepEqual(result.recent.map(item=>item.id),[String(sale.id)]);
+  assert.equal(result.collected,10000);assert.equal(result.payments,1);assert.equal(result.rate,0.1);
+  assert.equal(result.kept,9000);
+  assert.equal(summary(list).releases.total,0);
   // Una venta de la tienda pagada con transferencia tiene cargos: sigue siendo venta.
-  const paidByTransfer=summary([pay({description:'Bank Transfer',operation_type:'regular_payment'})]);
-  assert.equal(paidByTransfer.fees.payments,1);assert.deepEqual(paidByTransfer.transfers,{amount:0,count:0});
+  const paidByTransfer=period([pay({description:'Bank Transfer',operation_type:'regular_payment'})]);
+  assert.equal(paidByTransfer.payments,1);assert.deepEqual(paidByTransfer.transfers,{amount:0,count:0});
 });

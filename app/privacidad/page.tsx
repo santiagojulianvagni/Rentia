@@ -47,6 +47,7 @@ export default function PrivacyPage() {
           <li><b>Ventas:</b> órdenes, totales, estados, medio de pago y cuotas, envío, descuentos y comisiones, y el origen de la visita (por ejemplo, la campaña que trajo la venta) cuando la plataforma lo informa.</li>
           <li><b>Productos:</b> nombre, imagen, SKU, precio, costo, stock, variantes y categorías.</li>
           <li><b>Mercado Libre:</b> órdenes, cargos y facturación de Mercado Libre, Product Ads, reputación, envíos, despachos, reembolsos y reclamos. De la posventa usamos solo los datos del pago, no los del comprador.</li>
+          <li><b>Mercado Pago de tu tienda</b>, si lo conectás: tus cobros de los últimos 12 meses y los nuevos (número, monto, estado, fechas, producto o descripción, comisiones, retenciones y devoluciones), para mostrarte cuánto te queda y usar la comisión real en tu ganancia. No guardamos datos de quien pagó ni podemos mover tu plata. Al desconectarlo, borramos el permiso y esos cobros.</li>
           <li><b>Publicidad (Meta, Google Ads y TikTok Ads):</b> cuentas publicitarias, campañas (nombre, estado, gasto y resultados) y métricas diarias. En Meta, los anuncios activos y sus imágenes se muestran en el momento y no se guardan.</li>
           <li><b>Lo que cargás a mano:</b> costos y reglas de costos, ventas directas (WhatsApp, Instagram, local, mayorista, ferias), otros canales, ventas externas (también desde Excel o CSV), gastos fijos, eventos, cuentas de caja (nombre y saldo) e importaciones (producto, unidades, fecha de llegada y pagos a proveedores con sus vencimientos).</li>
           <li><b>Facturación electrónica</b>, si la activás: tus datos fiscales y los comprobantes emitidos (mirá la sección «Facturación electrónica con ARCA»).</li>
@@ -201,7 +202,7 @@ export default function PrivacyPage() {
         <p>Cuando desconectás Google Ads en Rentia, revocamos el permiso en Google. También podés quitarlo vos desde <a href="https://myaccount.google.com/permissions" target="_blank" rel="noopener noreferrer">la configuración de tu cuenta de Google</a>.</p>
       </> },
       { id: 'desconectar', title: 'Desconectar una plataforma y borrar sus datos', body: <>
-        <p><b>Desde Rentia:</b> Shopify, Mercado Libre, Meta, Google Ads y TikTok Ads se desconectan desde la sección de integraciones del panel. Al desconectar borramos al instante la credencial de acceso guardada y dejamos de traer datos. Tiendanube se desconecta desinstalando la app desde el administrador de tu tienda. Lo que ya importamos queda en tu cuenta para que no pierdas tu historial, hasta que pidas borrarlo o cierres la cuenta.</p>
+        <p><b>Desde Rentia:</b> Shopify, Mercado Libre, Mercado Pago, Meta, Google Ads y TikTok Ads se desconectan desde la sección de integraciones del panel. Al desconectar borramos al instante la credencial de acceso guardada y dejamos de traer datos. Tiendanube se desconecta desinstalando la app desde el administrador de tu tienda. Lo que ya importamos queda en tu cuenta para que no pierdas tu historial, hasta que pidas borrarlo o cierres la cuenta.</p>
         <p><b>Para pedir el borrado de los datos de una plataforma:</b> escribinos a {mail} desde el email de tu cuenta con el asunto «Borrar mis datos de» y el nombre de la plataforma (por ejemplo, «Borrar mis datos de Meta»). Los borramos dentro de los 5 días hábiles desde que recibimos tu pedido (art. 16 de la Ley 25.326) y te confirmamos por mail. Si además querés cortar el acceso, desconectá la plataforma en Rentia o quitá la app desde la plataforma.</p>
         <p><b>Desde cada plataforma también podés quitar el acceso:</b></p>
         <ul>
@@ -230,7 +231,7 @@ export default function PrivacyPage() {
           <li><b>Shopify Inc.</b> (cobro de la suscripción a quienes pagan por Shopify) · Estado de la suscripción y monto · Canadá y Estados Unidos.</li>
           <li><b>ARCA</b> (organismo público) · CUIT y datos de los comprobantes, para consultar el padrón y emitir facturas si lo activás · Argentina.</li>
         </ul>
-        <p><b>Plataformas que vos conectás:</b> Tiendanube, Shopify, Mercado Libre, Meta, Google Ads y TikTok Ads. De ellas traemos datos. A Mercado Libre, además, le subimos las facturas si activás la facturación. Cada una tiene su propia política de privacidad.</p>
+        <p><b>Plataformas que vos conectás:</b> Tiendanube, Shopify, Mercado Libre, Mercado Pago, Meta, Google Ads y TikTok Ads. De ellas traemos datos. A Mercado Libre, además, le subimos las facturas si activás la facturación. Cada una tiene su propia política de privacidad.</p>
         <p><b>Cotizaciones:</b> consultamos las cotizaciones del dólar en servicios públicos (dolarapi.com y argentinadatos.com). No les mandamos ningún dato tuyo ni de tu tienda.</p>
         <p><b>Otros casos:</b></p>
         <ul>

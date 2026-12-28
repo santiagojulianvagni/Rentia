@@ -85,7 +85,7 @@ export function paymentInstallments(kind:PaymentKind,installments:number|null|un
   return installments!==null&&installments!==undefined&&Number.isInteger(value)&&value>0?value:null;
 }
 
-const REAL_SOURCES=new Set(['Tiendanube · cargo informado','Mercado Libre · tarifa de venta informada','Costo exacto · cargado por la tienda']);
+const REAL_SOURCES=new Set(['Tiendanube · cargo informado','Mercado Pago · cargo informado','Mercado Libre · tarifa de venta informada','Costo exacto · cargado por la tienda']);
 const MISSING_SOURCES=new Set(['Sin costo de pago informado','Mercado Libre · cargo pendiente','—']);
 // Transferencia o efectivo cobrados directo (sin Pago Nube ni Mercado Pago en el medio): sin comisión,
 // como en las ventas directas. El «Promedio general» de comisión no cuenta para ellos: es un % para todas
