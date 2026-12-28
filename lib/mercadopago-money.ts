@@ -66,7 +66,8 @@ export function feeType(name:string):MpFeeType {
   const value=name.toLowerCase();
   if(value.includes('financing'))return 'financing';
   if(value.includes('mercadopago_fee')||value==='mp_fee'||value.includes('processing'))return 'processing';
-  if(value.includes('application')||value.includes('marketplace')||value.includes('meli_fee'))return 'platform';
+  // third_payment: «Uso de plataforma de terceros», lo que cobra la tienda online (en Tiendanube, el costo por transacción).
+  if(value.includes('third_payment')||value.includes('application')||value.includes('marketplace')||value.includes('meli_fee'))return 'platform';
   if(value.includes('shipping'))return 'shipping';
   return 'other';
 }
@@ -82,11 +83,14 @@ export const FEE_LABELS:Record<MpFeeType,string>={
 // El nombre técnico de Mercado Pago, legible: «coupon_fee» → «Coupon fee».
 export const plainChargeName=(name:string)=>{const value=name.replace(/[_-]+/g,' ').replace(/\s+/g,' ').trim();return value?value[0].toUpperCase()+value.slice(1):'';};
 
+// Provincias en el nombre de una retención («tax_withholding-caba»): son de Ingresos Brutos.
+const PROVINCES=/^tax_withd?holding[-_](caba|buenos_aires|catamarca|chaco|chubut|cordoba|corrientes|entre_rios|formosa|jujuy|la_pampa|la_rioja|mendoza|misiones|neuquen|rio_negro|salta|san_juan|san_luis|santa_cruz|santa_fe|santiago_del_estero|tierra_del_fuego|tucuman)$/;
+
 // Descuentos que no son comisión. Solo se traducen los nombres que se reconocen; el resto se muestra tal
 // como lo llama Mercado Pago, sin adivinar.
 export function deductionLabel(name:string) {
   const value=name.toLowerCase();
-  if(/sirtac|iibb|gross|ingresos.?brutos/.test(value))return 'Retención de Ingresos Brutos';
+  if(/sirtac|iibb|gross|ingresos.?brutos/.test(value)||PROVINCES.test(value))return 'Retención de Ingresos Brutos';
   if(/debitos?.?(y.?)?creditos?|debit.?credit|credit.?debit|tax_with(d)?holding_(collector|payer|payout|shipping)\b/.test(value))return 'Impuesto a los débitos y créditos';
   if(/ganancias|income/.test(value))return 'Retención de Ganancias';
   if(/(^|[^a-z])(iva|vat)([^a-z]|$)/.test(value))return 'Retención de IVA';
@@ -229,8 +233,9 @@ export function summarizePeriod(payments:MpPayment[],since:string,until:string):
       if(payment.net===null)estimated++;
       for(const fee of payment.fees) {
         // Los cargos conocidos van juntos por tipo; los demás, uno por nombre.
-        const key=fee.type==='other'?`other:${fee.name}`:fee.type,plain=plainChargeName(fee.name);
-        const row=fees.get(key)||{type:fee.type,name:fee.name,label:fee.type==='other'&&plain?`${FEE_LABELS.other}: ${plain}`:FEE_LABELS[fee.type],amount:0};
+        // El tipo sale del nombre: así los cobros ya guardados toman los nombres que se aprenden después.
+        const type=fee.name?feeType(fee.name):fee.type,key=type==='other'?`other:${fee.name}`:type,plain=plainChargeName(fee.name);
+        const row=fees.get(key)||{type,name:fee.name,label:type==='other'&&plain?`${FEE_LABELS.other}: ${plain}`:FEE_LABELS[type],amount:0};
         row.amount+=fee.amount;fees.set(key,row);
       }
       for(const item of payment.deductions) {

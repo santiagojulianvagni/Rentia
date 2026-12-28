@@ -61,6 +61,9 @@ test('fee names map to what the panel shows',()=>{
   assert.equal(mp.feeType('application_fee'),'platform');
   assert.equal(mp.feeType('shipping_fee'),'shipping');
   assert.equal(mp.feeType('coupon_fee'),'other');
+  assert.equal(mp.feeType('third_payment'),'platform','el costo por transacción de Tiendanube');
+  assert.equal(mp.deductionLabel('tax_withholding-caba'),'Retención de Ingresos Brutos');
+  assert.equal(mp.deductionLabel('tax_withholding_sirtac_sobretasa-chubut'),'Retención de Ingresos Brutos');
   assert.ok(Object.values(mp.FEE_LABELS).every(label=>typeof label==='string'&&label.length>3));
   assert.equal(mp.deductionLabel('tax_withholding_sirtac-caba'),'Retención de Ingresos Brutos');
   assert.equal(mp.deductionLabel('tax_withholding_collector-debitos_creditos'),'Impuesto a los débitos y créditos');
@@ -109,6 +112,13 @@ test('where the money went in a period: fees, withholdings and what is left alwa
   assert.equal(result.otherCurrency,1);
   assert.equal(result.releaseDays,14,'del 10/12 al 24/12');
   assert.deepEqual([period([]).collected,period([]).rate,period([]).kept],[0,null,0]);
+});
+
+test('payments saved before a charge had a name take the name learnt later',()=>{
+  const [saved]=parse([pay()]);saved.fees=[{type:'processing',name:'mercadopago_fee',amount:761},{type:'other',name:'third_payment',amount:100}];
+  const result=mp.summarizePeriod([saved],SINCE,UNTIL);
+  assert.deepEqual(result.fees.map(row=>[row.type,row.label,row.amount]),[['processing','Comisión de Mercado Pago',761],['platform','Cargo de la plataforma donde vendiste',100]]);
+  assert.equal(result.processing,761,'la cuenta de cobrar más tarde usa solo lo de Mercado Pago');
 });
 
 test('a period starts and ends at Argentine midnight, and any range works',()=>{

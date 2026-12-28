@@ -273,7 +273,9 @@ test('the profit uses what Mercado Pago really charged, once per sale and only o
     await sale(pg,'1',50000,{user:'b'});
     const fee=(id,amount,commission,net,over={})=>payment(id,{transaction_amount:amount,transaction_details:{net_received_amount:net},fee_details:[{type:'mercadopago_fee',amount:commission,fee_payer:'collector'}],...over});
     await mpDb.saveMercadoPagoPayments('a',await parsed([fee(1,50000,4300,44700),fee(2,30000,2580,26820),fee(3,20000,1720,17880)]));
+    const {getDashboardVersion}=await import('../db/database.ts'),at=new Date(),before=await getDashboardVersion('a',at);
     assert.deepEqual(await mpDb.applyMercadoPagoCommissions('a',since()),{linked:2,updated:2});
+    const applied=await getDashboardVersion('a',at);assert.notEqual(applied,before,'el Dashboard abierto se entera de la comisión nueva');
     assert.deepEqual(await costs(pg),{1:[4300,1000],2:[2580,600],3:[null,null],4:[null,null],5:[null,null],6:[null,null]});
     assert.deepEqual(await costs(pg,'b'),{1:[null,null]},'la otra tienda no se toca');
     assert.deepEqual(await mpDb.applyMercadoPagoCommissions('a',since()),{linked:0,updated:0},'repetir no cambia nada');
@@ -292,6 +294,7 @@ test('the profit uses what Mercado Pago really charged, once per sale and only o
     await mpDb.saveMercadoPagoPayments('a',await parsed([fee(1,50000,4000,45000)]));
     assert.deepEqual(await mpDb.applyMercadoPagoCommissions('a',since()),{linked:0,updated:1});
     assert.deepEqual((await costs(pg))[1],[4000,1000]);
+    assert.notEqual(await getDashboardVersion('a',at),applied,'también si la comisión se corrige');
   } finally {await pg.close();}
 });
 

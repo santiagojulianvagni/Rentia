@@ -1178,7 +1178,7 @@ export async function cancelSubscription(userId:string,actorId:string,options:{a
 // y solo vuelve a calcular la ganancia cuando cambia: una consulta liviana en lugar de
 // recorrer todas las órdenes del período. Incluye la hora porque la ventana avanza sola.
 const DASHBOARD_VERSION_SQL=`SELECT concat_ws('|',
-  (SELECT COUNT(*)::text||':'||COALESCE(MAX(synced_at),'')||':'||COALESCE(MAX(source_commission_checked_at),'')||':'||COALESCE(MAX(meli_post_sale_checked_at),'') FROM orders WHERE user_id=?),
+  (SELECT COUNT(*)::text||':'||COALESCE(MAX(synced_at),'')||':'||COALESCE(MAX(source_commission_checked_at),'')||':'||COALESCE(MAX(meli_post_sale_checked_at),'')||':'||COUNT(mp_commission_cost)::text||':'||COALESCE(SUM(mp_commission_cost),0)::text FROM orders WHERE user_id=?),
   (SELECT COUNT(*)::text||':'||COALESCE(MAX(synced_at),'')||':'||COALESCE(MAX(manual_cost_updated_at),'') FROM product_variants WHERE user_id=?),
   (SELECT COUNT(*)::text||':'||COALESCE(MAX(synced_at),'') FROM products WHERE user_id=?),
   (SELECT COALESCE(MAX(updated_at),'') FROM store_settings WHERE user_id=?),
