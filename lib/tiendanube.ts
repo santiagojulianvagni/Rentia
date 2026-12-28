@@ -260,7 +260,8 @@ export async function diagnoseTiendanubeCommission(userId:string,orderId:string)
     const commission=merchantCommissionCost(transactions,order.currency);
     const paid=transactions.map(record).filter(transaction=>String(transaction.status).toLowerCase()==='paid');
     const chargeTypes=[...new Set(paid.flatMap(transaction=>list(record(transaction.info).merchant_charges).map(charge=>text(record(charge).type))).filter(Boolean))];
-    await saveSourceCommission(userId,'tiendanube',orderId,commission);
+    if (commission===null) await recordSourceCommissionMiss(userId,'tiendanube',orderId);
+    else await saveSourceCommission(userId,'tiendanube',orderId,commission);
     if (commission===null) return {outcome:'no_charge' as const,httpStatus:result.httpStatus,source:result.source,transactionCount:transactions.length,paidTransactions:paid.length,chargeTypes};
     return {outcome:'imported' as const,httpStatus:result.httpStatus,source:result.source,commission,transactionCount:transactions.length,paidTransactions:paid.length,chargeTypes};
   } catch {
@@ -269,12 +270,12 @@ export async function diagnoseTiendanubeCommission(userId:string,orderId:string)
 }
 
 // Each order is asked a few times at most: a charge that is not reported yet is retried
-// later (at most SOURCE_COMMISSION_MAX_ATTEMPTS, only while the order is recent) and then
+// later, further apart each time (lib/commission-retries.ts, only while the order is recent), and then
 // the order is closed, so Rentia does not request the same order again and again.
 async function storeOrderCommission(userId:string,orderId:string,currency:string,result:OrderTransactionsResult,livePayment=false):Promise<CommissionSyncResult> {
   // Some payment providers do not expose merchant charges. Keep the
   // configured rule as fallback instead of treating missing data as $0.
-  if (!result.transactions&&(result.httpStatus===403||result.httpStatus===404)) {
+  if (!result.transactions&&result.httpStatus===404) {
     await saveSourceCommission(userId,'tiendanube',orderId,null);
     return {outcome:'unavailable'};
   }

@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { analyticsWindow } from '../../../../db/database';
-import { getPaymentCostLines, getPaymentCostSettings, savePaymentCostSettings } from '../../../../db/payment-costs';
-import { planAnalyticsRange } from '../../../../server/analytics-window';
+import { getPaymentCostLines, getPaymentCostSettings, getPreviousPaymentLines, savePaymentCostSettings } from '../../../../db/payment-costs';
+import { planAnalyticsRange, visibleHistoryFrom } from '../../../../server/analytics-window';
 import { route } from '../../../../server/http/route';
 
 // Medios de pago (área Finanzas): GET trae las órdenes del período agrupadas por canal, medio y cuotas,
@@ -9,8 +9,8 @@ import { route } from '../../../../server/http/route';
 export const GET=route({},async({user,url})=>{
   const {days,range,historyFrom}=await planAnalyticsRange(user.id,url);
   const window=analyticsWindow(days,0,range);
-  const [data,settings]=await Promise.all([getPaymentCostLines(user.id,days,range),getPaymentCostSettings(user.id)]);
-  return {period:{days,since:window.since,until:window.until},historyFrom:historyFrom||null,...data,settings};
+  const [data,settings,previous]=await Promise.all([getPaymentCostLines(user.id,days,range),getPaymentCostSettings(user.id),visibleHistoryFrom(user.id).then(from=>getPreviousPaymentLines(user.id,days,range,from))]);
+  return {period:{days,since:window.since,until:window.until},historyFrom:historyFrom||null,...data,previous,settings};
 });
 
 const percent=(max:number)=>z.coerce.number().finite().min(0).max(max).transform(value=>Math.round(value*100)/100);

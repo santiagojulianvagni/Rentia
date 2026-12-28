@@ -119,7 +119,7 @@ export async function saveMercadoPagoPayments(userId:string,payments:MpPayment[]
     await database().prepare(`INSERT INTO mercadopago_payments (user_id,payment_id,status,approved_at,updated_at,release_at,release_status,amount,refunded,net,currency,meli,operation,method,description,reference,detail_json)
       VALUES ${chunk.map(()=>'(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)').join(',')}
       ON CONFLICT(user_id,payment_id) DO UPDATE SET status=excluded.status,approved_at=excluded.approved_at,updated_at=excluded.updated_at,release_at=excluded.release_at,release_status=excluded.release_status,amount=excluded.amount,refunded=excluded.refunded,net=excluded.net,currency=excluded.currency,meli=excluded.meli,operation=excluded.operation,method=excluded.method,description=excluded.description,reference=excluded.reference,detail_json=excluded.detail_json`)
-      .bind(...chunk.flatMap(payment=>[userId,payment.id,payment.status,payment.approved,payment.updated,payment.releaseDate,payment.releaseStatus,payment.amount,payment.refunded,payment.net,payment.currency,payment.meli?1:0,payment.operation,payment.method,payment.description,payment.reference,JSON.stringify({fees:payment.fees,deductions:payment.deductions,refunds:payment.refunds})])).run();
+      .bind(...chunk.flatMap(payment=>[userId,payment.id,payment.status,payment.approved,payment.updated,payment.releaseDate,payment.releaseStatus,payment.amount,payment.refunded,payment.net,payment.currency,payment.meli?1:0,payment.operation,payment.method,payment.description,payment.reference,JSON.stringify({fees:payment.fees,deductions:payment.deductions,refunds:payment.refunds,type:payment.methodType||null,installments:payment.installments||null})])).run();
   }
   return rows.length;
 }
@@ -157,6 +157,18 @@ export async function mercadoPagoMediations(userId:string) {
 
 // Ventas de la tienda cobradas con Mercado Pago (no las de Mercado Libre ni las cargadas a mano).
 const MP_ORDER="user_id=? AND provider<>'mercadolibre' AND left(provider,8)<>'directa_' AND payment_status='paid' AND status<>'cancelled' AND COALESCE(currency,'ARS')='ARS' AND payment_method ~* 'mercado[-_ ]?pago'";
+
+// Con qué pagaron cada venta de la tienda y en cuántos días se libera, según la cuenta de Mercado Pago.
+export async function mercadoPagoOrderDetails(userId:string,since:string) {
+  const DAY=24*60*60*1000;
+  const rows=await database().prepare("SELECT order_provider,order_id,method,detail_json,approved_at,release_at FROM mercadopago_payments WHERE user_id=? AND order_id IS NOT NULL AND approved_at>=? AND status IN ('approved','in_mediation') ORDER BY amount")
+    .bind(userId,since).all<{order_provider:string;order_id:string;method:string|null;detail_json:string;approved_at:string;release_at:string|null}>();
+  return new Map(rows.results.map(row=>{
+    const detail=JSON.parse(row.detail_json) as {type?:string|null;installments?:number|null};
+    const days=row.release_at?Math.round((Date.parse(row.release_at)-Date.parse(row.approved_at))/DAY):null;
+    return [`${row.order_provider}|${row.order_id}`,{method:row.method||'',type:detail.type||null,installments:detail.installments||null,releaseDays:days===null?null:Math.max(0,days)}];
+  }));
+}
 
 export async function countMercadoPagoOrders(userId:string,since:string,until:string) {
   const row=await database().prepare(`SELECT COUNT(*) AS total,COUNT(mp_commission_cost) AS matched FROM orders WHERE ${MP_ORDER} AND source_created_at>=? AND source_created_at<?`).bind(userId,since,until).first<{total:number;matched:number}>();

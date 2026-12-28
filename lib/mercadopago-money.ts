@@ -24,6 +24,8 @@ export type MpPayment={
   id:string;status:string;approved:string|null;updated:string|null;
   releaseDate:string|null;releaseStatus:string|null;amount:number;refunded:number;net:number|null;
   currency:string;meli:boolean;operation:string;method:string;description:string;reference:string;
+  // Tipo de medio (credit_card, account_money…) y cuotas. Los cobros guardados antes del 28/12/2026 no los tienen.
+  methodType?:string|null;installments?:number|null;
   fees:MpFee[];deductions:MpDeduction[];refunds:Array<{date:string;amount:number}>;
 };
 export type MpBalance={available:number;unavailable:number;total:number};
@@ -134,7 +136,7 @@ export function parsePayment(value:unknown):MpPayment|null {
     releaseDate:date(raw.money_release_date),releaseStatus:text(raw.money_release_status)||null,
     amount:num(raw.transaction_amount),refunded:num(raw.transaction_amount_refunded),net:maybeNum(details.net_received_amount),
     currency:text(raw.currency_id)||'ARS',meli:marketplace==='MELI'||orderType==='mercadolibre',
-    operation:text(raw.operation_type),method:text(raw.payment_method_id),description:text(raw.description).slice(0,80),
+    operation:text(raw.operation_type),method:text(raw.payment_method_id),methodType:text(raw.payment_type_id)||null,installments:num(raw.installments)>0?Math.round(num(raw.installments)):null,description:text(raw.description).slice(0,80),
     reference:text(raw.external_reference).slice(0,120),
     ...parseCharges(raw),
     refunds:list(raw.refunds).map(record).map(item=>({date:date(item.date_created)||'',amount:num(item.amount)})).filter(item=>item.date&&item.amount>0),

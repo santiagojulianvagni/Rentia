@@ -11,6 +11,7 @@ registerHooks({resolve(specifier,context,next){
   }
 }});
 const pc=await import('../lib/payment-costs.ts');
+const ps=await import('../lib/payment-story.ts');
 const {calculateOrderCosts}=await import('../lib/cost-engine.ts');
 
 const close=(actual,expected,message='',eps=1e-6)=>assert.ok(Math.abs(actual-expected)<eps,`${message} ${actual} != ${expected}`);
@@ -162,22 +163,87 @@ test('transfer base uses the channel mix, real transfer fee or the saved one, an
   assert.equal(pc.transferBase(lines,'mercadolibre',null).feeSales,0);
 });
 
-test('insights: costliest installments vs 1 card payment, losing rows and cheapest method',()=>{
-  const lines=pc.groupPaymentOrders([
-    order({commission:600}),order({commission:600}),
-    order({installments:6,commission:1800}),order({installments:3,commission:1100}),
-    order({paymentMethod:'Transferencia',paymentType:null,installments:null,commission:0,commissionSource:'Sin costo de pago informado'}),
-    order({paymentType:'debit_card',installments:null,total:3000,productCost:2500,shipping:1000,taxes:90,commission:100}),
-  ]);
-  const insights=pc.paymentInsights(lines,'tiendanube');
-  const plan=insights.find(item=>item.kind==='installments');
-  assert.equal(plan.label,'6 cuotas');close(plan.rate,0.18);close(plan.baseRate,1200/20000);close(plan.extraRate,0.18-0.06);
-  close(plan.ticket,53000/6);close(plan.extraPerTicket,53000/6*0.12);
+test('insights: losing rows and cheapest method, only with enough real sales',()=>{
+  const wire=order({paymentMethod:'Transferencia',paymentType:null,installments:null,commission:0,commissionSource:'Sin costo de pago informado'});
+  const lines=(times,over={})=>pc.groupPaymentOrders([...Array(5).fill(order({commission:600,...over})),...Array(times).fill(wire),order({paymentType:'debit_card',installments:null,total:3000,productCost:2500,shipping:1000,taxes:90,commission:100})]);
+  const insights=pc.paymentInsights(lines(5),'tiendanube');
   const negative=insights.find(item=>item.kind==='negative');
   assert.equal(negative.label,'Tarjeta de débito por Pago Nube');close(negative.amount,3000-2500-1000-90-100);
   const cheapest=insights.find(item=>item.kind==='cheapest');
-  assert.equal(cheapest.label,'Transferencia');assert.equal(cheapest.rate,0);assert.equal(cheapest.total,6);
-  assert.equal(insights.some(item=>item.kind==='missing'),false);
+  assert.equal(cheapest.label,'Transferencia');assert.equal(cheapest.rate,0);assert.equal(cheapest.total,11);
+  assert.equal(pc.paymentInsights(lines(4),'tiendanube').some(item=>item.kind==='cheapest'),false,'con cuatro ventas no se saca una conclusión');
+  assert.equal(pc.paymentInsights(lines(5,{commissionSource:'Promedio general'}),'tiendanube').some(item=>item.kind==='cheapest'),false,'con comisiones estimadas tampoco');
+});
+
+test('installments: what they cost in money against one payment with the same processor',()=>{
+  const mp=over=>order({paymentMethod:'mercadopago',...over});
+  const cost=ps.installmentCost(pc.groupPaymentOrders([order({commission:600}),order({commission:800}),order({installments:3,total:20000,taxes:600,commission:3400}),order({installments:6,commission:2400}),
+    mp({commission:800}),mp({installments:6,commission:820}),order({provider:'shopify',paymentMethod:'payu',installments:3,commission:900})]),null);
+  close(cost.extra,20000*0.10+10000*0.17);assert.equal(cost.orders,2);assert.equal(cost.sales,30000);
+  assert.deepEqual(cost.plans.map(plan=>[plan.processor,plan.installments,plan.paidByBuyer]),[['Pago Nube',3,false],['Pago Nube',6,false],['Mercado Pago',6,true]]);
+  assert.deepEqual(cost.withoutBase,['Payu']);
+  // Con ese aumento, una venta en 6 cuotas deja lo mismo que en 1 pago.
+  const six=cost.plans[1];close((1+six.priceUp)*(1-0.24-0.03),1-0.07-0.03);
+  assert.equal(ps.installmentCost(pc.groupPaymentOrders([order()]),null),null);
+});
+
+test('processors: the same payment charged by two gateways, without Mercado Libre and with how long the money takes',()=>{
+  const mp=over=>order({paymentMethod:'mercadopago',releaseDays:0,...over}),meli=order({provider:'mercadolibre',paymentMethod:'mercadolibre',commission:2500,commissionSource:'Mercado Libre · tarifa de venta informada'});
+  const lines=pc.groupPaymentOrders([...Array(5).fill(order({commission:700})),...Array(5).fill(mp({commission:850})),mp({installments:3,commission:850}),order({installments:3,commission:1700}),meli]);
+  const result=ps.compareProcessors(lines,null);
+  assert.deepEqual(result.processors.map(item=>[item.processor,item.orders,item.releaseDays]),[['Pago Nube',6,null],['Mercado Pago',6,0]]);
+  const [one,three]=result.rows;
+  assert.equal(one.label,'Tarjeta de crédito en 1 pago');assert.equal(one.cheapest,'Pago Nube');close(one.saving,50000*0.015);assert.equal(one.few,false);
+  assert.equal(three.cheapest,'Mercado Pago');assert.equal(three.few,true);
+  assert.equal(result.best,'Pago Nube');close(result.saving,750);
+  assert.equal(ps.compareProcessors(pc.groupPaymentOrders([order(),meli]),null),null);
+});
+
+test('fee story: share of sales, change against the previous period and the method that explains it',()=>{
+  const six=order({installments:6,commission:2400}),one=order({commission:700});
+  const now=pc.groupPaymentOrders([...Array(5).fill(one),...Array(5).fill(six)]),before=pc.groupPaymentOrders([...Array(9).fill(one),six]);
+  const story=ps.feeStory(now,before,'tiendanube');
+  close(story.rate,0.155);close(story.before,0.087);assert.equal(story.few,false);
+  assert.equal(story.cause.name,'Tarjeta de crédito en 6 cuotas por Pago Nube');assert.equal(story.cause.by,'share');close(story.cause.shareNow,0.5);close(story.cause.shareBefore,0.1);
+  const dearer=ps.feeStory(pc.groupPaymentOrders(Array(5).fill(order({commission:900,commissionSource:'Pago Nube · calculada con lo que ya te cobró'}))),pc.groupPaymentOrders(Array(5).fill(one)),null);
+  assert.equal(dearer.cause.by,'rate');assert.equal(dearer.estimatedOrders,5);close(dearer.estimatedFee,4500);
+  assert.equal(ps.feeStory(pc.groupPaymentOrders([one]),before,null).few,true);
+  assert.equal(ps.feeStory(now,null,null).before,null);assert.equal(ps.feeStory([],before,null),null);
+});
+
+test('Mercado Pago completes how each sale was paid, without touching what the store already detailed',()=>{
+  const sale=order({paymentMethod:'mercadopago',paymentType:null,installments:1}),detail=over=>({method:'visa',type:null,installments:null,releaseDays:10,...over});
+  const line=(over,from=sale)=>pc.groupPaymentOrders([pc.withMercadoPago(from,detail(over))])[0];
+  assert.deepEqual([line({}).kind,line({}).installments],['credit',null],'sin las cuotas no se inventan');
+  assert.deepEqual([line({installments:6}).installments,line({installments:6}).releaseDays],[6,10]);
+  assert.equal(line({method:'debvisa'}).kind,'debit');assert.equal(line({method:'account_money'}).kind,'account');assert.equal(line({method:'pagofacil'}).kind,'voucher');
+  assert.equal(line({method:'consumer_credits',type:'digital_currency'}).kind,'credits');assert.equal(line({method:'otra'}).kind,'unknown');
+  assert.equal(line({method:'debvisa'},order({paymentMethod:'mercadopago'})).kind,'credit');
+  assert.equal(pc.withMercadoPago(sale,undefined),sale);
+});
+
+test('all channels together: one row per channel and the new sales a discount would need',()=>{
+  const lines=pc.groupPaymentOrders([order(),order({provider:'mercadolibre',paymentMethod:'mercadolibre',commission:2500,commissionSource:'Mercado Libre · tarifa de venta informada'})]);
+  const table=pc.paymentTable(lines,{channel:null,by:'canal'});
+  assert.deepEqual(table.rows.map(row=>row.label).sort(),['Mercado Libre','Tiendanube']);assert.equal(table.total.fee,3200);
+  assert.equal(pc.transferBase(lines,null,0.01).feeSales,10000,'Mercado Libre no cuenta para el descuento');
+  const input={feeSales:100_000,feeRate:0.08,transferSales:0,transferFeeRate:0.01,taxRate:0,costRate:0.5,ticket:10_000};
+  const result=pc.transferDiscountResult(input,{discount:0.2,share:0.5});
+  // Pierde 50.000 × (0,92 − 0,8 × 0,99) = 6.400; cada venta nueva deja 10.000 × (0,792 − 0,5) = 2.920.
+  close(result.net,-6400);assert.equal(result.newSales,3);
+  assert.equal(pc.transferDiscountResult(input,{discount:0.05,share:0.5}).newSales,0);
+  assert.equal(pc.transferDiscountResult({...input,costRate:0.9},{discount:0.2,share:0.5}).newSales,null);
+});
+
+test('a waiting Pago Nube sale is estimated with what the store was already charged for that plan',()=>{
+  const settings={shipping_cost_ars:0,shipping_mode:'average',commission_percent:10,tax_percent:0,tiendanube_plan_name:'Plan Esencial',pago_nube_payout_days:14,pago_nube_learned:[{type:'credit',installments:3,rate:0.19,orders:4},{type:'transfer',installments:1,rate:0.012,orders:2}]};
+  const cost=over=>calculateOrderCosts({provider:'tiendanube',total:10000,payment_method:'pago-nube',payment_type:'credit_card',payment_installments:3,source_created_at:'2026-12-10T15:00:00.000Z',...over},settings,[]);
+  assert.deepEqual([cost({}).commissions,cost({}).commissionSource],[1900,'Pago Nube · calculada con lo que ya te cobró']);
+  assert.equal(cost({payment_type:'transfer',payment_installments:null}).commissions,120);
+  assert.equal(cost({source_commission_cost:1650}).commissions,1650);assert.equal(cost({manual_commission_cost:5}).commissions,5);
+  assert.equal(cost({payment_installments:1}).commissionSource,'Pago Nube · calculada con tarifa pública');
+  assert.equal(cost({payment_installments:12}).commissions,1000,'sin antecedentes, el promedio general');
+  assert.equal(cost({payment_method:'mercadopago'}).commissionSource,'Promedio general');
 });
 
 test('with the real cost engine: Pago Nube real charge, public rate estimate and direct transfer',()=>{
@@ -222,6 +288,4 @@ test('in Mercado Libre there is no cheapest-method advice (the store does not ch
   const lines=pc.groupPaymentOrders([meli({commission:1600}),meli({paymentType:'account_money',commission:1500}),meli({installments:6,commission:2600})]);
   const insights=pc.paymentInsights(lines,'mercadolibre');
   assert.equal(insights.some(item=>item.kind==='cheapest'),false);
-  const plan=insights.find(item=>item.kind==='installments');
-  assert.equal(plan.label,'6 cuotas en Mercado Libre');close(plan.extraRate,0.1);
 });

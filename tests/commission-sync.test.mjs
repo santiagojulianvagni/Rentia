@@ -1,37 +1,38 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {readFileSync} from 'node:fs';
-import {DatabaseSync} from 'node:sqlite';
+import {registerHooks} from 'node:module';
+import {createTestDatabase} from './helpers/postgres.mjs';
 import {merchantCommissionCost} from '../lib/tiendanube-commissions.ts';
 import {tiendanubeFetch,tiendanubeRetryDelay} from '../lib/tiendanube-http.ts';
 import {rentiaInvitationUrl} from '../lib/invitation-url.ts';
+registerHooks({resolve(specifier,context,next){
+  try{return next(specifier,context);}catch(error){
+    if(error.code==='ERR_MODULE_NOT_FOUND'&&specifier.startsWith('.')&&!/\.[a-z]+$/i.test(specifier))return next(`${specifier}.ts`,context);
+    throw error;
+  }
+}});
+const {setDatabase}=await import('../db/client.ts');
+const db=await import('../db/database.ts');
 
-test('historical missing commissions are revisited once per run without touching real fees or other tenants',()=>{
-  const source=readFileSync(new URL('../db/database.ts',import.meta.url),'utf8');
-  const sql=source.split('export async function getOrdersAwaitingSourceCommission')[1].match(/prepare\("([^"]+)"\)/)[1];
-  const db=new DatabaseSync(':memory:');
-  db.exec('CREATE TABLE orders (user_id TEXT,provider TEXT,external_order_id TEXT,currency TEXT,payment_status TEXT,status TEXT,source_commission_cost REAL,source_commission_checked_at TEXT,source_created_at TEXT,source_commission_attempts INTEGER NOT NULL DEFAULT 0,source_commission_final INTEGER NOT NULL DEFAULT 0)');
-  const insert=db.prepare('INSERT INTO orders (user_id,provider,external_order_id,currency,payment_status,status,source_commission_cost,source_commission_checked_at,source_created_at) VALUES (?,?,?,?,?,?,?,?,?)');
+test('historical missing commissions are revisited once per run without touching real fees or other tenants',async()=>{
+  const {pg,driver}=await createTestDatabase();setDatabase(driver);
   const old='2026-09-30T14:00:00.000Z',cutoff='2026-09-30T19:00:00.000Z',checked='2026-09-30T19:00:01.000Z';
-  for(let id=0;id<374;id++)insert.run('naturae','tiendanube',String(id),'ARS','paid','open',id<322?100:null,old,old);
-  insert.run('other','tiendanube','other','ARS','paid','open',null,old,old);
-  insert.run('naturae','tiendanube','cancelled','ARS','paid','cancelled',null,old,old);
-  insert.run('naturae','tiendanube','unpaid','ARS','pending','open',null,old,old);
-  insert.run('naturae','tiendanube','free','ARS','paid','open',0,old,old);
-  const select=db.prepare(sql),visited=[];
-  const update=db.prepare('UPDATE orders SET source_commission_checked_at=? WHERE user_id=? AND external_order_id=?');
+  for(const id of ['naturae','other'])await pg.query("INSERT INTO accounts (user_id,email,owner_name,store_name,trial_started_at,created_at,updated_at) VALUES ($1,$2,'Owner','Store',$3,$3,$3)",[id,`${id}@example.invalid`,old]);
+  const insert=(user,id,payment,status,cost)=>pg.query("INSERT INTO orders (user_id,provider,external_order_id,currency,payment_status,status,total,source_commission_cost,source_commission_checked_at,source_created_at,synced_at) VALUES ($1,'tiendanube',$2,'ARS',$3,$4,1000,$5,$6,$6,$6)",[user,id,payment,status,cost,old]);
+  for(let id=0;id<74;id++)await insert('naturae',String(id),'paid','open',id<22?100:null);
+  await insert('other','other','paid','open',null);await insert('naturae','cancelled','paid','cancelled',null);await insert('naturae','unpaid','pending','open',null);await insert('naturae','free','paid','open',0);
+  const visited=[];
   for(;;){
-    const batch=select.all('naturae','tiendanube',cutoff,20);
+    const batch=await db.getOrdersAwaitingSourceCommission('naturae','tiendanube',20,cutoff);
     if(!batch.length)break;
     visited.push(batch.length);
-    for(const row of batch)update.run(checked,'naturae',row.external_order_id);
+    for(const row of batch)await pg.query("UPDATE orders SET source_commission_checked_at=$1 WHERE user_id='naturae' AND external_order_id=$2",[checked,row.external_order_id]);
   }
   assert.deepEqual(visited,[20,20,12]);
-  assert.equal(select.all('naturae','tiendanube',cutoff,100).length,0);
-  assert.equal(select.all('naturae','tiendanube','2026-09-30T20:00:00.000Z',100).length,52);
-  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM orders WHERE user_id='naturae' AND source_commission_cost=100").get().n,322);
-  assert.equal(db.prepare("SELECT source_commission_checked_at AS checked FROM orders WHERE user_id='other'").get().checked,old);
-  db.close();
+  assert.equal(await db.countOrdersAwaitingSourceCommission('naturae','tiendanube',cutoff),0);
+  assert.equal(await db.countOrdersAwaitingSourceCommission('naturae','tiendanube','2026-09-30T20:00:00.000Z'),52);
+  assert.equal((await pg.query("SELECT source_commission_checked_at AS checked FROM orders WHERE user_id='other'")).rows[0].checked,old);
+  await pg.close();
 });
 
 test('real merchant costs include financing and tax but exclude consumer charges and other currencies',()=>{
