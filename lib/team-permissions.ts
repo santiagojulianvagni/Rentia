@@ -66,7 +66,7 @@ export const areaForSection = (section: string): AreaId => SECTION_AREAS[section
 const API_AREAS: Array<[string, AreaId]> = [
   ['/api/dashboard', 'ventas'], ['/api/orders', 'ventas'], ['/api/insights', 'ventas'], ['/api/events', 'ventas'], ['/api/alerts', 'ventas'], ['/api/account/goal', 'ventas'],
   ['/api/sync/tiendanube', 'ventas'], ['/api/sync/shopify', 'ventas'], ['/api/sync/mercadolibre', 'ventas'],
-  ['/api/ads', 'publicidad'], ['/api/sync/meta', 'publicidad'], ['/api/sync/google', 'publicidad'], ['/api/sync/tiktok', 'publicidad'],
+  ['/api/ads', 'publicidad'], ['/api/simulations', 'publicidad'], ['/api/sync/meta', 'publicidad'], ['/api/sync/google', 'publicidad'], ['/api/sync/tiktok', 'publicidad'],
   ['/api/products', 'productos'], ['/api/imports', 'productos'], ['/api/mercadolibre/price', 'productos'], ['/api/mercadolibre/shipments', 'productos'],
   ['/api/cashflow', 'finanzas'], ['/api/mercadopago', 'finanzas'], ['/api/finance', 'finanzas'], ['/api/costs', 'finanzas'], ['/api/mercadolibre/billing', 'finanzas'], ['/api/sales', 'finanzas'],
   ['/api/invoicing', 'facturacion'],

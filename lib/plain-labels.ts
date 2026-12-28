@@ -101,3 +101,11 @@ export function priceInputText(value:number) {
   const cents=Math.round(value*100)/100;
   return cents.toLocaleString('es-AR',{minimumFractionDigits:0,maximumFractionDigits:2});
 }
+
+// Lo que alguien escribe en un campo de plata o de porcentaje: «51.802,4», «51802,4» y «51802.4» valen lo mismo.
+// Un solo punto con una o dos cifras atrás es decimal; con tres, es de miles.
+export function amountFromText(text:string) {
+  const clean=text.replace(/[^\d.,]/g,'');
+  if(!clean.includes(',')&&/^\d*\.\d{1,2}$/.test(clean))return Number(clean)||0;
+  return Number(clean.replace(/\./g,'').replace(',','.'))||0;
+}

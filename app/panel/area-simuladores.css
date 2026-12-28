@@ -1,0 +1,48 @@
+/* Simuladores: pestañas, combo, resultado con publicidad, inversión y ventas para ganar lo mismo */
+.p-root .p-simu-tabs{width:max-content;max-width:100%;margin-bottom:18px}
+.p-root .p-simGrid .p-simTwo .p-field,.p-root .p-simu-plan .p-field{align-content:start}
+.p-root .p-simu-verdict .p-simu-together{color:var(--text)}
+.p-root .p-simu-channels{margin-bottom:16px}
+.p-root .p-simu-items{display:grid;gap:8px;margin:10px 0 0;padding:0;list-style:none}
+.p-root .p-simu-items li{display:grid;grid-template-columns:minmax(0,1fr) auto 118px auto;gap:10px;align-items:center;padding:8px 8px 8px 12px;border:1px solid var(--line);border-radius:12px;background:var(--surface2);font-size:13.5px}
+.p-root .p-simu-itemName{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.p-root .p-simu-qty{display:inline-flex;align-items:center;gap:8px}
+.p-root .p-simu-qty button{width:28px;height:28px;border:1px solid var(--line2);border-radius:8px;background:none;color:var(--text);font:inherit;cursor:pointer}
+.p-root .p-simu-qty button:disabled{opacity:.4;cursor:default}
+.p-root .p-simu-itemCost{height:34px}
+.p-root .p-simu-itemCost input{width:100%;min-width:0}
+.p-root .p-simu-sum{display:flex;align-items:center;min-height:42px;font-size:16px;font-weight:600;color:var(--text)}
+.p-root .p-simu-warn{margin:8px 0 0;color:var(--amber);font-size:13px;line-height:1.45}
+.p-root .p-simu-ads{margin-top:14px;padding-top:12px;border-top:1px solid var(--line)}
+.p-root .p-simu-ads .p-field{max-width:320px}
+.p-root .p-simu-foot{margin:12px 0 0;font-size:12.5px}
+.p-root .p-simu-small{margin:6px 0 0;font-size:12px}
+.p-root .p-simu-verdict{margin:10px 0 14px;padding:14px 16px;border:1px solid var(--line2);border-radius:14px}
+.p-root .p-simu-verdict h3{margin:0;font-size:22px;line-height:1.25}
+.p-root .p-simu-verdict p{margin:5px 0 0;color:var(--muted);font-size:13.5px;line-height:1.45}
+.p-root .p-simu-good{border-color:rgba(50,213,131,.4);background:rgba(50,213,131,.07)}
+.p-root .p-simu-bad{border-color:rgba(255,102,120,.45);background:rgba(255,102,120,.08)}
+.p-root .p-simu-plan{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:24px;align-items:center;margin-top:16px}
+.p-root .p-simu-plan h3{margin:4px 0 0;font-size:17px}
+.p-root .p-simu-plan .p-simResults{grid-template-columns:repeat(3,minmax(0,1fr))}
+.p-root .p-simu-plan .p-simResults b{font-size:19px}
+.p-root .p-simu-planNote{grid-column:1/-1;margin:0;font-size:12.5px}
+.p-root .p-mpsLines b.p-mono,.p-root .p-simLines .p-mono,.p-root .p-simCompare .p-mono{white-space:nowrap}
+.p-root .p-simu-match{margin-top:10px}
+.p-root .p-simu-match p{margin:3px 0 0;font-size:14px}
+.p-root .p-simu-match .p-sub{font-size:13px}
+.p-root .p-simu-start p{margin:14px 0 8px}
+.p-root .p-simu-start .p-simChips button{max-width:100%;overflow:hidden}
+.p-root .p-simu-start .p-simChips span{overflow:hidden;text-overflow:ellipsis}
+.p-root .p-simu-inputs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;align-items:start}
+.p-root .p-simGrid .p-simToggle,.p-root .p-simu-inputs .p-simToggle{width:max-content}
+@media (max-width:900px){
+  .p-root .p-simu-plan{grid-template-columns:minmax(0,1fr);gap:12px}
+  .p-root .p-simu-inputs{grid-template-columns:minmax(0,1fr);gap:0}
+}
+@media (max-width:560px){
+  .p-root .p-simu-tabs{display:flex;width:auto}.p-root .p-simu-tabs button{flex:1}
+  .p-root .p-simu-items li{grid-template-columns:minmax(0,1fr) auto}
+  .p-root .p-simu-itemCost{grid-row:2;grid-column:1}.p-root .p-simu-items .p-iconBtn{grid-row:2;justify-self:end}
+  .p-root .p-simu-plan .p-simResults,.p-root .p-simGrid .p-simResults{grid-template-columns:minmax(0,1fr)}
+}
