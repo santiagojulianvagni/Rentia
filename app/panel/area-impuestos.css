@@ -62,12 +62,7 @@
   .p-root .p-tax-nActions .p-tax-tipWrap>.p-btn{width:100%}
 }
 
-/* Calidad de datos */
-.p-root .p-tax-minus{display:inline-flex;align-items:center;gap:6px;margin-top:8px;padding:4px 10px;border-radius:10px;background:rgba(245,196,81,.12);color:var(--amber);font-size:12px;font-weight:700}
-.p-root .p-tax-cov{display:flex;flex-direction:column;gap:6px}
-/* El anillo de la calidad no se achica cuando el texto de al lado es largo ("Solo falta confirmar tus impuestos" + la pastilla). */
-.p-root .p-scoreBig>.p-ring{flex:none}
-.p-root .p-tax-cov .p-tax-actions{margin-top:8px}
+/* Botones de los avisos */
 /* En tarjetas angostas (celular) los botones se parten en dos renglones en vez de salirse de la tarjeta. */
 .p-root .p-tax-actions>.p-btn,.p-root .p-tax-actions>.p-tax-tipWrap,.p-root .p-tax-actions .p-tax-tipWrap>.p-btn{max-width:100%;min-width:0}
 .p-root .p-tax-actions .p-btn.p-btn{white-space:normal;text-align:center;height:auto;min-height:32px;padding-top:6px;padding-bottom:6px;line-height:1.25}

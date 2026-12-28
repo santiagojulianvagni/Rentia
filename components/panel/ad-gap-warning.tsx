@@ -7,7 +7,7 @@ import '../../app/panel/area-publicidad.css';
 
 // Aviso del Estado de resultados: un mes con ventas y publicidad en $ 0, cuando en otros meses la
 // publicidad pasó el 10 % de lo vendido. Casi siempre es una cuenta de Meta que Rentia no está sumando.
-export type AdGaps={flagged:string[];reviewed:string[];reference:Array<{month:string;share:number}>;metaAccounts:number};
+export type AdGaps={flagged:string[];reviewed:string[];reference:Array<{month:string;share:number}>;metaAccounts:number;months?:Array<{month:string;revenue:number}>};
 
 export function useAdGaps(enabled:boolean) {
   const [gaps,setGaps]=useState<AdGaps|null>(null);
@@ -16,7 +16,7 @@ export function useAdGaps(enabled:boolean) {
     if(!enabled)return;
     const controller=new AbortController();
     fetch('/api/ads/spend',{cache:'no-store',signal:controller.signal}).then(response=>response.ok?response.json():null).then((data:{accounts?:unknown[];gaps?:Omit<AdGaps,'metaAccounts'>}|null)=>{
-      if(data?.gaps)setGaps({flagged:data.gaps.flagged,reviewed:data.gaps.reviewed,reference:data.gaps.reference,metaAccounts:data.accounts?.length||0});
+      if(data?.gaps)setGaps({flagged:data.gaps.flagged,reviewed:data.gaps.reviewed,reference:data.gaps.reference,months:data.gaps.months,metaAccounts:data.accounts?.length||0});
     }).catch(()=>undefined);
     return ()=>controller.abort();
   },[enabled,version]);

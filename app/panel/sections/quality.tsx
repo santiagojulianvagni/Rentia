@@ -1,60 +1,150 @@
 'use client';
 
-import { orderDetailsHref } from '../../../lib/order-review-links';
-import { ArrowRight, ShieldCheck, TriangleAlert } from 'lucide-react';
-import { DataQuality, Dashboard, useMoney, date, RpRing } from '../shared';
-import { TaxPenaltyPill, TaxQualityCard } from '../../../components/panel/tax-notice';
+import { useEffect, useMemo, useState } from 'react';
+import { ArrowRight, Check, ChevronDown } from 'lucide-react';
+import { DataQuality, Dashboard, useMoney, ProductAnalyticsRow, RpRing } from '../shared';
+import type { ProductCostRow } from '../../../components/product-costs';
+import { AdGapAlert, useAdGaps } from '../../../components/panel/ad-gap-warning';
 import CardTable from '../../../components/panel/card-table';
+import { confirmDialog } from '../../../components/panel/rp-confirm';
+import { openTaxGuide, announceTaxChange, pctShort, postTaxAction, TaxActions, useTaxExample } from '../../../components/panel/tax-notice';
+import { olderGroups, qualityIssues, splitByPeriod, staleCosts, type PendingKind, type PendingOrder, type QualityIssue, type SourceCheck } from '../../../lib/data-quality';
+import { argentinaDay } from '../../../lib/local-date';
+import { orderDetailsHref } from '../../../lib/order-review-links';
+import { salesChannelLabel } from '../../../lib/sales-channels';
+import '../area-acciones.css';
+import '../area-calidad.css';
 
-type QualityKey=keyof DataQuality['dimensions'];
-const qualityDimensionMeta:Array<{id:QualityKey;label:string;detail:string;section:string;action:string;mark:string}>=[
-  {id:'products',label:'Costo de productos',detail:'Cada artículo vendido necesita un costo de Tiendanube o uno manual.',section:'costos',action:'Completar costos',mark:'SKU'},
-  {id:'shipping',label:'Costos de envío',detail:'Usamos el costo real informado y el promedio guardado como respaldo.',section:'configuracion',action:'Configurar envíos',mark:'ENV'},
-  {id:'commissions',label:'Comisiones',detail:'Validamos la regla del medio de pago o la comisión general.',section:'configuracion',action:'Revisar comisiones',mark:'COM'},
-  {id:'taxes',label:'Impuestos',detail:'Confirmamos que la regla fiscal de la tienda ya fue revisada.',section:'configuracion',action:'Configurar impuestos',mark:'IMP'},
-];
-const missingCostLabel:Record<string,string>={claim:'Reclamo abierto',products:'Costo de producto',shipping:'Envío',commissions:'Comisión',taxes:'Impuesto'};
+type Extras={orders:PendingOrder[];sources:SourceCheck[]};
+const number=(value:number)=>value.toLocaleString('es-AR');
+const shortDay=(iso:string)=>new Intl.DateTimeFormat('es-AR',{day:'numeric',month:'short',year:'numeric',timeZone:'America/Argentina/Buenos_Aires'}).format(new Date(iso)).replace(/ de /g,' ');
+const time=(iso:string)=>new Intl.DateTimeFormat('es-AR',{hour:'2-digit',minute:'2-digit',hourCycle:'h23',timeZone:'America/Argentina/Buenos_Aires'}).format(new Date(iso));
+const lastUpdate=(iso:string)=>argentinaDay(iso)===argentinaDay(new Date().toISOString())?`Actualizada hoy a las ${time(iso)}`:`Actualizada el ${shortDay(iso)}`;
 
-export function DataQualitySection({dashboard,onNavigate}:{dashboard:Dashboard|null;onNavigate:(section:string)=>void}) {
-  const money=useMoney();
-  if (!dashboard?.quality) return <div className="p-empty">Analizando la calidad de tus datos…</div>;
-  const quality=dashboard.quality;
-  const statusLabel={empty:'Sin actividad',excellent:'Excelente',good:'Buena',warning:'Requiere atención',critical:'Incompleta'}[quality.status];
-  const revenueCoverage=dashboard.metrics.revenue?Math.round(quality.coveredRevenue/dashboard.metrics.revenue*100):0;
-  const issues=qualityDimensionMeta.filter(item=>quality.dimensions[item.id].missing>0);
-  const firstIssue=issues[0];
-  // Además de los costos: reembolsos por conciliar e impuestos en cero (puede ser correcto, pero conviene confirmarlo).
-  const refundsPending=quality.postSale?.refundPending??0;
-  // Impuestos en $ 0 sin confirmar: deja de contar cuando la tienda confirma «No pago impuestos por venta» o carga un %.
-  const taxesZero=quality.taxesUnconfirmed??(quality.totalOrders>0&&dashboard.metrics.taxes===0);
-  const onlyTaxes=taxesZero&&quality.completeOrders===quality.totalOrders;
-  const extraIssues=[
-    ...(refundsPending>0?[{key:'refunds',title:`${refundsPending} ${refundsPending===1?'reembolso por conciliar':'reembolsos por conciliar'}`,detail:'Hasta conciliarlos, la ganancia de esas ventas puede cambiar.',section:'ordenes',action:'Revisar'}]:[]),
-    ...(taxesZero?[{key:'taxes0',title:'Impuestos en $ 0 en todas las ventas',detail:'Si tu tienda paga impuestos sobre las ventas (por ejemplo, Ingresos Brutos), cargalos para que la ganancia sea real.',section:'configuracion',action:'Confirmar'}]:[]),
-  ];
-  return <>
-    <div className="p-head"><div><div className="p-eyebrow">CONFIABILIDAD DE RENTABILIDAD</div><h1>Calidad de <em>datos</em></h1><p>Rentia revisa cada orden del período y separa lo confirmado de lo que todavía necesita información. Así nunca tomás decisiones con una ganancia incompleta.</p></div>{firstIssue&&<div className="p-actions"><button type="button" className="p-btn p-primary" onClick={()=>onNavigate(firstIssue.section)}>Corregir pendientes <ArrowRight className="p-i" aria-hidden="true"/></button></div>}</div>
-    <div className="p-grid p-g3" style={{marginBottom:16}}>
-      <div className="p-card p-reveal"><div className="p-scoreBig"><RpRing value={quality.score} size={124} color={onlyTaxes?'#f5c451':quality.score>=90?'#32d583':quality.score>=70?'#21d4c2':'#f5c451'}/><div><span className={`p-chip ${onlyTaxes?'p-a':quality.status==='excellent'||quality.status==='good'?'p-g':quality.status==='empty'?'p-n':'p-a'}`}>{onlyTaxes?'Casi lista':statusLabel}</span><h3 style={{margin:'8px 0 4px'}}>{quality.status==='empty'?'Esperando las primeras ventas':onlyTaxes?'Solo falta confirmar tus impuestos':quality.completeOrders===quality.totalOrders?'Todos los costos están identificados':'Sabemos exactamente qué falta completar'}</h3><p className="p-sub" style={{margin:0}}>{quality.status==='empty'?'Cuando ingresen órdenes, este control se actualizará automáticamente.':onlyTaxes?quality.totalOrders===1?'Tu orden tiene producto, envío y comisión. Falta saber si pagás impuestos por cada venta.':`${quality.completeOrders.toLocaleString('es-AR')} de ${quality.totalOrders.toLocaleString('es-AR')} órdenes tienen producto, envío y comisión. Falta saber si pagás impuestos por cada venta.`:quality.totalOrders===1?quality.completeOrders===1?'Tu orden tiene todos sus costos identificados.':'A tu orden le falta identificar algún costo.':`${quality.completeOrders.toLocaleString('es-AR')} de ${quality.totalOrders.toLocaleString('es-AR')} órdenes tienen todos sus costos identificados.`}</p>{taxesZero&&<TaxPenaltyPill points={quality.taxPenalty??0}/>}</div></div></div>
-      <div className="p-grid p-g3 p-span2">{([['Órdenes completas',<>{quality.completeOrders.toLocaleString('es-AR')} <small className="p-sub">/ {quality.totalOrders.toLocaleString('es-AR')}</small></>,'Con producto, envío, comisión e impuestos.',''],['Facturación respaldada',money(quality.coveredRevenue),`${revenueCoverage}% de la facturación cobrada del período.`,''],['Ganancia confirmada',money(quality.coveredProfit),'Solo órdenes completas, antes de descontar publicidad.',quality.coveredProfit<0?'p-neg':'p-pos']] as const).map(([label,value,detail,tone],index)=><div className="p-card p-kpi p-reveal" style={{'--i':index+1} as React.CSSProperties} key={label}><small>{label}</small><b className={`p-mono ${tone}`} style={{fontSize:21}}>{value}</b><span className="p-sub" style={{fontSize:11.5}}>{detail}</span></div>)}</div>
-    </div>
-    <div className="p-cardHead" style={{marginTop:6}}><div><span className="p-eyebrowS">COBERTURA POR COSTO</span><h3>Qué tan completa está cada parte</h3></div><span className="p-sub">Se actualiza al cambiar el período</span></div>
-    <div className="p-grid p-g4" style={{marginBottom:16}}>{qualityDimensionMeta.map((item,index)=>{const dimension=quality.dimensions[item.id];if(item.id==='taxes'&&dashboard.taxSetup&&quality.totalOrders>0&&dimension.missing===0)return <TaxQualityCard key={item.id} index={index} setup={dashboard.taxSetup} profit={dashboard.metrics.profit} periodText="del período" complete={dimension.complete} total={dimension.total} money={money}/>;const complete=dimension.percent===100;return <div className="p-card p-reveal p-dimCard" style={{'--i':index} as React.CSSProperties} key={item.id}><div className="p-cardHead" style={{marginBottom:8}}><span className="p-mk">{item.mark}</span><b className="p-mono" style={{fontSize:20,color:complete?'var(--green)':'var(--amber)'}}>{dimension.percent}%</b></div><h4>{item.label}</h4><p className="p-sub">{item.detail}</p><div className="p-meter"><i style={{width:`${dimension.percent}%`,background:complete?'var(--green)':'var(--amber)'}}/></div><div className="p-cardHead" style={{margin:0}}><span className="p-sub">{dimension.complete.toLocaleString('es-AR')} de {(dimension.total||0).toLocaleString('es-AR')} {dimension.total===1?'orden':'órdenes'}</span>{dimension.missing>0?<button type="button" className="p-btn p-small p-ghost" onClick={()=>onNavigate(item.section)}>{item.action} →</button>:item.id==='taxes'&&taxesZero?<button type="button" className="p-btn p-small p-ghost" onClick={()=>onNavigate(item.section)}>Confirmar $ 0 →</button>:<span className="p-chip p-g">✓ Completo</span>}</div></div>;})}</div>
-    <div className="p-grid p-g2" style={{marginBottom:16}}>
-      <div className="p-card p-reveal"><div className="p-cardHead"><div><span className="p-eyebrowS">PRÓXIMAS ACCIONES</span><h3>{issues.length+extraIssues.length?'Qué conviene corregir':'Todo está cubierto'}</h3></div><span className={`p-chip ${issues.length+extraIssues.length?'p-a':'p-g'}`}>{issues.length+extraIssues.length||'✓'}</span></div>
-        {extraIssues.map(item=><button type="button" className="p-issue" key={item.key} onClick={()=>onNavigate(item.section)}><TriangleAlert className="p-i" aria-hidden="true"/><span><b>{item.title}</b><small>{item.detail}</small></span><em>{item.action} →</em></button>)}
-        {issues.length?issues.map(item=>{const dimension=quality.dimensions[item.id];return <button type="button" className="p-issue" key={item.id} onClick={()=>onNavigate(item.section)}><TriangleAlert className="p-i" aria-hidden="true"/><span><b>{dimension.missing.toLocaleString('es-AR')} {dimension.missing===1?'orden necesita':'órdenes necesitan'} {item.label.toLowerCase()}</b><small>{item.detail}</small></span><em>Corregir →</em></button>;}):extraIssues.length?null:<div className="p-empty"><ShieldCheck className="p-i" aria-hidden="true"/><br/><b>Rentabilidad lista para decidir</b><br/>Todas las órdenes cobradas del período tienen los datos necesarios.</div>}
-      </div>
-      <div className="p-card p-reveal" style={{'--i':1} as React.CSSProperties}><span className="p-eyebrowS">CÓMO LO CALCULAMOS</span><h3 style={{margin:'4px 0 12px'}}>Sin completar huecos con números inventados</h3>{([['Primero, datos reales','Producto y envío informados por el canal.'],['Después, tus reglas','Comisiones, impuestos y respaldos configurados.'],['Por último, advertimos','Si falta algo, la orden no cuenta como confirmada.']] as const).map(([title,detail],index)=><div className="p-stepRow" key={title}><span>{index+1}</span><div><b>{title}</b><small>{detail}</small></div></div>)}</div>
-    </div>
-    {!!quality.postSale?.orders.length&&<div className="p-card p-reveal" style={{marginBottom:16}}><div className="p-cardHead"><div><span className="p-eyebrowS">POSVENTA</span><h3>Reclamos y reembolsos, por separado</h3></div>{quality.postSale.openClaims>0&&<span className="p-chip p-r">{quality.postSale.openClaims} abierto{quality.postSale.openClaims===1?'':'s'}</span>}</div>
-      <p className="p-sub" style={{margin:'0 0 6px'}}>{quality.postSale.openClaims} reclamos abiertos informados · {quality.postSale.refundOrders} pedidos con reembolso o contracargo. {quality.postSale.refundPending??quality.postSale.refundOrders} por conciliar. Los ajustes confirmados se descuentan como pérdidas, no como ventas ni ganancia cero. {quality.postSale.claimsUnchecked?`${quality.postSale.claimsUnchecked} órdenes todavía sin consulta confirmada de reclamos.`:''}</p>
-      <p className="p-sub" style={{margin:'0 0 12px'}}>Abrí «Revisar reclamo y reembolso» en el pedido para consultar Mercado Libre o registrar un reembolso total (con el producto enviado o sin enviar). El reclamo se gestiona en Mercado Libre; Rentia consulta su estado y los pagos, no realiza devoluciones de dinero.</p>
-      <CardTable><table><tbody>{quality.postSale.orders.map(order=><tr key={`${order.provider}:${order.externalOrderId}`}><td><a href={orderDetailsHref(order)}><b>#{order.externalOrderId}</b></a></td><td><span className={`p-chip p-pg-postChip ${order.tone||'p-a'}`}>{order.state}{order.loss?<> · pérdida {money(order.loss,order.currency)}</>:null}</span></td><td className="p-sub">{order.refundAmount===null?'Importe de reembolso no informado':`Reembolsado: ${money(order.refundAmount,order.currency)}`}</td><td className="p-r"><a className="p-btn p-small" href={orderDetailsHref(order,true)}>Revisar reclamo y reembolso</a></td></tr>)}</tbody></table></CardTable>
-    </div>}
-    {quality.incompleteOrders.length>0&&<div className="p-card p-reveal"><div className="p-cardHead"><div><span className="p-eyebrowS">ÓRDENES A REVISAR</span><h3>Ventas con información pendiente</h3></div><button type="button" className="p-btn p-small" onClick={()=>onNavigate('ordenes')}>Ver todas las órdenes <ArrowRight className="p-i" aria-hidden="true"/></button></div>
-      <CardTable><table><thead><tr><th>Orden</th><th>Fecha</th><th className="p-r">Venta</th><th>Datos pendientes</th></tr></thead><tbody>{quality.incompleteOrders.map(order=><tr key={`${order.provider}:${order.externalOrderId}`}><td><a href={orderDetailsHref(order)}><b>#{order.orderNumber||order.externalOrderId}</b></a></td><td>{date(order.date)}</td><td className="p-r p-mono">{money(order.total,order.currency)}</td><td>{order.missing.map(item=><span className="p-chip p-a" key={item} style={{marginRight:4}}>{missingCostLabel[item]||item}</span>)}</td></tr>)}</tbody></table></CardTable>
-    </div>}
-  </>;
+// Lo pendiente que ya trae el tablero: se usa si no se pudieron revisar los 12 meses (o el período es más viejo).
+function fromDashboard(quality:DataQuality):PendingOrder[] {
+  const order=(row:{provider?:string;externalOrderId:string;date:string;total:number;currency:string},kinds:PendingKind[],orderNumber:string|null=null):PendingOrder=>({provider:row.provider||'',externalOrderId:row.externalOrderId,orderNumber,date:row.date,total:row.total,currency:row.currency,kinds,calculated:false,atRisk:0});
+  return [...quality.incompleteOrders.map(row=>order(row,row.missing.filter(key=>key!=='taxes') as PendingKind[],row.orderNumber)).filter(row=>row.kinds.length),
+    ...(quality.postSale?.orders||[]).filter(row=>row.loss===null&&row.state!=='Reclamo abierto').map(row=>order(row,[row.provider==='mercadolibre'?'refund':'store_refund']))];
+}
+const keyOf=(order:PendingOrder)=>`${order.provider}:${order.externalOrderId}`;
+const hrefOf=(order:PendingOrder)=>orderDetailsHref(order,order.provider==='mercadolibre'&&order.kinds.some(kind=>kind==='refund'||kind==='claim'));
+
+const SHOWN=8;
+function OrderLinks({orders}:{orders:PendingOrder[]}) {
+  const money=useMoney(),[all,setAll]=useState(false),shown=all?orders:orders.slice(0,SHOWN);
+  return <ul className="p-dq-orders">{shown.map(order=><li key={keyOf(order)}><a href={hrefOf(order)}><b translate="no">#{order.orderNumber||order.externalOrderId}</b><span className="p-sub">{shortDay(order.date)} · {salesChannelLabel(order.provider)}</span><span className="p-mono">{money(order.total,order.currency)}</span><ArrowRight className="p-i" aria-hidden="true"/></a></li>)}
+    {orders.length>shown.length&&<li><button type="button" className="p-btn p-small" onClick={()=>setAll(true)}>Ver las {number(orders.length)}</button></li>}</ul>;
 }
 
+function IssueRow({issue,sees,canReviewCosts,onNavigate,onSameCosts}:{issue:QualityIssue;sees:(section:string)=>boolean;canReviewCosts:boolean;onNavigate:(section:string)=>void;onSameCosts:()=>Promise<void>}) {
+  const money=useMoney(),[busy,setBusy]=useState(false);
+  const orders=issue.orders||[],action=issue.action&&sees(issue.action.section)?issue.action:null;
+  return <li className={`p-act-row p-dq-row p-act-${issue.tone}`}>
+    <div className="p-act-body"><b className="p-act-title">{issue.title}</b><p>{issue.detail}</p></div>
+    {issue.amount&&<div className="p-act-money"><b className="p-mono">{money(issue.amount.value)}</b><small>{issue.amount.label}</small></div>}
+    <div className="p-dq-foot">
+      {issue.special==='taxes'&&(sees('configuracion')?<TaxActions money={money}/>:<span className="p-sub">Pedile a quien administra la tienda que los confirme.</span>)}
+      {issue.special==='stale'&&sees('costos')&&<><button type="button" className="p-btn p-small" onClick={()=>onNavigate('costos:viejos')}>Revisar esos costos <ArrowRight className="p-i" aria-hidden="true"/></button>
+        {canReviewCosts&&<button type="button" className="p-btn p-small" disabled={busy} onClick={()=>{setBusy(true);void onSameCosts().finally(()=>setBusy(false));}}>{busy?'Guardando…':'Siguen igual'}</button>}</>}
+      {action&&<button type="button" className={`p-btn p-small${issue.tone==='r'||issue.id==='products'?' p-primary':''}`} onClick={()=>onNavigate(action.section)}>{action.label} <ArrowRight className="p-i" aria-hidden="true"/></button>}
+      {orders.length===1&&<a className="p-btn p-small" href={hrefOf(orders[0])}>Abrir la venta <ArrowRight className="p-i" aria-hidden="true"/></a>}
+      {orders.length>1&&<details className="p-dq-more"><summary>Ver las {number(orders.length)} ventas <ChevronDown className="p-i" aria-hidden="true"/></summary><OrderLinks orders={orders}/></details>}
+    </div>
+  </li>;
+}
+
+// Una línea por costo: cuántas ventas tienen el dato real, cuántas uno estimado y a cuántas les falta.
+function CoverageRow({label,real,estimated=0,missing,note,realText}:{label:string;real:number;estimated?:number;missing:number;note?:React.ReactNode;realText:string}) {
+  const total=real+estimated+missing,part=(value:number)=>`${total?value/total*100:0}%`;
+  return <li><b>{label}</b><div>{real<total&&<span className="p-dq-bar" aria-hidden="true">{([['real',real],['est',estimated],['miss',missing]] as const).map(([kind,value])=>value>0&&<i key={kind} className={`p-dq-${kind}`} style={{width:part(value)}}/>)}</span>}
+    <span className="p-dq-legend">{(real>0||total===0)&&<span><i className="p-dq-real"/>{number(real)} {realText}</span>}{estimated>0&&<span><i className="p-dq-est"/>{number(estimated)} {estimated===1?'estimada':'estimadas'}</span>}{missing>0&&<span><i className="p-dq-miss"/>{number(missing)} sin el dato</span>}</span>
+    {note&&<small className="p-sub">{note}</small>}</div></li>;
+}
+
+export function DataQualitySection({dashboard,period,products,costRows,sees,canReviewCosts,onCostsChanged,onNavigate}:{dashboard:Dashboard|null;period:string;products:ProductAnalyticsRow[];costRows:ProductCostRow[];sees:(section:string)=>boolean;canReviewCosts:boolean;onCostsChanged:()=>Promise<unknown>;onNavigate:(section:string)=>void}) {
+  const money=useMoney(),[taxRate]=useTaxExample(),quality=dashboard?.quality;
+  const [extras,setExtras]=useState<Extras|'failed'|null>(null),[message,setMessage]=useState('');
+  const seesAds=sees('publicidad'),{gaps,reload:reloadGaps}=useAdGaps(seesAds);
+  // Se vuelve a preguntar cuando cambia lo que está completo (se cargó un costo, entró una venta).
+  const version=quality?`${quality.totalOrders}-${quality.completeOrders}-${quality.postSale?.refundPending||0}-${quality.postSale?.openClaims||0}`:'';
+  useEffect(()=>{
+    if(!version)return;
+    const controller=new AbortController();
+    fetch('/api/data-quality',{cache:'no-store',signal:controller.signal}).then(response=>response.ok?response.json():null).catch(()=>null).then((data:Extras|null)=>{if(!controller.signal.aborted)setExtras(current=>data?.orders&&data.sources?data:current&&current!=='failed'?current:'failed');});
+    return ()=>controller.abort();
+  },[version]);
+  const stale=useMemo(()=>staleCosts(costRows,products),[costRows,products]);
+  if (!dashboard||!quality) return <div className="p-empty">Analizando la calidad de tus datos…</div>;
+
+  const checked=extras&&extras!=='failed'?extras:null,known=fromDashboard(quality),listed=new Set((checked?.orders||[]).map(keyOf));
+  const {inside,older}=splitByPeriod([...(checked?.orders||[]),...known.filter(order=>!listed.has(keyOf(order)))],dashboard.period,argentinaDay);
+  const sources=(checked?.sources||[]).filter(source=>source.kind==='store'||seesAds);
+  const chosen:Record<string,boolean>={meta:dashboard.ads.connected,tiktok:Boolean(dashboard.tiktokAds?.selected),google_ads:Boolean(dashboard.googleAds?.selected)};
+  const missingAccounts=sources.filter(source=>source.kind==='ads'&&source.state!=='reconnect'&&chosen[source.provider]===false).map(source=>source.name);
+  const issues=quality.status==='empty'&&!sources.length?[]:qualityIssues({quality,taxSetup:dashboard.taxSetup,taxRate,orders:inside,sources:sources.filter(source=>!missingAccounts.includes(source.name)),missingAccounts,missingRateDays:seesAds?dashboard.adConversion?.missingDays||0:0,stale:sees('costos')?stale:{...stale,sold:0},money});
+  const flagged=gaps?.flagged||[],count=issues.length+(flagged.length?1:0),urgent=issues.some(issue=>issue.tone==='r');
+  const ready=extras!==null,empty=quality.status==='empty',groups=olderGroups(older.filter(order=>order.kinds.some(kind=>kind!=='store_refund')));
+  const {profit}=dashboard.metrics,drop=issues.reduce((sum,issue)=>sum+issue.impact,0);
+  const {products:cost,shipping,commissions}=quality.dimensions,estimated=(shipping.estimated||0)+(commissions.estimated||0);
+  const tax=dashboard.taxSetup;
+  const post=quality.postSale?.orders||[];
+
+  async function sameCosts() {
+    const rows=stale.rows,ok=await confirmDialog({title:rows.length===1?'¿Ese costo sigue igual?':`¿Esos ${rows.length} costos siguen igual?`,message:'Anotamos que los revisaste hoy y te volvemos a avisar en 3 meses. Tus números no cambian.',confirmLabel:'Sí, siguen igual'});
+    if(!ok)return;
+    setMessage('');
+    const response=await fetch('/api/costs/products',{method:'PUT',headers:{'content-type':'application/json'},body:JSON.stringify({updates:rows.map(row=>({variantId:row.variant_id,manualCost:row.manual_cost}))})}).catch(()=>null);
+    if(!response?.ok){setMessage('No pudimos guardarlo. Probá de nuevo en unos minutos.');return;}
+    await onCostsChanged();setMessage('Listo: te volvemos a avisar en 3 meses.');
+  }
+
+  return <>
+    <div className="p-head"><div><div className="p-eyebrow">CONFIABILIDAD DE TUS NÚMEROS</div><h1>Calidad de <em>datos</em></h1><p>Rentia revisa cada venta, tus costos y tus conexiones, y te dice si podés confiar en la ganancia que ves.</p></div></div>
+
+    <section className="p-card p-reveal p-dq-hero" aria-label="Resumen">
+      <RpRing value={empty?0:quality.score} size={104} color={!ready?'#5b7086':urgent?'#ff6678':count?'#f5c451':'#32d583'} label={empty?'—':undefined}/>
+      <div className="p-dq-state"><span className={`p-chip ${!ready||empty&&!count?'p-n':urgent?'p-r':count?'p-a':'p-g'}`}>{!ready?'Revisando…':empty&&!count?'Sin ventas':count?count===1?'Falta 1 cosa':`Faltan ${count} cosas`:'✓ Todo en orden'}</span>
+        <h3>{empty?'Todavía no hay ventas en este período':!ready?'Estamos revisando tus datos':count?urgent?'Hay algo que cambia tus números':'Tus números son buenos, pero les falta algo':'Podés confiar en estos números'}</h3>
+        <p className="p-sub">{empty?'Cuando entre la primera, la revisamos sola.':quality.taxesUnconfirmed&&quality.completeOrders===quality.totalOrders?quality.totalOrders===1?'Tu venta tiene producto, envío y comisión. Falta confirmar los impuestos.':`Tus ${number(quality.totalOrders)} ventas tienen producto, envío y comisión. Falta confirmar los impuestos.`:quality.completeOrders===quality.totalOrders?quality.totalOrders===1?'Tu venta tiene todos sus costos.':`Tus ${number(quality.totalOrders)} ventas tienen todos sus costos.`:`${number(quality.completeOrders)} de ${number(quality.totalOrders)} ventas tienen todos sus costos.`}{!empty&&estimated>0?' Algunos son estimados: mirá abajo cuáles.':''}</p></div>
+      {!empty&&<div className="p-dq-profit"><small>Tu ganancia real · {period}</small><b className={`p-mono ${profit<0?'p-neg':'p-pos'}`}>{money(profit)}</b><span className="p-sub">{ready&&drop>=1?<>Con lo que falta podría quedar cerca de <b className="p-mono">{money(profit-drop)}</b></>:'Después de publicidad y gastos fijos'}</span></div>}
+    </section>
+
+    {!ready?<div className="p-card p-dq-block"><p className="p-empty" role="status">Revisando tus ventas y conexiones…</p></div>
+      :count>0&&<section className="p-card p-reveal p-dq-block" aria-labelledby="p-dq-missing">
+        <div className="p-cardHead"><div><h3 id="p-dq-missing">Qué falta</h3><span className="p-sub">Primero lo que más cambia tu ganancia.</span></div></div>
+        {issues.length>0&&<ul className="p-act-list">{issues.map(issue=><IssueRow key={issue.id} issue={issue} sees={sees} canReviewCosts={canReviewCosts} onNavigate={onNavigate} onSameCosts={sameCosts}/>)}</ul>}
+        {flagged.length>0&&gaps&&<div className="p-dq-gap"><AdGapAlert missing={flagged} revenue={gaps.months?.find(row=>row.month===flagged[flagged.length-1])?.revenue||0} gaps={gaps} money={money} onChanged={reloadGaps}/></div>}
+      </section>}
+    {message&&<div className="p-note" role="status">{message}</div>}
+
+    {ready&&groups.length>0&&<section className="p-card p-reveal p-dq-block" aria-labelledby="p-dq-older">
+      <div className="p-cardHead"><div><h3 id="p-dq-older">De ventas anteriores</h3><span className="p-sub">No cambian este período, pero sí los meses en que se hicieron.</span></div></div>
+      <div className="p-dq-older">{groups.map(group=><details key={group.kind} className="p-dq-more"><summary><span><b>{group.title}</b><small className="p-sub">{group.kind==='refund'?'Falta decir qué pasó con el producto':group.kind==='commissions'?'Podés cargar la exacta en la venta':group.kind==='products'?'Se arregla cargando el costo':group.kind==='claim'?'Se cierra en Mercado Libre':'Rentia lo vuelve a pedir solo'}</small></span><ChevronDown className="p-i" aria-hidden="true"/></summary><OrderLinks orders={group.orders}/></details>)}</div>
+    </section>}
+    {extras==='failed'&&<div className="p-note" role="status">No pudimos revisar tus conexiones ni las ventas anteriores. Probá de nuevo en unos minutos.</div>}
+
+    {!empty&&<section className="p-card p-reveal p-dq-block" aria-labelledby="p-dq-from">
+      <div className="p-cardHead"><div><h3 id="p-dq-from">De dónde sale cada costo</h3><span className="p-sub">{period}, venta por venta.</span></div></div>
+      <ul className="p-dq-cover">
+        <CoverageRow label="Producto" real={cost.complete} missing={cost.missing} realText="con su costo cargado"/>
+        <CoverageRow label="Envío" real={shipping.complete-(shipping.estimated||0)} estimated={shipping.estimated} missing={shipping.missing} realText="con el costo real" note={shipping.estimated?'Las estimadas usan el promedio que cargaste en Envíos y comisiones.':null}/>
+        <CoverageRow label="Comisión" real={commissions.complete-(commissions.estimated||0)} estimated={commissions.estimated} missing={commissions.missing} realText="con lo que te cobraron" note={commissions.estimated?<>Las estimadas usan el porcentaje que cargaste. Si cobrás con Mercado Pago, <button type="button" className="p-linkBtn" onClick={()=>onNavigate('mercado-pago')}>conectalo</button> y entra la real.</>:null}/>
+        {tax&&<li><b>Impuestos</b><div><span className="p-dq-legend"><span><i className={tax.status==='pending'?'p-dq-miss':'p-dq-real'}/>{tax.status==='pending'?'Sin confirmar: hoy no se resta nada':tax.status==='zero'?'Confirmaste que no pagás impuestos por venta':`${pctShort(tax.percent)} por venta`}{tax.status!=='pending'&&sees('configuracion')&&<> · <button type="button" className="p-linkBtn" onClick={()=>tax.status==='zero'?void postTaxAction({action:'reset'}).then(result=>{if(result.ok)announceTaxChange(0);else setMessage(result.message);}):openTaxGuide(money)}>Cambiar</button></>}</span></span></div></li>}
+      </ul>
+    </section>}
+
+    {sources.length>0&&<section className="p-card p-reveal p-dq-block" aria-labelledby="p-dq-sources">
+      <div className="p-cardHead"><div><h3 id="p-dq-sources">Tus conexiones</h3><span className="p-sub">De acá llegan tus ventas y tu publicidad.</span></div></div>
+      <ul className="p-dq-sources">{sources.map(source=>{const ok=source.state==='ok'&&!missingAccounts.includes(source.name);return <li key={source.provider}><i className={ok?'p-dq-real':source.state==='importing'?'p-dq-est':'p-dq-late'} aria-hidden="true"/><span><b translate="no">{source.name}</b><small className="p-sub">{source.state==='reconnect'?'Hay que volver a conectarla':missingAccounts.includes(source.name)?'Falta elegir la cuenta':source.lastAt?lastUpdate(source.lastAt):'Trayendo los primeros datos'}</small></span></li>;})}</ul>
+    </section>}
+
+    {post.length>0&&<details className="p-card p-dq-block p-dq-fold"><summary><span><b>Reclamos y reembolsos del período ({post.length})</b><small className="p-sub">Lo que perdiste se descuenta aparte, no como venta</small></span><ChevronDown className="p-i" aria-hidden="true"/></summary>
+      <CardTable><table><tbody>{post.map(order=><tr key={`${order.provider}:${order.externalOrderId}`}><td><a href={orderDetailsHref(order)}><b translate="no">#{order.externalOrderId}</b></a></td><td><span className={`p-chip p-pg-postChip ${order.tone||'p-a'}`}>{order.state}{order.loss?<> · pérdida {money(order.loss,order.currency)}</>:null}</span></td><td className="p-sub">{order.refundAmount===null?'Importe de reembolso no informado':`Reembolsado: ${money(order.refundAmount,order.currency)}`}</td><td className="p-r"><a className="p-btn p-small" href={orderDetailsHref(order,order.provider==='mercadolibre')}>Abrir la venta</a></td></tr>)}</tbody></table></CardTable>
+    </details>}
+
+    <details className="p-card p-dq-block p-dq-fold"><summary><span><b>Cómo lo calculamos</b><small className="p-sub">Primero lo real, después tus promedios, y si falta algo te avisamos</small></span><ChevronDown className="p-i" aria-hidden="true"/></summary>
+      <ul className="p-dq-how"><li><Check className="p-i" aria-hidden="true"/><span><b>Lo real primero.</b> Usamos el envío y la comisión que informan tu tienda, Mercado Libre y Mercado Pago.</span></li><li><Check className="p-i" aria-hidden="true"/><span><b>Después, lo que cargaste.</b> Si no llegó el dato real, usamos tu promedio o tu porcentaje y lo marcamos como estimado.</span></li><li><Check className="p-i" aria-hidden="true"/><span><b>Si falta, no inventamos.</b> Te mostramos la venta y cuánto podría bajar tu ganancia, según lo que pesa ese costo en tus otras ventas.</span></li></ul>
+    </details>
+  </>;
+}

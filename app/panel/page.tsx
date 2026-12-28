@@ -847,7 +847,7 @@ function PanelApp() {
       :active==='monotributo'?<Monotributo canManage={canManage} onNavigate={selectSection} onRegime={setMonotributo}/>
       :active==='eventos'?<SalesEvents money={money} canManage={canManage} onNavigate={selectSection}/>
       :active==='semanal'?<WeeklySummary money={money} storeName={store} settings={alertSettings} offset={weekOffset} onOffset={setWeekOffset} onNavigate={openWeek}/>
-      :active==='calidad'?<DataQualitySection dashboard={dashboard} onNavigate={selectSection}/>
+      :active==='calidad'?<DataQualitySection dashboard={dashboard} period={displayPeriod} products={productAnalytics} costRows={costRows} sees={section=>!permissions||permissions[areaForSection(section)]!=='none'} canReviewCosts={permissions?permissions[areaForSection('costos')]==='edit':canManage} onCostsChanged={loadProductCosts} onNavigate={selectSection}/>
       :active==='informes'?<ReportsSection dashboard={dashboard} products={productAnalytics} ads={adsData} period={displayPeriod} days={selectedPeriodDays} onPeriodChange={changePeriod} storeName={store}/>
       :active==='despachos'?<MeliDispatchSection ops={meliOps} onNavigate={selectSection}/>
       :active==='ordenes'?<OrdersSection orders={dashboard?.orders||[]} days={periodDaysRef.current} range={activeRangeRef.current} refreshKey={dashboard} period={displayPeriod} syncing={syncing} onSync={()=>void runSync()} onRefresh={()=>loadDashboard(periodDaysRef.current)} expandedOrder={expandedOrder} setExpandedOrder={setExpandedOrder}/>

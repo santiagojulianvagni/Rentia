@@ -4,6 +4,7 @@ import {emptySalesChannel,type SalesChannelTotals} from './sales-channels';
 import {orderReturnNeedsReview} from './sales-channels';
 import {argentinaDay} from './local-date';
 import {refundView} from './refund-display';
+import {missingImpact,orderGaps} from './data-quality';
 
 export async function summarizeOrders(source:AsyncIterable<AnalyticsOrder>,settings:CostSettings,rules:CostRule[],days:number,paidTotals:{orders:number;revenue:number},configurationSaved:boolean,periodEnd:Date) {
   // A cada orden solo se le cargan los gastos variables; los fijos van una vez al total.
@@ -17,7 +18,9 @@ export async function summarizeOrders(source:AsyncIterable<AnalyticsOrder>,setti
   const channelTimelines=new Map<string,typeof timeline>();
   const postSaleOrders:Array<{provider:string;externalOrderId:string;date:string;total:number;currency:string;refundAmount:number|null;state:string;tone:string;loss:number|null}>=[];
   let openClaims=0,refundOrders=0,refundPending=0,claimsUnchecked=0;
-  const dimensions={products:{complete:0},shipping:{complete:0},commissions:{complete:0},taxes:{complete:0}};
+  // estimated: sale de un promedio o una regla. known y lacking: ventas con y sin ese costo, para estimar cuánto falta.
+  const empty=()=>({complete:0,estimated:0,known:{revenue:0,cost:0},lacking:{revenue:0,cost:0}});
+  const dimensions={products:empty(),shipping:empty(),commissions:empty(),taxes:empty()};
   let completeOrders=0,coveredRevenue=0,coveredProfit=0;
   const latest:Array<ReturnType<typeof allocateOrderCosts>>=[];
   const incompleteOrders:Array<{provider:string;externalOrderId:string;orderNumber:string|null;date:string;total:number;currency:string;missing:string[]}>=[];
@@ -45,12 +48,13 @@ export async function summarizeOrders(source:AsyncIterable<AnalyticsOrder>,setti
     const channel=channels.get(order.provider)||emptySalesChannel(order.provider);
     channel.orders++;channel.revenue+=Number(order.total||0);channel.productCost+=order.product_cost;channel.shipping+=order.shipping_cost;channel.commissions+=order.commission_cost;channel.taxes+=order.tax_cost;channel.additional+=order.additional_cost;
     channels.set(order.provider,channel);
-    const productsKnown=Number(raw.item_count)>0&&Number(raw.missing_product_costs)===0;
-    const shippingKnown=raw.source_shipping_cost!==null&&raw.source_shipping_cost!==undefined&&Number.isFinite(Number(raw.source_shipping_cost))||(raw.provider!=='mercadolibre'&&configurationSaved);
-    const commissionKnown=order.commission_source!=='Sin costo de pago informado'&&order.commission_source!=='Mercado Libre · cargo pendiente'&&!order.commission_source.startsWith('Pago Nube · calculada')&&(configurationSaved||order.commission_source!=='Promedio general');
-    const missing:string[]=[];
-    for (const [key,known] of [['products',productsKnown],['shipping',shippingKnown],['commissions',commissionKnown],['taxes',configurationSaved]] as const) {
-      if(known)dimensions[key].complete++;else missing.push(key);
+    const gaps=orderGaps(raw,order,configurationSaved),missing:string[]=[...gaps.missing],revenue=Number(order.total||0);
+    for (const [key,cost] of [['products',order.product_cost],['shipping',order.shipping_cost],['commissions',order.commission_cost],['taxes',order.tax_cost]] as const) {
+      const lacks=gaps.missing.includes(key),dimension=dimensions[key];
+      if(!lacks){dimension.complete++;if(key!=='taxes'&&gaps.estimated[key])dimension.estimated++;}
+      // Una comisión calculada mientras llega la real ya está descontada: no cambia el resultado.
+      const side=!lacks?dimension.known:key==='commissions'&&cost>0?null:dimension.lacking;
+      if(side){side.revenue+=revenue;side.cost+=cost;}
     }
     if(claimOpen)missing.push('claim');
     if(!missing.length){completeOrders++;channel.completeOrders++;channel.coveredProfit+=order.profit;coveredRevenue+=Number(order.total||0);coveredProfit+=order.profit;}
@@ -74,7 +78,7 @@ export async function summarizeOrders(source:AsyncIterable<AnalyticsOrder>,setti
       point.profit-=perDay;point.operatingCosts+=perDay;point.fixedCosts=(point.fixedCosts||0)+perDay;timeline.set(date,point);
     }
   }
-  const dimension=(key:keyof typeof dimensions)=>({complete:dimensions[key].complete,total:totals.orders,missing:totals.orders-dimensions[key].complete,percent:totals.orders?Math.round(dimensions[key].complete/totals.orders*100):0});
+  const dimension=(key:keyof typeof dimensions)=>({complete:dimensions[key].complete,total:totals.orders,missing:totals.orders-dimensions[key].complete,percent:totals.orders?Math.round(dimensions[key].complete/totals.orders*100):0,estimated:dimensions[key].estimated,impact:missingImpact(dimensions[key].known,dimensions[key].lacking)});
   const qualityDimensions={products:dimension('products'),shipping:dimension('shipping'),commissions:dimension('commissions'),taxes:dimension('taxes')};
   const weighted=totals.orders?Math.round(qualityDimensions.products.percent*.5+qualityDimensions.shipping.percent*.2+qualityDimensions.commissions.percent*.2+qualityDimensions.taxes.percent*.1):0;
   // Con reembolsos por conciliar, reclamos abiertos o impuestos en $ 0 en todas las ventas (Calidad de datos

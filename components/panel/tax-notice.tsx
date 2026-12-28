@@ -218,34 +218,6 @@ export function TaxHeroChip({setup,profit,money}:{setup:TaxSetupView|null|undefi
   return <TaxTip text={`Todavía no cargaste impuestos. Si pagás ${pctShort(rate)} de Ingresos Brutos sobre tus ventas, esta ganancia sería ${money(after)}.`}><span className="p-chip p-a p-tax-chip">Sin impuestos<span className="p-tax-q" aria-hidden="true">?</span></span></TaxTip>;
 }
 
-// Calidad de datos: la tarjeta de Impuestos (en ámbar mientras no se confirme).
-export function TaxQualityCard({setup,profit,periodText,complete,total,money,index}:{setup:TaxSetupView;profit:number;periodText:string;complete:number;total:number;money:Money;index:number}) {
-  const [rate]=useTaxExample();
-  const [error,setError]=useState('');
-  const pending=setup.status==='pending';
-  const after=profitWithTaxRate(profit,setup.base,setup.current,rate);
-  async function reset() {
-    setError('');
-    const result=await postTaxAction({action:'reset'});
-    if(!result.ok){setError(result.message);return;}
-    announceTaxChange(0);
-  }
-  return <div className="p-card p-reveal p-dimCard p-tax-cov" style={{'--i':index} as React.CSSProperties}>
-    <div className="p-cardHead" style={{marginBottom:8}}><span className="p-mk">IMP</span>{pending?<span className="p-chip p-a">Sin confirmar</span>:<span className="p-chip p-g">✓ {setup.status==='zero'?'Confirmado':`${pctShort(setup.percent)} cargado`}</span>}</div>
-    <h4>Impuestos</h4>
-    <p className="p-sub">{pending?'Tus impuestos están en 0 %. ¿Es así, o pagás algo por cada venta (como Ingresos Brutos)?':setup.status==='zero'?'Confirmaste que no pagás impuestos por venta (por ejemplo, porque sos monotributista).':'Ya descontamos tus impuestos de cada venta.'}</p>
-    <div className="p-meter"><i style={{width:'100%',background:pending?'var(--amber)':'var(--green)'}}/></div>
-    <span className="p-sub">{complete.toLocaleString('es-AR')} de {total.toLocaleString('es-AR')} órdenes</span>
-    {pending?<>
-      {setup.base>0&&<span className="p-sub" style={{color:'#e7d7a6'}}>Con {pctShort(rate)} de Ingresos Brutos, tu ganancia {periodText} bajaría a <b style={{color:'#fff'}}>{money(after)}</b>.</span>}
-      <TaxActions money={money}/>
-    </>:<button type="button" className="p-btn p-ghost p-small" style={{alignSelf:'flex-start',paddingLeft:0}} onClick={()=>setup.status==='zero'?void reset():openTaxGuide(money)}>Cambiar</button>}
-    {error&&<span className="p-tax-error" role="alert">{error}</span>}
-  </div>;
-}
-
-export const TaxPenaltyPill=({points}:{points:number})=>points>0?<span className="p-tax-minus">−{points} {points===1?'punto':'puntos'}: impuestos sin confirmar</span>:null;
-
 // Aviso ámbar genérico (simuladores y Estado de resultados).
 export function TaxWarn({title,children,money,snooze=false}:{title:string;children:ReactNode;money:Money;snooze?:boolean}) {
   return <div className="p-tax-warn p-reveal" role="status">

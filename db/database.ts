@@ -360,6 +360,13 @@ export async function getIntegrations(userId:string) {
     .bind(userId).all<{provider:string;external_store_id:string;scopes:string;status:string;connected_at:string}>();
 }
 
+// Cuándo se actualizó por última vez cada conexión (Calidad de datos).
+export async function getSourceRows(userId:string) {
+  await ensureSchema();
+  return (await database().prepare('SELECT i.provider,i.status,s.last_completed_at,s.last_webhook_at FROM integrations i LEFT JOIN sync_status s ON s.user_id=i.user_id AND s.provider=i.provider WHERE i.user_id=? ORDER BY i.connected_at DESC')
+    .bind(userId).all<{provider:string;status:string;last_completed_at:string|null;last_webhook_at:string|null}>()).results;
+}
+
 export async function getIntegrationCredentials(userId:string,provider:string) {
   await ensureSchema();
   return database().prepare("SELECT external_store_id, encrypted_access_token, token_iv, scopes, status FROM integrations WHERE user_id = ? AND provider = ? AND status = 'connected' ORDER BY updated_at DESC LIMIT 1")
@@ -1029,7 +1036,7 @@ export type ProductCostUpdate = {variantId:number;manualCost:number|null};
 
 export async function getProductCostRows(userId:string) {
   await ensureSchema();
-  return database().prepare(`SELECT p.id AS product_id,p.rentia_archived,pv.id AS variant_id,pv.provider,pv.external_variant_id,pv.sku,pv.price,pv.cost AS store_cost,pv.manual_cost,COALESCE(pv.manual_cost,NULLIF(pv.cost,0),sk.manual_cost,NULLIF(sk.cost,0),0) AS effective_cost,pv.stock,p.name AS product_name,p.image_url,CASE WHEN pv.manual_cost IS NOT NULL THEN 'manual' WHEN pv.cost>0 THEN 'tiendanube' WHEN sk.manual_cost IS NOT NULL OR sk.cost>0 THEN 'mismo_sku' ELSE 'sin_costo' END AS cost_source FROM product_variants pv JOIN products p ON p.user_id=pv.user_id AND p.provider=pv.provider AND p.external_product_id=pv.external_product_id LEFT JOIN LATERAL (${SKU_COST_LOOKUP('pv.provider',"NULLIF(pv.sku,'')",'pv.user_id')}) sk ON TRUE WHERE pv.user_id=? ORDER BY p.name,pv.id`)
+  return database().prepare(`SELECT p.id AS product_id,p.rentia_archived,pv.id AS variant_id,pv.provider,pv.external_variant_id,pv.sku,pv.price,pv.cost AS store_cost,pv.manual_cost,pv.manual_cost_updated_at,COALESCE(pv.manual_cost,NULLIF(pv.cost,0),sk.manual_cost,NULLIF(sk.cost,0),0) AS effective_cost,pv.stock,p.name AS product_name,p.image_url,CASE WHEN pv.manual_cost IS NOT NULL THEN 'manual' WHEN pv.cost>0 THEN 'tiendanube' WHEN sk.manual_cost IS NOT NULL OR sk.cost>0 THEN 'mismo_sku' ELSE 'sin_costo' END AS cost_source FROM product_variants pv JOIN products p ON p.user_id=pv.user_id AND p.provider=pv.provider AND p.external_product_id=pv.external_product_id LEFT JOIN LATERAL (${SKU_COST_LOOKUP('pv.provider',"NULLIF(pv.sku,'')",'pv.user_id')}) sk ON TRUE WHERE pv.user_id=? ORDER BY p.name,pv.id`)
     .bind(userId).all<Record<string,unknown>>();
 }
 
