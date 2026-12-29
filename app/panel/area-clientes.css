@@ -1,0 +1,51 @@
+/* Clientes: nuevos y los que vuelven, a quién escribirle, los mejores y qué compran. Clases p-cl-. */
+.p-root .p-cl-kpis .p-sub{display:grid;gap:2px;line-height:1.4}
+.p-root .p-cl-change{color:var(--dim);font-size:12px}
+.p-root .p-cl-change.is-up{color:var(--green)}
+.p-root .p-cl-change.is-down{color:var(--coral)}
+.p-root .p-cl-worth{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.p-root .p-cl-worth section{min-width:0;padding:14px 16px;border:1px solid var(--line);border-radius:14px;background:var(--surface2)}
+.p-root .p-cl-worth h4{margin:0 0 8px;font-size:14px}
+.p-root .p-cl-line{display:flex;align-items:baseline;justify-content:space-between;gap:12px;padding:6px 0;color:#c8d6e2;font-size:13.5px}
+.p-root .p-cl-line b{color:var(--text);white-space:nowrap}
+.p-root .p-cl-line.is-minus b{color:var(--coral)}
+.p-root .p-cl-line.is-text b{color:var(--dim);font-family:inherit;font-size:12.5px;font-weight:600}
+.p-root .p-cl-line.is-total{margin-top:4px;padding-top:10px;border-top:1px solid var(--line2);font-weight:700}
+.p-root .p-cl-line.is-total b{font-size:18px}
+.p-root .p-cl-line.is-good b{color:var(--green)}
+.p-root .p-cl-line.is-bad b{color:var(--coral)}
+.p-root .p-cl-verdict{margin:14px 0 0;padding:11px 14px;border:1px solid rgba(33,212,194,.35);border-radius:12px;background:rgba(33,212,194,.06);color:#d9e3ec;font-size:13.5px;line-height:1.5}
+.p-root .p-cardHead+.p-cl-verdict{margin:0 0 14px}
+.p-root .p-cl-foot{margin:12px 0 0;color:var(--dim);font-size:12.5px;line-height:1.5}
+.p-root .p-cl-foot:empty{display:none}
+.p-root .p-cl-grid{margin-top:0}
+.p-root .p-cl-head{flex-wrap:nowrap;align-items:flex-start;gap:12px}
+.p-root .p-cl-head .p-btn{display:inline-flex;align-items:center;flex:none;gap:7px}
+.p-root .p-cl-head .p-btn .p-i,.p-root .p-head .p-actions .p-btn .p-i{width:15px;height:15px}
+.p-root .p-head .p-actions .p-btn{display:inline-flex;align-items:center;justify-content:center;gap:7px}
+.p-root .p-cl-tabNote{margin:12px 0 0;color:var(--dim);font-size:12.5px;line-height:1.5}
+.p-root .p-cl-list{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;margin:10px 0 0;padding:0;list-style:none}
+.p-root .p-cl-row{grid-template-columns:auto minmax(0,1fr) auto}
+.p-root .p-cl-row .p-ct-act,.p-root .p-cl-row .p-ct-ask{grid-column:2/-1}
+.p-root .p-cl-rank{display:grid;place-items:center;width:28px;height:28px;border-radius:50%;background:rgba(33,212,194,.14);color:var(--cyan);font-size:12.5px}
+.p-root .p-cl-list~.p-linkBtn{margin-top:10px}
+.p-root .p-cl-prods{display:grid;gap:12px;margin:0 0 6px;padding:0;list-style:none}
+.p-root .p-cl-prods li{display:grid;grid-template-columns:auto minmax(0,1fr);gap:11px;align-items:center}
+.p-root .p-cl-prods b{display:block;overflow:hidden;font-size:13.5px;text-overflow:ellipsis;white-space:nowrap}
+.p-root .p-cl-prods small{color:var(--dim);font-size:12.5px}
+.p-root .p-cl-chan{display:flex;align-items:center;gap:7px}
+.p-root .p-cl-chan img{width:17px;height:17px;border-radius:5px;object-fit:contain}
+/* Las tarjetas del final son de distinto alto: van en columnas para no dejar huecos. */
+.p-root .p-cl-how{columns:2;column-gap:16px}
+.p-root .p-cl-how>.p-card{break-inside:avoid;margin-bottom:16px}
+@media (max-width:900px){.p-root .p-cl-how{columns:1}}
+@media (max-width:700px){
+  .p-root .p-cl-worth{grid-template-columns:minmax(0,1fr)}
+  .p-root .p-cl-head{flex-wrap:wrap}
+  .p-root .p-cl-row{grid-template-columns:auto minmax(0,1fr) auto}
+  .p-root .p-cl-row>.p-pd-photo,.p-root .p-cl-row>.p-cl-rank{grid-column:1;grid-row:1/span 3;align-self:start}
+  .p-root .p-cl-row .p-ct-who>*,.p-root .p-cl-row.p-ct-row:not(.is-bought) .p-ct-who>b+span{grid-column:2/-1}
+  .p-root .p-cl-row.p-ct-row .p-ct-who>b{grid-column:2;align-self:start}
+  .p-root .p-cl-row .p-ct-money{grid-column:3;grid-row:1}
+  .p-root .p-cl-row .p-ct-act,.p-root .p-cl-row .p-ct-ask{grid-column:1/-1}
+}

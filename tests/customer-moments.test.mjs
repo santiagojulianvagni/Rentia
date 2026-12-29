@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-const {MOMENTS,DAY_SHORT,momentTotals,bestIndex,bestMoment}=await import('../lib/customer-moments.ts');
+const {MOMENTS,DAY_SHORT,momentTotals,standOut,bestMoment}=await import('../lib/customer-moments.ts');
 
 // Los números del boceto aprobado: 36 órdenes.
 const DAYS=[5,5,1,6,5,3,11];
@@ -19,30 +19,26 @@ test('moments of the day use the approved buckets and add up every hour',()=>{
   assert.equal(DAY_SHORT.length,7);
 });
 
-test('the best day and moment match the approved sentence',()=>{
-  const best=bestMoment(DAYS,HOURS);
-  assert.deepEqual(best.day,{index:6,phrase:'los domingos',orders:11});
-  assert.deepEqual(best.moment,{index:1,phrase:'a la mañana, de 7 a 12 h',orders:10});
-  assert.equal(best.total,36);
-  assert.deepEqual(best.slow,{index:2,phrase:'Los miércoles',orders:1});
+test('a day is only the best one when the difference cannot be chance',()=>{
+  // 36 ventas repartidas así pasan seguido por casualidad: no se dice nada.
+  const chance=bestMoment(DAYS,HOURS);
+  assert.deepEqual([chance.total,chance.days,chance.moments,chance.slow],[36,[],[],null]);
+  const evening=Array(24).fill(0).map((_,h)=>h===20?60:h===10?10:0);
+  const clear=bestMoment([8,8,1,8,8,7,30],evening);
+  assert.deepEqual(clear.days,[{index:6,phrase:'los domingos',orders:30}]);
+  assert.deepEqual(clear.moments,[{index:4,phrase:'a la noche, de 19 a 24 h',orders:60}]);
+  assert.deepEqual(clear.slow,{index:2,phrase:'Los miércoles',orders:1});
 });
 
-test('ties go to the first one and the slow day only shows when it stands out',()=>{
-  assert.equal(bestIndex([3,5,5,1]),1);
-  assert.equal(bestIndex([0,0]),-1);
-  assert.equal(bestIndex([]),-1);
-  const even=bestMoment([3,3,3,3,3,3,3],Array(24).fill(0).map((_,h)=>h===20?21:0));
-  assert.equal(even.day.phrase,'los lunes');
-  assert.equal(even.moment.phrase,'a la noche, de 19 a 24 h');
-  assert.equal(even.slow,null);
-  // Un día sin ventas: se menciona.
-  const zero=bestMoment([4,4,0,4,4,4,4],Array(24).fill(0).map((_,h)=>h===9?24:0));
-  assert.deepEqual(zero.slow,{index:2,phrase:'Los miércoles',orders:0});
+test('days that almost tie go together',()=>{
+  assert.deepEqual(standOut([40,20,20,38,20,20,20]),[0,3]);
+  assert.deepEqual(standOut([10,10,10,10,10,10,10]),[]);
+  // Cuatro o más arriba del resto: no hay un mejor día.
+  assert.deepEqual(standOut([40,40,40,40,5,5,5]),[]);
 });
 
-test('with very few orders there is no conclusion',()=>{
-  assert.equal(bestMoment([1,1,0,1,0,0,1],[0,0,0,0,0,0,0,0,0,0,4,0,0,0,0,0,0,0,0,0,0,0,0,0]),null);
-  assert.equal(bestMoment([0,0,0,0,0,0,0],Array(24).fill(0)),null);
-  // Pocas órdenes (menos de 14): sin "día flojo".
-  assert.equal(bestMoment([5,0,0,0,0,0,1],Array(24).fill(0).map((_,h)=>h===9?6:0)).slow,null);
+test('with few orders there is no conclusion',()=>{
+  const few=bestMoment([9,0,0,0,0,0,0],Array(24).fill(0).map((_,h)=>h===9?9:0));
+  assert.deepEqual([few.days,few.moments,few.slow],[[],[],null]);
+  assert.equal(bestMoment(Array(7).fill(0),Array(24).fill(0)).total,0);
 });

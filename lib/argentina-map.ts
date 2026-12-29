@@ -119,7 +119,7 @@ const caba = GEO.find((p) => p.id === 'caba')!;
 /** La Ciudad mide pocas unidades en el mapa: dibujar además un círculo de radio mínimo para que se pueda tocar. */
 export const ARG_CABA_INSET = {id: 'caba', cx: caba.cx, cy: caba.cy, r: 6};
 
-function normalize(text: string): string {
+export function normalize(text: string): string {
   return String(text ?? '')
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')

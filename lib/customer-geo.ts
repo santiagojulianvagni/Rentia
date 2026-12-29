@@ -3,8 +3,10 @@
 // las que traen un lugar que no reconocemos. Funciones puras: se prueban en tests/customer-geo.test.mjs.
 import { ARG_PROVINCES, matchCity, matchProvince } from './argentina-map';
 
-export type GeoOrder={province:string|null;city:string|null;total:number};
-export type GeoProvince={id:string;name:string;orders:number;revenue:number;share:number};
+// profit: lo que dejó la venta antes de publicidad (null si falta algún costo).
+export type GeoOrder={province:string|null;city:string|null;total:number;profit?:number|null};
+// profitPerOrder: lo que deja cada venta, en promedio (null si no hay ninguna con sus costos).
+export type GeoProvince={id:string;name:string;orders:number;revenue:number;share:number;profitPerOrder:number|null};
 export type GeoCity={name:string;province:string;provinceName:string;lat:number;lon:number;orders:number;revenue:number};
 export type CustomerGeo={
   provinces:GeoProvince[];
@@ -22,8 +24,9 @@ export const provinceLabel=(id:string)=>PROVINCE_NAMES.get(id)||id;
 
 const byOrders=<T extends {orders:number;revenue:number}>(a:T,b:T)=>b.orders-a.orders||b.revenue-a.revenue;
 
-export function customerGeo(orders:GeoOrder[]):CustomerGeo {
-  const provinces=new Map<string,{orders:number;revenue:number}>();
+// find: cómo se ubica una ciudad. El servidor pasa la búsqueda con todas las localidades del país (lib/place-lookup.ts).
+export function customerGeo(orders:GeoOrder[],find:typeof matchCity=matchCity):CustomerGeo {
+  const provinces=new Map<string,{orders:number;revenue:number;profit:number;known:number}>();
   const cities=new Map<string,GeoCity>();
   let withPlace=0,unlocated=0,knownProvince=0;
   for(const order of orders) {
@@ -32,13 +35,13 @@ export function customerGeo(orders:GeoOrder[]):CustomerGeo {
     withPlace++;
     let provinceId=provinceText?matchProvince(provinceText):null;
     // Sin ciudad pero en la Ciudad de Buenos Aires: el punto es la Ciudad misma.
-    const hit=cityText?matchCity(cityText,provinceId??undefined):provinceId==='caba'?matchCity('CABA','caba'):null;
+    const hit=cityText?find(cityText,provinceId??undefined):provinceId==='caba'?matchCity('CABA','caba'):null;
     if(hit&&!provinceId)provinceId=hit.province;
     const total=Number(order.total)||0;
     if(provinceId) {
       knownProvince++;
-      const group=provinces.get(provinceId)||{orders:0,revenue:0};
-      group.orders++;group.revenue+=total;provinces.set(provinceId,group);
+      const group=provinces.get(provinceId)||{orders:0,revenue:0,profit:0,known:0};
+      group.orders++;group.revenue+=total;if(typeof order.profit==='number'){group.profit+=order.profit;group.known++;}provinces.set(provinceId,group);
     }
     if(!hit){unlocated++;continue;}
     const key=`${hit.province}|${hit.name}`;
@@ -46,7 +49,7 @@ export function customerGeo(orders:GeoOrder[]):CustomerGeo {
     city.orders++;city.revenue+=total;cities.set(key,city);
   }
   return {
-    provinces:[...provinces.entries()].map(([id,group])=>({id,name:provinceLabel(id),...group,share:knownProvince?group.orders/knownProvince:0})).sort(byOrders),
+    provinces:[...provinces.entries()].map(([id,group])=>({id,name:provinceLabel(id),orders:group.orders,revenue:group.revenue,share:knownProvince?group.orders/knownProvince:0,profitPerOrder:group.known?group.profit/group.known:null})).sort(byOrders),
     cities:[...cities.values()].sort(byOrders),
     withPlace,unlocated,
   };

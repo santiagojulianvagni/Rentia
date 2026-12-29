@@ -1439,17 +1439,6 @@ export async function saveNamingRule(userId:string,rule:{separator:string;segmen
   return getNamingRule(userId);
 }
 
-// Órdenes pagas del período con lo necesario para el perfil de clientes. La primera compra
-// de cada cliente se busca en todo el historial importado.
-export async function getCustomerOrders(userId:string,since:string,until:string) {
-  const rows=await database().prepare(`SELECT o.provider,o.customer_key,o.ship_province,o.ship_city,o.shipping_method,o.payment_method,o.payment_type,o.payment_installments,o.source_created_at,o.total,o.storefront,
-    (SELECT MIN(f.source_created_at) FROM orders f WHERE f.user_id=o.user_id AND f.customer_key=o.customer_key AND f.payment_status='paid' AND f.status!='cancelled') AS first_order_at
-    FROM orders o WHERE o.user_id=? AND o.source_created_at>=? AND o.source_created_at<? AND o.payment_status='paid' AND o.status!='cancelled' ORDER BY o.source_created_at LIMIT 100000`)
-    .bind(userId,since,until).all<Record<string,unknown>>();
-  const str=(value:unknown)=>value===null||value===undefined||value===''?null:String(value);
-  return rows.results.map(row=>({provider:String(row.provider),customerKey:str(row.customer_key),firstOrderAt:str(row.first_order_at),province:str(row.ship_province),city:str(row.ship_city),shippingMethod:str(row.shipping_method),paymentMethod:str(row.payment_method),paymentType:str(row.payment_type),installments:row.payment_installments===null||row.payment_installments===undefined?null:Number(row.payment_installments),createdAt:String(row.source_created_at),total:Number(row.total||0),storefront:str(row.storefront)}));
-}
-
 // Carritos abandonados (sin datos de contacto). Un carrito ya guardado se actualiza si cambia.
 export async function upsertAbandonedCarts(userId:string,provider:string,carts:Array<{externalId:string;createdAt:string;completedAt:string|null;total:number;currency:string;units:number;items:unknown[];reached?:string|null;shippingOption?:string|null;shippingCost?:number|null;contactEncrypted?:string|null;contactIv?:string|null}>) {
   if(!carts.length)return;
@@ -1610,6 +1599,7 @@ const placeholders=(values:unknown[])=>values.map(()=>'?').join(',');
 export async function redactStoreCustomerData(userId:string,provider:string,storeId:string) {
   await ensureSchema();
   const orders=await database().prepare('UPDATE orders SET customer_key=NULL,ship_city=NULL WHERE user_id=? AND provider=? AND (customer_key IS NOT NULL OR ship_city IS NOT NULL)').bind(userId,provider).run();
+  await database().prepare('DELETE FROM customer_contacts WHERE user_id=? AND provider=?').bind(userId,provider).run();
   const carts=await database().prepare('UPDATE abandoned_checkouts SET contact_encrypted=NULL,contact_iv=NULL WHERE user_id=? AND provider=? AND contact_encrypted IS NOT NULL').bind(userId,provider).run();
   const events=await database().prepare('DELETE FROM webhook_events WHERE provider=? AND external_store_id=?').bind(provider,storeId).run();
   await database().prepare("DELETE FROM integrations WHERE user_id=? AND provider=? AND external_store_id=? AND status<>'connected'").bind(userId,provider,storeId).run();
@@ -1628,6 +1618,8 @@ export async function redactCustomerOrders(userId:string,provider:string,keys:st
   await ensureSchema();
   const where=customerOrdersWhere(keys,orderIds);
   if(!where.sql)return 0;
+  // Antes de borrar el código, se borra la marca de que se le escribió.
+  await database().prepare(`DELETE FROM customer_contacts WHERE user_id=? AND provider=? AND customer_key IN (SELECT customer_key FROM orders WHERE user_id=? AND provider=? AND (${where.sql}))`).bind(userId,provider,userId,provider,...where.binds).run();
   const result=await database().prepare(`UPDATE orders SET customer_key=NULL,ship_city=NULL WHERE user_id=? AND provider=? AND (${where.sql})`).bind(userId,provider,...where.binds).run();
   return result.meta.changes;
 }

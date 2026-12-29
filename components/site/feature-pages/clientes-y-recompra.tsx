@@ -43,8 +43,15 @@ export const clientesYRecompraPage: FeaturePageData = {
       </div>,
     },
     {
+      title: 'A quién escribirle hoy.',
+      text: 'Rentia sabe cada cuánto vuelven tus clientes y te arma la lista de los que ya deberían estar por volver. Tocás «Escribirle» y se abre WhatsApp con el mensaje listo: lo mandás vos. En Tiendanube, el nombre y el teléfono se piden en ese momento y no quedan guardados. En Shopify, te lleva a la venta.',
+      visual: <div className="pnCard"><div className="pnCardHead"><b>Es el momento</b><span>vuelven a los 47 días, más o menos</span></div>
+        {([['hace 44 días', 'Crema hidratante · compró 3 veces', '$\u00a0142.700'], ['hace 51 días', 'Serum vitamina C · compró 2 veces', '$\u00a096.300'], ['hace 48 días', 'Jabón de avena · compró 1 vez', '$\u00a038.900']] as const).map(([when, what, total]) => <div key={when} className="pnCostRow"><small>{when}</small><span>{what}</span><b>{total}</b></div>)}
+      </div>,
+    },
+    {
       title: 'Desde dónde y cómo te compran.',
-      text: 'Provincias, ciudades, medios de pago, cuotas, formas de envío y los días y horarios con más ventas. Sirve para decidir envíos, promociones y cuándo publicar.',
+      text: 'Provincias, ciudades, medios de pago, cuotas, formas de envío y los días y horarios con más ventas. Y, por provincia, cuánto te deja cada venta. Sirve para decidir envíos, promociones y cuándo publicar.',
       visual: <div className="pnCard"><div className="pnCardHead"><b>Noviembre</b><span>520 órdenes pagas</span></div>
         {([['Buenos Aires', '46 %', 100], ['CABA', '21 %', 46], ['Córdoba', '9 %', 20], ['Santa Fe', '7 %', 15]] as const).map(([name, value, width]) => <div key={name} className="pnRoas"><span>{name}</span><div><i className="g" style={{ width: `${width}%` }}/></div><b>{value}</b></div>)}
         <div className="pnCostRow" style={{ gridTemplateColumns: '24px 1fr' }}><Clock aria-hidden="true" style={{ width: 18, height: 18, color: 'var(--cyan)' }}/><span>Más ventas: <b>domingos a las 21 h</b></span></div>
@@ -54,8 +61,8 @@ export const clientesYRecompraPage: FeaturePageData = {
   faq: [
     ['¿Viene incluido en mi plan?', 'Sí. Clientes y recompra está en todos los planes, también en el Gratis. Los planes cambian según la cantidad de órdenes y de personas del equipo, no por funciones.'],
     ['¿Qué tengo que configurar?', 'Conectar tu tienda: la recompra y el perfil de clientes salen de tus ventas. Para saber cuánto podés pagar por un cliente, además necesitás tus costos cargados (para el margen) y tu publicidad conectada.'],
-    ['¿Guardan el nombre o el mail de mis clientes?', 'Para clientes y recompra, no. De cada venta guardamos solo un código seudónimo del cliente, que alcanza para saber si volvió a comprar. Los carritos abandonados son aparte: ahí el contacto se guarda cifrado para que puedas escribirle, y se borra a los 90 días.'],
-    ['¿Funciona con Mercado Libre y Shopify?', 'La recompra y el valor de vida salen de Tiendanube y Shopify. Mercado Libre no informa quién compra: esas ventas cuentan en medios de pago, cuotas y horarios, pero no en recompra. Shopify, por ahora, no informa provincia, ciudad ni cuotas: esos datos salen de Tiendanube (y las cuotas, también de Mercado Libre).'],
+    ['¿Guardan el nombre o el mail de mis clientes?', 'Para clientes y recompra, no. De cada venta guardamos solo un código seudónimo del cliente, que alcanza para saber si volvió a comprar. Cuando tocás «Escribirle», le pedimos el nombre y el teléfono a Tiendanube en el momento y no los guardamos. Los carritos abandonados son aparte: ahí el contacto se guarda cifrado para que puedas escribirle, y se borra a los 90 días.'],
+    ['¿Funciona con Mercado Libre y Shopify?', 'La recompra y el valor de vida salen de Tiendanube y Shopify. De Mercado Libre no guardamos quién compra: esas ventas cuentan en medios de pago, cuotas y horarios, pero no en recompra. Shopify, por ahora, no informa provincia, ciudad ni cuotas: esos datos salen de Tiendanube (y las cuotas, también de Mercado Libre).'],
     ['¿Desde cuándo cuenta la recompra?', 'Desde el historial que importamos al conectar tu tienda, hasta 12 meses. La "primera compra" es la primera dentro de ese historial, así que el valor real de tus clientes más viejos puede ser mayor.'],
     ['¿El valor de vida es ganancia o facturación?', 'Es facturación: lo que te compró cada cliente en total. Para compararlo con lo que costó conseguirlo, Rentia lo multiplica por tu margen antes de publicidad.'],
   ],

@@ -19,43 +19,33 @@ export function momentTotals(hours:number[]) {
   return MOMENTS.map(moment=>({...moment,orders:hours.slice(moment.from,moment.to).reduce((total,value)=>total+(Number(value)||0),0)}));
 }
 
-/** Posición del primer máximo (ante empate gana el primero). -1 si la lista está vacía o es todo cero. */
-export function bestIndex(values:number[]) {
-  let best=-1;
-  values.forEach((value,index)=>{if(value>0&&(best<0||value>values[best]))best=index;});
-  return best;
+// Con menos ventas que esto no se puede hablar de un día o un horario mejor: una venta más cambia todo.
+export const MIN_ORDERS_FOR_CONCLUSION=30;
+// Cuánto se tienen que apartar los valores del promedio para no ser casualidad (ji cuadrado, 95 % de confianza).
+const NOT_CHANCE:Record<number,number>={5:9.49,7:12.59};
+
+/** Los que se destacan de verdad (hasta 3: los que casi empatan van juntos); vacío si la diferencia puede ser casualidad. */
+export function standOut(values:number[]):number[] {
+  const total=values.reduce((sum,value)=>sum+(Number(value)||0),0),average=total/values.length;
+  if(total<MIN_ORDERS_FOR_CONCLUSION||values.reduce((sum,value)=>sum+(value-average)**2/average,0)<(NOT_CHANCE[values.length]??Infinity))return [];
+  const top=Math.max(...values),best=values.flatMap((value,index)=>value>average&&(top-value)/Math.sqrt(top+value)<1?[index]:[]);
+  return best.length<=3?best:[];
 }
 
-// Con menos órdenes que esto no hay patrón que mostrar.
-export const MIN_ORDERS_FOR_CONCLUSION=5;
-
-export type BestMoment={
-  total:number;
-  day:{index:number;phrase:string;orders:number};
-  moment:{index:number;phrase:string;orders:number};
+type Best={index:number;phrase:string;orders:number};
+export type BestMoment={total:number;days:Best[];moments:Best[];
   // El día flojo, solo si se nota: "Los miércoles casi no te compran".
-  slow:{index:number;phrase:string;orders:number}|null;
-}|null;
+  slow:Best|null};
 
-/** El mejor día y el mejor momento del día; null si hay muy pocas órdenes para decir algo. */
+/** Los mejores días y momentos del día. Sin nada que se destaque, las listas quedan vacías. */
 export function bestMoment(days:number[],hours:number[]):BestMoment {
-  const total=days.reduce((sum,value)=>sum+(Number(value)||0),0);
-  if(total<MIN_ORDERS_FOR_CONCLUSION)return null;
-  const moments=momentTotals(hours);
-  const dayIndex=bestIndex(days),momentIndex=bestIndex(moments.map(moment=>moment.orders));
-  if(dayIndex<0||momentIndex<0)return null;
-  // Día flojo: el que menos vendió, si quedó muy por debajo del promedio (30 % o menos) y hay al menos 2 por día.
-  let slow:NonNullable<BestMoment>['slow']=null;
-  const average=total/7;
-  if(total>=14) {
+  const total=days.reduce((sum,value)=>sum+(Number(value)||0),0),moments=momentTotals(hours);
+  const best=standOut(days);
+  let slow:Best|null=null;
+  if(total>=MIN_ORDERS_FOR_CONCLUSION&&best.length) {
     let low=0;
     days.forEach((value,index)=>{if(value<days[low])low=index;});
-    if(days[low]<=average*.3&&low!==dayIndex){const phrase=DAY_PLURAL[low];slow={index:low,phrase:phrase.charAt(0).toUpperCase()+phrase.slice(1),orders:days[low]};}
+    if(days[low]<=total/7*.3){const phrase=DAY_PLURAL[low];slow={index:low,phrase:phrase.charAt(0).toUpperCase()+phrase.slice(1),orders:days[low]};}
   }
-  return {
-    total,
-    day:{index:dayIndex,phrase:DAY_PLURAL[dayIndex],orders:days[dayIndex]},
-    moment:{index:momentIndex,phrase:moments[momentIndex].phrase,orders:moments[momentIndex].orders},
-    slow,
-  };
+  return {total,days:best.map(index=>({index,phrase:DAY_PLURAL[index],orders:days[index]})),moments:standOut(moments.map(moment=>moment.orders)).map(index=>({index,phrase:moments[index].phrase,orders:moments[index].orders})),slow};
 }

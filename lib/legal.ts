@@ -12,4 +12,4 @@ export const LEGAL_UPDATED='19 de diciembre de 2026';
 // Términos y Política de privacidad: se reescribieron juntos (Renti con IA, facturación con ARCA,
 // permisos por área, cobro por Shopify, plazos de borrado y cookies).
 export const TERMS_UPDATED='19 de diciembre de 2026';
-export const PRIVACY_UPDATED='28 de diciembre de 2026';
+export const PRIVACY_UPDATED='29 de diciembre de 2026';

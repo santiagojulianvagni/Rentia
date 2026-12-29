@@ -62,7 +62,7 @@
 }
 @media (max-width:520px){
   .p-root .p-ajcl-best{align-items:flex-start;font-size:13px}
-  .p-root .p-ajcl-colLbls span{font-size:10.5px}
+  .p-root .p-ajcl-colLbls span{font-size:9.8px;letter-spacing:-.02em}
   .p-root .p-ajcl-colLbls span small{font-size:9.5px}
   .p-root .p-ajcl-cols24,.p-root .p-ajcl-colLbls24{gap:2px}
   .p-root .p-ajcl-cols24 .p-ajcl-col em{font-size:8.5px}

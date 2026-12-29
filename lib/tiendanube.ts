@@ -714,3 +714,23 @@ export async function tiendanubeOrderContact(userId:string,orderId:string) {
     businessName:text(order.billing_business_name).trim()||null,
   };
 }
+
+// Clientes: nombre, teléfono y mail de quienes hicieron esas ventas, para escribirles. Se consulta cuando la persona lo pide
+// y no se guarda en Rentia. marketing: false si el comprador no aceptó recibir promociones (null si la tienda no lo informa).
+export type BuyerContact={orderId:string;name:string|null;email:string|null;phone:string|null;marketing:boolean|null};
+export async function tiendanubeBuyers(userId:string,orderIds:string[]):Promise<BuyerContact[]> {
+  const ids=[...new Set(orderIds)].filter(id=>/^\d+$/.test(id)).slice(0,10);
+  const integration=ids.length?await getIntegrationCredentials(userId,'tiendanube'):null;
+  if(!integration)return [];
+  const config=runtime();
+  if(!config.TOKEN_ENCRYPTION_KEY)throw new Error('Falta la clave de cifrado del servidor');
+  const token=await decryptToken(integration.encrypted_access_token,integration.token_iv,config.TOKEN_ENCRYPTION_KEY);
+  const buyers:BuyerContact[]=[];
+  // De a cinco, para no pasar el límite de consultas de Tiendanube.
+  for(let index=0;index<ids.length;index+=5)buyers.push(...await Promise.all(ids.slice(index,index+5).map(async orderId=>{
+    const order=record(await apiRequest(integration.external_store_id,token,`orders/${orderId}?fields=contact_name,contact_email,contact_phone,customer,shipping_address`,{},null));
+    const customer=record(order.customer),address=record(order.shipping_address);
+    return {orderId,name:text(order.contact_name).trim()||text(customer.name).trim()||null,email:text(order.contact_email).trim()||text(customer.email).trim()||null,phone:text(order.contact_phone).trim()||text(customer.phone).trim()||text(address.phone).trim()||null,marketing:typeof customer.accepts_marketing==='boolean'?customer.accepts_marketing:null};
+  })));
+  return buyers;
+}

@@ -9,6 +9,7 @@ registerHooks({resolve(specifier,context,next){
   }
 }});
 const {customerGeo,provinceLabel,niceRound,quantile,boxesOverlap,labelBox,moneyBands,moneyTone,cityRadius,provinceShade,placeLabels}=await import('../lib/customer-geo.ts');
+const {findPlace}=await import('../lib/place-lookup.ts');
 const {customerInsights}=await import('../lib/customer-insights.ts');
 
 const order=(province,city,total=1000)=>({province,city,total});
@@ -46,6 +47,16 @@ test('a city that only exists in another province is not placed in the wrong one
   assert.equal(geo.cities.length,0);
   assert.equal(geo.unlocated,1);
   assert.equal(geo.provinces[0].id,'buenos-aires');
+});
+
+test('towns outside the short list are placed too, and each province says what a sale leaves',()=>{
+  const geo=customerGeo([{...order('Santa Fe','Roldan'),profit:300},{...order('Santa Fe','Rosario'),profit:-100},order('Santa Fe','Rosario'),order('Buenos Aires','Pueblo Inventado')],findPlace);
+  assert.deepEqual(geo.cities.map(city=>city.name),['Rosario','Roldán']);
+  assert.equal(geo.unlocated,1);
+  assert.equal(geo.provinces[0].profitPerOrder,100);
+  assert.equal(geo.provinces[1].profitPerOrder,null);
+  assert.equal(findPlace('Rio Terccero','cordoba')?.name||findPlace('Rio Terccero','cordoba')?.label,'Río Tercero');
+  assert.equal(findPlace('Rosario','buenos-aires'),null);
 });
 
 test('empty input gives an empty map',()=>{
