@@ -166,12 +166,10 @@ test('the claim reason from Mercado Libre is stored and shown in plain words',()
   assert.equal(reputation.claimReasonLabel('PDD9939'),'el producto es distinto o vino con fallas');
   assert.equal(reputation.claimReasonLabel('CS1'),'pidió cancelar la compra');
   assert.equal(reputation.claimReasonLabel('XYZ1'),null);
-  const groups=reputation.groupHurtSales([
-    {orderId:'1',number:'1',title:'Deos 30 ml',date:'2026-12-03T10:00:00Z',total:54999,claims:1,cancelled:false,refunded:false,reasons:['PDD9939']},
-    {orderId:'2',number:'2',title:'Deos 30 ml',date:'2026-11-20T10:00:00Z',total:54999,claims:1,cancelled:false,refunded:true,reasons:['PNR1']},
-    {orderId:'3',number:'3',title:'Pack',date:'2026-12-01T10:00:00Z',total:1000,claims:0,cancelled:true,refunded:false},
-  ]);
-  assert.deepEqual(groups.map(group=>[group.title,group.kind,group.reason]),[['Deos 30 ml','claim','el producto es distinto o vino con fallas'],['Pack','cancelled',null]],'the most recent claim reason');
+  const row=(id,status='paid')=>({external_order_id:id,item_name:'Deos 30 ml',source_created_at:'2026-12-03T10:00:00Z',total:54999,status,payment_status:'paid'});
+  const claim=(reason,status='closed',type='mediations')=>({status,type,reason});
+  assert.deepEqual([reputation.hurtSale(row('1'),[claim('PDD9939','opened')]),reputation.hurtSale(row('2'),[claim('PNR1')]),reputation.hurtSale(row('3','cancelled'),[claim('CS9521','closed','cancel_sale')])].map(sale=>[sale.kind,sale.open,sale.cause,sale.reason]),[
+    ['claim',true,'faulty','el producto es distinto o vino con fallas'],['claim',false,'missing','no le llegó el producto'],['cancelled',false,null,null]],'a cancelled sale is not a claim');
 });
 
 test('"Avisame" mails a listing that started losing money and a recent fee change, once',async()=>{

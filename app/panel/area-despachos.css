@@ -1,0 +1,73 @@
+/* Despachos: una tarjeta por canal, lo que hay que revisar y la reputación. Clases p-dp-. */
+.p-root .p-dp-bar{display:flex;align-items:center;justify-content:space-between;gap:12px 18px;flex-wrap:wrap;margin:0 0 14px}
+.p-root .p-dp-chips{display:flex;flex-wrap:wrap;gap:8px}
+.p-root .p-dp-chips button{display:inline-flex;align-items:center;gap:8px;min-height:38px;padding:0 13px;border:1px solid var(--line2);border-radius:99px;background:var(--surface2);color:var(--text);font:inherit;font-size:13.5px;font-weight:600;cursor:pointer}
+.p-root .p-dp-chips button:hover{border-color:var(--cyan)}
+.p-root .p-dp-chips button.is-on{border-color:var(--cyan);background:rgba(33,212,194,.13)}
+.p-root .p-dp-chips img{width:18px;height:18px;border-radius:5px;object-fit:contain}
+.p-root .p-dp-chips b{color:var(--muted);font-weight:700}
+.p-root .p-dp-chips .is-on b{color:var(--cyan)}
+.p-root .p-dp-msg{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:0 0 14px;padding:10px 14px;border:1px solid rgba(50,213,131,.35);border-radius:12px;background:rgba(50,213,131,.08);font-size:13.5px}
+.p-root .p-dp-msg .p-linkBtn{margin:0}
+.p-root .p-dp-msg svg{width:16px;height:16px;color:var(--green)}
+.p-root .p-dp-msg.is-bad{border-color:rgba(255,102,120,.4);background:rgba(255,102,120,.08)}
+.p-root .p-dp-grid{display:grid;grid-template-columns:minmax(0,1fr);gap:16px;align-items:start;margin:0 0 16px}
+@media (min-width:1180px){
+  .p-root .p-dp-grid.is-many{grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-flow:dense}
+  .p-root .p-dp-grid.is-three{grid-template-rows:auto 1fr}
+  .p-root .p-dp-grid.is-three .is-tall{grid-row:1/span 2}
+}
+.p-root .p-dp-grid .p-card,.p-root .p-dp-review{margin:0}
+.p-root .p-dp-review{margin-bottom:16px}
+.p-root .p-dp-card{--dp-c:59,140,255}
+.p-root.p-root .p-dp-card{border-top:3px solid rgb(var(--dp-c))}
+.p-root .p-dp-review h3{display:flex;align-items:center;gap:8px;margin:0}
+.p-root .p-dp-card.is-mercadolibre{--dp-c:255,214,0}
+.p-root .p-dp-card.is-shopify{--dp-c:149,191,71}
+.p-root .p-dp-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 0 14px}
+.p-root .p-dp-name{display:flex;align-items:center;gap:12px;min-width:0}
+.p-root .p-dp-name img{width:38px;height:38px;flex-shrink:0;border-radius:10px;object-fit:contain}
+.p-root .p-dp-name h3{margin:0;font-size:18px;line-height:1.25}
+.p-root .p-dp-name small{color:var(--muted);font-size:12.5px}
+.p-root .p-dp-days{display:grid;gap:4px;flex-shrink:0;width:158px}
+.p-root .p-dp-days>small{color:var(--muted);font-size:11.5px}
+.p-root .p-dp-card .p-shipSummary{margin:0 0 12px}
+.p-root .p-dp-card .p-shipRow,.p-root .p-dp-review .p-shipRow{padding:0 12px 0 0}
+.p-root .p-dp-open{display:flex;align-items:center;justify-content:space-between;gap:12px;flex:1;min-width:0;padding:10px 0 10px 12px;border-radius:10px;color:inherit;text-decoration:none}
+.p-root a.p-dp-open:hover b svg{color:var(--cyan)}
+.p-root .p-dp-open>img{width:22px;height:22px;flex-shrink:0;border-radius:6px;object-fit:contain}
+.p-root .p-dp-open .p-shipMain{flex:1}
+.p-root .p-dp-open b svg{display:inline-block;width:13px;height:13px;margin-left:4px;vertical-align:-1px;color:var(--dim)}
+.p-root .p-dp-open .p-shipWhen b{white-space:normal}
+.p-root .p-dp-open .p-shipWhen{max-width:55%}
+.p-root .p-dp-ago{flex-shrink:0;color:var(--muted);font-size:12.5px}
+.p-root .p-shipRow>.p-btn{flex-shrink:0}
+.p-root .p-dp-reviewList+.p-dp-reviewList{margin-top:20px}
+.p-root .p-dp-reviewList h4,.p-root .p-dp-repGrid h4{display:flex;align-items:center;gap:8px;margin:0 0 4px;font-size:14px;font-weight:700}
+.p-root .p-dp-reviewList .p-shipList{margin-top:10px}
+.p-root .p-rep .p-dp-metrics{grid-template-columns:repeat(3,minmax(0,1fr));gap:18px;margin:14px 0 0}
+.p-root .p-dp-repGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px;margin-top:18px;padding-top:18px;border-top:1px solid var(--line)}
+.p-root .p-dp-repGrid h4{margin-bottom:10px}
+.p-root .p-dp-hurt+.p-dp-hurt,.p-root .p-dp-leaves+.p-dp-hurt{margin-top:18px}
+.p-root .p-dp-hurt ul{list-style:none;margin:0;padding:0;display:grid;gap:10px}
+.p-root .p-dp-hurt li{display:flex;flex-wrap:wrap;align-items:center;gap:2px 8px;font-size:13.5px}
+.p-root .p-dp-hurt li>a{color:var(--text);font-weight:600;overflow-wrap:anywhere}
+.p-root .p-dp-hurt li>a svg{display:inline-block;width:13px;height:13px;margin-left:4px;vertical-align:-1px;color:var(--dim)}
+.p-root .p-dp-hurt li>small{width:100%;color:var(--muted);font-size:12.5px}
+.p-root .p-dp-hurt .p-op-small{margin:8px 0 0}
+.p-root .p-dp-leaves{margin:10px 0 0;padding:9px 11px;border-radius:10px;background:rgba(59,140,255,.1);color:#c8d6e2;font-size:12.5px;line-height:1.5}
+.p-root .p-dp-repGrid .p-op-todo .p-linkBtn{display:inline-block;margin-top:4px;font-size:12.5px}
+@media (max-width:760px){
+  .p-root .p-rep .p-dp-metrics,.p-root .p-dp-repGrid{grid-template-columns:minmax(0,1fr)}
+  .p-root .p-dp-bar{align-items:stretch;flex-direction:column}
+  .p-root .p-dp-card .p-shipRow,.p-root .p-dp-review .p-shipRow{padding:0 0 10px}
+  .p-root .p-shipRow>.p-btn{margin:0 12px;min-height:40px}
+  .p-root .p-dp-card .is-mercadolibre .p-shipRow,.p-root .p-dp-card.is-mercadolibre .p-shipRow{padding-bottom:0}
+  .p-root .p-dp-head{align-items:stretch;flex-direction:column}
+  .p-root .p-dp-days{display:flex;align-items:center;gap:10px;width:auto}
+  .p-root .p-dp-days .p-input{flex:1}
+  .p-root .p-dp-open{align-items:flex-start;padding:10px 12px}
+  .p-root .p-dp-open .p-shipMain small{white-space:normal;overflow-wrap:anywhere}
+  .p-root .p-dp-open .p-shipWhen{display:grid;justify-items:end;text-align:right;max-width:46%}
+  .p-root .p-dp-open .p-shipWhen small{width:auto}
+}

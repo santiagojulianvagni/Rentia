@@ -67,6 +67,7 @@ export function tiendanubeOrderExtras(order:UnknownRecord) {
     shippingMethod:optionName.trim()||(pickup?'Retiro en el local':null),
     storefront:text(order.storefront)||null,
     landingUtm:landingUtm(text(order.landing_url)),
+    paidAt:Number.isNaN(Date.parse(text(order.paid_at)))?null:new Date(text(order.paid_at)).toISOString(),
     contactKeys:contactKeys(text(order.contact_email)||text(customer.email)||null,[text(order.contact_phone)||null,text(customer.phone)||null,text(address.phone)||null]),
   };
 }

@@ -193,8 +193,6 @@ export function reputationAlert(stored:StoredReputation|null,site:string|null):R
   return {tone:'risk',color:effective,target:view.target,title:'Mercado Libre: cuidá tu reputación',sub:risk,goals:goalsFor(limits)};
 }
 
-// Ventas de Mercado Libre con reclamo, cancelación o reembolso, agrupadas por producto: las que
-// mueven la reputación. Va de la más reciente a la más vieja.
 // Días que mira Mercado Libre para reclamos y cancelaciones ("60 days", "365 days"); 60 si no lo dice.
 export function reputationPeriodDays(stored:StoredReputation|null) {
   const days=(['claims','cancellations'] as MetricKey[]).map(key=>{const match=/^(\d+)\s*(day|month)/i.exec(stored?.metrics[key]?.period||'');return match?Number(match[1])*(match[2].toLowerCase()==='month'?30:1):0;});
@@ -208,35 +206,50 @@ export function claimReasonLabel(reasonId:string|null|undefined) {
   const code=(reasonId||'').toUpperCase();
   return code.startsWith('PNR')?'no le llegó el producto':code.startsWith('PDD')?'el producto es distinto o vino con fallas':code.startsWith('CS')?'pidió cancelar la compra':null;
 }
-export type HurtSale={orderId:string;number:string|null;title:string|null;date:string;total:number;claims:number;cancelled:boolean;refunded:boolean;reasons?:Array<string|null>};
-// reason: el motivo del reclamo más reciente del grupo (si Mercado Libre lo informó).
-export type HurtGroup={title:string;kind:'claim'|'cancelled'|'refund';sales:number;refunded:number;amount:number;lastDate:string;lastOrderId:string;reason?:string|null};
-export function groupHurtSales(sales:HurtSale[]):HurtGroup[] {
-  const groups=new Map<string,HurtGroup&{claimSales:number;cancelledSales:number}>();
-  for(const sale of [...sales].sort((a,b)=>b.date.localeCompare(a.date))) {
-    const title=(sale.title||'Venta de Mercado Libre').trim();
-    const group=groups.get(title)||{title,kind:'refund' as HurtGroup['kind'],sales:0,refunded:0,amount:0,lastDate:sale.date,lastOrderId:sale.orderId,claimSales:0,cancelledSales:0,reason:null as string|null};
-    // Van de la más nueva a la más vieja: queda el motivo del reclamo más reciente que se pueda leer.
-    if(!group.reason)group.reason=(sale.reasons||[]).map(claimReasonLabel).find(Boolean)||null;
-    group.sales++;group.amount+=sale.total;
-    if(sale.refunded)group.refunded++;
-    if(sale.claims>0)group.claimSales++;else if(sale.cancelled)group.cancelledSales++;
-    group.kind=group.claimSales?'claim':group.cancelledSales?'cancelled':'refund';
-    groups.set(title,group);
-  }
-  return [...groups.values()].map(({claimSales:_claims,cancelledSales:_cancelled,...group})=>group).sort((a,b)=>b.sales-a.sales||b.lastDate.localeCompare(a.lastDate));
+export type ClaimCause='missing'|'faulty';
+export type HurtSale={orderId:string;title:string|null;date:string;total:number;kind:'claim'|'cancelled'|'refund';open:boolean;cause:ClaimCause|null;reason:string|null;refunded:boolean};
+type HurtRow={external_order_id:string;item_name:string|null;source_created_at:string;total:number;status:string;payment_status:string};
+// Mercado Libre anota también las cancelaciones como un "reclamo" (cancel_sale): acá se separan, porque para la
+// reputación son dos cuentas distintas.
+export function hurtSale(row:HurtRow,claims:Array<{status:string;type:string;reason?:string|null}>):HurtSale {
+  const real=claims.filter(claim=>claim.type!=='cancel_sale'),codes=real.map(claim=>(claim.reason||'').toUpperCase());
+  const cause:ClaimCause|null=codes.some(code=>code.startsWith('PDD'))?'faulty':codes.some(code=>code.startsWith('PNR'))?'missing':null;
+  return {orderId:String(row.external_order_id),title:row.item_name,date:String(row.source_created_at),total:Number(row.total||0),kind:real.length?'claim':row.status==='cancelled'?'cancelled':'refund',open:real.some(claim=>claim.status==='opened'),cause,reason:real.map(claim=>claimReasonLabel(claim.reason)).find(Boolean)||null,refunded:['refunded','partially_refunded','charged_back'].includes(row.payment_status)};
 }
 
-// "Qué hacer ahora": consejos armados con los números reales, del más urgente al menos.
-export function reputationTips(alert:ReputationAlert,groups:HurtGroup[]) {
-  const tips:Array<{title:string;detail:string}>=[];
+// Las que mueven la reputación, separadas: reclamos (primero los abiertos, que todavía se pueden contestar) y
+// canceladas. leaves: el día en que la venta sale del período que mide Mercado Libre y deja de contar.
+export type HurtListed=HurtSale&{leaves:string};
+export function hurtLists(sales:HurtSale[],periodDays:number) {
+  const listed=[...sales].sort((a,b)=>Number(b.open)-Number(a.open)||b.date.localeCompare(a.date)).map(sale=>({...sale,leaves:new Date(Date.parse(sale.date)+periodDays*86_400_000).toISOString()}));
+  const claims=listed.filter(sale=>sale.kind==='claim'),cancelled=listed.filter(sale=>sale.kind==='cancelled'),ends=claims.map(sale=>sale.leaves).sort();
+  return {claims,cancelled,firstLeaves:ends[0]||null,lastLeaves:ends[ends.length-1]||null};
+}
+
+// "Qué hacer ahora": consejos según el motivo real, del más urgente al menos. key: para guardar el tilde; cambia si
+// cambia la situación (otro reclamo, un reclamo más del mismo producto) y así el consejo vuelve a aparecer.
+export type ReputationTip={key:string;title:string;detail:string;orderId?:string};
+export function reputationTips(alert:ReputationAlert,sales:HurtSale[]):ReputationTip[] {
+  const tips:ReputationTip[]=[];
   const goal=(key:MetricKey)=>alert.goals.find(item=>item.key===key);
-  const repeated=groups.find(group=>group.kind==='claim'&&group.sales>=2);
-  if(repeated)tips.push({title:`Pausá «${repeated.title}» y revisá por qué lo reclaman`,detail:`${repeated.sales} ventas con reclamo${repeated.refunded?` · ${repeated.refunded} con reembolso`:''} · $ ${Math.round(repeated.amount).toLocaleString('es-AR')}.`});
+  const claimed=sales.filter(sale=>sale.kind==='claim'),named=(sale:HurtSale)=>(sale.title||'Venta de Mercado Libre').trim();
+  for(const sale of claimed.filter(item=>item.open).slice(0,3))tips.push({key:`open:${sale.orderId}`,title:`Respondé el reclamo abierto de «${named(sale)}»`,detail:'Contestale al comprador cuanto antes, así lo resuelven entre ustedes sin que intervenga Mercado Libre.',orderId:sale.orderId});
+  const byProduct=new Map<string,HurtSale[]>();
+  for(const sale of claimed)byProduct.set(named(sale),[...byProduct.get(named(sale))||[],sale]);
+  const [title,repeated]=[...byProduct].sort((a,b)=>b[1].length-a[1].length)[0]||['',[]];
+  if(repeated.length>=2) {
+    const refunded=repeated.filter(sale=>sale.refunded).length;
+    tips.push({key:`repeat:${repeated.length}:${title}`.slice(0,200),title:`Pausá «${title}» y revisá por qué lo reclaman`,detail:`${repeated.length} ventas con reclamo${refunded?` · ${refunded} con reembolso`:''} · $ ${Math.round(repeated.reduce((sum,sale)=>sum+sale.total,0)).toLocaleString('es-AR')}.`});
+  }
   const claims=goal('claims'),cancellations=goal('cancellations'),delayed=goal('delayed');
-  if(claims&&(claims.state==='over'||claims.progress>=0.8))tips.push({title:'Respondé cada reclamo nuevo en menos de 24 horas',detail:'Si lo resolvés con el comprador antes de que intervenga Mercado Libre, pesa menos.'});
-  if(cancellations&&(cancellations.state==='over'||cancellations.progress>=0.8))tips.push({title:'No canceles ventas: que el stock de Mercado Libre sea el real',detail:'Cada venta que cancelás vos cuenta en contra de tu reputación.'});
-  if(delayed&&delayed.state==='over')tips.push({title:'Despachá antes de la hora límite',detail:`Las demoras están en ${formatRate(delayed.rate)}, con un máximo de ${pct(delayed.limit)}.`});
-  else if(delayed&&delayed.state==='ok')tips.push({title:'Seguí despachando en el día',detail:`Las demoras están bien: ${formatRate(delayed.rate)} de un máximo de ${pct(delayed.limit)}.`});
+  if(claims&&(claims.state==='over'||claims.progress>=0.8)) {
+    const faulty=claimed.filter(sale=>sale.cause==='faulty').length,missing=claimed.filter(sale=>sale.cause==='missing').length;
+    if(faulty)tips.push({key:`faulty:${faulty}`,title:'Revisá cada producto antes de embalarlo',detail:`Reclamos porque llegó distinto o con fallas: ${faulty} de ${claimed.length}. Fijate también que las fotos y la descripción muestren justo lo que mandás.`});
+    if(missing)tips.push({key:`missing:${missing}`,title:'Revisá los envíos que no llegan',detail:`Reclamos porque no le llegó al comprador: ${missing} de ${claimed.length}. Controlá la dirección y el embalaje antes de despachar.`});
+    tips.push({key:'answer',title:'Respondé cada reclamo nuevo en menos de 24 horas',detail:'Cuanto antes lo resolvés con el comprador, menos chances de que intervenga Mercado Libre.'});
+  }
+  if(cancellations&&(cancellations.state==='over'||cancellations.progress>=0.8))tips.push({key:'stock',title:'No canceles ventas: que el stock de Mercado Libre sea el real',detail:'Cada venta que cancelás vos cuenta en contra de tu reputación.'});
+  if(delayed&&delayed.state==='over')tips.push({key:'late',title:'Despachá antes de la hora límite',detail:`Las demoras están en ${formatRate(delayed.rate)}, con un máximo de ${pct(delayed.limit)}.`});
+  else if(delayed&&delayed.state==='ok')tips.push({key:'keep',title:'Seguí despachando en el día',detail:`Las demoras están bien: ${formatRate(delayed.rate)} de un máximo de ${pct(delayed.limit)}.`});
   return tips;
 }

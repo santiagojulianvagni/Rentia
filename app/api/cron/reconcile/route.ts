@@ -6,7 +6,7 @@ import {mercadoLibreConfigured} from '../../../../lib/mercadolibre';
 import {dailyBillingMaintenance} from '../../../../lib/billing-checkout';
 import {dailyTrialNotifications} from '../../../../lib/notifications';
 import {weeklySummaryEmails} from '../../../../server/weekly-email';
-import {dailyMeliDispatchNotices} from '../../../../lib/meli-dispatch-notices';
+import {dailyDispatchNotices} from '../../../../lib/dispatch-notices';
 import {refreshMeliShippingRule} from '../../../../lib/meli-shipping-rule-sync';
 import {dailyMeliListingWatch} from '../../../../server/meli-listing-watch';
 import {dailyMercadoPagoRefresh} from '../../../../server/mercadopago-sync';
@@ -28,8 +28,8 @@ export async function POST(request:Request) {
   const trials=await dailyTrialNotifications().catch(()=>({error:'trial_notifications_failed'}));
   // Resumen semanal por mail (solo los lunes, para quien lo activó en Alertas).
   const weekly=await weeklySummaryEmails().catch(()=>({error:'weekly_summary_failed'}));
-  // Despachos de Mercado Libre: aviso de la mañana con lo que vence hoy (y los atrasados).
-  const dispatch=mercadoLibreConfigured()?await dailyMeliDispatchNotices().catch(()=>({error:'dispatch_notices_failed'})):null;
+  // Despachos de todos los canales: aviso de la mañana con lo que vence hoy y los atrasados (tope de 45 s).
+  const dispatch=await dailyDispatchNotices().catch(()=>({error:'dispatch_notices_failed'}));
   // Regla de envío gratis obligatorio de Mercado Libre: se revisa una vez por día con sus tarifas oficiales.
   const shippingRule=mercadoLibreConfigured()?await refreshMeliShippingRule().catch(()=>({error:'shipping_rule_failed'})):null;
   // Limpieza: avisos de Mercado Libre ya resueltos y contadores de límites de uso vencidos.

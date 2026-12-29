@@ -51,6 +51,8 @@ export type AlertInput={
   cashflow?:{status:string;shortfall:number;perDay:number|null;monthName:string;elapsed:number}|null;
   // Despachos de Mercado Libre: atrasados y los que vencen hoy (con la hora del primero).
   dispatch?:{overdue:number;today:number;firstTodayTime:string|null}|null;
+  // Despachos de Tiendanube y Shopify, según el plazo que eligió la tienda. Una alerta por canal.
+  storeDispatch?:Array<{channel:string;name:string;overdue:number;today:number}>|null;
   // Mercado Libre cambió el monto de envío gratis obligatorio (últimos 30 días).
   shippingRuleChange?:{threshold:number;previous:number;changedAt:string}|null;
   // Pagos de importaciones: los que vencen en los próximos días y los vencidos sin marcar como pagados.
@@ -78,6 +80,7 @@ export function reviewedAlerts(input:AlertInput,loaded:{products:boolean;costs:b
   if(loaded.syncDone)ids.push('sync');
   if(input.adsConnected&&input.metaProblem!==undefined)ids.push('meta-account');
   if(input.dispatch)ids.push('meli-dispatch-overdue');
+  for(const {channel} of input.storeDispatch||[])ids.push(`dispatch-overdue-${channel}`);
   if(loaded.reputation)ids.push('meli-reputation');
   if(input.invoicing)ids.push('invoicing-problem','invoicing-review');
   if(loaded.costs)ids.push('costs');
@@ -107,6 +110,10 @@ export function buildAlerts(input:AlertInput):BusinessAlert[] {
   if(input.dispatch?.overdue)alerts.push({id:'meli-dispatch-overdue',kind:'danger',icon:'⏱',title:input.dispatch.overdue===1?'1 venta de Mercado Libre atrasada para despachar':`${input.dispatch.overdue} ventas de Mercado Libre atrasadas para despachar`,detail:'Ya pasó el plazo que dio Mercado Libre. Despachalas cuanto antes: cada venta con demora cuenta para tu reputación.',action:'Ver despachos',section:'despachos',things:one(input.dispatch.overdue)});
   if(input.reputation)alerts.push({id:'meli-reputation',icon:'★',action:'Ver qué hacer',section:'despachos',...input.reputation});
   if(input.dispatch?.today)alerts.push({id:'meli-dispatch-today',kind:'warning',icon:'📦',title:input.dispatch.today===1?'Hoy vence 1 despacho de Mercado Libre':`Hoy vencen ${input.dispatch.today} despachos de Mercado Libre`,detail:input.dispatch.firstTodayTime?`El primero hay que despacharlo antes de las ${input.dispatch.firstTodayTime}.`:'Despachalos hoy para no sumar demoras en tu reputación.',action:'Ver despachos',section:'despachos',things:one(input.dispatch.today,input.today)});
+  for(const {channel,name,overdue,today} of input.storeDispatch||[]) {
+    if(overdue)alerts.push({id:`dispatch-overdue-${channel}`,kind:'warning',icon:'⏱',title:overdue===1?`1 venta de ${name} atrasada para despachar`:`${overdue} ventas de ${name} atrasadas para despachar`,detail:'Ya pasó tu plazo para mandarlas. Si alguna ya salió, marcala como enviada.',action:'Ver despachos',section:'despachos',things:one(overdue)});
+    if(today)alerts.push({id:`dispatch-today-${channel}`,kind:'warning',icon:'📦',title:today===1?`Hoy vence 1 despacho de ${name}`:`Hoy vencen ${today} despachos de ${name}`,detail:'Es el último día de tu plazo para mandarlos.',action:'Ver despachos',section:'despachos',things:one(today,input.today)});
+  }
   if(input.shippingRuleChange){const rule=input.shippingRuleChange;alerts.push({id:`meli-shipping-rule-${rule.threshold}`,kind:'warning',icon:'🚚',title:`Mercado Libre cambió el envío gratis obligatorio a ${money(rule.threshold)}`,detail:`Ahora es desde ${money(rule.threshold)} (antes, desde ${money(rule.previous)}). Mirá en el simulador cuánto te queda con tus precios.`,action:'Simular precios',section:'precio-meli'});}
   if(input.importPayments?.overdue.length){
     const list=input.importPayments.overdue,first=list[0];

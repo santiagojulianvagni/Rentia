@@ -44,7 +44,8 @@ import { orderNowCount, type StockLink } from '../../lib/inventory-plan';
 import { mergeLinkedStock, sharedStockRows } from '../../lib/stock-packs';
 import { incomingByProduct, type Incoming } from '../../lib/stock-orders';
 import { areaForSection, effectivePermissions, type Permissions } from '../../lib/team-permissions';
-import { MeliDispatchSection, dispatchBadge, useMeliOps } from '../../components/panel/meli-dispatch';
+import { DispatchSection } from '../../components/panel/dispatch';
+import { dispatchBadge, useDispatchOps } from '../../components/panel/dispatch-data';
 import type { AdControl } from '../../lib/ad-control';
 import { campaignMargins, campaignProfits, brandBreakEven, productBreakEvens } from '../../lib/campaign-profit';
 import dynamic from 'next/dynamic';
@@ -276,7 +277,7 @@ function PanelApp() {
   const refreshAfterStoreSync=()=>Promise.all([fetch('/api/integrations',{cache:'no-store'}).then(r=>r.ok?r.json() as Promise<{integrations?:Integration[]}>:null).then(data=>{if(data?.integrations)setIntegrations(data.integrations);}).catch(()=>undefined),loadDashboard(periodDaysRef.current),loadProductCosts(),loadProductAnalytics(periodDaysRef.current)]);
   const mercadoLibreState=useMercadoLibreSync(canManage,()=>Promise.all([loadDashboard(periodDaysRef.current),loadProductCosts(),loadProductAnalytics(periodDaysRef.current)]));
   // Despachos y reputación de Mercado Libre: se vuelven a pedir cada vez que cambia el resumen.
-  const meliOps=useMeliOps(dashboard);
+  const meliOps=useDispatchOps(dashboard);
   // Pagos de importaciones para la campanita: se vuelven a leer al cambiar de sección (por si los marcaron).
   const [importNotices,setImportNotices]=useState<ReturnType<typeof importPaymentNotices>|null>(null);
   useEffect(()=>{
@@ -763,7 +764,7 @@ function PanelApp() {
   const alertDashboard=alertBase.dashboard,alertMargins=campaignMargins(alertDashboard);
   const alertInput:AlertInput={metrics:alertMetrics(alertDashboard),previous:alertMetrics(alertBase.previous),quality:alertDashboard?.quality?{completeOrders:alertDashboard.quality.completeOrders,totalOrders:alertDashboard.quality.totalOrders}:null,adsConnected:Boolean(dashboard?.ads.connected),metaProblem:metaAccount?metaAccountProblem(metaAccount):undefined,syncError:dashboard?.sync?.status==='error',products:sharedStockRows((alertBase.products||[]).filter(row=>!row.rentia_archived),alertBase.stockLinks),missingCosts:costRows.filter(row=>!row.rentia_archived&&row.effective_cost<=0).length,
     campaigns:campaignProfits({meta:alertDashboard?.countedCampaigns?.meta||[],mercadolibre:alertDashboard?.metrics.meliAdsComparable?alertDashboard.meliAds?.campaigns||[]:[],tiktok:alertDashboard?.countedCampaigns?.tiktok||[],google:alertDashboard?.countedCampaigns?.google||[],metaMargin:alertMargins.meta,meliMargin:alertMargins.mercadolibre}),
-    settings:alertSettings,money,cashflow:cashflowAlert,dispatch:meliOps.alert,shippingRuleChange:meliOps.shippingRuleChange,importPayments:importNotices,invoicing:invoicingNotice,losingAds,reputation:reputationNotice(meliOps.data?.reputation?.data,meliOps.data?.reputation?.site??null),today:meliOps.now?new Date(meliOps.now.getTime()-3*3600000).toISOString().slice(0,10):undefined};
+    settings:alertSettings,money,cashflow:cashflowAlert,dispatch:meliOps.alert,storeDispatch:meliOps.storeAlerts,shippingRuleChange:meliOps.shippingRuleChange,importPayments:importNotices,invoicing:invoicingNotice,losingAds,reputation:reputationNotice(meliOps.data?.reputation?.data,meliOps.data?.reputation?.site??null),today:meliOps.now?new Date(meliOps.now.getTime()-3*3600000).toISOString().slice(0,10):undefined};
   const businessAlerts=buildAlerts(alertInput);
   // Recién con todo cargado se cuentan: mientras tanto la lista está a medio armar.
   const alertsLoaded=Boolean(alertDashboard&&alertBase.products&&costsLoaded);
@@ -857,7 +858,7 @@ function PanelApp() {
       :active==='semanal'?<WeeklySummary money={money} storeName={store} settings={alertSettings} offset={weekOffset} onOffset={setWeekOffset} onNavigate={openWeek}/>
       :active==='calidad'?<DataQualitySection dashboard={dashboard} period={displayPeriod} products={productAnalytics} costRows={costRows} sees={section=>!permissions||permissions[areaForSection(section)]!=='none'} canReviewCosts={permissions?permissions[areaForSection('costos')]==='edit':canManage} onCostsChanged={loadProductCosts} onNavigate={selectSection}/>
       :active==='informes'?<ReportsSection storeName={store} sees={section=>!permissions||permissions[areaForSection(section)]!=='none'} onNavigate={selectSection}/>
-      :active==='despachos'?<MeliDispatchSection ops={meliOps} onNavigate={selectSection}/>
+      :active==='despachos'?<DispatchSection ops={meliOps} onNavigate={selectSection}/>
       :active==='ordenes'?<OrdersSection orders={dashboard?.orders||[]} days={periodDaysRef.current} range={activeRangeRef.current} refreshKey={dashboard} period={displayPeriod} storeName={store} syncing={syncing} onSync={()=>void runSync()} onRefresh={()=>loadDashboard(periodDaysRef.current)} onRange={applyRange} expandedOrder={expandedOrder} setExpandedOrder={setExpandedOrder}/>
       :active==='productos'?<ProductAnalyticsSection key={`productos-${arrival.at}`} initialFilter={arrival.filter} rows={productAnalytics.filter(row=>!row.rentia_archived)} period={displayPeriod} syncing={syncing} onSync={()=>void runSync()} adSpend={dashboard?dashboard.metrics.totalAdSpend??0:null} campaigns={[...(dashboard?.countedCampaigns?.meta||[]),...(dashboard?.countedCampaigns?.tiktok||[]),...(dashboard?.countedCampaigns?.google||[])].map(campaign=>({name:campaign.name,spend:campaign.spend}))} refundLoss={dashboard?.metrics.refundLoss??0}/>
       :active==='facturas'?<Invoicing canManage={canManage}/>

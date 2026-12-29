@@ -60,7 +60,7 @@
   .p-root.p-root .p-fijaPrimera tr>:first-child{position:sticky;left:0;z-index:1;background:#0b1626;box-shadow:6px 0 10px -8px rgba(0,0,0,.6)}
 
   /* Carritos: la lista nunca es más ancha que la pantalla, así WhatsApp y email quedan a mano. */
-  .p-root.p-root .p-op-cartGrid,.p-root.p-root .p-op-hoy,.p-root.p-root .p-op-steps,.p-root.p-root .p-op-invGrid,.p-root.p-root .p-op-detailIn{grid-template-columns:minmax(0,1fr)}
+  .p-root.p-root .p-op-cartGrid,.p-root.p-root .p-op-hoy,.p-root.p-root .p-op-invGrid,.p-root.p-root .p-op-detailIn{grid-template-columns:minmax(0,1fr)}
   .p-root.p-root .p-op-iconBtn{width:42px;height:42px}
   .p-root.p-root .p-op-iconBtn svg{width:18px;height:18px}
 

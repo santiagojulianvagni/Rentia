@@ -1,33 +1,7 @@
 /* Operación: aviso de reputación de Mercado Libre, carritos, inventario y publicaciones que pierden plata. Clases p-op-. */
 /* 1 · Reputación */
-.p-root .p-op-banner{display:flex;align-items:center;gap:14px;width:100%;padding:14px 18px;border:1px solid rgba(255,102,120,.35);border-left:4px solid var(--coral);border-radius:14px;background:rgba(255,102,120,.08);color:var(--text);font:inherit;text-align:left;cursor:pointer}
-.p-root .p-op-banner:hover{background:rgba(255,102,120,.12)}
-.p-root .p-op-banner.is-orange{border-color:rgba(255,150,80,.35);border-left-color:#ff9650;background:rgba(255,150,80,.08)}
-.p-root .p-op-banner.is-risk{border-color:rgba(245,196,81,.3);border-left-color:var(--amber);background:rgba(245,196,81,.07)}
-.p-root .p-op-bannerIcon{display:grid;place-items:center;width:38px;height:38px;flex-shrink:0;border-radius:11px;background:rgba(255,102,120,.16);color:#ff8c99}
-.p-root .p-op-banner.is-orange .p-op-bannerIcon{background:rgba(255,150,80,.16);color:#ffb27a}
-.p-root .p-op-banner.is-risk .p-op-bannerIcon{background:rgba(245,196,81,.15);color:var(--amber)}
-.p-root .p-op-bannerIcon svg{width:19px;height:19px}
-.p-root .p-op-bannerText{display:grid;gap:3px;flex:1;min-width:0}
-.p-root .p-op-bannerText b{font-size:15px;line-height:1.35}
-.p-root .p-op-bannerText small{color:#c8d6e2;font-size:13px;line-height:1.45}
-.p-root .p-op-bannerGo{display:inline-flex;align-items:center;gap:5px;flex-shrink:0;color:var(--cyan);font-size:13px;font-weight:700;white-space:nowrap}
-.p-root .p-op-bannerGo svg{width:15px;height:15px;transition:transform .2s}
-.p-root .p-op-bannerGo.is-open svg{transform:rotate(180deg)}
-.p-root .p-op-steps{display:grid;grid-template-columns:1fr 1.1fr 1.2fr;gap:14px;margin-top:12px}
-.p-root .p-op-steps>.p-card{padding:16px 18px}
-.p-root .p-op-steps h4{margin:0 0 12px;font-size:13.5px;font-weight:700}
-.p-root .p-op-goal{display:grid;gap:5px;margin-bottom:14px}
-.p-root .p-op-goal:last-child{margin-bottom:0}
-.p-root .p-op-goalRow{display:flex;justify-content:space-between;gap:10px;font-size:13px}
-.p-root .p-op-goalRow b{font-size:13px}
 .p-root .p-op-track{position:relative;height:8px;border-radius:99px;background:#16283a;overflow:hidden}
 .p-root .p-op-track i{position:absolute;inset:0 auto 0 0;border-radius:inherit}
-.p-root .p-op-cause{display:grid;grid-template-columns:auto 1fr;gap:3px 10px;padding:10px 0;border-bottom:1px solid #142638;font-size:13px}
-.p-root .p-op-cause:last-child{border-bottom:0;padding-bottom:0}
-.p-root .p-op-cause:first-of-type{padding-top:0}
-.p-root .p-op-cause .p-chip{grid-row:1/3;align-self:start;margin-top:1px}
-.p-root .p-op-cause small{color:var(--dim);font-size:12px}
 .p-root .p-op-todo{list-style:none;margin:0;padding:0;display:grid;gap:10px}
 .p-root .p-op-todo li{display:grid;grid-template-columns:22px 1fr;gap:8px;font-size:13px;line-height:1.45}
 .p-root .p-op-todo li button{display:grid;place-items:center;width:20px;height:20px;margin-top:1px;padding:0;border:1px solid var(--line2);border-radius:6px;background:var(--surface2);color:var(--green);cursor:pointer}
@@ -131,18 +105,13 @@
 .p-root .p-op-hint svg{width:13px;height:13px;color:var(--dim)}
 
 @media (max-width:980px){
-  .p-root .p-op-hoy,.p-root .p-op-steps,.p-root .p-op-cartGrid,.p-root .p-op-invGrid,.p-root .p-op-detailIn{grid-template-columns:minmax(0,1fr)}
+  .p-root .p-op-hoy,.p-root .p-op-cartGrid,.p-root .p-op-invGrid,.p-root .p-op-detailIn{grid-template-columns:minmax(0,1fr)}
   .p-root .p-op-opts,.p-root .p-op-inputs{grid-template-columns:1fr}
 }
 
 /* Comunes del área */
 .p-root .p-op-why{margin:10px 0 0;color:var(--dim);font-size:12px;line-height:1.5}
 .p-root .p-op-small{color:var(--dim);font-size:12px}
-.p-root .p-op-banner{margin:0 0 12px}
-.p-root .p-op-repWrap{margin:0 0 16px}
-.p-root .p-op-repWrap .p-op-steps{margin-top:0}
-.p-root .p-op-cause a{color:var(--text);text-decoration:none}
-.p-root .p-op-cause a:hover{color:var(--cyan);text-decoration:underline}
 .p-root .p-op-couponRow{display:grid;grid-template-columns:1fr 120px;gap:8px 10px;align-items:end}
 .p-root .p-op-couponRow label{display:grid;gap:5px;color:var(--muted);font-size:12px;font-weight:600}
 .p-root .p-op-couponRow input{height:36px;padding:0 10px;border:1px solid var(--line2);border-radius:10px;background:var(--surface2);color:var(--text);font:inherit;font-size:13.5px}
@@ -161,9 +130,6 @@
   .p-root .p-op-detailIn{position:sticky;left:0;width:100cqw}
 }
 @media (max-width:560px){
-  .p-root .p-op-banner{flex-wrap:wrap;align-items:flex-start;gap:8px 12px;padding:12px 14px}
-  .p-root .p-op-bannerText{flex:1 1 calc(100% - 52px)}
-  .p-root .p-op-bannerGo{margin-left:50px}
   .p-root .p-op-cartRow{grid-template-columns:minmax(0,1fr) auto;gap:8px 10px}
   .p-root .p-op-cartWho{grid-column:1/-1}
   .p-root .p-op-cartWho small{white-space:normal}

@@ -15,7 +15,8 @@ import RentiAlerts from '../../../components/panel/renti-alerts';
 import MonthGoal from '../../../components/panel/month-goal';
 import { BreakEvenStrip } from '../../../components/panel/ad-breakeven';
 import { TaxDashboardNotice } from '../../../components/panel/tax-notice';
-import { MeliReputationDot, type useMeliOps } from '../../../components/panel/meli-dispatch';
+import { MeliReputationDot } from '../../../components/panel/meli-reputation';
+import type { DispatchOps } from '../../../components/panel/dispatch-data';
 import type { ShareContent } from '../../../components/panel/share-card';
 import { type BusinessAlert } from '../../../lib/alerts';
 import { comparisonBase, previousPeriodName, shareGrowth } from '../../../lib/period-compare';
@@ -85,7 +86,7 @@ function adPlatformValues(platform:'google'|'tiktok',source:DashboardMetrics|und
     :{Spend:finite(source.tiktokAdSpend),Revenue:finite(source.tiktokReportedRevenue),Roas:finite(source.tiktokRoas),Cpa:finite(source.tiktokCpa),currency:source.tiktokCurrency||'ARS',comparable:Boolean(source.tiktokAdsComparable)};
 }
 
-export function DashboardOverview({connected,dashboard,previousDashboard,days,storeName,periodLabel,layout,savingLayout,onNavigate,onEdit,onLayoutReorder,onPeriodChange,monthGoal,meliOps,periodName,watch,notices}:{periodName?:string;watch?:{items:WatchedAlert[];ready:boolean;onMark:(alerts:BusinessAlert[],state:AlertMark)=>void;onOpen?:(alert:BusinessAlert)=>void};notices?:React.ReactNode;connected?:Set<PanelChannel>|null;meliOps?:ReturnType<typeof useMeliOps>;dashboard:Dashboard|null;previousDashboard:Dashboard|null;syncing:boolean;days:number;storeName:string;periodLabel:string;layout:DashboardLayoutConfig;savingLayout:boolean;onNavigate:(section:string)=>void;onEdit:()=>void;onLayoutReorder:(layout:DashboardLayoutConfig)=>void;onChartChange:(chart:DashboardLayoutConfig['chart'])=>void;onPeriodChange?:(days:number)=>void;monthGoal?:{result:{breakEven:number|null;elapsed:number;totalDays:number;projectedRevenue:number;month:string}|null;revenue:number}}) {
+export function DashboardOverview({connected,dashboard,previousDashboard,days,storeName,periodLabel,layout,savingLayout,onNavigate,onEdit,onLayoutReorder,onPeriodChange,monthGoal,meliOps,periodName,watch,notices}:{periodName?:string;watch?:{items:WatchedAlert[];ready:boolean;onMark:(alerts:BusinessAlert[],state:AlertMark)=>void;onOpen?:(alert:BusinessAlert)=>void};notices?:React.ReactNode;connected?:Set<PanelChannel>|null;meliOps?:DispatchOps;dashboard:Dashboard|null;previousDashboard:Dashboard|null;syncing:boolean;days:number;storeName:string;periodLabel:string;layout:DashboardLayoutConfig;savingLayout:boolean;onNavigate:(section:string)=>void;onEdit:()=>void;onLayoutReorder:(layout:DashboardLayoutConfig)=>void;onChartChange:(chart:DashboardLayoutConfig['chart'])=>void;onPeriodChange?:(days:number)=>void;monthGoal?:{result:{breakEven:number|null;elapsed:number;totalDays:number;projectedRevenue:number;month:string}|null;revenue:number}}) {
   const canManage=useContext(AccessContext);
   const money=useMoney();
   const moneyUnit=useMoneyUnit();

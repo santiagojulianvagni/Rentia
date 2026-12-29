@@ -814,12 +814,8 @@ dialog.p-confirm::backdrop{background:rgba(3,8,15,.6);backdrop-filter:blur(3px)}
 @media (max-width:640px){.p-root .p-crTotals{grid-template-columns:1fr}}
 
 /* Despachos y reputación de Mercado Libre (dashboard) */
-.p-root .p-meliOps{display:grid;gap:16px;margin:0 0 16px}
-@media (min-width:980px){.p-root .p-meliOps.is-two{grid-template-columns:minmax(0,1.25fr) minmax(0,1fr)}}
-.p-root .p-meliOps .p-card{margin:0}
-.p-root .p-ship h3,.p-root .p-rep h3{display:flex;align-items:center;gap:8px;margin:2px 0 0}
-.p-root .p-ship .p-eyebrowS,.p-root .p-rep .p-eyebrowS{display:inline-flex;align-items:center;gap:6px}
-.p-root .p-ship.has-overdue{border-color:rgba(255,102,120,.45)}
+.p-root .p-rep h3{display:flex;align-items:center;gap:8px;margin:2px 0 0}
+.p-root .p-rep .p-eyebrowS{display:inline-flex;align-items:center;gap:6px}
 .p-root .p-shipSummary{display:flex;flex-wrap:wrap;gap:6px;margin:-4px 0 12px}
 .p-root .p-shipList{list-style:none;margin:0;padding:0;display:grid;gap:8px}
 .p-root .p-shipRow{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 12px;border:1px solid var(--line);border-left:3px solid var(--line2);border-radius:12px;background:rgba(9,22,38,.55)}

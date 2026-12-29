@@ -44,7 +44,7 @@ export function markPrefix(key:string) {
 // Puntos que tiene que empeorar cada una para volver a avisar. Margen y ventas, en puntos porcentuales;
 // reputación, en puntos de reclamos, cancelaciones o demoras (un color menos siempre avisa).
 const STEP:Record<string,number>={'margin-low':3,'margin-drop':3,'sales-drop':10,'meli-reputation':.5};
-const COUNTS=new Set(['costs','products','stock','carts']);
+const COUNTS=new Set(['costs','products','stock','carts','dispatch-overdue-tiendanube','dispatch-overdue-shopify']);
 
 export function gotWorse(id:string,now:number,before:number) {
   if(now<=before)return false;

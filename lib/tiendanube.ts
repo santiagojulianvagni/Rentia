@@ -12,7 +12,8 @@ import { merchantCommissionCost } from './tiendanube-commissions';
 import { tiendanubeFetch, tiendanubeRetryDelay } from './tiendanube-http';
 import { countPendingOrigins, markOriginsChecked, newestPendingOrigin, saveOrderOrigins } from '../db/customer-origin';
 import { landingUtm } from './order-customer';
-import { TIENDANUBE_LOGIN_URL, tiendanubeAppsAdminLink } from './tiendanube-admin';
+import { TIENDANUBE_LOGIN_URL, tiendanubeAdminHost, tiendanubeAppsAdminLink } from './tiendanube-admin';
+import { saveAdminHost } from '../db/dispatch';
 import {claimImportJob,checkpointImportJob,releaseImportJob,markSyncPending,recoverableSkippedOrders,forgetSkippedOrder} from '../db/database';
 import {IMPORT_PAGE_SIZE,IMPORT_VERSION,advanceImportWindow,importOrdersPath,newImportProgress,parseImportProgress,splitImportWindow} from './ingestion-progress';
 
@@ -587,6 +588,8 @@ export async function syncTiendanube(userId:string,automatic=false) {
       if(state.productsPage===2) {
         const store=await fetchResource(integration.external_store_id,token,'store').catch(()=>({}));
         if(text(record(store).plan_name))await saveTiendanubePlan(userId,text(record(store).plan_name));
+        const adminHost=tiendanubeAdminHost(record(store));
+        if(adminHost)await saveAdminHost(userId,integration.external_store_id,adminHost);
         await syncLocations(userId,integration.external_store_id,token);
       }
       await checkpointImportJob(userId,'tiendanube',job.token,JSON.stringify(state));

@@ -9,7 +9,7 @@ import '../../app/panel/area-dashboard-top.css';
 
 // De qué se trata cada alerta, en pocas palabras, para "Lo más urgente: …".
 const TOPIC:Record<string,string>={sync:'una conexión que falló','meli-dispatch-overdue':'ventas atrasadas para despachar','meli-dispatch-today':'despachos que vencen hoy','meli-reputation':'tu reputación en Mercado Libre','import-payments-overdue':'un pago de importación vencido','import-payments-soon':'un pago de importación que se acerca',costs:'productos sin costo cargado',campaigns:'campañas que pierden plata',products:'productos que pierden plata','margin-low':'tu margen está bajo','margin-drop':'tu margen bajó','sales-drop':'tus ventas bajaron',stock:'productos con poco stock',cashflow:'cubrir los gastos fijos del mes'};
-const topicOf=(id:string)=>TOPIC[id]||(id.startsWith('meta-account')?'tu cuenta de Meta':id.startsWith('meli-shipping-rule')?'el envío gratis de Mercado Libre':'mirá el detalle');
+const topicOf=(id:string)=>TOPIC[id]||(id.startsWith('meta-account')?'tu cuenta de Meta':id.startsWith('dispatch-overdue')?'ventas atrasadas para despachar':id.startsWith('dispatch-today')?'despachos que vencen hoy':id.startsWith('meli-shipping-rule')?'el envío gratis de Mercado Libre':'mirá el detalle');
 
 // Dashboard: una sola línea con todo lo que hay para mirar. Al tocarla se abre la misma lista de la
 // campanita y, abajo, los avisos de Renti y la publicidad (children).

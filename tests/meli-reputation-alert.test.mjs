@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {readMeliReputation,reputationAlert,reputationView,salesToLimit,groupHurtSales,reputationTips,reputationPeriodDays} from '../lib/meli-reputation.ts';
+import {readMeliReputation,reputationAlert,reputationView,salesToLimit,hurtLists,reputationTips,reputationPeriodDays} from '../lib/meli-reputation.ts';
 
 // Aviso de reputación de Mercado Libre: Rojo y Naranja avisan siempre, con cuántas ventas faltan
 // para subir de color, qué ventas la bajaron y qué hacer.
@@ -52,18 +52,20 @@ test('red with every number already inside orange explains that the color update
   assert.match(reputationAlert(fixed,'MLA').sub,/ya están dentro del naranja/);
 });
 
-test('sales that hurt the reputation are grouped by product, and the tips use the real numbers',()=>{
-  const groups=groupHurtSales([
-    {orderId:'1',number:'1',title:'Pack X10 Mascarilla',date:'2026-12-01T10:00:00Z',total:55000,claims:1,cancelled:false,refunded:true},
-    {orderId:'2',number:'2',title:'Pack X10 Mascarilla',date:'2026-12-05T10:00:00Z',total:55000,claims:1,cancelled:false,refunded:true},
-    {orderId:'3',number:'3',title:'Kit 2 Mascarillas',date:'2026-11-26T10:00:00Z',total:20000,claims:0,cancelled:true,refunded:false},
-  ]);
-  assert.deepEqual(groups.map(group=>[group.title,group.kind,group.sales,group.refunded,group.amount,group.lastOrderId]),[['Pack X10 Mascarilla','claim',2,2,110000,'2'],['Kit 2 Mascarillas','cancelled',1,0,20000,'3']]);
-  const tips=reputationTips(reputationAlert(red,'MLA'),groups);
-  assert.equal(tips[0].title,'Pausá «Pack X10 Mascarilla» y revisá por qué lo reclaman');
-  assert.match(tips[0].detail,/2 ventas con reclamo · 2 con reembolso · \$ 110\.000/);
-  assert.deepEqual(tips.slice(1).map(tip=>tip.title),['Respondé cada reclamo nuevo en menos de 24 horas','No canceles ventas: que el stock de Mercado Libre sea el real','Seguí despachando en el día']);
-  assert.equal(tips[3].detail,'Las demoras están bien: 11,5 % de un máximo de 22 %.');
+test('claims and cancellations go apart, open claims first, with the day each one stops counting',()=>{
+  const sale=(orderId,date,extra={})=>({orderId,title:'Pack X10 Mascarilla',date,total:55000,kind:'claim',open:false,cause:'faulty',reason:null,refunded:true,...extra});
+  const sales=[sale('1','2026-05-14T10:00:00Z'),sale('2','2026-05-25T10:00:00Z',{open:true,cause:'missing'}),sale('3','2026-11-26T10:00:00Z',{title:'Kit',kind:'cancelled',cause:null}),sale('4','2026-12-01T10:00:00Z',{kind:'refund',cause:null})];
+  const lists=hurtLists(sales,365);
+  assert.deepEqual(lists.claims.map(item=>item.orderId),['2','1']);assert.deepEqual(lists.cancelled.map(item=>item.orderId),['3']);
+  assert.equal(lists.firstLeaves.slice(0,10),'2027-05-14');assert.equal(lists.lastLeaves.slice(0,10),'2027-05-25');
+  const tips=reputationTips(reputationAlert(red,'MLA'),sales);
+  assert.deepEqual(tips.map(tip=>tip.key),['open:2','repeat:2:Pack X10 Mascarilla','faulty:1','missing:1','answer','stock','keep']);
+  assert.equal(tips[0].orderId,'2');
+  assert.match(tips[1].detail,/2 ventas con reclamo · 2 con reembolso · \$ 110\.000/);
+  assert.match(tips[2].detail,/llegó distinto o con fallas: 1 de 2/);
+  assert.equal(tips[6].detail,'Las demoras están bien: 11,5 % de un máximo de 22 %.');
+  // Otro reclamo del mismo producto cambia la clave: el consejo tildado vuelve a aparecer.
+  assert.equal(reputationTips(reputationAlert(red,'MLA'),[...sales,sale('5','2026-12-02T10:00:00Z')])[1].key,'repeat:3:Pack X10 Mascarilla');
 });
 
 test('the period Mercado Libre measures, in days',()=>{

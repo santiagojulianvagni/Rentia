@@ -25,9 +25,9 @@ const dispatch=await import('../lib/meli-dispatch.ts');
 const reputation=await import('../lib/meli-reputation.ts');
 const {buildAlerts,defaultAlertSettings}=await import('../lib/alerts.ts');
 const meliDb=await import('../db/mercadolibre.ts');
-const {meliDispatchNotices,dailyMeliDispatchNotices}=await import('../lib/meli-dispatch-notices.ts');
+const {dispatchNotices,dailyDispatchNotices}=await import('../lib/dispatch-notices.ts');
 const {translateEmail}=await import('../lib/email/translate.ts');
-const templates=await import('../lib/email/templates.ts');
+const {dispatchEmail}=await import('../lib/email/dispatch-email.ts');
 
 test('only shipments still in the seller hands need dispatching, and the SLA date is read as is',()=>{
   assert.equal(dispatch.needsDispatch('ready_to_ship','ready_to_print',null),true);
@@ -165,44 +165,46 @@ test('morning mail with what is due today, one mail per new delay, never repeate
   const sent=[];
   const send=async(to,email)=>{sent.push(email);return {sent:true,id:`em_${sent.length}`};};
   // 6:00 de Argentina: las dos de hoy, ninguna atrasada todavía.
-  await dailyMeliDispatchNotices(new Date('2026-12-05T09:00:00Z'),send);
+  await dailyDispatchNotices(new Date('2026-12-05T09:00:00Z'),send);
   assert.equal(sent.length,1);
   assert.equal(sent[0].subject,'Hoy vencen 2 despachos de Mercado Libre');
-  assert.match(sent[0].html,/Venta #101 · Remera azul/);assert.match(sent[0].html,/antes de las 08:00/);assert.match(sent[0].html,/antes de las 13:00/);
+  assert.match(sent[0].html,/Venta #101 · Remera azul/);assert.match(sent[0].html,/Tenés hasta hoy a las 08:00/);assert.match(sent[0].html,/Tenés hasta hoy a las 13:00/);
   assert.doesNotMatch(sent[0].html,/#102/);
-  await dailyMeliDispatchNotices(new Date('2026-12-05T09:30:00Z'),send);
+  await dailyDispatchNotices(new Date('2026-12-05T09:30:00Z'),send);
   assert.equal(sent.length,1,'the morning mail goes once a day');
   // A las 9:00 se atrasó la de las 8:00: un aviso, una sola vez.
-  await meliDispatchNotices('s',{now:new Date('2026-12-05T12:00:00Z'),send});
-  await meliDispatchNotices('s',{now:new Date('2026-12-05T12:30:00Z'),send});
+  await dispatchNotices('s',{now:new Date('2026-12-05T12:00:00Z'),send});
+  await dispatchNotices('s',{now:new Date('2026-12-05T12:30:00Z'),send});
   assert.equal(sent.length,2);
   assert.equal(sent[1].subject,'Tenés 1 venta de Mercado Libre atrasada para despachar');
-  assert.match(sent[1].html,/era hasta las 08:00/);assert.doesNotMatch(sent[1].html,/#100/);
+  assert.match(sent[1].html,/era hasta hoy, 08:00/);assert.doesNotMatch(sent[1].html,/#100/);
   // A las 14:00 se atrasa la otra: solo esa.
-  await meliDispatchNotices('s',{now:new Date('2026-12-05T17:00:00Z'),send});
+  await dispatchNotices('s',{now:new Date('2026-12-05T17:00:00Z'),send});
   assert.equal(sent.length,3);assert.match(sent[2].html,/#100/);assert.doesNotMatch(sent[2].html,/#101/);
   // Durante el día no sale el aviso "de la mañana" y lo que ya se avisó no se repite.
-  await dailyMeliDispatchNotices(new Date('2026-12-05T18:00:00Z'),send);
+  await dailyDispatchNotices(new Date('2026-12-05T18:00:00Z'),send);
   assert.equal(sent.length,3);
   // Si el envío falla por algo pasajero, se reintenta en la próxima pasada.
   await order('103','2026-12-05T18:00:00Z');
-  await meliDispatchNotices('s',{now:new Date('2026-12-05T19:00:00Z'),send:async()=>({sent:false,reason:'network'})});
-  await meliDispatchNotices('s',{now:new Date('2026-12-05T19:05:00Z'),send});
+  await dispatchNotices('s',{now:new Date('2026-12-05T19:00:00Z'),send:async()=>({sent:false,reason:'network'})});
+  await dispatchNotices('s',{now:new Date('2026-12-05T19:05:00Z'),send});
   assert.equal(sent.length,4);assert.match(sent[3].html,/#103/);
 });
 
-test('the dispatch mails have the brand layout and are translated',()=>{
-  const time=dispatch.argentinaTime;
-  const morning=templates.meliDispatchEmail({ownerName:'Ana',storeName:'Casa',today:[{number:'2000123',title:'Remera',shipBy:'2026-12-05T16:00:00Z'}],overdue:[{number:'2000100',title:null,shipBy:'2026-12-05T11:00:00Z'}],time});
-  assert.equal(morning.subject,'Hoy vence 1 despacho de Mercado Libre');
-  assert.match(morning.html,/apple-icon\.png/);assert.match(morning.html,/section=despachos/);
-  assert.match(morning.text,/Venta #2000123 · Remera: antes de las 13:00/);
-  assert.match(morning.html,/1 despacho atrasado/);
-  const en=translateEmail(morning,'en');
-  assert.equal(en.subject,'1 Mercado Libre shipment is due today');
-  assert.match(en.html,/Sale #2000123 · Remera/);assert.match(en.html,/by 13:00/);
-  const pt=translateEmail(templates.meliDispatchEmail({ownerName:null,storeName:'Casa',today:[],overdue:[{number:'1',title:null,shipBy:'2026-12-05T11:00:00Z'},{number:'2',title:null,shipBy:'2026-12-05T12:00:00Z'}],time}),'pt');
-  assert.equal(pt.subject,'Você tem 2 vendas do Mercado Libre atrasadas para despachar');
+test('the dispatch mail has one block per channel and is translated',()=>{
+  const now=new Date('2026-12-05T12:00:00Z'),item=(channel,number,shipBy,title=null)=>({channel,orderId:number,number,title,items:1,shipBy,sla:null,substatus:null,state:'today'});
+  const one=dispatchEmail({ownerName:'Ana',storeName:'Casa',now,channels:[{channel:'mercadolibre',today:[item('mercadolibre','2000123','2026-12-05T16:00:00Z','Remera')],overdue:[item('mercadolibre','2000100','2026-12-05T11:00:00Z')]}]});
+  assert.equal(one.subject,'Hoy vence 1 despacho de Mercado Libre');
+  assert.match(one.html,/apple-icon\.png/);assert.match(one.html,/section=despachos/);
+  assert.match(one.text,/Venta #2000123 · Remera: Tenés hasta hoy a las 13:00/);assert.match(one.text,/Venta #2000100: Atrasada: era hasta hoy, 08:00/);
+  const both=dispatchEmail({ownerName:null,storeName:'Casa',now,channels:[{channel:'mercadolibre',today:[item('mercadolibre','2000123','2026-12-05T16:00:00Z')],overdue:[]},{channel:'tiendanube',today:[item('tiendanube','581','2026-12-06T02:59:59Z','Crema')],overdue:[item('tiendanube','580','2026-12-05T02:59:59Z')]}]});
+  assert.equal(both.subject,'Hoy vencen 2 despachos');
+  assert.ok(both.text.indexOf('Mercado Libre')<both.text.indexOf('#2000123')&&both.text.indexOf('#2000123')<both.text.indexOf('Tiendanube')&&both.text.indexOf('Tiendanube')<both.text.indexOf('#580'),'cada venta va debajo de su canal');
+  assert.match(both.text,/Venta #580: Atrasada: era hasta ayer\n/);assert.match(both.text,/Venta #581 · Crema: Tenés hasta hoy\n/);
+  const en=translateEmail(one,'en');
+  assert.equal(en.subject,'1 Mercado Libre shipment is due today');assert.match(en.html,/Sale #2000123 · Remera/);const plain=text=>text.replace(/https:\S+/g,'');assert.doesNotMatch(plain(en.text),/Tenés|Atrasada|despach/);
+  const pt=translateEmail(both,'pt');
+  assert.doesNotMatch(plain(pt.text),/Tenés|hasta|vencen/);
 });
 
 test('the sync reads the dispatch deadline and the reputation from Mercado Libre (simulated API)',async()=>{

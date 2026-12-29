@@ -402,7 +402,6 @@
 .p-root td.p-empty>svg.p-i{margin:0 auto 6px}
 
 /* Despachos: "Para despachar" no se estira hasta el alto de "Tu reputación". */
-.p-root .p-meliOps{align-items:start}
 
 /* El botón "Preguntale a Renti" flota abajo a la derecha: dejamos espacio para que las últimas filas no queden tapadas. */
 .p-root.p-glass .p-content{padding-bottom:96px}

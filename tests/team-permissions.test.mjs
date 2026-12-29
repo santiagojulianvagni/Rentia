@@ -35,7 +35,7 @@ test('cada sección y cada pedido pertenecen a un área',()=>{
   assert.equal(perms.areaForSection('publicidad:meta'),'publicidad');
   assert.equal(perms.areaForApiPath('/api/invoicing/approve'),'facturacion');
   assert.equal(perms.areaForApiPath('/api/mercadolibre/billing'),'finanzas');
-  assert.equal(perms.areaForApiPath('/api/mercadolibre/shipments'),'productos');
+  assert.equal(perms.areaForApiPath('/api/dispatch'),'productos');
   assert.equal(perms.areaForApiPath('/api/account'),null);
   assert.equal(perms.areaForApiPath('/api/account/goal'),'ventas');
   // Marketing ve ventas pero no las cambia, edita publicidad y no ve finanzas.

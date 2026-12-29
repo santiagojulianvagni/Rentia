@@ -148,9 +148,9 @@ export async function meliShippingToRefresh(userId:string,limit=3,staleHours=6) 
     .bind(userId,new Date(now-45*86400000).toISOString(),new Date(now-staleHours*3600000).toISOString(),limit).all<{external_order_id:string}>();
   return rows.results.map(row=>row.external_order_id);
 }
-export type MeliDispatchRow={external_order_id:string;order_number:string|null;meli_ship_by:string|null;meli_ship_sla:string|null;meli_ship_substatus:string|null;item_name:string|null;items:number};
-export async function meliDispatchRows(userId:string,limit=60) {
-  const rows=await database().prepare("SELECT o.external_order_id,o.order_number,o.meli_ship_by,o.meli_ship_sla,o.meli_ship_substatus,(SELECT oi.name FROM order_items oi WHERE oi.user_id=o.user_id AND oi.provider=o.provider AND oi.external_order_id=o.external_order_id ORDER BY oi.id LIMIT 1) AS item_name,(SELECT COALESCE(SUM(oi.quantity),0) FROM order_items oi WHERE oi.user_id=o.user_id AND oi.provider=o.provider AND oi.external_order_id=o.external_order_id) AS items FROM orders o WHERE o.user_id=? AND o.provider='mercadolibre' AND o.meli_ship_pending=1 AND o.status<>'cancelled' ORDER BY o.meli_ship_by NULLS LAST,o.external_order_id LIMIT ?")
+export type MeliDispatchRow={meli_shipment_id:string|null;external_order_id:string;order_number:string|null;meli_ship_by:string|null;meli_ship_sla:string|null;meli_ship_substatus:string|null;item_name:string|null;items:number};
+export async function meliDispatchRows(userId:string,limit=200) {
+  const rows=await database().prepare("SELECT o.external_order_id,o.order_number,o.meli_shipment_id,o.meli_ship_by,o.meli_ship_sla,o.meli_ship_substatus,(SELECT oi.name FROM order_items oi WHERE oi.user_id=o.user_id AND oi.provider=o.provider AND oi.external_order_id=o.external_order_id ORDER BY oi.id LIMIT 1) AS item_name,(SELECT COALESCE(SUM(oi.quantity),0) FROM order_items oi WHERE oi.user_id=o.user_id AND oi.provider=o.provider AND oi.external_order_id=o.external_order_id) AS items FROM orders o WHERE o.user_id=? AND o.provider='mercadolibre' AND o.meli_ship_pending=1 AND o.status<>'cancelled' ORDER BY o.meli_ship_by NULLS LAST,o.external_order_id LIMIT ?")
     .bind(userId,limit).all<MeliDispatchRow>();
   return rows.results.map(row=>({...row,items:Number(row.items||0)}));
 }

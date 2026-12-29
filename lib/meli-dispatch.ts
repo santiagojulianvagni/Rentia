@@ -35,7 +35,8 @@ export function readMeliSla(value:unknown):MeliSla|null {
   return {expectedDate:new Date(Date.parse(expected)).toISOString(),status:text(sla.status)};
 }
 
-export type DispatchRow={orderId:string;number:string|null;title:string|null;items:number;shipBy:string|null;sla:string|null;substatus:string|null};
+// orders: cuántas ventas van en el mismo paquete. dayOnly: el plazo es un día entero, sin hora (Tiendanube y Shopify).
+export type DispatchRow={orderId:string;number:string|null;title:string|null;items:number;shipBy:string|null;sla:string|null;substatus:string|null;channel?:'tiendanube'|'shopify'|'mercadolibre';orders?:number;dayOnly?:boolean;method?:string|null;url?:string|null};
 export type DispatchState='overdue'|'today'|'upcoming'|'unknown';
 export type DispatchItem=DispatchRow&{state:DispatchState};
 
@@ -57,15 +58,15 @@ const ZONE='America/Argentina/Buenos_Aires';
 export const argentinaTime=(iso:string)=>new Intl.DateTimeFormat('es-AR',{hour:'2-digit',minute:'2-digit',hour12:false,timeZone:ZONE}).format(new Date(iso));
 
 // "hoy, 13:00", "mañana, 11:00", "ayer, 18:00" o "lunes 8 de diciembre, 13:00" (hora argentina).
-export function formatShipBy(iso:string,now=new Date()) {
+export function formatShipBy(iso:string,now=new Date(),dayOnly=false) {
   const day=argentinaDay(new Date(Date.parse(iso)).toISOString()),today=argentinaDay(now.toISOString());
   const shift=(days:number)=>argentinaDay(new Date(now.getTime()+days*86400000).toISOString());
-  const time=argentinaTime(iso);
-  if(day===today)return `hoy, ${time}`;
-  if(day===shift(1))return `mañana, ${time}`;
-  if(day===shift(-1))return `ayer, ${time}`;
+  const time=dayOnly?'':`, ${argentinaTime(iso)}`;
+  if(day===today)return `hoy${time}`;
+  if(day===shift(1))return `mañana${time}`;
+  if(day===shift(-1))return `ayer${time}`;
   const date=new Intl.DateTimeFormat('es-AR',{weekday:'long',day:'numeric',month:'long',timeZone:ZONE}).format(new Date(iso)).replace(',','');
-  return `${date}, ${time}`;
+  return `${date}${time}`;
 }
 
 // Referencia de un aviso de atraso: la venta y su plazo. Si Mercado Libre corre el plazo y se

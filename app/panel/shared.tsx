@@ -62,7 +62,7 @@ export const overviewSections:NavItem[]=[
 export const operationSections:NavItem[]=[
   {id:'ordenes',label:'Órdenes',icon:ShoppingCart},
   {id:'facturas',label:'Facturación ARCA',icon:Receipt},
-  {id:'despachos',label:'Despachos',icon:PackageCheck,channels:['mercadolibre']},
+  {id:'despachos',label:'Despachos',icon:PackageCheck,channels:['tiendanube','shopify','mercadolibre']},
   {id:'carritos',label:'Carritos abandonados',icon:ShoppingBasket,channels:['tiendanube','shopify']},
   {id:'productos',label:'Productos',icon:PackageSearch},
   {id:'inventario',label:'Inventario',icon:Boxes},

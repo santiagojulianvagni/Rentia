@@ -6,7 +6,8 @@ const {connectedChannels,sectionVisible,sortIntegrations,dashboardSections,repor
 test('only the sections of connected channels are listed',()=>{
   const shopifyOnly=connectedChannels([{provider:'shopify',status:'connected'},{provider:'tiendanube',status:'disconnected'}]);
   assert.deepEqual([...shopifyOnly],['shopify']);
-  assert.equal(sectionVisible(['mercadolibre'],shopifyOnly),false,'sin Mercado Libre no hay Despachos');
+  assert.equal(sectionVisible(['mercadolibre'],shopifyOnly),false,'sin Mercado Libre no están sus cargos');
+  assert.equal(sectionVisible(['tiendanube','shopify','mercadolibre'],shopifyOnly),true,'Despachos se ve con cualquier canal de venta');
   assert.equal(sectionVisible(['meta','mercadolibre'],shopifyOnly),false,'sin Meta ni Mercado Libre no hay Publicidad');
   assert.equal(sectionVisible(undefined,shopifyOnly),true,'lo general se ve siempre');
   assert.equal(sectionVisible(['mercadolibre'],null),true,'mientras carga se muestra todo');

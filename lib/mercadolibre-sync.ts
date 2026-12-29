@@ -295,7 +295,7 @@ export async function inspectMeliOrder(userId:string,id:string) {
 export async function reconcileMercadoLibre(userId:string,force=false,options:{notices?:boolean}={}) {
   const result=await reconcileMercadoLibreBatch(userId,force);
   // Se carga recién acá: los mails (plantillas y traducciones) no son parte de la importación.
-  if(!result.busy&&options.notices!==false)try{const {meliDispatchNotices}=await import('./meli-dispatch-notices');await meliDispatchNotices(userId);}catch{/* un aviso nunca frena la sincronización */}
+  if(!result.busy&&options.notices!==false)try{const {dispatchNotices}=await import('./dispatch-notices');await dispatchNotices(userId);}catch{/* un aviso nunca frena la sincronización */}
   return result;
 }
 
