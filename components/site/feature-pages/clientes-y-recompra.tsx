@@ -1,7 +1,7 @@
 // Página "Clientes y recompra" con la plantilla nueva. Los números son ilustrativos; lo que dice de
 // Rentia está revisado contra el panel (components/panel/customers.tsx, components/panel/lifetime.tsx,
 // lib/customer-insights.ts y lib/lifetime.ts): del cliente se guarda solo un código seudónimo, la
-// recompra usa Tiendanube y Shopify, y el valor de vida es facturación (se pasa a ganancia con el margen).
+// recompra usa Tiendanube y Shopify, y el valor de vida es ganancia: lo que deja cada venta, antes de publicidad.
 import type { ReactNode } from 'react';
 import { Clock } from 'lucide-react';
 import CustomersScreen from './clientes-y-recompra-screen';
@@ -10,10 +10,10 @@ import type { FeaturePageData } from './types';
 export const clientesYRecompraPage: FeaturePageData = {
   slug: 'clientes-y-recompra',
   title: 'Clientes, recompra y valor de vida de tu tienda',
-  description: 'Mirá cuántos clientes vuelven a comprar, cada cuánto, cuánto te compra cada uno en toda su vida y si lo que pagás en publicidad por un cliente nuevo se recupera.',
+  description: 'Mirá cuántos clientes vuelven a comprar, cada cuánto, cuánto te deja cada uno en toda su vida y si lo que pagás en publicidad por un cliente nuevo se recupera.',
   tag: 'CLIENTES Y RECOMPRA',
   heading: ['Quién vuelve a comprar', 'y cuánto vale cada cliente.'],
-  lead: 'Rentia te muestra cuántos clientes vuelven, cada cuánto y cuánto te compran en toda su vida. Así sabés si lo que pagás en publicidad por un cliente nuevo se recupera y cuándo conviene mandar la promo de recompra.',
+  lead: 'Rentia te muestra cuántos clientes vuelven, cada cuánto y cuánto te dejan en toda su vida. Así sabés si lo que pagás en publicidad por un cliente nuevo se recupera y cuándo conviene mandar la promo de recompra.',
   worksWith: ['tiendanube', 'shopify', 'mercadolibre'],
   screen: <CustomersScreen/>,
   vs: {
@@ -23,9 +23,9 @@ export const clientesYRecompraPage: FeaturePageData = {
   },
   calc: {
     title: '¿Cuánto podés gastar para conseguir un cliente?',
-    lead: 'Lo que te deja un cliente en toda su vida, contra lo que costó en publicidad cada cliente nuevo. Un ejemplo con los números de septiembre:',
-    items: [['Valor de vida', '$\u00a061.400', 'lo que compra en total'], ['Margen', '× 38 %', 'antes de publicidad'], ['Ganancia de vida', '$\u00a023.332', 'por cliente'], ['Costo por cliente', '$\u00a07.143', '$\u00a01.900.000 ÷ 266 nuevos'], ['Relación', '3,3 a 1', 'lo sano: 3 a 1 o más']],
-    note: <>Con 3,3 a 1, cada cliente nuevo te deja <b>más de 3 pesos por cada peso</b> que pagaste para conseguirlo: hay margen para invertir más. Si la relación baja de 1 a 1, conseguir clientes te cuesta más de lo que te dejan.</>,
+    lead: 'Lo que te deja un cliente con todas sus compras, contra lo que costó conseguirlo en publicidad. Un ejemplo con los números de septiembre:',
+    items: [['Primera compra', '$\u00a017.550', 'lo que te deja'], ['Lo que sigue', '+ $\u00a05.782', 'porque algunos vuelven'], ['Te deja cada cliente', '$\u00a023.332', 'con tus costos reales'], ['Te costó conseguirlo', '$\u00a07.143', '$\u00a01.900.000 ÷ 266 nuevos'], ['Te queda', '$\u00a016.189', 'por cliente nuevo']],
+    note: <>Rentia te da dos números: hasta <b>$ 11.666</b> por cliente nuevo ganás bien (la mitad de lo que deja va a publicidad) y hasta <b>$ 23.332</b> no perdés. Con $ 7.143 hay lugar para invertir más.</>,
   },
   features: [
     {
@@ -37,9 +37,9 @@ export const clientesYRecompraPage: FeaturePageData = {
     },
     {
       title: 'Cada mes de clientes, por separado.',
-      text: 'Los clientes se agrupan por el mes de su primera compra. Así ves si los que llegaron en una promo vuelven tanto como los demás, y cuánto lleva comprado cada grupo mes a mes.',
-      visual: <div className="pnCard"><div className="pnCardHead"><b>Valor acumulado por cliente</b><span>por mes de primera compra</span></div>
-        {([['Jul 26', '238 clientes', '$\u00a061.200 a 5 meses'], ['Ago 26', '251 clientes', '$\u00a059.000 a 4 meses'], ['Sep 26', '266 clientes', '$\u00a055.100 a 3 meses'], ['Oct 26', '312 clientes', '$\u00a056.900 a 2 meses']] as const).map(([month, customers, value]) => <div key={month} className="pnCostRow"><small>{month}</small><span>{customers}</span><b>{value}</b></div>)}
+      text: 'Los clientes se agrupan por el mes de su primera compra. Así ves si los que llegaron en una promo vuelven tanto como los demás, cuánto te costó cada uno y cuándo recuperaste la publicidad.',
+      visual: <div className="pnCard"><div className="pnCardHead"><b>Te dejó cada cliente</b><span>por mes de primera compra</span></div>
+        {([['Jul 26', '238 clientes', '$\u00a023.256 a 5 meses'], ['Ago 26', '251 clientes', '$\u00a022.420 a 4 meses'], ['Sep 26', '266 clientes', '$\u00a020.938 a 3 meses'], ['Oct 26', '312 clientes', '$\u00a021.622 a 2 meses']] as const).map(([month, customers, value]) => <div key={month} className="pnCostRow"><small>{month}</small><span>{customers}</span><b>{value}</b></div>)}
       </div>,
     },
     {
@@ -60,11 +60,11 @@ export const clientesYRecompraPage: FeaturePageData = {
   ],
   faq: [
     ['¿Viene incluido en mi plan?', 'Sí. Clientes y recompra está en todos los planes, también en el Gratis. Los planes cambian según la cantidad de órdenes y de personas del equipo, no por funciones.'],
-    ['¿Qué tengo que configurar?', 'Conectar tu tienda: la recompra y el perfil de clientes salen de tus ventas. Para saber cuánto podés pagar por un cliente, además necesitás tus costos cargados (para el margen) y tu publicidad conectada.'],
+    ['¿Qué tengo que configurar?', 'Conectar tu tienda: la recompra y el perfil de clientes salen de tus ventas. Para saber cuánto podés pagar por un cliente, además necesitás tus costos cargados y tu publicidad conectada.'],
     ['¿Guardan el nombre o el mail de mis clientes?', 'Para clientes y recompra, no. De cada venta guardamos solo un código seudónimo del cliente, que alcanza para saber si volvió a comprar. Cuando tocás «Escribirle», le pedimos el nombre y el teléfono a Tiendanube en el momento y no los guardamos. Los carritos abandonados son aparte: ahí el contacto se guarda cifrado para que puedas escribirle, y se borra a los 90 días.'],
     ['¿Funciona con Mercado Libre y Shopify?', 'La recompra y el valor de vida salen de Tiendanube y Shopify. De Mercado Libre no guardamos quién compra: esas ventas cuentan en medios de pago, cuotas y horarios, pero no en recompra. Shopify, por ahora, no informa provincia, ciudad ni cuotas: esos datos salen de Tiendanube (y las cuotas, también de Mercado Libre).'],
     ['¿Desde cuándo cuenta la recompra?', 'Desde el historial que importamos al conectar tu tienda, hasta 12 meses. La "primera compra" es la primera dentro de ese historial, así que el valor real de tus clientes más viejos puede ser mayor.'],
-    ['¿El valor de vida es ganancia o facturación?', 'Es facturación: lo que te compró cada cliente en total. Para compararlo con lo que costó conseguirlo, Rentia lo multiplica por tu margen antes de publicidad.'],
+    ['¿El valor de vida es ganancia o facturación?', 'Es ganancia: lo que te dejó cada venta de ese cliente después del costo del producto, el envío, las comisiones y los impuestos. La publicidad se muestra aparte, para compararla. Los gastos fijos no se descuentan.'],
   ],
   more: ['carritos-abandonados', 'publicidad', 'eventos-especiales'],
   close: { title: 'Conocé a los clientes que vuelven.', text: 'Conectá tu tienda y en minutos ves cuántos vuelven a comprar y cuánto vale cada uno.' },

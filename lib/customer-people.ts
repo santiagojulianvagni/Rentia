@@ -14,7 +14,7 @@ export type WriteGroup='ahora'|'hace-mucho';
 export const MIN_GAPS=5,DEFAULT_RHYTHM=45,BOUGHT_DAYS=30,QUIET_DAYS=90;
 const median=(values:number[])=>{const sorted=[...values].sort((a,b)=>a-b),middle=Math.floor(sorted.length/2);return sorted.length%2?sorted[middle]:(sorted[middle-1]+sorted[middle])/2;};
 
-/** Cada cuántos días vuelven a comprar, según las compras de toda la tienda (mismo cálculo que Lifetime Value). */
+/** Cada cuántos días vuelven a comprar, según las compras de toda la tienda (mismo cálculo que Cuánto vale un cliente). */
 export function buyingRhythm(orders:Array<{customerKey:string;createdAt:string}>) {
   const last=new Map<string,number>(),gaps:number[]=[];
   for(const order of [...orders].sort((a,b)=>Date.parse(a.createdAt)-Date.parse(b.createdAt))) {

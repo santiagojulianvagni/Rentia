@@ -68,7 +68,7 @@ export const operationSections:NavItem[]=[
   {id:'inventario',label:'Inventario',icon:Boxes},
   {id:'importaciones',label:'Importaciones',icon:Ship},
   {id:'clientes',label:'Clientes',icon:UsersRound},
-  {id:'lifetime',label:'Lifetime Value',icon:Repeat},
+  {id:'lifetime',label:'Cuánto vale un cliente',icon:Repeat},
   {id:'origen',label:'Por dónde llegaron',icon:Signpost,channels:['tiendanube','shopify']},
   {id:'publicidad',label:'Publicidad',icon:Megaphone,channels:['meta','mercadolibre','tiktok','google_ads']},
 ];

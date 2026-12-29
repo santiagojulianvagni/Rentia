@@ -19,6 +19,7 @@ registerHooks({resolve(specifier,context,next){
 const {setDatabase}=await import('../db/client.ts');
 const {redactCustomerOrders,redactStoreCustomerData}=await import('../db/database.ts');
 const {customerBook}=await import('../lib/customer-book.ts'),{xlsxBook}=await import('../lib/xlsx-file.ts');
+const {lifetimeView}=await import('../server/lifetime-view.ts');
 const {peopleView,customersView}=await import('../server/customers-view.ts');
 const contact=await import('../app/api/insights/customers/contact/route.ts'),contacted=await import('../app/api/insights/customers/contacted/route.ts'),settings=await import('../app/api/insights/customers/settings/route.ts');
 
@@ -49,6 +50,16 @@ test('customers: the list never carries who they are, and the mark belongs to on
   assert.equal(profile.geo.cities[0].name,'Roldán');
   assert.equal(profile.devices[0].name,'Desde el celular');
   assert.ok(profile.customers.first.profit>0&&profile.customers.first.profit<=1400);
+
+  // Cuánto vale un cliente: las mismas ventas contra la publicidad cargada, con cada mes por separado.
+  const month=ago(60).slice(0,7);
+  await pg.query("INSERT INTO manual_ad_spend (user_id,month,channel,currency,amount,created_at,updated_at) VALUES ('s',$1,'meta','ARS',600,'2026-01-01','2026-01-01')",[month]);
+  const life=await lifetimeView('s');
+  assert.equal(life.total.customers,2);assert.equal(Math.round(life.total.spend),600);assert.equal(Math.round(life.total.cost),300);
+  assert.equal(life.repeat.customers,1);assert.ok(life.total.worth>0&&life.total.worth<=1050);
+  assert.equal(Math.round(life.months.find(row=>row.month===month)?.spend||0),600);
+  assert.deepEqual([life.ads.connected,life.ads.missingDays],[true,0]);
+  assert.ok(!JSON.stringify(life).includes('clave-'));
 
   globalThis.testUser={id:'s',name:'Ana',manager:true};
   const call=async(target,body)=>{const response=await target.POST(new Request('https://app.test/api/x',{method:'POST',headers:{origin:'https://app.test','content-type':'application/json'},body:JSON.stringify(body)}));return {status:response.status,...await response.json()};};

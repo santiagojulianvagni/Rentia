@@ -24,6 +24,8 @@ const FILE_NAMES:Record<string,[en:string,pt:string]>={
   'rentia-ordenes':['rentia-orders','rentia-pedidos'],
   'rentia-estado-de-resultados':['rentia-income-statement','rentia-demonstrativo-de-resultados'],
   'rentia-medios-de-pago':['rentia-payment-methods','rentia-meios-de-pagamento'],
+  'rentia-clientes':['rentia-customers','rentia-clientes'],
+  'rentia-cuanto-vale-un-cliente':['rentia-customer-value','rentia-quanto-vale-um-cliente'],
   'rentia-monotributo':['rentia-monotributo','rentia-monotributo'],
   'costos-de-mis-productos':['my-product-costs','custos-dos-meus-produtos'],
 };

@@ -40,5 +40,6 @@
   .rl .crCohort>div{grid-template-columns:minmax(58px,1.1fr) repeat(3,minmax(0,1fr))}
   .rl .crCohort .crN,.rl .crCohort .m3,.rl .crCohort .m4,.rl .crCohort .m5{display:none}
   .rl .crKpis b{font-size:17px}.rl .crKpis>div{padding:10px}
+  .rl .crCohort .crHead span{white-space:normal;line-height:1.2;font-size:10px;letter-spacing:0}
   .rl .crCohort{font-size:11.5px}.rl .crCohort span{padding:0 4px}
 }

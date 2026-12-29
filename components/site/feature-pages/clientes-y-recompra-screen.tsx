@@ -1,7 +1,7 @@
 'use client';
 
 // Pantalla que se puede tocar de la página "Clientes y recompra". Datos ilustrativos.
-// Copia lo que muestra el panel en Clientes y en Lifetime Value: valor de vida, recompra a 30/60/90/180
+// Copia lo que muestra el panel en Clientes y en Cuánto vale un cliente: cuánto deja cada uno, recompra a 30/60/90/180
 // días, cuántas veces compran, cohortes por mes de primera compra, cuánto cuesta conseguir un cliente
 // contra lo que deja, y desde dónde y cómo pagan.
 import './clientes-y-recompra.css';
@@ -9,7 +9,6 @@ import { useState } from 'react';
 import { Clock } from 'lucide-react';
 
 const money=(value:number)=>`$\u00a0${Math.round(value).toLocaleString('es-AR')}`;
-const ratioText=(value:number)=>`${value.toLocaleString('es-AR',{minimumFractionDigits:1,maximumFractionDigits:1})} a 1`;
 
 // Historial importado: 3.120 clientes, 4.306 compras, $ 191.568.000 facturados.
 const REPURCHASE:[number,number,number][]=[[30,9,2940],[60,15,2610],[90,19,2280],[180,23,1430]];
@@ -29,7 +28,7 @@ const COHORTS:{month:string;customers:number;rate:number[];value:number[]}[]=[
 ];
 
 // Cuánto cuesta conseguir un cliente: inversión del mes ÷ clientes nuevos del mes, contra la
-// ganancia de vida (valor de vida × margen antes de publicidad).
+// ganancia que deja cada uno con todas sus compras (acá, lo que compra × un margen de ejemplo del 38 %).
 const LIFETIME_VALUE=61400, MARGIN=0.38;
 const MONTHS:{label:string;spend:number;newCustomers:number}[]=[
   {label:'Septiembre',spend:1900000,newCustomers:266},
@@ -66,9 +65,9 @@ export default function CustomersDemo() {
   const selected=MONTHS.find(item=>item.label===month)!;
   const costPerCustomer=selected.spend/selected.newCustomers;
   const ratio=lifetimeProfit/costPerCustomer;
-  const verdict:[string,string,string]=ratio>=3?['Muy sano','g','Cada cliente te deja bastante más de lo que cuesta conseguirlo. Hay margen para invertir más.']
-    :ratio>=1?['Poco margen','a','Recuperás lo que cuesta conseguir cada cliente, pero con poco margen. Ojo antes de subir la inversión.']
-    :['Pierde plata','r','Conseguir un cliente te cuesta más de lo que te deja en toda su vida. Revisá campañas o trabajá la recompra.'];
+  const verdict:[string,string,string]=ratio>=2?['Ganás bien','g',`Con cada cliente nuevo te quedan ${money(lifetimeProfit-costPerCustomer)}. Tenés lugar para invertir más.`]
+    :ratio>=1?['Ganás poco','a',`Con cada cliente nuevo te quedan ${money(lifetimeProfit-costPerCustomer)}. Antes de invertir más, conviene bajar lo que pagás o lograr que vuelvan más.`]
+    :['Perdés','r','Conseguir un cliente te cuesta más de lo que te deja. Revisá tus campañas antes de seguir invirtiendo.'];
   const september=MONTHS[0].spend/MONTHS[0].newCustomers;
   const maxCohort=Math.max(...COHORTS.flatMap(cohort=>cohortView==='rate'?cohort.rate:cohort.value));
 
@@ -80,7 +79,7 @@ export default function CustomersDemo() {
 
     {tab==='Recompra'&&<>
       <div className="crKpis">
-        <div><small>Valor de vida promedio</small><b>{money(LIFETIME_VALUE)}</b><span>Lo que compra un cliente en total · mediana {money(38900)}</span></div>
+        <div><small>Te deja cada cliente</small><b>{money(lifetimeProfit)}</b><span>Con todas sus compras, antes de publicidad y gastos fijos</span></div>
         <div><small>Clientes que vuelven</small><b>24 %</b><span>Dejan el 41 % de tu facturación</span></div>
         <div><small>Compras por cliente</small><b>1,38</b><span>En promedio, en todo el historial</span></div>
         <div><small>Tiempo entre compras</small><b>47 días</b><span>Lo habitual de quienes vuelven</span></div>
@@ -102,15 +101,15 @@ export default function CustomersDemo() {
     {tab==='Cohortes'&&<>
       <p className="pnHurt"><b>El mes que más vuelven es el siguiente:</b> entre el 8 % y el 11 % de cada grupo compra de nuevo el mes después de su primera compra (sin contar diciembre, que está en curso). Después baja de a poco.</p>
       <div className="crBoxHead">
-        <div><b>Clientes por mes de primera compra</b><small>{cohortView==='rate'?'Qué parte de cada grupo volvió a comprar en cada mes (mes 0 = el mismo mes).':'Cuánto lleva comprado, en promedio, cada cliente del grupo hasta ese mes.'}</small></div>
-        <div className="crMini"><button type="button" aria-pressed={cohortView==='rate'} className={cohortView==='rate'?'on':''} onClick={()=>setCohortView('rate')}>% que volvió</button><button type="button" aria-pressed={cohortView==='value'} className={cohortView==='value'?'on':''} onClick={()=>setCohortView('value')}>Valor acumulado</button></div>
+        <div><b>Clientes por mes de primera compra</b><small>{cohortView==='rate'?'Qué parte de cada grupo volvió a comprar en cada mes después.':'Cuánto te había dejado cada cliente, en promedio, hasta ese mes.'}</small></div>
+        <div className="crMini"><button type="button" aria-pressed={cohortView==='rate'} className={cohortView==='rate'?'on':''} onClick={()=>setCohortView('rate')}>Cuántos volvieron</button><button type="button" aria-pressed={cohortView==='value'} className={cohortView==='value'?'on':''} onClick={()=>setCohortView('value')}>Cuánto dejaron</button></div>
       </div>
       <div className="crCohort" role="table" aria-label="Cohortes de ejemplo">
-        <div className="crHead" role="row"><span role="columnheader">Primera compra</span><span role="columnheader" className="crN">Clientes</span>{[0,1,2,3,4,5].map(offset=><span role="columnheader" key={offset} className={`m${offset}`}>Mes {offset}</span>)}</div>
+        <div className="crHead" role="row"><span role="columnheader">Primera compra</span><span role="columnheader" className="crN">Clientes</span>{[0,1,2,3,4,5].map(offset=><span role="columnheader" key={offset} className={`m${offset}`}>{offset?`+${offset} ${offset===1?'mes':'meses'}`:'Mismo mes'}</span>)}</div>
         {COHORTS.map(cohort=>{const values=cohortView==='rate'?cohort.rate:cohort.value;return <div key={cohort.month} role="row">
           <span role="rowheader">{cohort.month}</span><span role="cell" className="crN">{cohort.customers}</span>
           {[0,1,2,3,4,5].map(offset=>{const value=values[offset];if(value===undefined)return <span role="cell" key={offset} className={`m${offset}`}/>;
-            return <span role="cell" key={offset} className={`m${offset}${offset===values.length-1?' crLive':''}`} style={{background:`rgba(33,212,194,${.1+value/maxCohort*.5})`}}>{cohortView==='rate'?`${value} %`:money(value)}</span>;})}
+            return <span role="cell" key={offset} className={`m${offset}${offset===values.length-1?' crLive':''}`} style={{background:`rgba(33,212,194,${.1+value/maxCohort*.5})`}}>{cohortView==='rate'?`${value} %`:money(value*MARGIN)}</span>;})}
         </div>;})}
       </div>
       <small className="pnNote">Borde punteado: diciembre, todavía en curso. En el celular se ven los primeros meses de cada grupo.</small>
@@ -118,13 +117,13 @@ export default function CustomersDemo() {
 
     {tab==='Cuánto invertir'&&<>
       <div className="crBoxHead" style={{marginTop:14}}>
-        <div><b>¿Cuánto podés gastar para conseguir un cliente?</b><small>Lo que te deja un cliente en toda su vida, contra lo que costó en publicidad cada cliente nuevo del mes.</small></div>
+        <div><b>¿Hasta cuánto te conviene pagar por un cliente nuevo?</b><small>Lo que te deja un cliente con todas sus compras, contra lo que costó conseguir cada uno ese mes.</small></div>
         <div className="crMini">{MONTHS.map(item=><button type="button" key={item.label} aria-pressed={month===item.label} className={month===item.label?'on':''} onClick={()=>setMonth(item.label)}>{item.label}</button>)}</div>
       </div>
       <div className="crCheck">
-        <div><small>Ganancia de vida por cliente</small><b>{money(lifetimeProfit)}</b><span>Valor de vida {money(LIFETIME_VALUE)} × tu margen antes de publicidad (38 %)</span></div>
-        <div><small>Costo por cliente nuevo</small><b>{money(costPerCustomer)}</b><span>{money(selected.spend)} en publicidad ÷ {selected.newCustomers} clientes nuevos</span></div>
-        <div><small>Relación</small><b>{ratioText(ratio)}</b><span>Lo sano es 3 a 1 o más</span></div>
+        <div><small>Para ganar bien</small><b>Hasta {money(lifetimeProfit/2)}</b><span>La mitad de lo que te deja cada cliente va a publicidad y la otra mitad te queda</span></div>
+        <div><small>Para no perder</small><b>Hasta {money(lifetimeProfit)}</b><span>Es lo que te deja cada cliente, con tus costos reales</span></div>
+        <div><small>Lo que pagaste</small><b>{money(costPerCustomer)}</b><span>{money(selected.spend)} en publicidad ÷ {selected.newCustomers} clientes nuevos</span></div>
       </div>
       <p className="crVerdict"><i className={`pnState ${verdict[1]}`}>{verdict[0]}</i>{verdict[2]}</p>
       {month!=='Septiembre'&&<p className="pnHurt"><b>Conseguir clientes salió más caro:</b> en {month.toLowerCase()} cada cliente nuevo costó {money(costPerCustomer)}, {costPerCustomer/september>=1.5?`casi ${Math.round(costPerCustomer/september)} veces`:`un ${Math.round((costPerCustomer/september-1)*100)} % más`} que en septiembre ({money(september)}).</p>}

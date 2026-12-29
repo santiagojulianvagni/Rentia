@@ -17,7 +17,7 @@ const text=(value:unknown)=>value===null||value===undefined||value===''?null:Str
 
 // Las ventas pagas con comprador, lugar y lo que dejó cada una antes de publicidad (las mismas cuentas que el Dashboard:
 // producto, envío, comisiones, impuestos y gastos variables; los gastos fijos no). Sin todos sus costos, queda en null.
-async function customerOrders(userId:string,since:string,until:string):Promise<PersonOrder[]> {
+export async function customerOrders(userId:string,since:string,until:string):Promise<PersonOrder[]> {
   const [store,rules,paid]=await Promise.all([getSettings(userId),getCostRules(userId),getPaidTotals(userId,since,until)]);
   const cost=costSettings(store as Record<string,unknown>|null),ruleList=rules.results as unknown as CostRule[],end=new Date(Math.min(Date.now(),Date.parse(until)));
   const days=Math.max(1,Math.round((end.getTime()-Date.parse(since))/DAY)),additional=calculateVariableAdditionalCosts(paid.revenue,days,ruleList,end);

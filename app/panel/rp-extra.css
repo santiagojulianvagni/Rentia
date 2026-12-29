@@ -542,16 +542,8 @@ dialog.p-confirm::backdrop{background:rgba(3,8,15,.6);backdrop-filter:blur(3px)}
 .p-root .p-storeBadge svg{width:22px;height:22px}
 
 /* Valor de vida */
-.p-root .p-ltvCheck{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
-.p-root .p-ltvCheck>div{display:grid;gap:4px;padding:14px;border:1px solid var(--line);border-radius:13px;background:var(--surface2)}
-.p-root .p-ltvCheck small{color:var(--muted);font-size:12.5px;font-weight:600}
-.p-root .p-ltvCheck b{font-size:22px;font-weight:600}
-.p-root .p-ltvVerdict{margin:12px 0 0;font-size:13.5px;font-weight:600}
-.p-root .p-card.p-tone-g .p-ltvVerdict{color:var(--green)}
-.p-root .p-card.p-tone-r .p-ltvVerdict{color:#ff8c99}
 .p-root .p-card.p-tone-g,.p-root .p-card.p-tone-r{color:inherit}
 .p-root .p-cohort td.p-cohortCell{background:rgba(33,212,194,var(--a));font-size:12px}
-@media (max-width:760px){.p-root .p-ltvCheck{grid-template-columns:1fr}}
 /* Cangurito: saludo del día y festejo de récords */
 .p-root .p-mascot{display:inline-block;flex:none;line-height:0}
 .p-root .p-mascot svg{display:block;width:100%;height:100%}
