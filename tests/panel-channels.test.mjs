@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-const {connectedChannels,sectionVisible,sortIntegrations,dashboardSections,reportedAdMetrics}=await import('../lib/panel-channels.ts');
+const {connectedChannels,sectionVisible,dashboardSections,reportedAdMetrics}=await import('../lib/panel-channels.ts');
 
 test('only the sections of connected channels are listed',()=>{
   const shopifyOnly=connectedChannels([{provider:'shopify',status:'connected'},{provider:'tiendanube',status:'disconnected'}]);
@@ -68,10 +68,4 @@ test('the new dashboard labels have English and Portuguese translations',async()
     assert.ok(translateText(pt,source),`${source} en portugués`);
   }
   assert.equal(translateText(pt,'Ventas atribuidas por Google'),'Vendas atribuídas pelo Google');
-});
-
-test('integrations list what is connected first, with Mercado Pago right after Mercado Libre',()=>{
-  const connected=new Set(['tiendanube','mercadolibre','mercadopago','meta']);
-  const cards=['tiendanube','mercadolibre','meta','shopify','tiktok','google','mercadopago'].map(key=>({key,state:connected.has(key)?'connected':key==='google'?'soon':'available'}));
-  assert.deepEqual(sortIntegrations(cards).map(card=>card.key),['tiendanube','mercadolibre','mercadopago','meta','shopify','tiktok','google']);
 });

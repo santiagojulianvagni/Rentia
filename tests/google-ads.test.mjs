@@ -60,6 +60,6 @@ test('Google Ads shows in the connected channels and the connection status like 
   const now=Date.parse('2026-12-13T12:00:00Z');
   const synced={status:'success',last_completed_at:'2026-12-13T11:55:00Z',last_error:null};
   assert.equal(connectionHealth({...base,google:synced,googleSelected:true},now).tone,'healthy');
-  assert.equal(connectionHealth({...base,google:{...synced,status:'error',last_error:'Google Ads pidió una pausa.'},googleSelected:true},now).detail,'Revisá Google Ads en Integraciones.');
+  assert.equal(connectionHealth({...base,google:{...synced,status:'error',last_error:'Google Ads pidió una pausa.',last_completed_at:'2026-12-12T11:55:00Z'},googleSelected:true},now).detail,'Revisá Google Ads en Integraciones.');
   assert.equal(connectionHealth({...base,google:synced,googleSelected:false},now).tone,'warning','sin cuenta elegida');
 });

@@ -4,25 +4,23 @@ import RpDate from '../../components/panel/rp-date';
 import ProductAds, { useProductAds } from '../../components/product-ads';
 import { analyticsRangeFromUrl } from '../../lib/analytics-range';
 import { useClerk, useUser } from '@clerk/nextjs';
-import { MercadoLibreIntegration, useMercadoLibreSync } from '../../components/mercadolibre-integration';
-import { ShopifyIntegration } from '../../components/shopify-integration';
-import { TiktokIntegration, useTiktokAds } from '../../components/tiktok-integration';
-import { GoogleAdsIntegration, useGoogleAds } from '../../components/google-ads-integration';
+import { useMercadoLibreSync } from '../../components/mercadolibre-integration';
+import { useTiktokAds } from '../../components/tiktok-integration';
+import { useGoogleAds } from '../../components/google-ads-integration';
 import AdNav from '../../components/panel/ad-nav';
 import type { PlatformAdsData } from '../../components/panel/platform-ads';
 import { adTabs, openAdTab } from '../../lib/ad-tabs';
-import { connectedChannels, sectionVisible, sortIntegrations } from '../../lib/panel-channels';
+import { connectionMessage, type ConnectionMessage } from '../../lib/connection-messages';
+import { connectedChannels, sectionVisible } from '../../lib/panel-channels';
 import MetaAccountNotice from '../../components/panel/meta-account-notice';
-import { ConnectionNotice, ConnectionUpdatedAt } from '../../components/connection-status';
-import { automaticSyncDue, connectionHealth, tiendanubeSyncDue } from '../../lib/connection-health';
+import { ConnectionNotice } from '../../components/connection-status';
+import { automaticSyncDue, connectionHealth, tiendanubeSyncDue, type ConnectionHealthInput } from '../../lib/connection-health';
 import { useMemo, FormEvent, Fragment, useCallback, useEffect, useRef, useState } from 'react';
-import { Trophy, Plus, RefreshCw, ArrowRight, LogOut, PanelLeft, Search, CalendarDays, ChevronDown, Coins, CreditCard, Languages, LifeBuoy, Menu, PlugZap, ShieldCheck, Sparkles, TriangleAlert, UsersRound, X } from 'lucide-react';
+import { Trophy, Plus, ArrowRight, LogOut, PanelLeft, Search, CalendarDays, ChevronDown, Coins, CreditCard, Languages, LifeBuoy, Menu, PlugZap, ShieldCheck, Sparkles, TriangleAlert, UsersRound, X } from 'lucide-react';
 import SetupChecklist from '../../components/setup-checklist';
 import { useUiTranslation } from '../../components/ui-language';
 import { preferredLanguage } from '../../lib/ui-translate';
 import type { ProductCostRow } from '../../components/product-costs';
-import MetaAccountPicker from '../../components/meta-account-picker';
-import MetaSpendAccounts from '../../components/panel/meta-spend-accounts';
 import ManualAdSpend, { AdCurrencyNote, convertedSources } from '../../components/panel/manual-ad-spend';
 import type { CostSettings } from '../../lib/cost-engine';
 import { formatDisplayRange, rollingDisplayRange } from '../../lib/display-dates';
@@ -52,10 +50,9 @@ import type { AdControl } from '../../lib/ad-control';
 import { productAds } from '../../lib/product-profit';
 import { campaignMargins, campaignProfits, brandBreakEven, productBreakEvens } from '../../lib/campaign-profit';
 import dynamic from 'next/dynamic';
-import { confirmDialog } from '../../components/panel/rp-confirm';
 import TermsGate from '../../components/panel/terms-gate';
 import type { TermsStatus } from '../../lib/terms-acceptance';
-import { sectionSlug, sectionFromSlug, sectionLoading, RpRing, ProductCosts, MeliBilling, ShippingCommissionSettings, Cashflow, Imports, Invoicing, WeeklySummary, UtmTools, AbandonedCarts, LifetimeValue, Customers, SalesEvents, CampaignProfit, NavItem, overviewSections, operationSections, configurationSections, accountSections, sections, periodOptions, Integration, ProductAnalyticsRow, MetaAdsData, Dashboard, CostRule, SubscriptionData, OrderQuota, DisplayCurrency, DisplayLanguage, CustomDateRange, DashboardLayoutConfig, defaultDashboardLayout, ExchangeRates, PreferencesContext, locales, AccessContext, usePreferences, useT, useMoney, analyticsQuery, inclusiveRangeDays, previousDateRange, useToday, parseCost, automaticSyncLabel, ComingSoonSection } from './shared';
+import { sectionSlug, sectionFromSlug, sectionLoading, RpRing, ProductCosts, MeliBilling, ShippingCommissionSettings, Cashflow, Imports, Invoicing, WeeklySummary, UtmTools, AbandonedCarts, LifetimeValue, Customers, SalesEvents, CampaignProfit, NavItem, overviewSections, operationSections, configurationSections, accountSections, sections, periodOptions, Integration, ProductAnalyticsRow, MetaAdsData, Dashboard, CostRule, SubscriptionData, OrderQuota, DisplayCurrency, DisplayLanguage, CustomDateRange, DashboardLayoutConfig, defaultDashboardLayout, ExchangeRates, PreferencesContext, locales, AccessContext, usePreferences, useT, useMoney, analyticsQuery, inclusiveRangeDays, previousDateRange, useToday, parseCost, ComingSoonSection } from './shared';
 import '../report-details.css';
 import '../order-review.css';
 import './panel-v2.css';
@@ -79,7 +76,7 @@ const SaleOrigin=dynamic(()=>import('../../components/panel/sale-origin'),{loadi
 const PaymentCosts=dynamic(()=>import('../../components/panel/payment-costs'),{loading:sectionLoading});
 const TaxSetup=dynamic(()=>import('../../components/panel/tax-setup'),{loading:sectionLoading});
 const MercadoPagoSection=dynamic(()=>import('../../components/panel/mercado-pago'),{loading:sectionLoading});
-const MercadoPagoCard=dynamic(()=>import('../../components/panel/mercado-pago').then(module=>module.MercadoPagoIntegrationCard));
+const Integrations=dynamic(()=>import('../../components/panel/integrations'),{loading:sectionLoading});
 const AchievementsPage=dynamic(()=>import('../../components/panel/achievements-page'),{loading:sectionLoading});
 const TeamSection=dynamic(()=>import('./sections/team').then(module=>module.TeamSection),{loading:sectionLoading});
 const DashboardEditor=dynamic(()=>import('./sections/dashboard').then(module=>module.DashboardEditor),{loading:sectionLoading});
@@ -280,7 +277,7 @@ function PanelApp() {
   const periodDaysRef=useRef(30);
   const activeRangeRef=useRef<CustomDateRange|null>(null);
   // Después de traer datos de Shopify: se recargan las conexiones, los números y los productos.
-  const refreshAfterStoreSync=()=>Promise.all([fetch('/api/integrations',{cache:'no-store'}).then(r=>r.ok?r.json() as Promise<{integrations?:Integration[]}>:null).then(data=>{if(data?.integrations)setIntegrations(data.integrations);}).catch(()=>undefined),loadDashboard(periodDaysRef.current),loadProductCosts(),loadProductAnalytics(periodDaysRef.current)]);
+  const refreshAfterStoreSync=()=>Promise.all([fetch('/api/integrations',{cache:'no-store'}).then(r=>r.ok?r.json() as Promise<{integrations?:Integration[];mercadopago?:ConnectionHealthInput['mercadopago']}>:null).then(data=>{if(data?.integrations){setIntegrations(data.integrations);setMercadoPago(data.mercadopago||null);}}).catch(()=>undefined),loadDashboard(periodDaysRef.current),loadProductCosts(),loadProductAnalytics(periodDaysRef.current)]);
   const mercadoLibreState=useMercadoLibreSync(canManage,()=>Promise.all([loadDashboard(periodDaysRef.current),loadProductCosts(),loadProductAnalytics(periodDaysRef.current)]));
   // Despachos y reputación de Mercado Libre: se vuelven a pedir cada vez que cambia el resumen.
   const meliOps=useDispatchOps(dashboard);
@@ -310,7 +307,8 @@ function PanelApp() {
   // Con qué filtro se llegó a la sección y qué fila marcar; «at» cambia con cada llegada.
   const [arrival,setArrival]=useState({filter:'',focus:'',at:0});
   // Mercado Pago avisa desde su tarjeta de Integraciones si está conectado (para el orden de las tarjetas).
-  const [mpConnected,setMpConnected]=useState(false);
+  const [mercadoPago,setMercadoPago]=useState<ConnectionHealthInput['mercadopago']>(null);
+  const [connectionReturn,setConnectionReturn]=useState<ConnectionMessage|null>(null);
   // Anuncios creados desde Rentia que pierden plata, para la campanita.
   const [losingAds,setLosingAds]=useState<LosingAd[]|null>(null);
   useEffect(()=>{
@@ -502,19 +500,6 @@ function PanelApp() {
     }
   }
 
-  async function disconnectMeta() {
-    if (!await confirmDialog({title:'¿Desconectar Meta Ads?',message:'Rentia deja de leer tus campañas y borra el permiso guardado. Lo que ya se importó queda en tu cuenta. Podés volver a conectarla cuando quieras.',confirmLabel:'Desconectar',danger:true})) return;
-    const response=await fetch('/api/integrations/meta/disconnect',{method:'POST'}).catch(()=>null);
-    if (response?.ok) window.location.assign('/panel?section=integraciones&disconnected=meta');
-    else setNotice('No pudimos desconectar Meta Ads. Probá de nuevo en unos minutos.');
-  }
-  async function disconnectTiendanube() {
-    if (!await confirmDialog({title:'Desconectar Tiendanube',message:'Tiendanube se desconecta desinstalando Rentia desde tu Administrador Nube, en Aplicaciones. Te abrimos esa pantalla en otra pestaña: cuando la desinstales, Rentia corta la conexión sola. Las ventas ya importadas quedan guardadas.',confirmLabel:'Ir a Tiendanube'})) return;
-    const tab=window.open('about:blank','_blank');
-    const data=await fetch('/api/integrations/tiendanube/admin-url').then(r=>r.ok?r.json() as Promise<{url?:string}>:null).catch(()=>null);
-    const url=data?.url||'https://www.tiendanube.com/login';
-    if (tab) { tab.opener=null; tab.location.href=url; } else window.location.assign(url);
-  }
   async function runMetaSync(silent=false) {
     if(!managementRef.current)return;
     if (syncingMetaRef.current) return;
@@ -552,63 +537,14 @@ function PanelApp() {
       setPeriod(periodOptions.find(option=>option.days===initialWindow.days)?.label||'30 días');
       setSidebarCollapsed(window.localStorage.getItem('rentia-sidebar-collapsed')==='1');
       if (params.get('section')) setActive(sectionFromSlug(params.get('section'))!);
-      if (params.get('connected')==='tiendanube') { setActive('integraciones'); setNotice('Tiendanube se conectó correctamente.'); }
-      if (params.get('connected')==='shopify') { setActive('integraciones'); setNotice(params.get('automation')==='pending'?'Shopify está conectada. Los avisos de ventas nuevas se activan en el próximo intento; mientras tanto podés usar “Actualizar ahora”.':'Shopify se conectó. Estamos trayendo tus productos y ventas; puede tardar unos minutos.'); }
-      if (params.get('automation')==='pending'&&params.get('connected')!=='shopify') { setActive('integraciones'); setNotice('Tiendanube está conectada. La actualización en tiempo real se activará automáticamente en el próximo reintento.'); }
+      // La vuelta de conectar o desconectar una plataforma: qué pasó y qué botón tocar (lib/connection-messages.ts).
+      const returned=connectionMessage(params);
+      if (returned) { setActive('integraciones');setConnectionReturn(returned); }
       if (params.get('meta_control')==='ready') setNotice('Listo: ya podés pausar y activar tus campañas de Meta desde acá.');
       if (params.get('meta_control')==='missing') setNotice('Meta sigue conectada, pero no diste el permiso para pausar campañas. Podés darlo cuando quieras.');
       if (params.get('meta_launch')) setAdvertisingTab('crear');
       if (params.get('meta_launch')==='ready') setNotice('Listo: ya podés crear anuncios de Meta desde acá.');
       if (params.get('meta_launch')==='missing') setNotice('Meta sigue conectada, pero falta algún permiso para crear anuncios. Podés darlo cuando quieras.');
-      if (params.get('connected')==='meta') { setActive('integraciones'); setNotice('Meta Ads se conectó. Revisá en la tarjeta de Meta que la cuenta publicitaria elegida sea la que querés medir.'); }
-      if (params.get('disconnected')==='meta') { setActive('integraciones'); setNotice('Meta Ads se desconectó. Rentia ya no lee tus campañas.'); }
-      if (params.get('connected')==='tiktok') { setActive('integraciones'); setNotice('TikTok Ads se conectó. Revisá en la tarjeta de TikTok que la cuenta publicitaria elegida sea la que querés medir.'); }
-      if (params.get('disconnected')==='tiktok') { setActive('integraciones'); setNotice('TikTok Ads se desconectó. Rentia ya no lee tus campañas.'); }
-      if (params.get('connected')==='google_ads') { setActive('integraciones'); setNotice('Google Ads se conectó. Revisá en la tarjeta de Google Ads que la cuenta elegida sea la que querés medir.'); }
-      if (params.get('disconnected')==='google_ads') { setActive('integraciones'); setNotice('Google Ads se desconectó. Rentia ya no lee tus campañas.'); }
-      if (params.get('disconnected')==='mercadolibre') { setActive('integraciones'); setNotice('Mercado Libre se desconectó. Rentia ya no lee tus ventas ni publicaciones.'); }
-      if (params.get('setup')==='meta') { setActive('integraciones'); setNotice('La integración está lista. Falta cargar el App ID y el App Secret de Meta en el servidor.'); }
-      if (params.get('setup')==='mercadolibre_import') { setActive('integraciones'); setNotice('Mercado Libre autorizó el acceso. Importamos el historial por lotes y conservamos el avance. Los costos pendientes quedan identificados.'); }
-      if (params.has('error')) {
-        const meliErrors:Record<string,string>={
-          oauth_session:'Tu sesión de Rentia cambió durante la autorización. Volvé a ingresar e iniciá la conexión nuevamente.',
-          meta_state:'No llegamos a guardar lo que aceptaste en Meta: pasó demasiado tiempo o se abrió en otro navegador. Volvé a empezar desde Rentia.',
-          shopify_not_configured:'La conexión con Shopify todavía no está habilitada.',
-          tiktok_not_configured:'La conexión con TikTok Ads todavía no está habilitada.',
-          tiktok_denied:'No se autorizó el acceso a TikTok Ads. Podés iniciar la conexión nuevamente cuando quieras.',
-          tiktok_oauth:'TikTok no envió un código válido. Iniciá una nueva conexión desde Rentia.',
-          tiktok_state:'No pudimos validar el retorno de TikTok. Iniciá una nueva conexión desde Rentia.',
-          tiktok_credentials:'La conexión con TikTok Ads todavía no está habilitada.',
-          tiktok_connection:'No pudimos completar la conexión con TikTok Ads. Intentá nuevamente; si persiste, revisaremos la configuración.',
-          tiktok_sync:'TikTok Ads quedó conectado, pero no pudimos traer tus campañas. Probá con “Actualizar ahora” en la tarjeta de TikTok.',
-          google_ads_not_configured:'La conexión con Google Ads todavía no está habilitada.',
-          google_ads_denied:'No se autorizó el acceso a Google Ads. Podés iniciar la conexión nuevamente cuando quieras.',
-          google_ads_oauth:'Google no envió un código válido. Iniciá una nueva conexión desde Rentia.',
-          google_ads_state:'No pudimos validar el retorno de Google. Iniciá una nueva conexión desde Rentia.',
-          google_ads_credentials:'La conexión con Google Ads todavía no está habilitada.',
-          google_ads_scope:'No se dio el permiso para ver tus cuentas de Google Ads. Volvé a conectar y aceptá ese permiso.',
-          google_ads_connection:'No pudimos completar la conexión con Google Ads. Intentá nuevamente; si persiste, revisaremos la configuración.',
-          google_ads_sync:'Google Ads quedó conectado, pero no pudimos traer tus campañas. Probá con “Actualizar ahora” en la tarjeta de Google Ads.',
-          shopify_invalid_shop:'No reconocimos la tienda de Shopify. Instalá Rentia desde la tienda de apps de Shopify.',
-          store_already_connected:'Esa tienda ya está conectada a otra cuenta de Rentia. Ingresá con esa cuenta o escribinos a hola@rentiaapp.com.',
-          mercadolibre_browser:'La validación de Mercado Libre venció o no llegó al volver. Iniciá la conexión nuevamente desde este navegador.',
-          mercadolibre_session:'Tu sesión de Rentia cambió durante la autorización. Volvé a ingresar e iniciá la conexión nuevamente.',
-          mercadolibre_state:'No pudimos validar el retorno de Mercado Libre. Iniciá una nueva conexión desde Rentia.',
-          mercadolibre_denied:'No se autorizó el acceso a Mercado Libre. Podés iniciar la conexión nuevamente cuando quieras.',
-          mercadolibre_oauth:'Mercado Libre no envió un código válido. Iniciá una nueva conexión desde Rentia.',
-          mercadolibre_connection:'No pudimos completar la conexión con Mercado Libre. Intentá nuevamente; si persiste, revisaremos la configuración.',
-          mercadolibre_app_credentials:'Mercado Libre rechazó las credenciales de la aplicación Rentia. Debemos revisar su configuración; volver a autorizar no lo resuelve.',
-          mercadolibre_grant:'Mercado Libre rechazó el código de autorización. Iniciá una conexión nueva; si se repite, debemos revisar la dirección de retorno y la configuración.',
-          mercadolibre_permissions:'Mercado Libre no habilitó los permisos necesarios para esta aplicación. Debemos revisar sus accesos.',
-          mercadolibre_app_blocked:'Mercado Libre informó que la aplicación está bloqueada. Debemos revisar su estado en Developers.',
-          mercadolibre_operator:'Autorizá con la cuenta principal de Mercado Libre, no con un usuario colaborador u operador.',
-          mercadolibre_access:'Mercado Libre rechazó el acceso desde el servidor. Debemos revisar sus restricciones; volver a autorizar no garantiza resolverlo.',
-          mercadolibre_temporary:'No pudimos obtener la autorización por una pausa o problema de conexión con Mercado Libre. Esperá un momento e iniciá una conexión nueva.',
-          mercadolibre_account_conflict:'Esta cuenta de Mercado Libre ya está vinculada a otra tienda de Rentia, o tu tienda tiene otro vendedor conectado.',
-        };
-        setActive('integraciones');
-        setNotice(meliErrors[params.get('error')||'']||'No pudimos completar la conexión. Revisá los permisos e intentá nuevamente.');
-      }
     });
     const accountReady=fetch('/api/account').then(async response=>{
       if (response.status===401) { window.location.href='/onboarding'; return; }
@@ -625,9 +561,9 @@ function PanelApp() {
       managementRef.current=granted.ventas==='edit';
     }).catch(()=>window.location.href='/onboarding');
     fetch('/api/settings').then(response=>{if(!response.ok)throw new Error('settings');return response.json() as Promise<{settings?:CostSettings;monotributo?:boolean|null}>;}).then(data=>{setMonotributo(data?.monotributo??null);const settings=data?.settings;if(!settings)throw new Error('settings');setShipping(String(settings.shipping_cost_ars||''));setShippingMode(settings.shipping_mode==='average_only'?'average_only':'actual');setFees(String(settings.commission_percent||''));setTaxes(String(settings.tax_percent||''));setPagoNubePayoutDays(settings.pago_nube_payout_days?String(settings.pago_nube_payout_days):'');setPagoNubePlan(String(settings.pago_nube_plan_override||''));setDetectedPlan(settings.tiendanube_plan_name||null);setSettingsLoaded(true);}).catch(()=>setSettingsState('No pudimos cargar los valores guardados. Recargá la página antes de editarlos.'));
-    fetch('/api/integrations').then(r=>r.ok?r.json() as Promise<{integrations?:Integration[]}>:null).then(async data=>{
+    fetch('/api/integrations').then(r=>r.ok?r.json() as Promise<{integrations?:Integration[];mercadopago?:ConnectionHealthInput['mercadopago']}>:null).then(async data=>{
       if(!data?.integrations)return;
-      const connected:Integration[]=data.integrations; setIntegrations(connected);setIntegrationsLoaded(true);
+      const connected:Integration[]=data.integrations; setIntegrations(connected);setMercadoPago(data.mercadopago||null);setIntegrationsLoaded(true);
       await accountReady;
       tiendanubeConnected=connected.some(item=>item.provider==='tiendanube'&&item.status==='connected');
       metaConnected=connected.some(item=>item.provider==='meta'&&item.status==='connected');
@@ -757,7 +693,7 @@ function PanelApp() {
   const tiendanube=integrations.find(item=>item.provider==='tiendanube'&&item.status==='connected');
   const meta=integrations.find(item=>item.provider==='meta'&&item.status==='connected');
   const hasSalesConnection=Boolean(tiendanube||integrations.some(item=>item.provider==='shopify'&&item.status==='connected')||integrations.some(item=>item.provider==='mercadolibre'&&['authorized','connected'].includes(mercadoLibreState.view?.connection?.status||item.status)));
-  const connections=connectionHealth({loaded:integrationsLoaded,integrations,tiendanube:dashboard?.sync||null,meta:dashboard?.ads?.sync||adsData?.sync||null,metaSelected:Boolean(dashboard?.ads?.selected||adsData?.selected),mercadolibre:mercadoLibreState.view,tiendanubeRunning:syncing,metaRunning:syncingMeta,meliRunning:mercadoLibreState.running,meliError:mercadoLibreState.error,tiktok:tiktokState.status?.sync??dashboard?.tiktokAds?.sync??null,tiktokSelected:Boolean(tiktokState.status?.selected||dashboard?.tiktokAds?.selected),tiktokRunning:tiktokState.syncing,google:googleAdsState.status?.sync??dashboard?.googleAds?.sync??null,googleSelected:Boolean(googleAdsState.status?.selected||dashboard?.googleAds?.selected),googleRunning:googleAdsState.syncing});
+  const connections=connectionHealth({loaded:integrationsLoaded,integrations,tiendanube:dashboard?.sync||null,meta:dashboard?.ads?.sync||adsData?.sync||null,metaSelected:Boolean(dashboard?.ads?.selected||adsData?.selected),mercadolibre:mercadoLibreState.view,tiendanubeRunning:syncing,metaRunning:syncingMeta,meliRunning:mercadoLibreState.running,mercadopago:mercadoPago,tiktok:tiktokState.status?.sync??dashboard?.tiktokAds?.sync??null,tiktokSelected:Boolean(tiktokState.status?.selected||dashboard?.tiktokAds?.selected),tiktokRunning:tiktokState.syncing,google:googleAdsState.status?.sync??dashboard?.googleAds?.sync??null,googleSelected:Boolean(googleAdsState.status?.selected||dashboard?.googleAds?.selected),googleRunning:googleAdsState.syncing});
   const campaignMarginsNow=campaignMargins(dashboard);
   // ROAS de equilibrio de la marca y de cada producto, para la sección de publicidad.
   const brandRoas=brandBreakEven(campaignMarginsNow.overall,dashboard?.metrics.revenue||0,dashboard?.metrics.totalAdSpend||0);
@@ -887,27 +823,20 @@ function PanelApp() {
       :active==='lifetime'?<LifetimeValue money={money} onNavigate={selectSection}/>
       :active==='clientes'?<Customers query={analyticsQuery(periodOptions.find(option=>option.label===period)?.days||30,customRange)} period={displayPeriod} money={money}/>
       :active==='origen'?<SaleOrigin query={analyticsQuery(periodOptions.find(option=>option.label===period)?.days||30,customRange)} period={displayPeriod} money={money} canManage={canManage} onNavigate={selectSection}/>
-      :active==='publicidad'?<><AdNav tabs={adTabList} active={adTab} onChange={setAdvertisingTab}/>{['ganancia','meta','creativos','crear','utm'].includes(adTab)&&<MetaAccountNotice account={metaAccount}/>}{adTab==='crear'?<AdLauncher money={money} margin={campaignMarginsNow.meta} averageTicket={dashboard?.channels?.find(row=>row.provider==='tiendanube')?.aov||null} period={displayPeriod} results={Object.fromEntries(campaignRows.filter(row=>row.channel==='meta').map(row=>[row.key.replace('meta:',''),row.profit]))}/>:adTab==='creativos'?<MetaCreatives money={money} margin={campaignMarginsNow.meta} averageTicket={dashboard?.channels?.find(row=>row.provider==='tiendanube')?.aov||null} onConnect={()=>selectSection('integraciones')}/>:adTab==='utm'?<UtmTools canManage={canManage} onConnect={()=>selectSection('integraciones')}/>:adTab==='ganancia'?<><CampaignProfit rows={campaignRows} money={money} metaMargin={campaignMarginsNow.meta} meliMargin={campaignMarginsNow.mercadolibre} metaComparable={adsInStoreCurrency||Boolean(dashboard?.metrics.adSpendComparable)||!(adsData?.campaigns||[]).some(campaign=>campaign.spend>0)} meliComparable={Boolean(dashboard?.metrics.meliAdsComparable)||!(productAdsState.data?.campaigns||[]).some(campaign=>campaign.spend>0)} metaConnected={Boolean(dashboard?.ads.connected)} meliConnected={Boolean(productAdsState.data?.connected)} tiktokConnected={Boolean(dashboard?.tiktokAds?.connected)} tiktokComparable={adsInStoreCurrency||Boolean(dashboard?.metrics.tiktokAdsComparable)||!(dashboard?.tiktokAds?.campaigns||[]).some(campaign=>campaign.spend>0)} googleConnected={Boolean(dashboard?.googleAds?.connected)} googleComparable={adsInStoreCurrency||Boolean(dashboard?.metrics.googleAdsComparable)||!(dashboard?.googleAds?.campaigns||[]).some(campaign=>campaign.spend>0)} period={displayPeriod} onNavigate={selectSection} brand={brandRoas} products={productRoas} control={adsData?.control} onCampaignChanged={canManage?campaignChanged:undefined} metrics={dashboard?.metrics||null} complete={!dashboard?.quality||dashboard.quality.completeOrders>=dashboard.quality.totalOrders}/>{dashboard?.adConversion&&<AdCurrencyNote sources={convertedSources(dashboard)} usdRate={dashboard.adConversion.usdRate} missingDays={dashboard.adConversion.missingDays} money={value=>money(value)}/>}<ManualAdSpend canManage={canManage} money={value=>money(value)} onChanged={()=>void loadDashboard(periodDaysRef.current)}/></>:adTab==='tiktok'&&tiktokAds?<PlatformAds platform="tiktok" data={tiktokAds} rows={campaignRows} money={money} period={displayPeriod} syncing={tiktokState.syncing} canManage={canManage} onSync={()=>void tiktokState.sync()}/>:adTab==='google'&&googleAds?<PlatformAds platform="google_ads" data={googleAds} rows={campaignRows} money={money} period={displayPeriod} syncing={googleAdsState.syncing} canManage={canManage} onSync={()=>void googleAdsState.sync()}/>:adTab==='mercadolibre'?<ProductAds state={productAdsState} canManage={canManage} money={money} margin={campaignMarginsNow.mercadolibre}/>:<AdvertisingSection connected={Boolean(meta)} data={adsData} dashboard={dashboard} margin={campaignMarginsNow.meta} period={displayPeriod} syncing={syncingMeta} message={metaMessage} onSync={()=>void runMetaSync()} onConnect={()=>selectSection('integraciones')} onAccountChange={accountId=>void changeMetaAccount(accountId)} onCampaignChanged={canManage?campaignChanged:undefined}/>}</>
+      :active==='publicidad'?<>{notice&&<div className="p-note">{notice}</div>}<AdNav tabs={adTabList} active={adTab} onChange={setAdvertisingTab}/>{['ganancia','meta','creativos','crear','utm'].includes(adTab)&&<MetaAccountNotice account={metaAccount}/>}{adTab==='crear'?<AdLauncher money={money} margin={campaignMarginsNow.meta} averageTicket={dashboard?.channels?.find(row=>row.provider==='tiendanube')?.aov||null} period={displayPeriod} results={Object.fromEntries(campaignRows.filter(row=>row.channel==='meta').map(row=>[row.key.replace('meta:',''),row.profit]))}/>:adTab==='creativos'?<MetaCreatives money={money} margin={campaignMarginsNow.meta} averageTicket={dashboard?.channels?.find(row=>row.provider==='tiendanube')?.aov||null} onConnect={()=>selectSection('integraciones')}/>:adTab==='utm'?<UtmTools canManage={canManage} onConnect={()=>selectSection('integraciones')}/>:adTab==='ganancia'?<><CampaignProfit rows={campaignRows} money={money} metaMargin={campaignMarginsNow.meta} meliMargin={campaignMarginsNow.mercadolibre} metaComparable={adsInStoreCurrency||Boolean(dashboard?.metrics.adSpendComparable)||!(adsData?.campaigns||[]).some(campaign=>campaign.spend>0)} meliComparable={Boolean(dashboard?.metrics.meliAdsComparable)||!(productAdsState.data?.campaigns||[]).some(campaign=>campaign.spend>0)} metaConnected={Boolean(dashboard?.ads.connected)} meliConnected={Boolean(productAdsState.data?.connected)} tiktokConnected={Boolean(dashboard?.tiktokAds?.connected)} tiktokComparable={adsInStoreCurrency||Boolean(dashboard?.metrics.tiktokAdsComparable)||!(dashboard?.tiktokAds?.campaigns||[]).some(campaign=>campaign.spend>0)} googleConnected={Boolean(dashboard?.googleAds?.connected)} googleComparable={adsInStoreCurrency||Boolean(dashboard?.metrics.googleAdsComparable)||!(dashboard?.googleAds?.campaigns||[]).some(campaign=>campaign.spend>0)} period={displayPeriod} onNavigate={selectSection} brand={brandRoas} products={productRoas} control={adsData?.control} onCampaignChanged={canManage?campaignChanged:undefined} metrics={dashboard?.metrics||null} complete={!dashboard?.quality||dashboard.quality.completeOrders>=dashboard.quality.totalOrders}/>{dashboard?.adConversion&&<AdCurrencyNote sources={convertedSources(dashboard)} usdRate={dashboard.adConversion.usdRate} missingDays={dashboard.adConversion.missingDays} money={value=>money(value)}/>}<ManualAdSpend canManage={canManage} money={value=>money(value)} onChanged={()=>void loadDashboard(periodDaysRef.current)}/></>:adTab==='tiktok'&&tiktokAds?<PlatformAds platform="tiktok" data={tiktokAds} rows={campaignRows} money={money} period={displayPeriod} syncing={tiktokState.syncing} canManage={canManage} onSync={()=>void tiktokState.sync()}/>:adTab==='google'&&googleAds?<PlatformAds platform="google_ads" data={googleAds} rows={campaignRows} money={money} period={displayPeriod} syncing={googleAdsState.syncing} canManage={canManage} onSync={()=>void googleAdsState.sync()}/>:adTab==='mercadolibre'?<ProductAds state={productAdsState} canManage={canManage} money={money} margin={campaignMarginsNow.mercadolibre}/>:<AdvertisingSection connected={Boolean(meta)} data={adsData} dashboard={dashboard} margin={campaignMarginsNow.meta} period={displayPeriod} syncing={syncingMeta} message={metaMessage} onSync={()=>void runMetaSync()} onConnect={()=>selectSection('integraciones')} onAccountChange={accountId=>void changeMetaAccount(accountId)} onCampaignChanged={canManage?campaignChanged:undefined}/>}</>
       :active==='costos'?<ProductCosts key={`costos-${arrival.at}`} initialFilter={arrival.filter} rows={costRows} draft={costDraft} onDraft={updates=>setCostDraft(current=>({...current,...updates}))} onSave={()=>void saveProductCosts()} saving={savingCosts} message={costState} onMessage={setCostState} onChanged={()=>Promise.all([loadProductCosts(),loadProductAnalytics(periodDaysRef.current)])} canManage={canManage} money={money}/>
       :active==='facturacion'?<ExternalRevenueSection onChanged={()=>loadDashboard(periodDaysRef.current)}/>
       :active==='moneda'?<ExchangeRateSection onChanged={()=>loadDashboard(periodDaysRef.current)}/>
-      :active==='integraciones'?<section className="p-integrations">
-        <div className="p-head"><div><div className="p-eyebrow">CONEXIONES</div><h1>Integraciones</h1><p>Autorizá cada plataforma por separado. Rentia nunca pide ni guarda la contraseña de tus cuentas.</p></div></div>
-        {notice&&<div className="p-note">{notice}</div>}
-        {syncMessage&&<div className={`p-note ${dashboard?.sync?.status==='error'?'p-warn':''}`}>{syncMessage}</div>}
-        {tiendanube&&dashboard?.sync?.last_error&&<div className="p-note p-warn">No pudimos completar la última actualización de Tiendanube. El historial guardado se conserva.</div>}
-        {tiendanube&&dashboard?.sync?.webhook_error&&<div className="p-note">La tienda está conectada, pero la actualización en tiempo real sigue pendiente. Podés usar “Actualizar ahora” mientras Rentia vuelve a intentarlo automáticamente.</div>}
-        {tiendanube&&Boolean(dashboard?.sync?.reliability?.events.failed)&&<div className="p-note p-warn"><b>Recuperación automática en curso.</b> {dashboard?.sync?.reliability?.events.failed} evento{dashboard?.sync?.reliability?.events.failed===1?'':'s'} de Tiendanube no se pudo procesar todavía. Rentia conserva el evento y lo volverá a intentar durante la próxima conciliación.</div>}
-        <div className="p-grid" style={{gap:12}}>{sortIntegrations([
-          {key:'tiendanube',state:connectedSet?.has('tiendanube')?'connected' as const:'available' as const,node:<div className="p-card p-reveal p-integCard"><div className="p-integ"><img className="p-logo32 p-lg" src="/brands/tiendanube-icon.png" alt=""/><div className="p-meta"><b>Tiendanube</b>{tiendanube&&<span className="p-chip p-g">✓ Conectada</span>}<p>Órdenes, productos, costos por SKU, envíos y comisiones reales de cada transacción.</p><small>{tiendanube?`${automaticSyncLabel(dashboard?.sync||null)} · cargos de Pago Nube automáticos`:'OAuth 2 · conexión segura'}</small>{tiendanube&&<ConnectionUpdatedAt value={dashboard?.sync?.last_completed_at}/>}</div><div className="p-actions">{tiendanube?<button type="button" className={`p-btn ${syncing?'p-spin':''}`} onClick={()=>void runSync()} disabled={syncing}><RefreshCw className="p-i" aria-hidden="true"/>{syncing?'Actualizando…':'Actualizar ahora'}</button>:<a className="p-btn p-primary" href="/api/integrations/tiendanube/start">Conectar</a>}{tiendanube&&canManage&&<button type="button" className="p-btn" onClick={()=>void disconnectTiendanube()}>Desconectar</button>}</div></div></div>},
-          {key:'mercadolibre',state:connectedSet?.has('mercadolibre')?'connected' as const:'available' as const,node:<MercadoLibreIntegration state={mercadoLibreState} canManage={canManage} onBilling={()=>selectSection('cargos-meli')}/>},
-          {key:'meta',state:connectedSet?.has('meta')?'connected' as const:'available' as const,node:<div className="p-card p-reveal p-integCard" style={{'--i':2} as React.CSSProperties}><div className="p-integ"><img className="p-logo32 p-lg" src="/brands/meta.png" alt=""/><div className="p-meta"><b>Meta Ads</b>{meta&&<span className="p-chip p-g">✓ Conectada</span>}<p>Inversión, compras atribuidas, ROAS, CPA y rendimiento por campaña.</p><small>{meta?`${adsData?.selected?.name||'Cuenta conectada'} · ${syncingMeta?'actualizando':'sincronización periódica mientras usás Rentia'}`:'OAuth 2 · permisos de solo lectura'}</small>{meta&&<ConnectionUpdatedAt value={dashboard?.ads?.sync?.last_completed_at||adsData?.sync?.last_completed_at}/>}{meta&&!!adsData?.accounts.length&&<div className="p-metaPick"><span><b style={{color:'var(--text)'}}>Cuenta publicitaria que mide Rentia</b><br/>{adsData.accounts.length>1?`Encontramos ${adsData.accounts.length} cuentas publicitarias. Elegí la que querés medir; podés cambiarla cuando quieras.`:'Es la única cuenta publicitaria de tu usuario de Meta.'}</span><MetaAccountPicker accounts={adsData.accounts} value={adsData.selected?.external_account_id||''} onChange={accountId=>void changeMetaAccount(accountId)} disabled={syncingMeta||!canManage}/>{metaMessage&&<small aria-live="polite">{metaMessage}</small>}</div>}{meta&&<MetaSpendAccounts key={adsData?.selected?.external_account_id||'none'} canManage={canManage} onChanged={()=>void loadDashboard(periodDaysRef.current)}/>}</div><div className="p-actions">{meta?<button type="button" className={`p-btn ${syncingMeta?'p-spin':''}`} onClick={()=>void runMetaSync()} disabled={syncingMeta}><RefreshCw className="p-i" aria-hidden="true"/>{syncingMeta?'Actualizando…':'Actualizar ahora'}</button>:<a className="p-btn p-primary" href="/api/integrations/meta/start">Conectar</a>}{meta&&canManage&&<button type="button" className="p-btn" onClick={()=>void disconnectMeta()}>Desconectar</button>}</div></div></div>},
-          {key:'shopify',state:connectedSet?.has('shopify')?'connected' as const:'available' as const,node:<ShopifyIntegration canManage={canManage} translate={t} index={3} onChanged={refreshAfterStoreSync}/>},
-          {key:'tiktok',state:connectedSet?.has('tiktok')?'connected' as const:tiktokState.status?.available?'available' as const:'soon' as const,node:<TiktokIntegration state={tiktokState} canManage={canManage} translate={t} index={4}/>},
-          {key:'google',state:connectedSet?.has('google_ads')?'connected' as const:googleAdsState.status?.available?'available' as const:'soon' as const,node:<GoogleAdsIntegration state={googleAdsState} canManage={canManage} translate={t} index={5}/>},
-          ...(sectionVisible(['tiendanube','mercadolibre'],connectedSet)?[{key:'mercadopago',state:mpConnected?'connected' as const:'available' as const,node:<MercadoPagoCard canManage={canManage} index={6} onConnection={setMpConnected} onOpen={()=>selectSection('mercado-pago')}/>}]:[]),
-        ]).map(card=><Fragment key={card.key}>{card.node}</Fragment>)}</div>
-      </section>
+      :active==='integraciones'?<Integrations canManage={canManage} message={connectionReturn} connected={connectedSet} onNavigate={selectSection} onChanged={()=>Promise.all([refreshAfterStoreSync(),loadMetaAds(periodDaysRef.current)])} controls={{
+        tiendanube:{running:syncing,message:syncMessage,run:()=>runSync()},
+        mercadolibre:{running:mercadoLibreState.running,message:mercadoLibreState.error,run:()=>mercadoLibreState.run(true)},
+        meta:{running:syncingMeta,message:metaMessage,run:()=>runMetaSync()},
+        tiktok:{running:tiktokState.syncing,message:tiktokState.message,run:()=>tiktokState.sync()},
+        google_ads:{running:googleAdsState.syncing,message:googleAdsState.message,run:()=>googleAdsState.sync()},
+      }} pickers={{
+        tiktok:{accounts:tiktokState.status?.accounts||[],value:tiktokState.status?.selected?.external_account_id||'',change:tiktokState.changeAccount},
+        google_ads:{accounts:googleAdsState.status?.accounts||[],value:googleAdsState.status?.selected?.external_account_id||'',change:googleAdsState.changeAccount},
+      }}/>
       :active==='cargos-meli'?<MeliBilling canManage={canManage} onBack={()=>selectSection('integraciones')}/>
       :active==='plan'?<SubscriptionSection/>
       :active==='configuracion'?<section className="p-delivery">

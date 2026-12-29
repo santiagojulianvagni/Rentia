@@ -1,10 +1,14 @@
+import {adsUsersForReconciliation} from '../db/connections';
 import {getStoreUsersForReconciliation} from '../db/database';
 import {meliUsersForReconciliation} from '../db/mercadolibre';
 import {mercadoLibreConfigured} from '../lib/mercadolibre';
 import {reconcileMercadoLibre} from '../lib/mercadolibre-sync';
+import {googleAdsConfigured,syncGoogleAds} from '../lib/google-ads';
 import {meliAdsUsersForReconciliation,syncMeliAds} from '../lib/meli-ads';
+import {syncMetaAds} from '../lib/meta';
 import {reconcileShopify,shopifyConfigured} from '../lib/shopify';
 import {reconcileTiendanube} from '../lib/tiendanube';
+import {syncTiktokAds,tiktokConfigured} from '../lib/tiktok';
 import {runStoreQueue,type StoreJob,type StoreOutcome} from '../lib/store-queue';
 
 // Actualización de todas las tiendas durante la noche. vercel.json llama varias veces por noche a
@@ -15,11 +19,14 @@ const PER_CHANNEL=500;
 
 async function pendingStores(requestUrl:string,now:number) {
   const stale=new Date(now-FRESH_MS).toISOString(),meli=mercadoLibreConfigured();
-  const [tiendanube,shopify,mercadolibre,ads]=await Promise.all([
+  const [tiendanube,shopify,mercadolibre,ads,meta,tiktok,google]=await Promise.all([
     getStoreUsersForReconciliation('tiendanube',stale,PER_CHANNEL),
     shopifyConfigured()?getStoreUsersForReconciliation('shopify',stale,PER_CHANNEL):[],
     meli?meliUsersForReconciliation(stale,PER_CHANNEL):[],
     meli?meliAdsUsersForReconciliation(PER_CHANNEL,FRESH_MS):[],
+    adsUsersForReconciliation('meta',stale,PER_CHANNEL),
+    tiktokConfigured()?adsUsersForReconciliation('tiktok',stale,PER_CHANNEL):[],
+    googleAdsConfigured()?adsUsersForReconciliation('google_ads',stale,PER_CHANNEL):[],
   ]);
   const jobs=(channel:string,users:string[],run:(userId:string)=>Promise<StoreOutcome>):StoreJob[]=>users.map(userId=>({channel,userId,run:()=>run(userId)}));
   const outcome=(pending:boolean,wait:boolean):StoreOutcome=>!pending?'done':wait?'later':'more';
@@ -29,6 +36,10 @@ async function pendingStores(requestUrl:string,now:number) {
     // Los avisos de despacho no salen de madrugada: los manda la tarea de la mañana.
     jobs('mercadolibre',mercadolibre,async userId=>{const result=await reconcileMercadoLibre(userId,false,{notices:false});return outcome(Boolean(result.pending),result.busy||Boolean('retryAt' in result&&result.retryAt));}),
     jobs('mercadolibre_ads',ads,async userId=>{const result=await syncMeliAds(userId);return outcome(!result.done,Boolean('retryAfter' in result&&result.retryAfter));}),
+    // El gasto en anuncios también se lee de noche: si no, quien no abre Rentia vería su ganancia de más.
+    jobs('meta',meta,async userId=>{await syncMetaAds(userId);return 'done';}),
+    jobs('tiktok',tiktok,async userId=>{await syncTiktokAds(userId);return 'done';}),
+    jobs('google_ads',google,async userId=>{await syncGoogleAds(userId);return 'done';}),
   ];
 }
 

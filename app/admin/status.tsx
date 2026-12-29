@@ -19,7 +19,6 @@ const ISSUES:Record<Issue['kind'],[string,string]>={
   stale:['Hace más de 2 días que no se actualiza','Debería actualizarse sola una vez por día.'],
   webhook:['No llegan los avisos al instante','Las ventas entran igual con la actualización diaria o al abrir el panel.'],
 };
-const ADS=['meta','tiktok','google_ads'];
 export const realProblems=(data:StatusData|null)=>(data?.connections||[]).filter(item=>!item.is_test&&item.level==='red').length;
 
 export function StatusSection({data,failed,channelName,onStore}:{data:StatusData|null;failed:boolean;channelName:(id:string)=>string;onStore:(userId:string)=>void}) {
@@ -41,7 +40,7 @@ export function StatusSection({data,failed,channelName,onStore}:{data:StatusData
       <div className="own-table">
         {listed.length===0?<div className="own-empty">{hidden>0?'Ninguna de tus clientes.':data.connected===0?'Todavía no hay conexiones.':'Ninguna. Está todo conectado y al día.'}</div>:listed.map(item=>{const [title,help]=ISSUES[item.kind];return <div className="own-row own-line own-issue" key={item.user_id+item.provider} onClick={()=>onStore(item.user_id)}>
           <div className="own-store"><b>{item.store_name||'Sin nombre'}{item.is_test&&<span className="own-test">De prueba</span>}</b><small>{channelName(item.provider)} · {item.since?`leído ${since(item.since)}`:'nunca se leyó'}</small></div>
-          <div className="own-sit"><span className={`own-tag ${item.level}`}>{title}</span><small>{item.kind==='failed'&&ADS.includes(item.provider)?'Se vuelve a intentar cuando la tienda abra su panel.':help}</small>{item.error&&<small className="own-code">{item.error}</small>}</div>
+          <div className="own-sit"><span className={`own-tag ${item.level}`}>{title}</span><small>{help}</small>{item.error&&<small className="own-code">{item.error}</small>}</div>
           <button type="button" className="own-btn" onClick={event=>{event.stopPropagation();onStore(item.user_id);}}>Ver tienda</button>
         </div>;})}
       </div>

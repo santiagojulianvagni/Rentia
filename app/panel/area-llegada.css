@@ -100,7 +100,10 @@
 .p-root .p-lle-sides .p-lle-cost small{flex-basis:100%}
 .p-root .p-lle-sides .p-lle-few{color:var(--amber)}
 .p-root .p-lle-sides .is-small .p-barTrack{opacity:.55}
-.p-root .p-lle-links summary{cursor:pointer;font-weight:700}
+.p-root .p-lle-links summary{display:flex;align-items:center;justify-content:space-between;gap:10px;cursor:pointer;font-weight:700;list-style:none}
+.p-root .p-lle-links summary::-webkit-details-marker{display:none}
+.p-root .p-lle-links summary .p-i{color:var(--cyan);transition:transform .2s}
+.p-root .p-lle-links[open] summary .p-i{transform:rotate(180deg)}
 .p-root .p-lle-links ul{display:grid;gap:8px;margin:14px 0;padding:0;list-style:none}
 .p-root .p-lle-links li{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(200px,260px);align-items:center;gap:12px;font-size:13.5px}
 .p-root .p-lle-links li b{overflow-wrap:anywhere}

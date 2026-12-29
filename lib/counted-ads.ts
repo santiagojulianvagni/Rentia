@@ -48,6 +48,15 @@ export function countPlatformAds(input:{currency:string|null|undefined;daily:Arr
   return {spend:converted.spend,value:converted.value,daily:converted.daily,missingDays:converted.missingDays.length,converted:Boolean(currency)&&currency!==store&&converted.spend>0,factors};
 }
 
+// Una cuenta publicitaria de Meta en Integraciones. hasSpend: si Meta dice que alguna vez gastó (null = no lo informó).
+export type MetaAccountRow={external_account_id:string;name:string;currency:string;selected:boolean;included:boolean;hasSpend?:boolean|null;recentSpend:number;firstSpend:string|null;lastSpend:string|null};
+// main: las que se suman y las que alguna vez tuvieron gasto. rest: las que no hace falta mirar.
+export function metaAccountGroups(accounts:MetaAccountRow[]) {
+  const shown=(account:MetaAccountRow)=>account.selected||account.included||Boolean(account.firstSpend)||account.hasSpend===true;
+  const order=(account:MetaAccountRow)=>account.selected?0:account.included?1:2;
+  return {main:accounts.filter(shown).sort((a,b)=>order(a)-order(b)||b.recentSpend-a.recentSpend||a.name.localeCompare(b.name)),rest:accounts.filter(account=>!shown(account))};
+}
+
 // Cómo describir el gasto de una cuenta según su último día con gasto: activa (hasta 2 días), «último gasto
 // hace N días» (hasta 35) o vieja («con gasto hasta {mes}»).
 export function spendRecency(firstSpend:string|null,lastSpend:string|null,today:string):{kind:'none'}|{kind:'active';since:string}|{kind:'recent';days:number}|{kind:'old';until:string} {

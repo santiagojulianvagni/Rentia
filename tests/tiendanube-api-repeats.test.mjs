@@ -2,7 +2,6 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {registerHooks} from 'node:module';
 import {createTestDatabase} from './helpers/postgres.mjs';
-import {tiendanubeSyncDue,TIENDANUBE_SAFETY_SYNC_MS} from '../lib/connection-health.ts';
 import {nextCommissionCheck} from '../lib/commission-retries.ts';
 
 // Tiendanube (homologación, 4/12/2026): Rentia pedía el mismo pedido una y otra vez. Desde el 28/12/2026 las
@@ -13,6 +12,7 @@ registerHooks({resolve(specifier,context,next){
     throw error;
   }
 }});
+const {tiendanubeSyncDue,TIENDANUBE_SAFETY_SYNC_MS}=await import('../lib/connection-health.ts');
 const {setDatabase}=await import('../db/client.ts');
 const db=await import('../db/database.ts');
 const HOUR=60*60*1000,DAY=24*HOUR;

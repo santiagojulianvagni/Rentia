@@ -2,9 +2,8 @@
 export type ConnectionRow={user_id:string;provider:string;connection:string;sync:string|null;last_error:string|null;webhook_error:string|null;last_completed_at:string|null;connected_at:string;store_name:string|null;email:string;is_test:boolean|number|null};
 export type ConnectionIssue={level:'red'|'amber';kind:'reconnect'|'failed'|'webhook'|'stale';since:string|null;error:string|null};
 
-// Las que la tarea diaria actualiza sola. La publicidad se lee cuando la tienda abre el panel: que esté
-// vieja no es una falla.
-const DAILY=['tiendanube','shopify','mercadolibre'];
+// Las que la tarea diaria actualiza sola.
+const DAILY=['tiendanube','shopify','mercadolibre','meta','tiktok','google_ads'];
 const HOUR=3600000;
 
 export function connectionIssue(row:ConnectionRow,now=Date.now()):ConnectionIssue|null {

@@ -1,6 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { isStaleCost, missingImpact, olderGroups, orderGaps, pendingOrder, qualityIssues, sourceChecks, splitByPeriod, staleCosts } from '../lib/data-quality.ts';
+import { registerHooks } from 'node:module';
+
+registerHooks({resolve(specifier,context,next){
+  try{return next(specifier,context);}catch(error){
+    if(error.code==='ERR_MODULE_NOT_FOUND'&&specifier.startsWith('.')&&!/\.[a-z]+$/i.test(specifier))return next(`${specifier}.ts`,context);
+    throw error;
+  }
+}});
+const { isStaleCost, missingImpact, olderGroups, orderGaps, pendingOrder, qualityIssues, sourceChecks, splitByPeriod, staleCosts }=await import('../lib/data-quality.ts');
 
 const NOW=Date.parse('2026-12-28T20:00:00Z'),ago=days=>new Date(NOW-days*86400000).toISOString();
 const money=value=>`$ ${Math.round(value).toLocaleString('es-AR')}`;

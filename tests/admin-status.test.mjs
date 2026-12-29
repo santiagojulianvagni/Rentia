@@ -48,7 +48,7 @@ test('a connection is flagged only when somebody has to look at it',()=>{
   assert.deepEqual(connectionIssue(row({sync:'error',last_error:'boom'}),now),{level:'amber',kind:'failed',since:iso(now-HOUR),error:'boom'},'one failure soon after a good read');
   assert.equal(connectionIssue(row({sync:'error',last_error:'boom',last_completed_at:iso(now-30*HOUR)}),now).level,'red');
   assert.equal(connectionIssue(row({last_completed_at:iso(now-49*HOUR)}),now).kind,'stale');
-  assert.equal(connectionIssue(row({provider:'meta',last_completed_at:iso(now-500*HOUR)}),now),null,'ads are read when the store opens the panel');
+  assert.equal(connectionIssue(row({provider:'meta',last_completed_at:iso(now-500*HOUR)}),now).kind,'stale','ads are read every night too');
   assert.equal(connectionIssue(row({provider:'mercadolibre',connection:'authorized',sync:null,last_completed_at:null,connected_at:iso(now-HOUR)}),now),null,'a new connection still importing is fine');
   assert.equal(connectionIssue(row({webhook_error:'nope'}),now).kind,'webhook');
 });

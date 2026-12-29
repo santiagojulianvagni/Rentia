@@ -80,6 +80,8 @@ function translateDates(text:string,lang:'en'|'pt') {
   // "2 al 8 de noviembre" → "November 2 – 8" / "2 a 8 de novembro"
   const range=DATE_RANGE.exec(text.trim());
   if (range) { const m=monthIndex(range[3]); if (m) { const name=(m.short?MONTHS[lang].short:MONTHS[lang].long)[m.index]; return lang==='en'?`${name} ${Number(range[1])} – ${Number(range[2])}${range[4]?`, ${range[4]}`:''}`:`${range[1]} a ${range[2]} de ${name}${range[4]?` de ${range[4]}`:''}`; } }
+  // «el 3 de diciembre» como parte de una frase: el artículo no se traduce.
+  text=text.replace(/^el (?=\d{1,2} de [a-z]+(?: de \d{4})?$)/,'');
   if (!/\d{1,2} de /i.test(text)) return null;
   let changed=false;
   const result=text.replace(DATE_FULL,(match,weekday,day,month,year,offset)=>{

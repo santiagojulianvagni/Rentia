@@ -1,6 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {registerHooks} from 'node:module';
+import {readFileSync} from 'node:fs';
+import {fileURLToPath} from 'node:url';
+import ts from 'typescript';
 import {createTestDatabase} from './helpers/postgres.mjs';
 
 // Mercado Pago de la tienda contra la base (PGlite) y las rutas de verdad: conectar (permiso atado al
@@ -19,6 +22,10 @@ registerHooks({resolve(specifier,context,next){
     if(error.code==='ERR_MODULE_NOT_FOUND'&&specifier.startsWith('.')&&!/\.[a-z]+$/i.test(specifier))return next(`${specifier}.ts`,context);
     throw error;
   }
+},load(url,context,next){
+  // Algunos módulos usan sintaxis de TypeScript que Node no puede quitar sola: se compilan.
+  if(!url.startsWith('file:')||!url.endsWith('.ts'))return next(url,context);
+  return {format:'module',shortCircuit:true,source:ts.transpileModule(readFileSync(fileURLToPath(url),'utf8'),{fileName:fileURLToPath(url),compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText};
 }});
 
 process.env.TOKEN_ENCRYPTION_KEY=Buffer.alloc(32,9).toString('base64');
@@ -34,7 +41,8 @@ const callback=await import('../app/api/integrations/mercadopago/callback/route.
 const disconnect=await import('../app/api/integrations/mercadopago/disconnect/route.ts');
 const api=await import('../app/api/mercadopago/route.ts');
 const mpDb=await import('../db/mercadopago.ts');
-const status=await import('../app/api/integrations/mercadopago/status/route.ts');
+const overview=await import('../app/api/integrations/overview/route.ts');
+const refresh=await import('../app/api/integrations/mercadopago/refresh/route.ts');
 const {forgetPermissionsCache}=await import('../server/team-permissions.ts');
 const {decryptToken}=await import('../lib/token-crypto.ts');
 
@@ -148,14 +156,18 @@ test('the API shows the summary only to its own store, never tokens; refresh wai
   await pg.query(`INSERT INTO team_permissions (user_id,member_key,permissions,updated_at) VALUES ('a','user_member','{"configuracion":"edit","finanzas":"none"}'::jsonb,$1)`,[now]);
   forgetPermissionsCache();
   assert.equal((await get()).status,403);
-  const card=await status.GET(new Request(`${origin}/api/integrations/mercadopago/status`));
+  const card=await overview.GET(new Request(`${origin}/api/integrations/overview`));
   assert.equal(card.status,200);
-  const cardBody=await card.json();
-  assert.deepEqual(Object.keys(cardBody).sort(),['available','connection']);
-  assert.equal(cardBody.available,true);assert.equal(cardBody.connection.status,'connected');assert.equal(cardBody.connection.mpUserId,'777001');
+  const cardBody=await card.json(),mp=cardBody.facts.find(fact=>fact.key==='mercadopago');
+  assert.equal(cardBody.available.mercadopago,true);assert.equal(mp.connected,true);assert.equal(mp.account,'Cuenta 777001');
+  // Y la puede actualizar desde ahí, con la misma espera mínima y sin ver la plata.
+  const ask=()=>refresh.POST(new Request(`${origin}/api/integrations/mercadopago/refresh`,{method:'POST',headers:{origin}}));
+  const one=await ask(),two=await ask();
+  assert.ok([one.status,two.status].includes(429),'espera mínima entre lecturas');
+  if(one.status===200)assert.deepEqual(Object.keys(await one.json()).sort(),['error','ok']);
   assert.ok(!JSON.stringify(cardBody).includes('summary')&&!JSON.stringify(cardBody).includes('APP_USR'),'sin plata ni tokens');
   as('user_b','org_b');
-  assert.equal((await (await status.GET(new Request(`${origin}/api/integrations/mercadopago/status`))).json()).connection,null,'otra tienda no ve nada');
+  assert.deepEqual((await (await overview.GET(new Request(`${origin}/api/integrations/overview`))).json()).facts,[],'otra tienda no ve nada');
   await pg.close();
 });
 

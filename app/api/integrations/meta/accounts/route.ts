@@ -9,9 +9,9 @@ export const GET=route({},async({user})=>{
   return {accounts:accounts.results};
 });
 
-export const PUT=route({access:'manager',body:z.object({accountId:z.string().min(1)}),invalidBody:'invalid_account'},async({user,body})=>{
+export const PUT=route({access:'manager',body:z.object({accountId:z.string().min(1),keepPrevious:z.boolean().optional()}),invalidBody:'invalid_account'},async({user,body})=>{
   if (!await adSyncAllowed(user.id,'meta')) throw new HttpError(429,AD_SYNC_BUSY_MESSAGE);
-  if (!await selectMetaAdAccount(user.id,body.accountId)) throw new HttpError(400,'invalid_account');
+  if (!await selectMetaAdAccount(user.id,body.accountId,body.keepPrevious)) throw new HttpError(400,'invalid_account');
   // The panel shows this message as-is, so the sync error text is kept.
   try { return {ok:true,...await syncMetaAds(user.id)}; }
   catch (error) { throw new HttpError(502,error instanceof Error?error.message:'sync_failed'); }

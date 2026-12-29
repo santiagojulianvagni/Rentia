@@ -13,6 +13,8 @@ import {
 } from '../db/database';
 import { decryptToken } from './token-crypto';
 import { getCountedMetaAccounts, getIncludedMetaAccountIds } from '../db/ad-spend';
+import { permissionCheckedAt, savePermissionUntil } from '../db/connections';
+import { metaErrorReason } from './ad-control';
 import {importHistoryStart} from './import-history';
 import type {CreativeBudget,CreativeRow} from './creative-analysis';
 import { parseCurve, type VideoRetention } from './video-retention';
@@ -83,13 +85,14 @@ export async function fetchAll(path:string,token:string,params:Record<string,str
 }
 
 export async function fetchMetaAdAccounts(token:string) {
-  const rows=await fetchAll('me/adaccounts',token,{fields:'id,name,account_status,currency,timezone_name',limit:'200'});
+  const rows=await fetchAll('me/adaccounts',token,{fields:'id,name,account_status,currency,timezone_name,amount_spent',limit:'200'});
   return rows.map((row):MetaAdAccountInput=>({
     externalId:text(row.id),
     name:text(row.name)||text(row.id),
     currency:text(row.currency)||'ARS',
     timezoneName:text(row.timezone_name)||null,
     accountStatus:number(row.account_status),
+    lifetimeSpend:row.amount_spent===undefined||row.amount_spent===null?null:number(row.amount_spent)/100,
   })).filter(account=>Boolean(account.externalId));
 }
 
@@ -118,6 +121,30 @@ export function adsetBudgetsByCampaign(rows:UnknownRecord[]) {
   return out;
 }
 
+// Lo que se le dice a la tienda cuando Meta no deja leer sus anuncios. El mensaje original de Meta queda en los registros.
+export function metaSyncMessage(error:unknown) {
+  const reason=error instanceof MetaApiError?metaErrorReason(error.code):'';
+  if (reason==='meta_reconnect') return 'Meta cortó el permiso guardado. Volvé a conectar Meta Ads desde Integraciones.';
+  if (reason==='meta_permission') return 'Meta no le deja a Rentia leer tus anuncios. Volvé a conectar Meta Ads desde Integraciones y aceptá los permisos.';
+  if (reason==='meta_busy') return 'Meta pidió una pausa. Probá de nuevo en unos minutos.';
+  return 'No pudimos leer los datos de Meta Ads. Probá de nuevo en unos minutos.';
+}
+
+// Hasta cuándo dura el permiso, según Meta: la primera fecha que informa (vencimiento del permiso o del acceso a
+// los datos). En los dos campos, 0 quiere decir que no vence.
+export function metaPermissionUntil(value:unknown) {
+  const data=record(record(value).data),dates=[number(data.expires_at),number(data.data_access_expires_at)].filter(seconds=>seconds>0);
+  return dates.length?new Date(Math.min(...dates)*1000).toISOString():null;
+}
+// Se pregunta una vez por día. Se guarda para avisar antes de que venza.
+export async function checkMetaPermission(userId:string,token:string,now=new Date()) {
+  const checked=Date.parse(await permissionCheckedAt(userId,'meta')||'');
+  if (now.getTime()-checked<20*60*60*1000) return;
+  // Meta solo contesta esta pregunta a la aplicación, no al permiso de la persona.
+  const {META_APP_ID,META_APP_SECRET}=metaRuntime();
+  await savePermissionUntil(userId,'meta',metaPermissionUntil(await metaFetch('debug_token',`${META_APP_ID}|${META_APP_SECRET}`,{input_token:token})),now);
+}
+
 export async function syncMetaAds(userId:string) {
   const runtime=metaRuntime();
   const integration=await getIntegrationCredentials(userId,'meta');
@@ -128,6 +155,8 @@ export async function syncMetaAds(userId:string) {
     const token=await decryptToken(integration.encrypted_access_token,integration.token_iv,runtime.TOKEN_ENCRYPTION_KEY);
     const accounts=await fetchMetaAdAccounts(token);
     await upsertMetaAdAccounts(userId,accounts);
+    // Si Meta no contesta esto, se pregunta de nuevo en la próxima actualización.
+    await checkMetaPermission(userId,token).catch(()=>undefined);
     const selected=await getSelectedMetaAdAccount(userId);
     if (!selected) {
       await markSyncCompleted(userId,'meta',0,0,2);
@@ -149,9 +178,10 @@ export async function syncMetaAds(userId:string) {
     await markSyncCompleted(userId,'meta',result.campaigns,result.insights+extra,2);
     return {accounts:accounts.length,campaigns:result.campaigns,insights:result.insights,account:accountId};
   } catch (error) {
-    const message=error instanceof Error?error.message:'Error desconocido al sincronizar Meta';
+    console.error(JSON.stringify({level:'error',route:'sync/meta',message:error instanceof Error?error.message:String(error),code:error instanceof MetaApiError?error.code:0}));
+    const message=metaSyncMessage(error);
     await markSyncFailed(userId,'meta',message);
-    throw error;
+    throw new Error(message);
   }
 }
 

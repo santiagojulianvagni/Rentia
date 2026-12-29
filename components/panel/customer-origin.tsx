@@ -1,5 +1,6 @@
 'use client';
 
+import { ChevronDown } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import RpSelect from './rp-select';
 import { fullDate } from './customer-people';
@@ -33,7 +34,7 @@ function Links({data,canManage,onSaved}:{data:OriginWorthView;canManage:boolean;
     setState(response?.ok?'ok':'error');if(response?.ok)onSaved();
   };
   if(!data.sources.length)return null;
-  return <details className="p-card p-lle-links"><summary>¿De dónde es cada link?</summary>
+  return <details className="p-card p-lle-links"><summary>¿De dónde es cada link?<ChevronDown className="p-i" aria-hidden="true"/></summary>
     <p className="p-sub">Los links de tu tienda pueden traer un nombre corto que dice de dónde vienen. Si alguno quedó en el lugar equivocado (por ejemplo, el de un influencer), elegí el correcto.</p>
     <ul>{data.sources.map(item=><li key={item.source}><b translate="no">{item.source}</b><span className="p-sub">{item.customers===1?'1 cliente':`${count(item.customers)} clientes`}</span>
       <div className="p-input"><RpSelect aria-label={`De dónde es ${item.source}`} value={map[item.source]||''} disabled={!canManage||state==='busy'} onChange={event=>{const next={...map};if(event.target.value)next[item.source]=event.target.value as MappableOrigin;else delete next[item.source];setDraft(next);setState('idle');}}>

@@ -130,52 +130,12 @@ async function disconnectMercadoPago():Promise<{ok:boolean;message:string}> {
   return {ok:false,message:response?.status===403?'Solo quien administra las conexiones puede desconectar Mercado Pago.':'No pudimos desconectar Mercado Pago. Probá de nuevo en unos minutos.'};
 }
 
-// Estado para la tarjeta de Integraciones: sale del área Configuración (no de Finanzas), así quien
-// maneja las conexiones la ve aunque no pueda ver la plata.
-type MercadoPagoStatus={available:boolean;connection:{status:'connected'|'reauthorize';mpUserId:string;fetchedAt:string|null}|null};
-function useMercadoPagoStatus() {
-  const [view,setView]=useState<MercadoPagoStatus|null>(null);
-  const [message,setMessage]=useState('');
-  useEffect(()=>{
-    let cancelled=false;
-    fetch('/api/integrations/mercadopago/status',{cache:'no-store'}).then(response=>response.ok?response.json() as Promise<MercadoPagoStatus>:null).then(value=>{if(!cancelled&&value)setView(value);}).catch(()=>undefined);
-    return ()=>{cancelled=true;};
-  },[]);
-  const disconnect=useCallback(async()=>{
-    const result=await disconnectMercadoPago();
-    if(result.ok)setView(current=>current?{...current,connection:null}:current);
-    if(result.message)setMessage(result.message);
-  },[]);
-  return {view,message,disconnect};
-}
-
 function Switch({on,set,disabled,children}:{on:boolean;set:(value:boolean)=>void;disabled?:boolean;children:ReactNode}) {
   return <label className="p-op-switch" style={disabled?{opacity:.6}:undefined}><input type="checkbox" checked={on} disabled={disabled} onChange={event=>set(event.target.checked)}/><i/>{children}</label>;
 }
 
 function ConnectButton({label='Conectar Mercado Pago'}:{label?:string}) {
   return <a className="p-mp-btn" href="/api/integrations/mercadopago/start"><HandCoins size={16} aria-hidden="true"/>{label}</a>;
-}
-
-// Tarjeta de Integraciones. Sin las credenciales de la app de Mercado Pago en el servidor, «Próximamente».
-export function MercadoPagoIntegrationCard({canManage,index=6,onOpen,onConnection}:{canManage:boolean;index?:number;onOpen?:()=>void;onConnection?:(connected:boolean)=>void}) {
-  const {view,message,disconnect}=useMercadoPagoStatus();
-  const style={'--i':index} as CSSProperties;
-  const connection=view?.connection||null;
-  useEffect(()=>{if(view)onConnection?.(Boolean(view.connection));},[view,onConnection]);
-  const logo=<img className="p-logo32 p-lg p-mp-logo" src="/brands/mercado-pago.svg" alt=""/>;
-  if(!view?.available&&!connection)return <div className="p-card p-reveal p-integCard p-integSoon" style={style}><div className="p-integ">{logo}<div className="p-meta"><b>Mercado Pago</b><span className="p-chip p-n">Próximamente</span><p>Tu plata disponible, lo que se libera cada día y las comisiones reales de tus cobros.</p></div><div className="p-actions"><button type="button" className="p-btn" disabled>Próximamente</button></div></div></div>;
-  return <div className="p-card p-reveal p-integCard" style={style}><div className="p-integ">{logo}
-    <div className="p-meta"><b>Mercado Pago</b>{connection?.status==='connected'&&<span className="p-chip p-g">✓ Conectada</span>}{connection?.status==='reauthorize'&&<span className="p-chip p-a">Volver a conectar</span>}
-      <p>Plata disponible, lo que se libera cada día, comisiones y devoluciones de tus cobros.</p>
-      <small>{connection?`Cuenta ${connection.mpUserId} · actualizado ${relativeTime(connection.fetchedAt)}`:'OAuth 2 · solo lectura: Rentia no puede mover ni retirar tu plata'}</small>
-      {message&&<small aria-live="polite">{message}</small>}
-    </div>
-    <div className="p-actions">{connection
-      ?<>{connection.status==='reauthorize'&&canManage?<a className="p-btn p-primary" href="/api/integrations/mercadopago/start">Volver a conectar</a>:<button type="button" className="p-btn" onClick={onOpen}>Ver mi plata</button>}{canManage&&<button type="button" className="p-btn" onClick={()=>void disconnect()}>Desconectar</button>}</>
-      :canManage?<a className="p-btn p-primary" href="/api/integrations/mercadopago/start">Conectar</a>:<small className="p-sub">Solo quien administra la cuenta puede conectarla.</small>}
-    </div>
-  </div></div>;
 }
 
 // Mensaje de la vuelta desde Mercado Pago (?mp=connected o ?mp_error=…).

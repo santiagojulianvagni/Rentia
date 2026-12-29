@@ -207,16 +207,6 @@ export function sourceLabel(source:ProductCostRow['cost_source']|OrderItem['cost
 export function csvCell(value:string|number) { const raw=String(value??'');const text=typeof value==='string'&&/^[=+@-]/.test(raw)?`'${raw}`:raw; return `"${text.replace(/"/g,'""')}"`; }
 // Los títulos salen en el idioma del panel; en las filas, `say` traduce solo los textos fijos (nunca nombres de la tienda).
 export async function downloadCsv(filename:string,headers:string[]|((say:Say)=>string[]),build:(say:Say)=>Array<Array<string|number>>) { const lang=panelLanguage(),say=await sayIn(lang);const csv=[typeof headers==='function'?headers(say):headers.map(say),...build(say)].map(row=>row.map(csvCell).join(',')).join('\n');const blob=new Blob([`\uFEFF${csv}`],{type:'text/csv;charset=utf-8'});const url=URL.createObjectURL(blob);const link=document.createElement('a');link.href=url;link.download=fileNameIn(filename,lang,say);document.body.appendChild(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),1000); }
-export function automaticSyncLabel(sync:SyncState) {
-  const recovery=sync?.reliability?.events;
-  if (recovery?.failed) return `${recovery.failed} evento${recovery.failed===1?'':'s'} esperando reintento automático`;
-  if (recovery?.pending) return `${recovery.pending} evento${recovery.pending===1?'':'s'} procesándose`;
-  if (sync?.webhook_status==='active') return sync.last_webhook_at
-    ? `Tiempo real activo · Último evento: ${dateTimeLabel(sync.last_webhook_at)}`
-    : 'Actualización en tiempo real activa';
-  if (sync?.last_completed_at) return `Última revisión: ${dateTimeLabel(sync.last_completed_at)} · avisos en tiempo real pendientes`;
-  return 'Preparando la primera importación…';
-}
 
 export const glossary={
   SKU:{meaning:'Código que identifica un producto o una variante sin confundirla con otras.',example:'Te ayuda a vincular cada venta con su costo y su stock.'},

@@ -57,6 +57,6 @@ test('TikTok shows in the connected channels and the connection status like Meta
   const now=Date.parse('2026-12-13T12:00:00Z');
   const synced={status:'success',last_completed_at:'2026-12-13T11:55:00Z',last_error:null};
   assert.equal(connectionHealth({...base,tiktok:synced,tiktokSelected:true},now).tone,'healthy');
-  assert.equal(connectionHealth({...base,tiktok:{...synced,status:'error',last_error:'TikTok pidió una pausa.'},tiktokSelected:true},now).label,'Revisar conexiones');
+  assert.equal(connectionHealth({...base,tiktok:{...synced,status:'error',last_error:'TikTok pidió una pausa.',last_completed_at:'2026-12-12T11:55:00Z'},tiktokSelected:true},now).label,'Revisar conexiones');
   assert.equal(connectionHealth({...base,tiktok:synced,tiktokSelected:false},now).tone,'warning','sin cuenta elegida');
 });

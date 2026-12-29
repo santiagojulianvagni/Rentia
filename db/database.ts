@@ -54,6 +54,7 @@ export type ExchangeRateSettings = {
 export type AnalyticsDateRange = { start:string; end:string };
 
 export type MetaAdAccountInput = {
+  lifetimeSpend?: number|null;
   externalId:string; name:string; currency:string; timezoneName:string|null; accountStatus:number;
 };
 
@@ -328,7 +329,7 @@ export async function consumeOAuthState(state:string, provider:string, userId?:s
 export async function saveIntegration(input:{userId:string;provider:string;storeId:string;encryptedToken:string;iv:string;scopes:string}) {
   await ensureSchema();
   const now = new Date().toISOString();
-  await database().prepare("INSERT INTO integrations (user_id,provider,external_store_id,encrypted_access_token,token_iv,scopes,connected_at,updated_at) VALUES (?,?,?,?,?,?,?,?) ON CONFLICT(user_id,provider,external_store_id) DO UPDATE SET encrypted_access_token=excluded.encrypted_access_token,token_iv=excluded.token_iv,scopes=excluded.scopes,status='connected',updated_at=excluded.updated_at")
+  await database().prepare("INSERT INTO integrations (user_id,provider,external_store_id,encrypted_access_token,token_iv,scopes,connected_at,updated_at) VALUES (?,?,?,?,?,?,?,?) ON CONFLICT(user_id,provider,external_store_id) DO UPDATE SET encrypted_access_token=excluded.encrypted_access_token,token_iv=excluded.token_iv,scopes=excluded.scopes,status='connected',updated_at=excluded.updated_at,permission_until=NULL,permission_checked_at=NULL")
     .bind(input.userId,input.provider,input.storeId,input.encryptedToken,input.iv,input.scopes,now,now).run();
 }
 
@@ -854,8 +855,8 @@ export async function upsertMetaAdAccounts(userId:string,accounts:MetaAdAccountI
   const now=new Date().toISOString();
   const selected=await database().prepare("SELECT external_account_id FROM meta_ad_accounts WHERE user_id=? AND selected=1 LIMIT 1").bind(userId).first<{external_account_id:string}>();
   const defaultId=selected?.external_account_id||accounts[0]?.externalId||null;
-  const statements=accounts.map(account=>database().prepare("INSERT INTO meta_ad_accounts (user_id,external_account_id,name,currency,timezone_name,account_status,selected,synced_at) VALUES (?,?,?,?,?,?,?,?) ON CONFLICT(user_id,external_account_id) DO UPDATE SET name=excluded.name,currency=excluded.currency,timezone_name=excluded.timezone_name,account_status=excluded.account_status,synced_at=excluded.synced_at")
-    .bind(userId,account.externalId,account.name,account.currency,account.timezoneName,account.accountStatus,account.externalId===defaultId?1:0,now));
+  const statements=accounts.map(account=>database().prepare("INSERT INTO meta_ad_accounts (user_id,external_account_id,name,currency,timezone_name,account_status,selected,synced_at,lifetime_spend) VALUES (?,?,?,?,?,?,?,?,?) ON CONFLICT(user_id,external_account_id) DO UPDATE SET name=excluded.name,currency=excluded.currency,timezone_name=excluded.timezone_name,account_status=excluded.account_status,synced_at=excluded.synced_at,lifetime_spend=excluded.lifetime_spend")
+    .bind(userId,account.externalId,account.name,account.currency,account.timezoneName,account.accountStatus,account.externalId===defaultId?1:0,now,account.lifetimeSpend??null));
   await runInChunks(statements);
   if (defaultId) await selectMetaAdAccount(userId,defaultId);
 }
@@ -872,11 +873,13 @@ export async function getSelectedMetaAdAccount(userId:string) {
     .bind(userId).first<{external_account_id:string;name:string;currency:string;timezone_name:string|null;account_status:number;selected:number;synced_at:string}>();
 }
 
-export async function selectMetaAdAccount(userId:string,externalAccountId:string) {
+// keepPrevious: la que se medía hasta ahora sigue sumando su gasto (Integraciones).
+export async function selectMetaAdAccount(userId:string,externalAccountId:string,keepPrevious=false) {
   await ensureSchema();
   const exists=await database().prepare("SELECT external_account_id FROM meta_ad_accounts WHERE user_id=? AND external_account_id=?").bind(userId,externalAccountId).first();
   if (!exists) return false;
   await database().batch([
+    ...(keepPrevious?[database().prepare("UPDATE meta_ad_accounts SET included=1 WHERE user_id=? AND selected=1").bind(userId)]:[]),
     database().prepare("UPDATE meta_ad_accounts SET selected=0 WHERE user_id=?").bind(userId),
     database().prepare("UPDATE meta_ad_accounts SET selected=1 WHERE user_id=? AND external_account_id=?").bind(userId,externalAccountId),
   ]);

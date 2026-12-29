@@ -19,13 +19,13 @@ export async function getCountedMetaAccounts(userId:string) {
 // gastaron en el mes de su último gasto (para una cuenta vieja, «gasto en mayo»).
 export async function getMetaAccountsForSpend(userId:string,recentFrom:string) {
   const [rows,months]=await Promise.all([
-    database().prepare("SELECT a.external_account_id,a.name,a.currency,a.selected,a.included,COALESCE(SUM(CASE WHEN i.insight_date>=? THEN i.spend ELSE 0 END),0) AS recent_spend,MIN(CASE WHEN i.spend>0 THEN i.insight_date END) AS first_spend,MAX(CASE WHEN i.spend>0 THEN i.insight_date END) AS last_spend FROM meta_ad_accounts a LEFT JOIN meta_insights_daily i ON i.user_id=a.user_id AND i.external_account_id=a.external_account_id WHERE a.user_id=? GROUP BY a.id ORDER BY a.selected DESC,a.name").bind(recentFrom,userId).all<Record<string,unknown>>(),
+    database().prepare("SELECT a.external_account_id,a.name,a.currency,a.selected,a.included,a.lifetime_spend,COALESCE(SUM(CASE WHEN i.insight_date>=? THEN i.spend ELSE 0 END),0) AS recent_spend,MIN(CASE WHEN i.spend>0 THEN i.insight_date END) AS first_spend,MAX(CASE WHEN i.spend>0 THEN i.insight_date END) AS last_spend FROM meta_ad_accounts a LEFT JOIN meta_insights_daily i ON i.user_id=a.user_id AND i.external_account_id=a.external_account_id WHERE a.user_id=? GROUP BY a.id ORDER BY a.selected DESC,a.name").bind(recentFrom,userId).all<Record<string,unknown>>(),
     database().prepare("SELECT external_account_id,left(insight_date,7) AS month,COALESCE(SUM(spend),0) AS spend FROM meta_insights_daily WHERE user_id=? GROUP BY 1,2").bind(userId).all<Record<string,unknown>>(),
   ]);
   const monthly=new Map(months.results.map(row=>[`${row.external_account_id}|${row.month}`,Number(row.spend||0)]));
   return rows.results.map(row=>{
     const lastSpend=row.last_spend?String(row.last_spend):null;
-    return {external_account_id:String(row.external_account_id),name:String(row.name||row.external_account_id),currency:String(row.currency||''),selected:Number(row.selected)===1,included:Number(row.included)===1,recentSpend:Number(row.recent_spend||0),firstSpend:row.first_spend?String(row.first_spend):null,lastSpend,lastMonthSpend:lastSpend?monthly.get(`${row.external_account_id}|${lastSpend.slice(0,7)}`)||0:0};
+    return {external_account_id:String(row.external_account_id),name:String(row.name||row.external_account_id),currency:String(row.currency||''),selected:Number(row.selected)===1,included:Number(row.included)===1,hasSpend:row.lifetime_spend===null||row.lifetime_spend===undefined?null:Number(row.lifetime_spend)>0,recentSpend:Number(row.recent_spend||0),firstSpend:row.first_spend?String(row.first_spend):null,lastSpend,lastMonthSpend:lastSpend?monthly.get(`${row.external_account_id}|${lastSpend.slice(0,7)}`)||0:0};
   });
 }
 

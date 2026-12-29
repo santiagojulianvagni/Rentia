@@ -16,6 +16,7 @@ import {dailyImportPaymentNotices} from '../../../../lib/import-payment-notices'
 import {dailyMonotributoNotices} from '../../../../server/monotributo-notices';
 import {dailyLosingAds} from '../../../../server/launched-ads';
 import {dailyStockDays} from '../../../../server/stock-days';
+import {dailyConnectionNotices} from '../../../../server/connection-notices';
 import {dailyAlertEmails} from '../../../../server/alert-email';
 import {rejectUnauthorizedCron} from '../../../../lib/cron-auth';
 
@@ -57,7 +58,9 @@ export async function POST(request:Request) {
   const stockDays=await dailyStockDays().catch(()=>({error:'stock_days_failed'}));
   // Mail de cosas urgentes: solo a quien lo prendió en Acciones y solo si hay algo nuevo (tope de 30 s).
   const alerts=await dailyAlertEmails().catch(()=>({error:'alert_emails_failed'}));
-  return NextResponse.json({ok:true,alerts,stockDays,monotributo,billing,trials,weekly,dispatch,carts,shippingRule,listingFees,mercadoPago,losingAds,cleanup,seats,invoicing,importPayments});
+  // Conexiones que perdieron el permiso o están por vencer: un mail por corte (tope de 20 s).
+  const connections=await dailyConnectionNotices().catch(()=>({error:'connection_notices_failed'}));
+  return NextResponse.json({ok:true,connections,alerts,stockDays,monotributo,billing,trials,weekly,dispatch,carts,shippingRule,listingFees,mercadoPago,losingAds,cleanup,seats,invoicing,importPayments});
 }
 
 // Vercel Cron Jobs call the path with GET.

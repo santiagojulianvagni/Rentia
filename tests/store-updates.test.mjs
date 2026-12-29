@@ -16,6 +16,9 @@ registerHooks({resolve(specifier,context,next){
     if(specifier==='../lib/shopify')return stub("export const shopifyConfigured=()=>true;export const reconcileShopify=user=>globalThis.__read('shopify',user);");
     if(specifier==='../lib/mercadolibre')return stub('export const mercadoLibreConfigured=()=>true;');
     if(specifier==='../lib/mercadolibre-sync')return stub("export const reconcileMercadoLibre=(user,force,options)=>globalThis.__read('mercadolibre',user,options);");
+    if(specifier==='../lib/meta')return stub("export const syncMetaAds=user=>globalThis.__read('meta',user);");
+    if(specifier==='../lib/tiktok')return stub("export const tiktokConfigured=()=>true;export const syncTiktokAds=user=>globalThis.__read('tiktok',user);");
+    if(specifier==='../lib/google-ads')return stub("export const googleAdsConfigured=()=>true;export const syncGoogleAds=user=>globalThis.__read('google_ads',user);");
     if(specifier==='../lib/meli-ads')return stub(`export {meliAdsUsersForReconciliation} from '${adsUrl}';export const syncMeliAds=async user=>({done:true});`);
   }
   if(specifier==='next/server')return next('next/server.js',context);
@@ -77,6 +80,28 @@ test('all the stores are updated in one night, each one once',async()=>{
     const others=Object.entries(reads).filter(([user])=>user!=='tiendanube-0');
     assert.equal(others.length,60+25+25-2);assert.ok(others.every(([,times])=>times===1));
     assert.equal(reads['tiendanube-59'],undefined);assert.ok(reads['tiendanube-0']<=5,'la que falla se reintenta una vez por tanda');
+  } finally {setDatabase(null);delete globalThis.__read;await pg.close();}
+});
+
+test('ad spend is read every night too, only where it can be read',async()=>{
+  const {pg,driver}=await createTestDatabase();setDatabase(driver);
+  try {
+    const {updateStores}=await import('../server/store-updates.ts');
+    const old=new Date(Date.now()-26*3600000).toISOString(),recent=new Date().toISOString();
+    const store=async(user,provider,{selected=1,last=old,error=null}={})=>{
+      await pg.query('INSERT INTO accounts (user_id,email,owner_name,store_name,trial_started_at,created_at,updated_at) VALUES ($1,$2,$1,$1,$3,$3,$3) ON CONFLICT DO NOTHING',[user,`${user}@example.invalid`,old]);
+      await pg.query("INSERT INTO integrations (user_id,provider,external_store_id,encrypted_access_token,token_iv,status,connected_at,updated_at) VALUES ($1,$2,$1,'x','x','connected',$3,$3)",[user,provider,old]);
+      await pg.query('INSERT INTO sync_status (user_id,provider,status,last_started_at,last_completed_at,last_error) VALUES ($1,$2,$3,$4,$4,$5)',[user,provider,error?'error':'success',last,error]);
+      const table={meta:'meta_ad_accounts',tiktok:'tiktok_ad_accounts',google_ads:'google_ads_accounts'}[provider];
+      await pg.query(`INSERT INTO ${table} (user_id,external_account_id,name,currency,selected,synced_at) VALUES ($1,'1','Cuenta','ARS',$2,$3)`,[user,selected,old]);
+    };
+    await store('a','meta');await store('a','tiktok');await store('a','google_ads');
+    await store('sin-cuenta','meta',{selected:0});await store('al-dia','meta',{last:recent});
+    await store('cortada','meta',{error:'Meta cortó el permiso guardado. Volvé a conectar Meta Ads desde Integraciones.'});
+    await store('pausada','meta',{error:'Meta pidió una pausa. Probá de nuevo en unos minutos.'});
+    const reads=[];globalThis.__read=async(provider,user)=>{reads.push(`${provider}:${user}`);};
+    await updateStores('https://rentia.example.invalid/api/cron/stores',{budgetMs:5000});
+    assert.deepEqual(reads.sort(),['google_ads:a','meta:a','meta:pausada','tiktok:a']);
   } finally {setDatabase(null);delete globalThis.__read;await pg.close();}
 });
 

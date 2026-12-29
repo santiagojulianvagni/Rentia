@@ -1,3 +1,4 @@
+import { LATE_MS } from './connections';
 import type { TaxSetupView } from './tax-setup';
 
 // Calidad de datos: qué parte de cada costo es real, cuál es un promedio, qué falta y cuánta plata mueve.
@@ -51,8 +52,8 @@ export function pendingOrder(order:CostedOrder,configurationSaved:boolean,return
 export type SourceRow={provider:string;status:string;last_completed_at:string|null;last_webhook_at:string|null};
 export type SourceCheck={provider:string;name:string;kind:'store'|'ads';state:'ok'|'late'|'reconnect'|'importing';lastAt:string|null};
 const SOURCES:Record<string,[string,'store'|'ads']>={tiendanube:['Tiendanube','store'],shopify:['Shopify','store'],mercadolibre:['Mercado Libre','store'],meta:['Meta Ads','ads'],tiktok:['TikTok Ads','ads'],google_ads:['Google Ads','ads']};
-// Rentia repasa cada conexión al menos una vez por noche: recién después de un día y medio falta algo.
-export const LATE_AFTER_MS=1.5*DAY;
+// La misma vara que Integraciones: Rentia repasa cada conexión al menos una vez por noche.
+export const LATE_AFTER_MS=LATE_MS;
 const stamp=(value:string|null)=>{const time=Date.parse(value||'');return Number.isFinite(time)?time:0;};
 export function sourceChecks(rows:SourceRow[],now=Date.now()):SourceCheck[] {
   const best=new Map<string,SourceCheck>();

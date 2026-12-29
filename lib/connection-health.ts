@@ -1,10 +1,10 @@
 import type {MeliView} from './mercadolibre-status';
+import {needsAttention,syncTrouble} from './connections';
 
 export type ConnectionSync={status:string;last_completed_at:string|null;last_error:string|null;webhook_status?:string;webhook_error?:string|null;last_webhook_at?:string|null;reliability?:{events:{failed:number;pending:number}}};
-export type ConnectionHealthInput={loaded:boolean;integrations:Array<{provider:string;status:string}>;tiendanube:ConnectionSync|null;meta:ConnectionSync|null;metaSelected:boolean;mercadolibre:MeliView|null;tiendanubeRunning:boolean;metaRunning:boolean;meliRunning:boolean;meliError?:string;tiktok?:ConnectionSync|null;tiktokSelected?:boolean;tiktokRunning?:boolean;google?:ConnectionSync|null;googleSelected?:boolean;googleRunning?:boolean};
+export type ConnectionHealthInput={loaded:boolean;integrations:Array<{provider:string;status:string}>;tiendanube:ConnectionSync|null;meta:ConnectionSync|null;metaSelected:boolean;mercadolibre:MeliView|null;tiendanubeRunning:boolean;metaRunning:boolean;meliRunning:boolean;mercadopago?:{status:string;fetchedAt:string|null;error:string|null}|null;tiktok?:ConnectionSync|null;tiktokSelected?:boolean;tiktokRunning?:boolean;google?:ConnectionSync|null;googleSelected?:boolean;googleRunning?:boolean};
 export type ConnectionHealth={tone:'neutral'|'healthy'|'working'|'warning';label:string;detail:string;notice:null|{kind:'import'|'warning';title:string;message:string}};
 const names:Record<string,string>={tiendanube:'Tiendanube',shopify:'Shopify',mercadolibre:'Mercado Libre',meta:'Meta Ads',tiktok:'TikTok Ads',google_ads:'Google Ads'};
-const reviewErrors=['mercadolibre_invalid_progress','mercadolibre_dense_window','mercadolibre_resource_owner','mercadolibre_order_owner','mercadolibre_shipment_owner','mercadolibre_permission_missing'];
 const fresh=(value:string|null|undefined,now:number)=>!!value&&Number.isFinite(Date.parse(value))&&Date.parse(value)<=now&&now-Date.parse(value)<30*60_000;
 
 export function automaticSyncDue(sync:Pick<ConnectionSync,'last_completed_at'>|null|undefined,now=Date.now()) {
@@ -38,11 +38,14 @@ export function connectionHealth(input:ConnectionHealthInput,now=Date.now()):Con
   // TikTok Ads se revisa igual que Meta, cuando el panel informa su estado.
   const tiktok=connected.includes('tiktok')?input.tiktok??null:null;
   const google=connected.includes('google_ads')?input.google??null:null;
-  if(tn&&(tn.status==='error'||tn.last_error||tn.webhook_error||tn.reliability?.events.failed))attention.push('Tiendanube');
-  if(meta&&(!input.metaSelected||meta.status==='error'||meta.last_error))attention.push('Meta Ads');
-  if(tiktok&&(!input.tiktokSelected||tiktok.status==='error'||tiktok.last_error))attention.push('TikTok Ads');
-  if(google&&(!input.googleSelected||google.status==='error'||google.last_error))attention.push('Google Ads');
-  if(meli&&(meli.connection?.status==='reauthorization_required'||reviewErrors.includes(meli.status?.last_error||'')||input.meliError))attention.push('Mercado Libre');
+  // Una falla pasajera se vuelve a probar sola: se avisa si pide hacer algo o si ya pasaron 6 horas.
+  if(needsAttention(tn,now))attention.push('Tiendanube');
+  if(meta&&(!input.metaSelected||needsAttention(meta,now)))attention.push('Meta Ads');
+  if(tiktok&&(!input.tiktokSelected||needsAttention(tiktok,now)))attention.push('TikTok Ads');
+  if(google&&(!input.googleSelected||needsAttention(google,now)))attention.push('Google Ads');
+  if(meli&&(meli.connection?.status==='reauthorization_required'||['permission','support'].includes(syncTrouble(meli.status?.last_error)||'')))attention.push('Mercado Libre');
+  const mp=input.mercadopago;
+  if(mp&&(mp.status!=='connected'||needsAttention({last_completed_at:mp.fetchedAt,last_error:mp.error},now)))attention.push('Mercado Pago');
   if(attention.length){
     const detail=`Revisá ${[...new Set(attention)].join(', ')} en Integraciones.`;
     return {tone:'warning',label:'Revisar conexiones',detail,notice:{kind:'warning',title:'Una conexión necesita atención',message:detail}};
