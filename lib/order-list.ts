@@ -34,6 +34,7 @@ export const isSplit=(value:unknown):value is OrderSplit=>value==='igual'||value
 export const AD_BUCKETS=['meta','google','tiktok','mercadolibre'] as const;
 export type AdBucket=typeof AD_BUCKETS[number];
 export type AdSpendByChannel=Record<AdBucket,number>;
+// orders y revenue: las ventas cobradas que cargan publicidad (todas menos las renovaciones de suscripción).
 export type AdContext={mode:OrderSplit;total:number;orders:number;revenue:number;spend:AdSpendByChannel;arrivals:AdSpendByChannel};
 type Shareable={provider:string;total:number;arrival?:{key:ArrivalKey}|null};
 const ARRIVAL_BUCKETS:Partial<Record<ArrivalKey,AdBucket>>={meta_ads:'meta',google_ads:'google',tiktok_ads:'tiktok'};
@@ -44,9 +45,11 @@ export function adsForAll(ads:AdContext):number {
   const assigned=AD_BUCKETS.reduce((sum,bucket)=>sum+direct(ads,bucket)*ads.arrivals[bucket],0),rest=ads.total-assigned;
   return ads.orders>0&&rest>0.005?rest/ads.orders:0;
 }
+// Una renovación de suscripción no carga publicidad: ese cliente ya estaba ganado.
+export const isRenewal=(order:Pick<Shareable,'arrival'>)=>order.arrival?.key==='renewal';
 // Publicidad que carga una venta cobrada. null: no hay con qué repartir.
 export function adShare(ads:AdContext,order:Shareable):number|null {
-  if(!(ads.total>0))return 0;
+  if(!(ads.total>0)||isRenewal(order))return 0;
   if(ads.mode==='proporcional')return ads.revenue>0?Number(order.total||0)*ads.total/ads.revenue:null;
   if(!(ads.orders>0))return null;
   if(ads.mode==='igual')return ads.total/ads.orders;

@@ -31,8 +31,9 @@ function cover(value:unknown,rule:Rule,secret:boolean,key:string):unknown {
   if(!value||typeof value!=='object')return value;
   return Object.fromEntries(Object.entries(value).map(([name,item])=>[name,cover(item,rule,rule.keep?!rule.keep.test(name):secret||(rule.secret??SECRET).test(name),name)]));
 }
-// Una copia de la respuesta sin la ganancia ni los costos.
-export function veilProfit<T>(pathname:string,payload:T):T {
-  const rule=ruleFor(pathname);
-  return cover(JSON.parse(JSON.stringify(payload??null)),rule,false,'') as T;
+// Una copia de la respuesta sin la ganancia ni los costos. hideAds: tampoco lo que se gasta en publicidad (para quien no
+// tiene ese permiso).
+export function veilProfit<T>(pathname:string,payload:T,hideAds=false):T {
+  const rule=ruleFor(pathname),secret=rule.secret??SECRET;
+  return cover(JSON.parse(JSON.stringify(payload??null)),hideAds&&!rule.keep?{...rule,secret:new RegExp(`${secret.source}|spen[dt]|roas|cpa$`,'i')}:rule,false,'') as T;
 }

@@ -30,7 +30,7 @@ async function arrivalOrders(userId:string,since:string,until:string,days:number
   const orders:ArrivalOrder[]=[];
   for await(const raw of iterateOriginOrders(userId,since,until)){
     const order=allocateOrderCosts(orderCosts(raw,cost,rules),totals.revenue,totals.orders,additional),first=firstOrder(raw.first_order);
-    orders.push({provider:raw.provider,storefront:raw.storefront,landingUtm:raw.landing_utm,syncedAt:raw.synced_at,id:raw.external_order_id,number:raw.order_number?String(raw.order_number):null,createdAt:raw.source_created_at,total:Number(raw.total||0),profit:order.profit,costsMissing:!(Number(raw.item_count)>0&&Number(raw.missing_product_costs)===0),
+    orders.push({provider:raw.provider,storefront:raw.storefront,landingUtm:raw.landing_utm,syncedAt:raw.synced_at,subscription:text(raw.subscription),id:raw.external_order_id,number:raw.order_number?String(raw.order_number):null,createdAt:raw.source_created_at,total:Number(raw.total||0),profit:order.profit,costsMissing:!(Number(raw.item_count)>0&&Number(raw.missing_product_costs)===0),
       customerKey:raw.customer_key,firstOrderAt:first?.at??null,first,items:items?.get(`${raw.provider}:${raw.external_order_id}`)});
   }
   return orders;

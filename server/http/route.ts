@@ -27,7 +27,8 @@ async function permits(user:Awaited<ReturnType<typeof getRentiaUser>>&{},pathnam
 }
 // Sin permiso de Finanzas, la respuesta sale sin la ganancia, los márgenes ni los costos.
 async function veil(user:Awaited<ReturnType<typeof getRentiaUser>>&{},pathname:string) {
-  if(!areaForApiPath(pathname)||seesProfit(await permissionsFor(user))) return null;
-  return (payload:unknown)=>veilProfit(pathname,payload);
+  if(!areaForApiPath(pathname)) return null;
+  const permissions=await permissionsFor(user);
+  return seesProfit(permissions)?null:(payload:unknown)=>veilProfit(pathname,payload,permissions.publicidad==='none');
 }
 export const route=createRoute({getUser:getRentiaUser,canManage:canManageRentia,permits,veil,configuredOrigin:publicOrigin,log:logError});

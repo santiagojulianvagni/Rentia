@@ -1,4 +1,5 @@
 import { createHash, createHmac } from 'node:crypto';
+import { subscriptionOf } from './order-subscription';
 import { normalizePhone } from './abandoned-carts';
 
 // Datos de cliente y envío de una orden para la sección Clientes. Del cliente se guarda solo
@@ -72,6 +73,7 @@ export function tiendanubeOrderExtras(order:UnknownRecord) {
     storefront:text(order.storefront)||null,
     landingUtm:landingUtm(text(order.landing_url)),
     paidAt:Number.isNaN(Date.parse(text(order.paid_at)))?null:new Date(text(order.paid_at)).toISOString(),
+    subscription:subscriptionOf(order),
     contactKeys:contactKeys(text(order.contact_email)||text(customer.email)||null,[text(order.contact_phone)||null,text(customer.phone)||null,text(address.phone)||null]),
   };
 }

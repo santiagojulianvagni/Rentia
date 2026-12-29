@@ -62,7 +62,7 @@ async function seedLarge(adapter,count=12050){
 test('12,050 paid orders, >1,000/day: totals, all 121 pages, exports and 24,100 product lines are complete and tenant-scoped',async()=>{
   const adapter=await fixture();await seedLarge(adapter);
   const paid=await commerce.getPaidOrderTotals('store-a',30,range);
-  assert.deepEqual(paid,{orders:12050,revenue:1205000000});
+  assert.deepEqual(paid,{orders:12050,revenue:1205000000,renewals:{orders:0,revenue:0}});
   const summary=await summarizeOrders(commerce.iterateAnalyticsOrders('store-a',30,0,range),settings,rules,30,paid,true,new Date('2026-10-01T03:00:00.000Z')); // fin de septiembre en hora de Argentina
   assert.equal(summary.totals.orders,12050);assert.equal(summary.totals.revenue,paid.revenue);
   assert.equal(summary.totals.productCost,12050*40000);assert.equal(summary.totals.shipping,12050*5000);

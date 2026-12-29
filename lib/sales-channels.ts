@@ -5,7 +5,7 @@ export function salesChannelLabel(provider:string) {
   return provider==='tiendanube'?'Tiendanube':provider==='shopify'?'Shopify':provider==='mercadolibre'?'Mercado Libre':provider==='external'?'Facturación externa':'Otro canal';
 }
 
-export type SalesChannelTotals={provider:string;orders:number;revenue:number;productCost:number;shipping:number;commissions:number;taxes:number;additional:number;completeOrders:number;coveredProfit:number;refundLoss:number;refundPending:number;refundOrders:number};
+export type SalesChannelTotals={provider:string;orders:number;revenue:number;productCost:number;shipping:number;commissions:number;taxes:number;additional:number;completeOrders:number;coveredProfit:number;refundLoss:number;refundPending:number;refundOrders:number;renewals?:number};
 export function emptySalesChannel(provider:string):SalesChannelTotals {
   return {provider,orders:0,revenue:0,productCost:0,shipping:0,commissions:0,taxes:0,additional:0,completeOrders:0,coveredProfit:0,refundLoss:0,refundPending:0,refundOrders:0};
 }

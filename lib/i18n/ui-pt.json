@@ -11281,4 +11281,14 @@
 "Cuando hay que volver a conectar algo":"Quando é preciso reconectar algo",
 "stock":"estoque",
 "equipo":"equipe",
-"conexiones":"conexões"}
+"conexiones":"conexões",
+"Renovaciones de suscripción:":"Renovações de assinatura:",
+"nunca cargan publicidad, porque a ese cliente ya lo habías ganado.":"nunca levam publicidade, porque você já tinha conquistado esse cliente.",
+"Es una renovación: a este cliente ya lo habías ganado":"É uma renovação: você já tinha conquistado este cliente",
+"Es la primera compra de una suscripción. Las renovaciones no llevan publicidad: si se repite igual, cada una te deja {0}.":"É a primeira compra de uma assinatura. As renovações não levam publicidade: se tudo se repetir igual, cada uma deixa {0} para você.",
+"No suma a tus ventas.":"Não soma às suas vendas.",
+"Devolviste una parte":"Você devolveu uma parte",
+"Venta devuelta":"Venda devolvida",
+"Renovación":"Renovação",
+"Renovaciones de suscripción":"Renovações de assinatura",
+"Renovación de suscripción":"Renovação de assinatura"}

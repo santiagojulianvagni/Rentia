@@ -11281,4 +11281,14 @@
 "Cuando hay que volver a conectar algo":"When something needs to be reconnected",
 "equipo":"team",
 "conexiones":"connections",
-"stock":"stock"}
+"stock":"stock",
+"Renovaciones de suscripción:":"Subscription renewals:",
+"nunca cargan publicidad, porque a ese cliente ya lo habías ganado.":"they never carry advertising, because you had already won that customer.",
+"Es una renovación: a este cliente ya lo habías ganado":"It is a renewal: you had already won this customer",
+"Es la primera compra de una suscripción. Las renovaciones no llevan publicidad: si se repite igual, cada una te deja {0}.":"This is the first purchase of a subscription. Renewals carry no advertising: if it repeats the same way, each one leaves you {0}.",
+"No suma a tus ventas.":"It does not add to your sales.",
+"Devolviste una parte":"You refunded part of it",
+"Venta devuelta":"Refunded sale",
+"Renovación":"Renewal",
+"Renovaciones de suscripción":"Subscription renewals",
+"Renovación de suscripción":"Subscription renewal"}

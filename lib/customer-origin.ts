@@ -31,7 +31,7 @@ const isOrganic=(medium:string)=>tokens(medium).some(token=>ORGANIC_TOKENS.has(t
 // La utm_source tal como la guardamos para el mapeo: minúsculas, sin espacios de más, corta.
 export const sourceKey=(value:string|null|undefined)=>String(value||'').normalize('NFKC').trim().toLowerCase().replace(/\s+/g,' ').slice(0,60);
 
-export type OriginInput={provider:string;storefront:string|null;landingUtm:string|null;syncedAt:string|null};
+export type OriginInput={provider:string;storefront:string|null;landingUtm:string|null;syncedAt:string|null;subscription?:string|null};
 
 // Origen de una venta. Reglas, en orden:
 // 1. Mercado Libre (o una venta de Mercado Libre que entró por Tiendanube) → Mercado Libre.

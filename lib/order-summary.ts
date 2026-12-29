@@ -47,6 +47,7 @@ export async function summarizeOrders(source:AsyncIterable<AnalyticsOrder>,setti
     totals.orders++;totals.revenue+=Number(order.total||0);totals.productCost+=order.product_cost;totals.shipping+=order.shipping_cost;totals.commissions+=order.commission_cost;totals.taxes+=order.tax_cost;totals.additional+=order.additional_cost;
     const channel=channels.get(order.provider)||emptySalesChannel(order.provider);
     channel.orders++;channel.revenue+=Number(order.total||0);channel.productCost+=order.product_cost;channel.shipping+=order.shipping_cost;channel.commissions+=order.commission_cost;channel.taxes+=order.tax_cost;channel.additional+=order.additional_cost;
+    if(raw.subscription==='renewal')channel.renewals=(channel.renewals||0)+1;
     channels.set(order.provider,channel);
     const gaps=orderGaps(raw,order,configurationSaved),missing:string[]=[...gaps.missing],revenue=Number(order.total||0);
     for (const [key,cost] of [['products',order.product_cost],['shipping',order.shipping_cost],['commissions',order.commission_cost],['taxes',order.tax_cost]] as const) {

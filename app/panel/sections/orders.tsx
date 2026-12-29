@@ -23,7 +23,7 @@ import { roundMinus, roundTotals } from '../../../lib/rounding';
 import { argentinaDay } from '../../../lib/local-date';
 import '../area-aj-ordenes.css';
 
-type Reply={orders:OrderRow[];pagination:{total:number;page:number};counts:ViewCounts;channels:string[];arrivals:AdSpendByChannel;totals:ListTotals|null;elsewhere:{total:number;first:string;last:string}|null};
+type Reply={orders:OrderRow[];pagination:{total:number;page:number};counts:ViewCounts;channels:string[];arrivals:AdSpendByChannel;renewals?:{orders:number;revenue:number};totals:ListTotals|null;elsewhere:{total:number;first:string;last:string}|null};
 type Loaded=Omit<Reply,'orders'|'pagination'>;
 const NOTHING:Loaded={counts:{todas:0,cobradas:0,pendientes:0,anuladas:0,devueltas:0},channels:[],arrivals:{meta:0,google:0,tiktok:0,mercadolibre:0},totals:null,elsewhere:null};
 const SPLITS:Array<[OrderSplit,string]>=[['igual','Igual para todas'],['proporcional','Según el precio'],['anuncio','Solo a las que llegaron por un anuncio']];
@@ -53,7 +53,7 @@ export function OrdersSection({orders:recentOrders,days,range,refreshKey,period,
   const metrics=refreshKey?.metrics,adTotal=metrics?.totalAdSpend??0;
   const spend=useMemo<AdSpendByChannel>(()=>({meta:metrics?.metaAdSpend||0,google:metrics?.googleAdSpendStore||0,tiktok:metrics?.tiktokAdSpendStore||0,mercadolibre:metrics?.meliAdsComparable?metrics.meliAdSpend||0:0}),[metrics]);
   const byAd=canSplitByAd({spend,arrivals:info.arrivals}),mode:OrderSplit=split==='anuncio'&&!byAd?'igual':split;
-  const ads:AdContext={mode,total:adTotal,orders:metrics?.orders??0,revenue:metrics?.revenue??0,spend,arrivals:info.arrivals};
+  const ads:AdContext={mode,total:adTotal,orders:Math.max(0,(metrics?.orders??0)-(info.renewals?.orders??0)),revenue:Math.max(0,(metrics?.revenue??0)-(info.renewals?.revenue??0)),spend,arrivals:info.arrivals};
   const filtered=Boolean(query.trim()||channel||view!=='todas');
   const filterParams=new URLSearchParams({q:query.trim(),view,channel,sort,split:mode,ads:[adTotal,spend.meta,spend.google,spend.tiktok,spend.mercadolibre].map(value=>value.toFixed(2)).join(',')}).toString();
   // El reparto solo cambia qué ventas vienen si se filtra o se ordena por ganancia.
@@ -166,6 +166,7 @@ export function OrdersSection({orders:recentOrders,days,range,refreshKey,period,
           <span><b>Igual para todas:</b>{` cada venta carga ${money(ads.orders?adTotal/ads.orders:0)}.`}</span>
           <span><b>Según el precio:</b> una venta más cara carga más que una barata.</span>
           {byAd&&<span><b>Solo a las que llegaron por un anuncio:</b> {adsForAll({...ads,mode:'anuncio'})>0?'lo de Meta, Google o TikTok va a las ventas que trajo cada uno. Las que no sabemos de dónde vinieron cargan solo lo que no se pudo repartir.':'lo de Meta, Google o TikTok va a las ventas que trajo cada uno. Las que no sabemos de dónde vinieron no cargan nada.'}</span>}
+          {Boolean(info.renewals?.orders)&&<span><b>Renovaciones de suscripción:</b> <span>nunca cargan publicidad, porque a ese cliente ya lo habías ganado.</span></span>}
         </span>}</span>
       </div>}
       <div ref={tableStart}>{pages>1&&<OrderPagination total={total} page={current} onChange={next=>changePage(next)} position="top"/>}</div>
@@ -176,7 +177,7 @@ export function OrdersSection({orders:recentOrders,days,range,refreshKey,period,
           <th className="p-r"><PgTip label="Antes de publicidad" title="Antes de publicidad">Lo que te deja la venta después de producto, envío, comisiones e impuestos. Todavía no resta la publicidad.</PgTip></th>
           <th className="p-r">Ganancia final</th></>}</tr></thead>
         <tbody>{orders.map(order=>{const key=orderKey(order),counting=orderCounting(order),review=orderReturnNeedsReview(order),unpaid=counting==='unpaid',excluded=unpaid||counting==='not-concreted',flag=excluded||review?null:orderDataFlag(order),logo=LOGOS[order.provider],arrived=order.arrival&&order.arrival.key!=='none'?order.arrival.label:null;return <tr key={key} className={`p-click ${expandedOrder===key?'p-openRow':''}${excluded?' p-ajord-void':''}`} onClick={()=>setExpandedOrder(expandedOrder===key?null:key)} onKeyDown={event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();setExpandedOrder(expandedOrder===key?null:key);}}} tabIndex={0} aria-expanded={expandedOrder===key} aria-label={`Ver detalle de la orden ${order.order_number||order.external_order_id}`}>
-          <td className="p-ajord-id"><span className="p-chan" title={salesChannelLabel(order.provider)}>{logo?<img src={logo} alt={salesChannelLabel(order.provider)}/>:null}<b>#{order.order_number||order.external_order_id}</b><small className="p-cd-orderDate"><span className="p-cd-dot">· </span>{date(order.source_created_at)}</small></span>{order.items.length>0&&<span className="p-cd-items" title={itemNames(order.items)} translate="no">{itemNames(order.items)}</span>}<small className="p-sub p-cd-itemsMeta">{[unitsLabel(order.items),logo?'':salesChannelLabel(order.provider),arrived].filter(Boolean).map((label,index)=><span key={index}>{index>0&&' · '}<span>{label}</span></span>)}</small>{flag&&<span className={`p-ajord-flag${flag.tone==='p-r'?' p-ajord-flagR':''}`}><TriangleAlert aria-hidden="true"/><span>{flag.label}</span></span>}</td>
+          <td className="p-ajord-id"><span className="p-chan" title={salesChannelLabel(order.provider)}>{logo?<img src={logo} alt={salesChannelLabel(order.provider)}/>:null}<b>#{order.order_number||order.external_order_id}</b><small className="p-cd-orderDate"><span className="p-cd-dot">· </span>{date(order.source_created_at)}</small></span>{order.items.length>0&&<span className="p-cd-items" title={itemNames(order.items)} translate="no">{itemNames(order.items)}</span>}<small className="p-sub p-cd-itemsMeta">{[unitsLabel(order.items),logo?'':salesChannelLabel(order.provider),order.subscription==='first'?'Suscripción':'',arrived].filter(Boolean).map((label,index)=><span key={index}>{index>0&&' · '}<span>{label}</span></span>)}</small>{flag&&<span className={`p-ajord-flag${flag.tone==='p-r'?' p-ajord-flagR':''}`}><TriangleAlert aria-hidden="true"/><span>{flag.label}</span></span>}</td>
           <td className="p-ajord-payCell"><div className="p-ajord-pay"><span className={`p-chip ${paymentTone(order)}`}>{orderPaymentLabel(order)}</span>{order.payment_method&&<small className="p-sub">{paymentMethodLabel(order.payment_method)}</small>}</div></td>
           <td className="p-r p-ajord-cell"><span className="p-ajord-lbl">Venta</span><span className="p-ajord-val">{review?<><s className="p-sub">{money(order.total,order.currency)}</s><small className="p-ajord-sub">no suma a tus ventas</small></>:unpaid?<span className="p-sub">{money(order.total,order.currency)}</span>:excluded?<s className="p-sub">{money(order.total,order.currency)}</s>:money(order.total,order.currency)}</span></td>
           {!profit?null:excluded?<>

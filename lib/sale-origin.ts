@@ -7,7 +7,7 @@ import { classifyOrigin, type AdChannel, type OriginInput, type OriginKey, type 
 import { argentinaDay } from './local-date';
 
 // known: no trae marca, pero el comprador ya había comprado antes. Solo lo decide el informe (arrivalReport), que conoce sus compras.
-export type ArrivalKey='meta_ads'|'google_ads'|'tiktok_ads'|'social'|'email'|'other_utm'|'known'|'none';
+export type ArrivalKey='meta_ads'|'google_ads'|'tiktok_ads'|'social'|'email'|'other_utm'|'renewal'|'known'|'none';
 export const ARRIVAL_INFO:Record<ArrivalKey,{label:string;sale:string;color:string;ad:AdChannel|null}>={
   meta_ads:{label:'Anuncios de Meta',sale:'Anuncio de Meta',color:'#3b8cff',ad:'meta'},
   google_ads:{label:'Anuncios de Google',sale:'Anuncio de Google',color:'#ff9f43',ad:'google'},
@@ -15,6 +15,7 @@ export const ARRIVAL_INFO:Record<ArrivalKey,{label:string;sale:string;color:stri
   social:{label:'Redes y Google sin pagar',sale:'Redes o Google sin pagar',color:'#c77dff',ad:null},
   email:{label:'Email y WhatsApp',sale:'Email o WhatsApp',color:'#32d583',ad:null},
   other_utm:{label:'Otros links',sale:'Otro link',color:'#94a3b8',ad:null},
+  renewal:{label:'Renovaciones de suscripción',sale:'Renovación de suscripción',color:'#f2d06b',ad:null},
   known:{label:'Ya te habían comprado',sale:'Ya te había comprado',color:'#e3ebf3',ad:null},
   none:{label:'No sabemos',sale:'No sabemos',color:'#5b6b7d',ad:null},
 };
@@ -36,6 +37,8 @@ export type Arrival={key:ArrivalKey;label:string;source:string|null;campaign:str
 export function saleArrival(order:OriginInput,sourceMap?:SourceMap):Arrival|null {
   const origin:{key:OriginKey;source:string|null}=classifyOrigin(order,{sourceMap});
   if(origin.key==='mercadolibre'||origin.key==='manual')return null;
+  // Una renovación se cobra sola: no la trajo ningún link ni ningún anuncio.
+  if(order.subscription==='renewal')return {key:'renewal',label:ARRIVAL_INFO.renewal.sale,source:null,campaign:null,campaignId:null,adset:null,ad:null};
   if(origin.key==='untagged'||origin.key==='unknown')return {key:'none',label:ARRIVAL_INFO.none.sale,source:null,campaign:null,campaignId:null,adset:null,ad:null};
   const params=new URLSearchParams(String(order.landingUtm||''));
   const label=origin.key==='social'?freeName(origin.source||(params.has('srsltid')?'google':null))||ARRIVAL_INFO.social.sale:ARRIVAL_INFO[origin.key].sale;
@@ -131,7 +134,7 @@ export function arrivalReport(input:ReportInput) {
       add(ad,order);group.byAd.set(adKey,ad);
       if(arrival.key==='meta_ads'&&!arrival.source)row.clickOnly++;
     } else if(arrival.key==='known')add(groupOf(row,'source',start&&start.key!=='none'?ARRIVAL_INFO[start.key].label:null),order);
-    else if(arrival.key!=='none')add(groupOf(row,'source',arrival.key==='social'?arrival.label:arrival.campaign||arrival.source),order);
+    else if(arrival.key!=='none'&&arrival.key!=='renewal')add(groupOf(row,'source',arrival.key==='social'?arrival.label:arrival.campaign||arrival.source),order);
     const bought=new Set<string>();
     for(const item of order.items||[]){
       const key=nameKey(item.name),product=row.byProduct.get(key)||{name:item.name,image:item.image,orders:0,units:0,revenue:0};

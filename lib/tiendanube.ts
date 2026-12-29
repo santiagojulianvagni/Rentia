@@ -13,6 +13,8 @@ import { merchantCommissionCost } from './tiendanube-commissions';
 import { tiendanubeFetch, tiendanubeRetryDelay } from './tiendanube-http';
 import { countPendingOrigins, markOriginsChecked, newestPendingOrigin, saveOrderOrigins } from '../db/customer-origin';
 import { landingUtm } from './order-customer';
+import { subscriptionOf } from './order-subscription';
+import { closeSubscriptions, pendingSubscriptions, saveSubscriptions } from '../db/order-subscriptions';
 import { TIENDANUBE_LOGIN_URL, tiendanubeAdminHost, tiendanubeAppsAdminLink } from './tiendanube-admin';
 import { saveAdminHost } from '../db/dispatch';
 import {claimImportJob,checkpointImportJob,releaseImportJob,markSyncPending,recoverableSkippedOrders,forgetSkippedOrder} from '../db/database';
@@ -447,6 +449,9 @@ export async function processTiendanubeWebhook(payload:TiendanubeWebhookPayload)
         let result:OrderTransactionsResult;
         try { result=await fetchOrderTransactions(storeId,token,resourceId); }
         catch { result={transactions:null,source:null,httpStatus:0}; }
+        // La misma respuesta dice si es de una suscripción: no hace falta otra consulta.
+        const subscription=result.order?subscriptionOf(result.order):null;
+        if (subscription!==null) await saveSubscriptions(userId,[{id:resourceId,subscription}]);
         if (needsPaymentDetails(order)) {
           if (result.order) mergePaymentDetails(order,[record(result.order.payment_details)]);
           if (!text(record(order.payment_details).method)) {
@@ -565,6 +570,35 @@ export async function completeTiendanubeOrigins(userId:string,budgetMs=20_000) {
   return {found,left:await countPendingOrigins(userId)};
 }
 
+// Cuáles son de una suscripción y si es la primera compra o una renovación. Solo lo dice la versión nueva de la API, así que
+// se pide aparte y una sola vez por orden: de la más nueva a la más vieja, hasta 13 meses, con pocas consultas por vuelta.
+const SUBSCRIPTION_HISTORY_MS=400*86_400_000;
+export async function syncSubscriptions(userId:string,storeId:string,token:string,requests=12,now=Date.now()) {
+  let days=15,brief=true;
+  while(requests>0) {
+    const pending=await pendingSubscriptions(userId,new Date(now-SUBSCRIPTION_HISTORY_MS).toISOString());
+    if(!pending)return;
+    const end=Date.parse(pending.last),start=Math.max(Date.parse(pending.first),end-days*86_400_000);
+    if(!Number.isFinite(end)||!Number.isFinite(start))return;
+    let complete=false;
+    for(let page=1;page<=(days===1?50:5)&&requests>0;page++) {
+      requests--;
+      const query=new URLSearchParams({created_at_min:new Date(start-1000).toISOString(),created_at_max:new Date(end+1000).toISOString(),page:String(page),per_page:'200',...(brief?{fields:'id,is_subscription,is_subscription_initial'}:{})});
+      const orders=list(await apiRequest(storeId,token,`orders?${query}`,{},[],'2025-03')).map(record);
+      if(orders.length&&orders.every(order=>subscriptionOf(order)===null)) {
+        // Si no lo informa pidiendo solo esos datos, se prueba una vez con la orden entera. Si tampoco, cuentan como comunes y queda anotado.
+        if(brief){brief=false;page--;continue;}
+        console.warn(JSON.stringify({tag:'tiendanube-subscriptions',message:'flags_missing',orders:orders.length}));
+      }
+      await saveSubscriptions(userId,orders.map(order=>({id:text(order.id),subscription:subscriptionOf(order)??''})).filter(row=>row.id));
+      if(orders.length<200){complete=true;break;}
+    }
+    if(complete)await closeSubscriptions(userId,start===Date.parse(pending.first)?pending.first:new Date(start).toISOString(),pending.last);
+    else if(days===1)return;
+    else days=1;
+  }
+}
+
 export async function syncTiendanube(userId:string,automatic=false) {
   const checkedBefore=new Date(Date.now()-(automatic?6*60*60*1000:0)).toISOString();
   const config=runtime(),integration=await getIntegrationCredentials(userId,'tiendanube');
@@ -620,6 +654,8 @@ export async function syncTiendanube(userId:string,automatic=false) {
       await checkpointImportJob(userId,'tiendanube',job.token,JSON.stringify(state),true);
       return {orders:state.orders,products:state.products,pending:true,incremental:Boolean(state.since),skipped:false};
     }
+    // Si falla, se reintenta en la próxima: mientras tanto cuentan como ventas comunes.
+    await syncSubscriptions(userId,integration.external_store_id,token).catch(()=>undefined);
     if(!state.since)await resetSourceCommissionChecks(userId,'tiendanube');
     const commissions=await syncCommissionBatch(userId,integration.external_store_id,token,checkedBefore);
     await markSyncCompleted(userId,'tiendanube',state.orders,state.products,IMPORT_VERSION,state.until);

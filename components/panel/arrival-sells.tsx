@@ -107,7 +107,8 @@ function MissingMarks({onNavigate}:{onNavigate:Go}) {
 // Nuevos o ya clientes, por lado.
 function NewOrBack({rows}:{rows:ArrivalRow[]}) {
   // Los que ya te habían comprado y no traen marca son todos de antes: cuentan en el total, no en su propia barra.
-  const list=rows.filter(row=>row.key!=='known'&&row.fresh+row.back>0),fresh=rows.reduce((sum,row)=>sum+row.fresh,0),back=rows.reduce((sum,row)=>sum+row.back,0);
+  // Tampoco las renovaciones de suscripción.
+  const list=rows.filter(row=>row.key!=='known'&&row.key!=='renewal'&&row.fresh+row.back>0),fresh=rows.reduce((sum,row)=>sum+row.fresh,0),back=rows.reduce((sum,row)=>sum+row.back,0);
   if(!list.length)return null;
   return <div className="p-card p-reveal"><div className="p-cardHead"><div><h3>¿Traen gente nueva?</h3><span className="p-sub">{`De las ventas en las que sabemos quién compró, ${count(fresh)} fueron de gente nueva y ${count(back)} de quienes ya te compraban.`}</span></div></div>
     <ul className="p-lle-who">{list.map(row=><li key={row.key}><div className="p-barLabel"><span><i className="p-lle-dot" style={{background:row.color}}/><span>{row.label}</span></span><b>{row.fresh+row.back===1?row.fresh?'1 nuevo':'Ya te compraba':`${count(row.fresh)} de ${count(row.fresh+row.back)} nuevos`}</b></div>

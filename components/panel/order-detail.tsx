@@ -30,6 +30,7 @@ export default function OrderDetail({order,ads,split,taxPending,onClose,onRefres
   const result=account.final??account.before,withAds=account.ads!==null&&account.ads>0;
   const kept=order.refund_adjustment,loss=order.refund_loss??null;
   const lost=kept&&loss!==null?roundAccount(loss,[loss-kept.shipping-kept.fees-kept.taxes-kept.extra,kept.shipping,kept.fees,kept.taxes,kept.extra],0,unit).costs:null;
+  const renewal=order.subscription==='renewal',subscribed=order.subscription==='first';
   const payment=[order.payment_method?paymentMethodLabel(order.payment_method):null,kind==='unknown'||order.payment_method&&KIND_LABELS[kind]===paymentMethodLabel(order.payment_method)||kind==='account'&&processor==='Mercado Pago'?null:KIND_LABELS[kind]].filter(Boolean) as string[];
   return <>
     <button type="button" className="p-scrim p-open" onClick={onClose} aria-label="Cerrar detalle"/>
@@ -51,7 +52,9 @@ export default function OrderDetail({order,ads,split,taxPending,onClose,onRefres
           {account.additional>0&&<div className="p-kv"><span>Gastos adicionales</span><b className="p-mono">{minus(account.additional)}</b></div>}
           {withAds&&<><div className="p-kv p-od-sum"><b>Antes de publicidad</b><b className="p-mono">{pay(account.before)}</b></div>
           <div className="p-kv"><span>Publicidad<small>{AD_NOTES[split]}</small></span><b className="p-mono">{minus(account.ads!)}</b></div></>}
+          {renewal&&<div className="p-kv"><span>Publicidad<small>Es una renovación: a este cliente ya lo habías ganado</small></span><b className="p-mono">{pay(0)}</b></div>}
           <div className="p-kv p-od-sum"><b>{withAds?'Ganancia final':'Ganancia'}</b><b className={`p-mono ${result<0?'p-neg':'p-pos'}`}>{pay(result)}</b></div>
+          {subscribed&&withAds&&!flag&&account.before>0&&<p className="p-od-renew"><RefreshCw className="p-i" aria-hidden="true"/><span>{`Es la primera compra de una suscripción. Las renovaciones no llevan publicidad: si se repite igual, cada una te deja ${pay(account.before)}.`}</span></p>}
           {Number(order.mp_withheld)>0&&<p className="p-sub p-od-note">{`Mercado Pago retuvo además ${pay(Number(order.mp_withheld))}, que suelen ser impuestos. No se resta de esta ganancia.`}</p>}
         </>}
         {!counted&&!returned&&<div className="p-od-hero"><small>{counting==='unpaid'?'Todavía no se cobró':'La venta no se concretó'}</small><b className="p-mono p-sub">{pay(order.total)}</b><span>{!profit?'No suma a tus ventas.':counting==='unpaid'?'No suma a tus ventas ni a tu ganancia. Cuando se cobre, entra con sus costos.':'No suma a tus ventas, a tus costos ni a tu ganancia.'}</span></div>}
@@ -66,7 +69,8 @@ export default function OrderDetail({order,ads,split,taxPending,onClose,onRefres
         {!order.items.length&&<p className="p-sub">El canal no nos informó los productos de esta venta.</p>}
         <h4 className="p-od-title">La compra</h4>
         <div className="p-kv"><span>Pagó con</span><b className="p-od-right">{payment.length?payment.map((label,index)=><span key={label}>{index>0&&' · '}<span>{label}</span></span>):<span>No informado</span>}{installments>1&&<small>{`${installments} cuotas`}</small>}</b></div>
-        {order.arrival&&<div className="p-kv"><span>Llegó por</span><b className="p-od-right"><span>{order.arrival.label}</span>{(order.arrival.campaign||order.arrival.ad)&&<small translate="no">{[order.arrival.ad,order.arrival.campaign].filter(Boolean).join(' · ')}</small>}</b></div>}
+        {(renewal||subscribed)&&<div className="p-kv"><span>Suscripción</span><b className="p-od-right"><span>{renewal?'Renovación':'Primera compra'}</span></b></div>}
+        {order.arrival&&!renewal&&<div className="p-kv"><span>Llegó por</span><b className="p-od-right"><span>{order.arrival.label}</span>{(order.arrival.campaign||order.arrival.ad)&&<small translate="no">{[order.arrival.ad,order.arrival.campaign].filter(Boolean).join(' · ')}</small>}</b></div>}
         {profit&&order.provider==='mercadolibre'&&<a className="p-linkBtn p-od-link" href={`/panel?section=cargos-meli&billing-order=${encodeURIComponent(order.external_order_id)}`}><Receipt className="p-i" aria-hidden="true"/><span>Ver los cargos de Mercado Libre por esta venta</span></a>}
         {profit&&order.provider==='mercadolibre'&&counting!=='unpaid'&&<MeliOrderReview orderId={order.external_order_id} currency={order.currency} postSale={order.post_sale} canManage={canManage} onRefresh={onRefresh}/>}
         {profit&&counted&&order.provider==='tiendanube'&&canManage&&(feeMissing||feeEstimated)&&<MissingFee order={order} onRefresh={onRefresh}/>}

@@ -136,3 +136,10 @@
   .p-root .p-od-views button{flex:none;height:36px}
   .p-root .p-ajord-bar .p-ajord-seg{flex:1 1 250px;flex-wrap:wrap}
 }
+
+/* Primera compra de una suscripción: cuánto deja cada renovación */
+.p-root .p-od-renew{display:flex;gap:10px;align-items:flex-start;margin:12px 0 0;padding:12px 14px;border:1px solid rgba(34,214,195,.3);border-radius:12px;background:rgba(34,214,195,.07);font-size:13px;line-height:1.5}
+.p-root .p-od-renew svg{flex:none;margin-top:2px;color:var(--cyan)}
+
+/* Con «Suscripción» adelante, por dónde llegó no entraba: baja a otro renglón en vez de cortarse */
+.p-root .p-tableWrap .p-ajord-table td>small.p-cd-itemsMeta{display:block;max-width:100%;overflow:visible;white-space:normal;text-overflow:clip}

@@ -25,7 +25,7 @@ export default function ArrivalList({report,money}:{report:ArrivalReport;money:(
       <div><b className="p-mono">#{sale.number||sale.id}</b><small className="p-sub">{when(sale.at)}</small></div>
       <div className="p-lle-by"><b><i className="p-lle-dot" style={{background:ARRIVAL_INFO[sale.arrival.key].color}}/><span>{sale.arrival.label}</span></b>
         {(sale.arrival.ad||sale.arrival.campaign)&&<small className="p-sub" translate="no">{[sale.arrival.ad,sale.arrival.campaign].filter(Boolean).join(' · ')}</small>}
-        {sale.first?<small className="p-sub"><span>La primera vez llegó por:</span> <span>{sale.first}</span></small>:sale.returning!==null&&sale.arrival.key!=='known'?<small className="p-sub">{sale.returning?'Ya te había comprado':'Primera compra'}</small>:null}
+        {sale.first?<small className="p-sub"><span>La primera vez llegó por:</span> <span>{sale.first}</span></small>:sale.returning!==null&&sale.arrival.key!=='known'&&sale.arrival.key!=='renewal'?<small className="p-sub">{sale.returning?'Ya te había comprado':'Primera compra'}</small>:null}
         {sale.what&&<small className="p-lle-what" translate="no" title={sale.what}>{sale.what}</small>}</div>
       <div className="p-lle-end"><b className="p-mono">{money(sale.total)}</b>{profit&&<small className={sale.profit<0?'p-neg':'p-pos'}>{sale.costsMissing?`Te dejó ${money(sale.profit)}, falta un costo`:`Te dejó ${money(sale.profit)}`}</small>}</div>
     </li>)}</ul>}
