@@ -13,7 +13,8 @@ const AccountBody=z.object({
 });
 
 // Con los permisos por área de quien entra: el panel muestra solo lo que puede ver.
-export const GET=route({},async({user})=>({user,permissions:await permissionsFor(user),account:await getAccount(user.id),terms:await termsStatusFor(user)}));
+// viewAs: a quién se está mirando en «Ver como».
+export const GET=route({},async({user})=>({user,viewAs:user.viewAs?{name:user.viewAsName||''}:null,permissions:await permissionsFor(user),account:await getAccount(user.id),terms:await termsStatusFor(user)}));
 
 // El email de la cuenta es el del propietario: a esa dirección van los avisos y con ella se
 // reconecta la tienda. Solo el propietario lo puede cambiar, y solo por un email que tenga

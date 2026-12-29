@@ -1,6 +1,9 @@
 import { database } from '../db/client';
-import { allowsRequest, effectivePermissions, normalizePermissions, type AreaId, type Permissions } from '../lib/team-permissions';
+import { allowsRequest, effectivePermissions, lowerOf, normalizePermissions, type AreaId, type Permissions } from '../lib/team-permissions';
 import type { RentiaUser } from '../lib/session';
+import { recordHistory } from './team-history';
+import { memberIdentity } from './team-member';
+import { claimNotices } from './team-notices';
 
 // Permisos del equipo guardados en la base. La persona se identifica por su id de Clerk; una
 // invitación, por su email (se pasa a la persona la primera vez que entra).
@@ -36,17 +39,24 @@ export async function listPermissions(storeUserId: string) {
   return { byMember: (clerkUserId: string) => map.get(clerkUserId) ?? null, byEmail: (email: string) => map.get(emailKey(email)) ?? null };
 }
 
-// Permisos a medida de quien hace el pedido (null: los de su rol). Si todavía tiene los de su
-// invitación, se pasan a su id la primera vez.
-async function customPermissions(user: Pick<RentiaUser, 'id' | 'role' | 'clerkUserId' | 'email'>) {
+// Permisos a medida de quien hace el pedido (null: los de su rol). Si todavía tiene los de su invitación, se pasan a su
+// id la primera vez que entra. La invitación se reconoce por los correos de esa persona en Clerk. Si Clerk no responde,
+// el pedido falla: nunca se le muestra de más a alguien que quizás tiene un acceso limitado.
+async function customPermissions(user: Pick<RentiaUser, 'id' | 'role' | 'clerkUserId'>) {
   if (user.role === 'owner' || !user.clerkUserId) return null;
   const own = await readPermissions(user.id, user.clerkUserId);
   if (own) return own;
-  const invited = user.email ? await readPermissions(user.id, emailKey(user.email)) : null;
-  if (invited) {
-    await savePermissions(user.id, user.clerkUserId, invited, null);
-    await deletePermissions(user.id, emailKey(user.email));
-  }
+  const waiting = await database().prepare("SELECT member_key FROM team_permissions WHERE user_id=? AND member_key LIKE 'email:%'").bind(user.id).all<{ member_key: string }>();
+  if (!waiting.results.length) return null;
+  const person = await memberIdentity(user.clerkUserId);
+  const email = person.emails.find(item => waiting.results.some(row => row.member_key === emailKey(item)));
+  if (!email) return null;
+  const invited = await readPermissions(user.id, emailKey(email));
+  if (!invited) return null;
+  await savePermissions(user.id, user.clerkUserId, invited, null);
+  await deletePermissions(user.id, emailKey(email));
+  await claimNotices(user.id, email, user.clerkUserId);
+  await recordHistory(user.id, { action: 'joined', actor: null, name: person.name, email, after: invited });
   return invited;
 }
 
@@ -58,7 +68,13 @@ export function forgetPermissionsCache(storeUserId?: string) {
   for (const key of cache.keys()) if (key.startsWith(`${storeUserId}:`)) cache.delete(key);
 }
 
-export async function permissionsFor(user: Pick<RentiaUser, 'id' | 'role' | 'clerkUserId' | 'email'>) {
+type Who = Pick<RentiaUser, 'id' | 'role' | 'clerkUserId'> & Pick<Partial<RentiaUser>, 'viewAs' | 'realRole'>;
+// En «Ver como», los permisos de esa persona pero nunca por encima de los propios: una cookie inventada no suma nada.
+export async function permissionsFor(user: Who): Promise<Permissions> {
+  return user.viewAs ? lowerOf(await ownPermissions({ ...user, role: user.realRole ?? 'member' }), user.viewAs) : ownPermissions(user);
+}
+
+export async function ownPermissions(user: Pick<RentiaUser, 'id' | 'role' | 'clerkUserId'>) {
   if (user.role === 'owner') return effectivePermissions('owner', null);
   const key = `${user.id}:${user.clerkUserId ?? ''}`;
   const now = Date.now();
@@ -68,14 +84,15 @@ export async function permissionsFor(user: Pick<RentiaUser, 'id' | 'role' | 'cle
   return effectivePermissions(user.role, custom);
 }
 
-export async function canUseArea(user: Pick<RentiaUser, 'id' | 'role' | 'clerkUserId' | 'email'>, area: AreaId, access: 'view' | 'edit') {
+export async function canUseArea(user: Who, area: AreaId, access: 'view' | 'edit') {
   const permissions = await permissionsFor(user);
   return access === 'edit' ? permissions[area] === 'edit' : permissions[area] !== 'none';
 }
 
-export async function allowsUserRequest(user: Pick<RentiaUser, 'id' | 'role' | 'clerkUserId' | 'email'>, pathname: string, method: string) {
+export async function allowsUserRequest(user: Who, pathname: string, method: string) {
   return allowsRequest(await permissionsFor(user), pathname, method);
 }
 
 // Para los chequeos que no pasan por route() (conexiones, contactos de carritos, plan): ¿edita el área?
-export const canEditArea = (user: Pick<RentiaUser, 'id' | 'role' | 'clerkUserId' | 'email'>, area: AreaId) => canUseArea(user, area, 'edit');
+// En «Ver como» no se cambia nada.
+export const canEditArea = async (user: Who, area: AreaId) => !user.viewAs && canUseArea(user, area, 'edit');

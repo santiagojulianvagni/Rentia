@@ -28,6 +28,7 @@ import StockTable from './stock-table';
 import { count } from './product-parts';
 import { dayText, durText, orderText } from './stock-text';
 import { AccessContext, EmptyData, useMoney, type ProductAnalyticsRow } from '../../app/panel/shared';
+import { useSeesProfit } from '../../app/panel/shared';
 import '../../app/panel/area-operacion.css';
 import '../../app/panel/area-productos.css';
 import '../../app/panel/area-inventario.css';
@@ -123,7 +124,7 @@ export function InventorySection({rows,periodDays,syncing,onSync,adsStopped=fals
   useEffect(()=>{if(loaded)onPlanChange?.(plan);},[loaded,plan,onPlanChange]);
   const incoming=useMemo(()=>incomingUnits(orders,imports,today),[orders,imports,today]);
   const planned=useMemo(()=>plannedStock(source||[],links,incoming,plan,paceDays),[source,links,incoming,plan,paceDays]);
-  const totals=useMemo(()=>inventoryTotals(planned),[planned]);
+  const profit=useSeesProfit(),totals=useMemo(()=>inventoryTotals(planned),[planned]);
   const over=useMemo(()=>overOffered(source||[],links),[source,links]);
   const toReview=useMemo(()=>packSuggestions(source||[],links).length,[source,links]),questions=useMemo(()=>comboQuestions(source||[],links).length,[source,links]);
   const hasDepots=useMemo(()=>stockDepots(source||[],links,recent?.stockLocations||[],{paceDays}).depots.length>1,[source,links,recent,paceDays]);
@@ -181,7 +182,7 @@ export function InventorySection({rows,periodDays,syncing,onSync,adsStopped=fals
 
   const next=totals.next,nextWhen=next?orderText(next.plan,now):null,tabs:[Tab,string,number][]=[['stock','Tu stock',0],['pedido','Armar pedido',lateOrders],...(hasDepots?[['depositos','Depósitos',0] as [Tab,string,number]]:[]),['packs','Combos y packs',toReview+questions]];
   return <>
-    <div className="p-head"><div><div className="p-eyebrow">DATOS REALES</div><h1>Inventario</h1><p>Cuánta plata tenés en stock, qué está parado, qué sobra y cuándo te conviene pedir. El ritmo de venta se calcula con los últimos {PACE_DAYS} días.</p></div></div>
+    <div className="p-head"><div><div className="p-eyebrow">DATOS REALES</div><h1>Inventario</h1><p>{profit?'Cuánta plata tenés en stock, qué está parado, qué sobra y cuándo te conviene pedir.':'Cuánto stock tenés, qué está parado, qué sobra y cuándo conviene pedir.'} El ritmo de venta se calcula con los últimos {PACE_DAYS} días.</p></div></div>
     {!rows.length&&!planned.length?<EmptyData syncing={syncing} onSync={onSync}/>
     :!source?<div className="p-empty">Calculando el ritmo de los últimos {PACE_DAYS} días…</div>
     :<>
@@ -190,9 +191,9 @@ export function InventorySection({rows,periodDays,syncing,onSync,adsStopped=fals
       :tab==='depositos'?<StockDepots rows={source} links={links} locations={recent?.stockLocations||[]} paceDays={paceDays}/>
       :tab==='pedido'?<StockOrderBuilder rows={planned} suppliers={suppliers} orders={orders} canManage={canManage&&loaded} settings={settings} settingsError={settingsError} onSettings={saveSettings} leadFor={id=>leadOf(plan,id)} now={now} onSuppliers={setSuppliers} onOrders={(changed,paid)=>{setOrders(changed);if(paid)setPayments(paid);onIncomingChange?.(incomingUnits(changed,imports,today));}}/>:<>
       <div className="p-grid p-g4 p-iv-kpis">
-        <div className="p-card p-kpi p-reveal"><small>Valor de tu stock</small><b className="p-mono">{money(totals.value)}</b><span className="p-sub"><span>{`Al costo · ${count(totals.units)} unidades`}</span>{totals.missingCost>0&&<> · <span>{`${totals.missingCost} sin costo cargado`}</span></>}</span></div>
-        <div className={`p-card p-kpi p-reveal ${totals.deadValue?'p-tone-r':''}`}><small>Plata parada</small><b className="p-mono">{money(totals.deadValue)}</b><span className="p-sub">{totals.dead.length?`${totals.dead.length} ${totals.dead.length===1?'producto':'productos'} sin ventas en ${PACE_DAYS} días${totals.deadShare>0?` · ${Math.round(totals.deadShare*100)} % de tu stock`:""}`:`Todo lo que tenés se vendió en los últimos ${PACE_DAYS} días`}</span></div>
-        <div className={`p-card p-kpi p-reveal ${totals.extraValue?'p-tone-a':''}`}><small>Stock de más</small><b className="p-mono">{money(totals.extraValue)}</b><span className="p-sub">{totals.extra.length?`${totals.extra.length} ${totals.extra.length===1?'producto':'productos'} con stock para más de 6 meses`:'Ningún producto con stock para más de 6 meses'}</span></div>
+        <div className="p-card p-kpi p-reveal"><small>{profit?'Valor de tu stock':'Tu stock'}</small><b className="p-mono">{profit?money(totals.value):`${count(totals.units)} u.`}</b><span className="p-sub">{!profit?`En ${count(planned.filter(row=>(row.plan.stock||0)>0).length)} productos`:<><span>{`Al costo · ${count(totals.units)} unidades`}</span>{totals.missingCost>0&&<> · <span>{`${totals.missingCost} sin costo cargado`}</span></>}</>}</span></div>
+        <div className={`p-card p-kpi p-reveal ${totals.dead.length?'p-tone-r':''}`}><small>{profit?'Plata parada':'Stock parado'}</small><b className="p-mono">{profit?money(totals.deadValue):`${count(totals.dead.reduce((sum,row)=>sum+(row.plan.stock||0),0))} u.`}</b><span className="p-sub">{totals.dead.length?`${totals.dead.length} ${totals.dead.length===1?'producto':'productos'} sin ventas en ${PACE_DAYS} días${totals.deadShare>0?` · ${Math.round(totals.deadShare*100)} % de tu stock`:""}`:`Todo lo que tenés se vendió en los últimos ${PACE_DAYS} días`}</span></div>
+        <div className={`p-card p-kpi p-reveal ${totals.extra.length?'p-tone-a':''}`}><small>Stock de más</small><b className="p-mono">{profit?money(totals.extraValue):`${count(totals.extra.reduce((sum,row)=>sum+row.plan.extraUnits,0))} u.`}</b><span className="p-sub">{totals.extra.length?`${totals.extra.length} ${totals.extra.length===1?'producto':'productos'} con stock para más de 6 meses`:'Ningún producto con stock para más de 6 meses'}</span></div>
         <div className="p-card p-kpi p-reveal p-hero"><small>Próximo pedido</small><b className="p-iv-next">{next?nextWhen??'Hoy':totals.lasts?'No hace falta':'—'}</b><span className="p-sub">{next?`${next.product_name} · ${count(next.plan.orderQty)} u.`:totals.lasts?`${totals.lasts.product_name} te alcanza para ${durText(totals.lasts.plan.days!)}`:'Ningún producto con stock se vendió en 30 días'}</span></div>
       </div>
       {paceError&&!recent&&<p className="p-sub p-warnLine" role="alert">No pudimos traer las ventas de los últimos {PACE_DAYS} días: el ritmo usa el período elegido arriba.</p>}
@@ -200,14 +201,14 @@ export function InventorySection({rows,periodDays,syncing,onSync,adsStopped=fals
       {toReview+questions>0&&<div className="p-note p-op-review"><span>{toReview>0?'Puede haber productos contados dos veces en este valor: packs o publicaciones que salen del mismo stock.':questions===1?'1 producto parece un combo. Si se arma con otros productos, hoy está contado dos veces.':`${questions} productos parecen combos. Si se arman con otros productos, hoy están contados dos veces.`}</span><button type="button" className="p-btn p-small" onClick={()=>setTab('packs')}>Revisar</button></div>}
 
       <div className="p-card p-reveal p-pd-main p-iv-main">
-        <div className="p-cardHead"><div><span className="p-eyebrowS">TUS PRODUCTOS</span><h3>Qué hacer con cada uno</h3><p className="p-sub">Tocá un producto para ver a qué ritmo se vende y qué te conviene.</p></div><button type="button" className="p-btn p-small" onClick={()=>void download()}><Download className="p-i" aria-hidden="true"/>Descargar Excel</button></div>
+        <div className="p-cardHead"><div><span className="p-eyebrowS">TUS PRODUCTOS</span><h3>Qué hacer con cada uno</h3><p className="p-sub">Tocá un producto para ver a qué ritmo se vende y qué te conviene.</p></div>{profit&&<button type="button" className="p-btn p-small" onClick={()=>void download()}><Download className="p-i" aria-hidden="true"/>Descargar Excel</button>}</div>
         <div className="p-toolbar p-pd-tools p-iv-tools">
           <label className="p-search"><Search className="p-i" aria-hidden="true"/><input value={query} onChange={event=>setQuery(event.target.value)} placeholder="Buscar producto o SKU" aria-label="Buscar producto o SKU"/></label>
           <div className="p-tabs">{FILTERS.map(([id,label])=><button type="button" key={id} className={filter===id?'p-on':''} aria-pressed={filter===id} onClick={()=>setFilter(id)}><span>{label}</span> <b>{items.filter(item=>inFilter(item,id)).length}</b></button>)}</div>
         </div>
         <StockTable items={shown} sort={sort} ascending={ascending} onSort={onSort} money={value=>money(value)} now={now} detail={item=>{const id=item.row.variant_id;return <StockDetail item={item} settings={settings} lead={plan.leads[String(id)]} leadDays={leadOf(plan,id)} supplier={supplierOf.get(id)} mates={matesOf(id).length} best={best} adsStopped={adsStopped} now={now} money={value=>money(value)} canEdit={canManage&&loaded} payment={payButton(item.row)} onLead={(days,everyone)=>saveLead(id,days,everyone)} onPacks={()=>setTab('packs')}/>;}}/>
       </div>
-      {history&&<StockHistory view={past} money={value=>money(value)}/>}
+      {profit&&history&&<StockHistory view={past} money={value=>money(value)}/>}
       </>}
     </>}
   </>;

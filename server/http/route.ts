@@ -1,9 +1,10 @@
 import {canManageRentia,getRentiaUser} from '../../lib/session';
-import {allowsRequest,areaForApiPath} from '../../lib/team-permissions';
+import {allowsRequest,areaForApiPath,seesProfit} from '../../lib/team-permissions';
+import {veilProfit} from '../../lib/profit-veil';
 import {permissionsFor} from '../team-permissions';
 import {publicOrigin} from '../../lib/public-origin';
 import {recordError} from '../../db/database';
-import {createRoute} from './handler';
+import {createRoute,HttpError} from './handler';
 
 export {HttpError,assertOrigin,validate} from './handler';
 
@@ -18,8 +19,15 @@ function logError(entry:Record<string,unknown>) {
 // sin área (cuenta, errores…) siguen con el rol: gestión = propietario o administrador.
 async function permits(user:Awaited<ReturnType<typeof getRentiaUser>>&{},pathname:string,method:string,manager:boolean) {
   const area=areaForApiPath(pathname);
+  // «Ver como»: se mira todo lo que ve esa persona, pero no se cambia nada.
+  if(user.viewAs&&pathname!=='/api/account/view-as'&&!['GET','HEAD'].includes(method)) throw new HttpError(403,'view_as_read_only');
   if(!area) return !manager||canManageRentia(user);
   const permissions=await permissionsFor(user);
-  return manager?permissions[area]==='edit':allowsRequest(permissions,pathname,method);
+  return allowsRequest(permissions,pathname,method)&&(!manager||permissions[area]==='edit');
 }
-export const route=createRoute({getUser:getRentiaUser,canManage:canManageRentia,permits,configuredOrigin:publicOrigin,log:logError});
+// Sin permiso de Finanzas, la respuesta sale sin la ganancia, los márgenes ni los costos.
+async function veil(user:Awaited<ReturnType<typeof getRentiaUser>>&{},pathname:string) {
+  if(!areaForApiPath(pathname)||seesProfit(await permissionsFor(user))) return null;
+  return (payload:unknown)=>veilProfit(pathname,payload);
+}
+export const route=createRoute({getUser:getRentiaUser,canManage:canManageRentia,permits,veil,configuredOrigin:publicOrigin,log:logError});

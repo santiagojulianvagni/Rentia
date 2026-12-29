@@ -161,6 +161,9 @@ export const translations:Record<DisplayLanguage,Record<string,string>>={
 };
 
 export const AccessContext=createContext(false);
+// ¿Ve la ganancia y los costos? Sin permiso de Finanzas el servidor no los manda y las pantallas no los muestran.
+export const ProfitContext=createContext(true);
+export const useSeesProfit=()=>useContext(ProfitContext);
 export function usePreferences(){return useContext(PreferencesContext)}
 export function useT(){
   const {language}=usePreferences();

@@ -1,6 +1,8 @@
 import { auth, clerkClient } from '@clerk/nextjs/server';
 import { cookies } from 'next/headers';
 import { NextResponse } from 'next/server';
+import type { Permissions } from './team-permissions';
+import { VIEW_AS_COOKIE, readViewAs } from './view-as';
 import { createAppSession, deleteAppSession, getAccount, getSessionUser, getStoreIdentityByAccount, getStoreIdentityByOrganization, getStoreIdentityByOwner } from '../db/database';
 
 const COOKIE_NAME = 'rentia_session';
@@ -25,7 +27,17 @@ export type RentiaUser = {
   organizationId:string|null;
   ownerClerkUserId:string|null;
   authProvider:'clerk'|'legacy';
+  // «Ver como»: quien maneja el equipo mira Rentia con los permisos de otra persona. role queda en 'member' y realRole
+  // guarda el suyo. Solo saca permisos, nunca suma (server/team-permissions.ts).
+  viewAs?:Permissions;
+  viewAsName?:string;
+  realRole?:'owner'|'admin'|'member';
 };
+
+async function withViewAs(user:RentiaUser):Promise<RentiaUser> {
+  const view=readViewAs((await cookies()).get(VIEW_AS_COOKIE)?.value);
+  return view?{...user,role:'member',realRole:user.role,viewAs:view.permissions,viewAsName:view.name}:user;
+}
 
 // Role of a member who is not the store's owner. The session token carries it for the active
 // organization (Clerk renews the token about every minute, so removals and downgrades still apply
@@ -61,7 +73,7 @@ export async function getRentiaUser():Promise<RentiaUser|null> {
           role=membershipRole==='org:admin'?'admin':'member';
         }
         const account=await getAccount(link.store_user_id);
-        if (account) return {
+        if (account) return await withViewAs({
           id:account.user_id,
           email:account.email,
           name:account.owner_name,
@@ -70,7 +82,7 @@ export async function getRentiaUser():Promise<RentiaUser|null> {
           organizationId:link.clerk_organization_id,
           ownerClerkUserId:link.owner_clerk_user_id,
           authProvider:'clerk',
-        };
+        });
       }
       return null;
     }

@@ -9,7 +9,7 @@ import { parseAmount } from './cash-accounts';
 import { dayFromToday, orderNow, type PlanSettings, type PlannedRow } from '../../lib/inventory-plan';
 import type { PlannedPayment } from '../../lib/planned-payments';
 import { MAX_BOX, MAX_ORDER_UNITS, fitBudget, orderMessage, orderTotal, toBoxes, type ProductSupplier, type StockOrder } from '../../lib/stock-orders';
-import { downloadCsv, useMoney } from '../../app/panel/shared';
+import { downloadCsv, useMoney, useSeesProfit } from '../../app/panel/shared';
 
 // Inventario · Armar pedido: lo que hay que comprar, agrupado por proveedor, ajustado a la plata que hay.
 // "Ya lo pedí" lo deja en camino (no se vuelve a sugerir) hasta que se marca que llegó. Las cuentas están
@@ -52,6 +52,7 @@ export default function StockOrderBuilder({rows,suppliers,orders,canManage,setti
   // La lista viene ordenada por urgencia: primero va el proveedor de lo más urgente.
   const groupsOf=(list:Row[])=>{const map=new Map<string,Row[]>();for(const row of list){const key=supplierOf.get(row.variant_id)?.supplier||NONE;map.set(key,[...(map.get(key)||[]),row]);}return [...map];};
   const groups=groupsOf(listed),buying=groupsOf(chosen);
+  const profit=useSeesProfit();
   const totalOf=(list:Row[])=>list.reduce((sum,row)=>sum+unitsOf(row)*row.plan.cost,0);
   const total=totalOf(chosen),units=chosen.reduce((sum,row)=>sum+unitsOf(row),0),noCost=chosen.filter(row=>!row.plan.cost).length;
   // Con esto, el que menos dura te alcanza para…
@@ -105,7 +106,7 @@ export default function StockOrderBuilder({rows,suppliers,orders,canManage,setti
     try{await navigator.clipboard.writeText(text);setNotice({key:`copiar:${key}`,text:'Copiado. Pegalo en el chat de tu proveedor.'});}
     catch{setNotice({key:`copiar:${key}`,bad:true,text:'Tu navegador no dejó copiar. Usá «Descargar planilla».'});}
   }
-  const download=()=>downloadCsv('rentia-pedido.csv',['Proveedor','Producto','SKU','Unidades','Viene en cajas de','Costo unitario','Total'],say=>buying.flatMap(([name,list])=>list.map(row=>[name||say('Sin proveedor'),row.product_name,row.sku||'',unitsOf(row),row.plan.box,row.plan.cost||'',row.plan.cost?unitsOf(row)*row.plan.cost:''])));
+  const download=()=>downloadCsv('rentia-pedido.csv',['Proveedor','Producto','SKU','Unidades','Viene en cajas de',...(profit?['Costo unitario','Total']:[])],say=>buying.flatMap(([name,list])=>list.map(row=>[name||say('Sin proveedor'),row.product_name,row.sku||'',unitsOf(row),row.plan.box,...(profit?[row.plan.cost||'',row.plan.cost?unitsOf(row)*row.plan.cost:'']:[])])));
   const arrivalOf=(name:string,list:Row[])=>arrivals[name]??dayFromToday(Math.max(...list.map(row=>leadFor(row.variant_id))),now);
   async function ordered() {
     const data=await call<{orders:StockOrder[];paid:number;payments?:PlannedPayment[]}>('pedir','/api/products/orders','POST',{payOn:pay&&total>0?payOn||today:null,orders:buying.map(([name,list])=>({supplier:name||null,expectedAt:arrivalOf(name,list)||null,lines:list.map(row=>({variantId:row.variant_id,name:row.product_name,units:unitsOf(row),unitCost:row.plan.cost,dailyUnits:Math.round(row.plan.rate*10000)/10000}))}))});
@@ -141,22 +142,22 @@ export default function StockOrderBuilder({rows,suppliers,orders,canManage,setti
     {settingsError&&<p className="p-sub p-warnLine" role="alert">No se pudieron guardar estos días. Probá de nuevo.</p>}
 
     {!listed.length?<div className="p-card p-op-orderEmpty p-reveal"><PackageCheck aria-hidden="true"/><div><h3>Hoy no hace falta pedir nada</h3><p className="p-sub">{soonest?<><span>{`Lo próximo es «${soonest.product_name}»: conviene pedirlo el ${dayText(dayFromToday(soonest.plan.daysToOrder!,now))}.`}</span> <span>Si querés pedir antes, agregalo arriba.</span></>:'Todavía no hay ventas de productos con stock para calcular un pedido. Si querés armar uno igual, agregá los productos arriba.'}</p></div></div>
-    :<div className="p-op-order">
+    :<div className={`p-op-order ${profit?'':'is-lite'}`}>
       <div className="p-op-orderList">{groups.map(([name,list])=>{const mine=list.filter(isOn);return <div className="p-card p-op-orderGroup p-reveal" key={name||'sin-proveedor'}>
         <div className="p-op-orderHead"><div><b>{name?<span translate="no">{name}</span>:'Sin proveedor'}</b>{!name&&<small>Poné a quién le comprás y Rentia te separa los pedidos.</small>}</div>
-          <span className="p-mono">{money(totalOf(mine))}</span>
+          <span className="p-mono">{profit?money(totalOf(mine)):null}</span>
           <button type="button" className="p-btn p-small" disabled={!mine.length} onClick={()=>void copy(name,mine)}><Copy className="p-i" aria-hidden="true"/>Copiar para WhatsApp</button></div>
         {say(`copiar:${name}`)}
-        <div className="p-op-orderRow p-op-orderTitles" aria-hidden="true"><span/><span>Producto</span><span>Tenés</span><span>En camino</span><span>Te dura</span><span>Pedir</span><span>Total</span></div>
+        <div className="p-op-orderRow p-op-orderTitles" aria-hidden="true"><span/><span>Producto</span><span>Tenés</span><span>En camino</span><span>Te dura</span><span>Pedir</span><span>{profit?'Total':null}</span></div>
         {list.map(row=>{const on=isOn(row),plan=row.plan,urgent=orderNow(plan),current=supplierOf.get(row.variant_id);return <Fragment key={row.variant_id}>
           <div className={`p-op-orderRow ${on?'':'is-off'}`}>
             <input type="checkbox" checked={on} onChange={()=>{setPicked(state=>({...state,[row.variant_id]:!on}));setCut(state=>state.filter(id=>id!==row.variant_id));}} aria-label={`Pedir ${row.product_name}`}/>
-            <div className="p-op-packName"><span>{row.product_name}</span><small><span>{plan.rate>0?`${rateText(plan.rate)} por día`:'Sin ventas en 30 días'}</span> · <span>{plan.cost?`${money(plan.cost)} c/u`:'sin costo cargado'}</span>{plan.box>1&&<> · <span>{`cajas de ${num(plan.box)}`}</span></>}{!urgent&&plan.status==='pronto'&&<> · <span>{`conviene antes del ${dayText(dayFromToday(plan.daysToOrder!,now))}`}</span></>}{canManage&&<> <button type="button" className="p-linkBtn" onClick={()=>{setNotice(null);setEdit({variantId:row.variant_id,supplier:current?.supplier||'',box:current?.boxSize||1,lead:current?.leadDays??null,all:!current?.supplier,everyone:true});}}>{current?.supplier?'Cambiar proveedor':'Poner proveedor'}</button></>}</small></div>
+            <div className="p-op-packName"><span>{row.product_name}</span><small><span>{plan.rate>0?`${rateText(plan.rate)} por día`:'Sin ventas en 30 días'}</span>{profit&&<> · <span>{plan.cost?`${money(plan.cost)} c/u`:'sin costo cargado'}</span></>}{plan.box>1&&<> · <span>{`cajas de ${num(plan.box)}`}</span></>}{!urgent&&plan.status==='pronto'&&<> · <span>{`conviene antes del ${dayText(dayFromToday(plan.daysToOrder!,now))}`}</span></>}{canManage&&<> <button type="button" className="p-linkBtn" onClick={()=>{setNotice(null);setEdit({variantId:row.variant_id,supplier:current?.supplier||'',box:current?.boxSize||1,lead:current?.leadDays??null,all:!current?.supplier,everyone:true});}}>{current?.supplier?'Cambiar proveedor':'Poner proveedor'}</button></>}</small></div>
             <div data-label="Tenés"><span className="p-mono">{plan.stock===null?'—':num(plan.stock)}</span></div>
             <div data-label="En camino"><span className="p-mono">{plan.incoming?num(plan.incoming):'—'}</span></div>
             <div data-label="Te dura">{plan.days===null?<span className="p-sub">—</span>:<span className={`p-chip ${urgent?'p-r':plan.status==='pronto'?'p-a':'p-g'}`}>{plan.days<1?'Sin stock':Math.round(plan.days)===1?'1 día':`${num(plan.days)} días`}</span>}</div>
             <div data-label="Pedir"><Stepper value={unitsOf(row)} step={plan.box} max={MAX_ORDER_UNITS} disabled={!on} onChange={value=>setTyped(state=>({...state,[row.variant_id]:value}))} label={`Unidades de ${row.product_name}`}/></div>
-            <div data-label="Total"><span className="p-mono">{plan.cost?money(unitsOf(row)*plan.cost):'—'}</span></div>
+            {profit&&<div data-label="Total"><span className="p-mono">{plan.cost?money(unitsOf(row)*plan.cost):'—'}</span></div>}
           </div>
           {edit?.variantId===row.variant_id&&<div className="p-op-orderEdit">
             <label>Proveedor<span className="p-input"><input value={edit.supplier} maxLength={80} list="p-op-suppliers" autoFocus placeholder="Ej.: Laboratorio Norte" onChange={event=>setEdit({...edit,supplier:event.target.value})}/></span></label>
@@ -172,10 +173,10 @@ export default function StockOrderBuilder({rows,suppliers,orders,canManage,setti
 
       <div className="p-card p-op-orderSide p-reveal">
         <span className="p-eyebrowS">TU PEDIDO</span>
-        <h3 className="p-mono">{money(total)}</h3>
+        <h3 className="p-mono">{profit?money(total):units===1?'1 unidad':`${num(units)} unidades`}</h3>
         <dl><div><dt>Productos</dt><dd>{num(chosen.length)}</dd></div><div><dt>Unidades</dt><dd>{num(units)}</dd></div><div><dt>Proveedores</dt><dd>{num(buying.filter(([name])=>name).length)}</dd></div>{lasts.length>0&&<div><dt>Te alcanza, como mínimo, para</dt><dd>{`${num(Math.floor(Math.min(...lasts)))} días`}</dd></div>}</dl>
-        {noCost>0&&<p className="p-sub p-warnLine">{noCost===1?'1 producto no tiene costo cargado: no suma en el total.':`${noCost} productos no tienen costo cargado: no suman en el total.`}</p>}
-        {!budgetOpen?<><div className="p-note">¿No te alcanza la plata? Poné cuánto tenés y Rentia arma el pedido con lo más urgente.</div><button type="button" className="p-btn p-small" onClick={()=>setBudgetOpen(true)}><Wallet className="p-i" aria-hidden="true"/>Tengo un tope de plata</button></>
+        {profit&&noCost>0&&<p className="p-sub p-warnLine">{noCost===1?'1 producto no tiene costo cargado: no suma en el total.':`${noCost} productos no tienen costo cargado: no suman en el total.`}</p>}
+        {!profit?null:!budgetOpen?<><div className="p-note">¿No te alcanza la plata? Poné cuánto tenés y Rentia arma el pedido con lo más urgente.</div><button type="button" className="p-btn p-small" onClick={()=>setBudgetOpen(true)}><Wallet className="p-i" aria-hidden="true"/>Tengo un tope de plata</button></>
         :<form className="p-op-budget" onSubmit={event=>{event.preventDefault();applyBudget();}}>
           <label>¿Cuánta plata tenés? (en pesos)<span className="p-input"><span>$</span><input inputMode="decimal" value={budgetText} autoFocus onChange={event=>setBudgetText(event.target.value)} placeholder="500.000"/></span></label>
           <div className="p-op-dupActions"><button type="submit" className="p-btn p-small p-primary">Ajustar el pedido</button><button type="button" className="p-btn p-small p-ghost" onClick={()=>{reset();setAdded(added);}}>Volver a lo sugerido</button></div>
@@ -202,7 +203,7 @@ export default function StockOrderBuilder({rows,suppliers,orders,canManage,setti
       {[...pending,...received].map(order=><div className={`p-op-wayRow ${order.receivedAt?'is-off':''}`} key={order.id}>
         <div className="p-op-packName"><span>{order.supplier?<span translate="no">{order.supplier}</span>:'Sin proveedor'}</span><small>{order.lines.slice(0,4).map(line=>`${num(line.units)} × ${line.name}`).join(' · ')}{order.lines.length>4&&<span>{` y ${order.lines.length-4} más`}</span>}</small></div>
         <span className={late(order)&&!order.receivedAt?'p-chip p-a':'p-sub'}>{order.receivedAt?`Llegó el ${dayText(order.receivedAt)}`:!order.expectedAt?`Pedido el ${dayText(order.orderedAt)}`:late(order)?`Tenía que llegar el ${dayText(order.expectedAt)}`:`Llega el ${dayText(order.expectedAt)}`}</span>
-        <b className="p-mono">{orderTotal(order)>0?money(orderTotal(order)):'—'}</b>
+        <b className="p-mono">{!profit?null:orderTotal(order)>0?money(orderTotal(order)):'—'}</b>
         {canManage&&<div className="p-op-comboAct">{order.receivedAt?<button type="button" className="p-linkBtn" disabled={busy==='camino'} onClick={()=>void mark(order,false)}>Todavía no llegó</button>:<><button type="button" className="p-btn p-small" disabled={busy==='camino'} onClick={()=>void mark(order,true)}>Ya llegó</button><button type="button" className="p-linkBtn" disabled={busy==='camino'} onClick={()=>void remove(order)}>Borrar pedido</button></>}</div>}
       </div>)}
     </div>}

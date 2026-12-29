@@ -6,6 +6,7 @@ import { cartAgeGroup, cartProvider, fillRecoveryTemplate, recoveryLabel, shortN
 import { INSIST_DAYS, MAX_MESSAGES, type CartMessages } from '../../lib/cart-messages';
 import { cartOutOfStock, cartProfit, type CartNumbers } from '../../lib/cart-profit';
 import type { CartsView } from '../../server/carts-view';
+import { useSeesProfit } from '../../app/panel/shared';
 
 // La lista de Carritos: a quién escribirle, a quién insistirle, quiénes compraron y los que no dejaron contacto.
 export type OpenCart=CartsView['recent'][number];
@@ -38,11 +39,11 @@ function reachedText(cart:OpenCart,money:(value:number)=>string) {
 
 type RowProps={cart:OpenCart;now:number;store:string;messages:CartMessages;numbers:CartNumbers;money:(value:number)=>string;canWrite:boolean;logo:boolean;onMark:(cart:OpenCart,via:Via|null)=>void};
 function CartRow({cart,now,store,messages,numbers,money,canWrite,logo,onMark}:RowProps) {
-  const [asking,setAsking]=useState<Via|null>(null);
+  const [asking,setAsking]=useState<Via|null>(null),seesProfit=useSeesProfit();
   const who=shortName(cart.contact?.name||null),product=productOf(cart),written=Boolean(cart.contactedAt),count=cart.contactCount||0;
   const wait=written&&now-Date.parse(cart.contactedAt!)<INSIST_DAYS*DAY,canSend=canWrite&&cart.canContact&&!cart.waitingOrder&&(!written||(!wait&&count<MAX_MESSAGES));
   const message=messageFor(cart,messages,written?'second':'first',store,now),whatsapp=whatsappLink(cart.contact?.phone||null,message);
-  const coupon=couponFor(cart,messages,now),profit=cartProfit(cart,numbers,coupon?.percent||0),missing=cartOutOfStock(cart,numbers),reached=reachedText(cart,money);
+  const coupon=couponFor(cart,messages,now),profit=seesProfit?cartProfit(cart,numbers,coupon?.percent||0):null,missing=cartOutOfStock(cart,numbers),reached=reachedText(cart,money);
   const mail=cart.contact?.email?`mailto:${cart.contact.email}?subject=${encodeURIComponent(`Tu carrito en ${store}`)}&body=${encodeURIComponent(message)}`:null;
   return <li className={`p-ct-row ${!written&&cartAgeGroup(cart.createdAt,now)==='hoy'&&cart.canContact?'is-new':''}`}>
     <div className="p-ct-who">

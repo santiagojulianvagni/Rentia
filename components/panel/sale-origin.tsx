@@ -9,6 +9,7 @@ import { arrivalBook } from '../../lib/arrival-book';
 import { fileNameIn, panelLanguage, sayIn } from '../../lib/download-language';
 import { xlsxBook } from '../../lib/xlsx-file';
 import type { SaleOriginView } from '../../server/sale-origin';
+import { useSeesProfit } from '../../app/panel/shared';
 import '../../app/panel/area-productos.css';
 import '../../app/panel/area-clientes.css';
 import '../../app/panel/area-llegada.css';
@@ -20,7 +21,7 @@ const TABS:Array<[Tab,string]>=[['vende','Qué te vende'],['ventas','Cada venta'
 const read=async(query:string,signal?:AbortSignal)=>{const response=await fetch(`/api/insights/arrivals?${query}`,{cache:'no-store',signal});if(!response.ok)throw new Error();return await response.json() as SaleOriginView;};
 
 export default function SaleOrigin({query,period,money,canManage,onNavigate}:{query:string;period:string;money:(value:number)=>string;canManage:boolean;onNavigate:(section:string)=>void}) {
-  const [tab,setTab]=useState<Tab>('vende'),[file,setFile]=useState<'idle'|'busy'|'error'>('idle');
+  const profit=useSeesProfit(),[picked,setTab]=useState<Tab>('vende'),tab:Tab=profit?picked:'ventas',[file,setFile]=useState<'idle'|'busy'|'error'>('idle');
   const [loaded,setLoaded]=useState<{query:string;report:SaleOriginView|null}|null>(null);
   const load=useCallback((signal?:AbortSignal)=>read(query,signal).then(report=>setLoaded({query,report})).catch(()=>{if(!signal?.aborted)setLoaded({query,report:null});}),[query]);
   useEffect(()=>{const controller=new AbortController();void load(controller.signal);return ()=>controller.abort();},[load]);
@@ -37,10 +38,10 @@ export default function SaleOrigin({query,period,money,canManage,onNavigate}:{qu
   }
 
   return <>
-    <div className="p-head"><div><div className="p-eyebrow">{tab==='clientes'?'Últimos 12 meses':period}</div><h1>Por dónde llegaron</h1><p>Qué te trajo cada venta y cuánta plata te dejó, contado desde tu tienda y no desde lo que dice cada plataforma.</p></div>
-      {tab!=='clientes'&&report&&report.total>0&&<div className="p-actions"><button type="button" className="p-btn" disabled={file==='busy'} onClick={()=>void download()}><Download className="p-i" aria-hidden="true"/><span>{file==='busy'?'Preparando…':'Descargar Excel'}</span></button></div>}</div>
+    <div className="p-head"><div><div className="p-eyebrow">{tab==='clientes'?'Últimos 12 meses':period}</div><h1>Por dónde llegaron</h1><p>{profit?'Qué te trajo cada venta y cuánta plata te dejó, contado desde tu tienda y no desde lo que dice cada plataforma.':'Qué te trajo cada venta, contado desde tu tienda y no desde lo que dice cada plataforma.'}</p></div>
+      {profit&&tab!=='clientes'&&report&&report.total>0&&<div className="p-actions"><button type="button" className="p-btn" disabled={file==='busy'} onClick={()=>void download()}><Download className="p-i" aria-hidden="true"/><span>{file==='busy'?'Preparando…':'Descargar Excel'}</span></button></div>}</div>
     {file==='error'&&<p className="p-sub p-warnLine" role="alert">No pudimos armar el Excel. Intentá de nuevo.</p>}
-    <div className="p-lle-gap"><div className="p-tabs p-lle-tabs" role="tablist" aria-label="Qué ver" style={{display:'inline-flex'}}>{TABS.map(([key,label])=><button key={key} type="button" role="tab" aria-selected={tab===key} className={tab===key?'p-on':''} onClick={()=>setTab(key)}>{label}</button>)}</div></div>
+    {profit&&<div className="p-lle-gap"><div className="p-tabs p-lle-tabs" role="tablist" aria-label="Qué ver" style={{display:'inline-flex'}}>{TABS.map(([key,label])=><button key={key} type="button" role="tab" aria-selected={tab===key} className={tab===key?'p-on':''} onClick={()=>setTab(key)}>{label}</button>)}</div></div>}
     {tab==='clientes'?<CustomerOrigin money={money} canManage={canManage} onNavigate={onNavigate} onSaved={()=>void load()}/>
       :!current?<div className="p-empty">Buscando por dónde llegó cada venta…</div>
       :!report?<div className="p-notice p-warning" role="alert"><div><b>No pudimos buscar por dónde llegaron tus ventas</b><p>Probá de nuevo en un momento.</p></div><button type="button" className="p-btn p-small" onClick={()=>{setLoaded(null);void load();}}>Reintentar</button></div>

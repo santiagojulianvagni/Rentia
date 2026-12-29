@@ -2,9 +2,10 @@
 // Meta y Mercado Libre están siempre; TikTok y Google aparecen cuando la tienda los conecta.
 export type AdTab={key:string;label:string;tabs?:Array<{key:string;label:string}>};
 
-export function adTabs(input:{tiktok:boolean;google:boolean;launcher:boolean}):AdTab[] {
+export function adTabs(input:{tiktok:boolean;google:boolean;launcher:boolean;profit?:boolean}):AdTab[] {
   return [
-    {key:'ganancia',label:'Ganancia por campaña'},
+    // Sin permiso de Finanzas no hay ganancia por campaña.
+    ...(input.profit===false?[]:[{key:'ganancia',label:'Ganancia por campaña'}]),
     {key:'meta',label:'Meta Ads',tabs:[
       {key:'meta',label:'Campañas'},
       {key:'creativos',label:'Creativos'},

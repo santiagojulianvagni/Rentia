@@ -1,0 +1,98 @@
+/* Equipo: quién ve qué, «Ver como» y las pantallas de quien no ve la ganancia. Todo con el prefijo p-eq-. */
+.p-root .p-eq-viewBar{position:sticky;top:0;z-index:30;display:flex;align-items:center;gap:12px;margin:16px 28px 0;padding:12px 16px;border:1px solid rgba(245,196,81,.45);border-radius:14px;background:#2a2414;color:#f7e3b0;font-size:13px}
+.p-root .p-eq-viewBar>span{flex:1;min-width:0}
+.p-root .p-eq-viewBar b{color:#fff3d1}
+.p-root .p-eq-viewBar>svg{flex:none;color:var(--amber)}
+.p-root .p-eq-gap{margin-bottom:16px}
+.p-root .p-eq-home{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(0,1fr);gap:16px;align-items:start}
+.p-root .p-eq-home .p-barList{margin-bottom:14px}
+.p-root .p-eq-chan{display:inline-flex;align-items:center;gap:8px;min-width:0}
+.p-root .p-kpi b.p-eq-best{font-size:17px;line-height:1.3;letter-spacing:-.01em;overflow-wrap:anywhere}
+@media (max-width:980px){
+  .p-root .p-eq-home{grid-template-columns:1fr}
+  .p-root .p-eq-viewBar{margin:14px 16px 0;padding:10px 12px;gap:10px}
+  .p-root .p-eq-viewBar span span{font-size:12px}
+  .p-root .p-eq-viewBar .p-btn{white-space:nowrap}
+}
+
+/* Armar pedido sin la columna de plata */
+@media (min-width:821px){.p-root .p-op-order.is-lite .p-op-orderRow{grid-template-columns:18px minmax(0,1fr) 62px 70px 96px 118px}.p-root .p-op-order.is-lite .p-op-orderTitles>:nth-child(7){display:none}}
+
+/* La lista: quién es, qué perfil tiene y, abajo, qué puede hacer en una frase */
+.p-root .p-eq-side{display:grid;gap:16px;min-width:0}
+.p-root .p-tpMember .p-eq-line{grid-column:2/-1}
+.p-root .p-eq-line{color:var(--muted);font-size:12.5px;line-height:1.5}
+.p-root .p-eq-line b{display:inline-flex;align-items:center;gap:4px;color:var(--amber);font-weight:700;white-space:nowrap}
+.p-root .p-eq-line b svg{width:12px;height:12px}
+.p-root .p-tpMember{row-gap:4px}
+.p-root .p-tpWho b{overflow:hidden;text-overflow:ellipsis}
+.p-root .p-eq-expired .p-tpMember{cursor:default;opacity:.85}
+.p-root .p-eq-expired .p-tpMember:hover{background:none}
+.p-root .p-tpWho small.p-eq-late{color:var(--amber);white-space:normal}
+/* El acceso de una persona */
+.p-root .p-eq-back{display:none;align-items:center;gap:4px;margin:0 0 12px -6px;padding:8px 12px 8px 6px;border:0;border-radius:10px;background:none;color:var(--cyan);font-size:14px;font-weight:700}
+.p-root .p-eq-back svg{width:18px;height:18px}
+.p-root .p-eq-groups{display:grid;gap:10px;margin:14px 0 0}
+.p-root .p-eq-groups>div{display:grid;grid-template-columns:128px minmax(0,1fr);gap:10px;align-items:start}
+.p-root .p-eq-groups dt{display:flex;align-items:center;gap:7px;padding-top:4px;color:var(--muted);font-size:12.5px;font-weight:700}
+.p-root .p-eq-groups dt svg{width:14px;height:14px;flex:none}
+.p-root .p-eq-groups dd{display:flex;flex-wrap:wrap;gap:6px;margin:0}
+.p-root .p-eq-groups dd span{padding:4px 10px;border-radius:999px;background:var(--surface2);color:var(--muted);font-size:12.5px}
+.p-root .p-eq-g-edit dt{color:var(--cyan)}
+.p-root .p-eq-g-edit dd span{background:rgba(33,212,194,.14);color:var(--cyan)}
+.p-root .p-eq-g-view dd span{color:var(--text)}
+.p-root .p-eq-g-none dd span{background:none;box-shadow:inset 0 0 0 1px var(--line2)}
+.p-root .p-eq-detail{margin-top:16px}
+.p-root .p-eq-fold{display:flex;align-items:center;gap:6px;padding:6px 0;border:0;background:none;color:var(--cyan);font-size:13px;font-weight:700}
+.p-root .p-eq-fold svg{width:16px;height:16px;transition:transform .2s}
+.p-root .p-eq-fold[aria-expanded=true] svg{transform:rotate(180deg)}
+.p-root .p-eq-limit{margin:4px 0 8px}
+.p-root .p-tpSeg button:disabled{opacity:.35;cursor:not-allowed}
+.p-root .p-tpProfiles button:disabled{opacity:.45;cursor:not-allowed}
+.p-root .p-eq-mails{margin-top:18px;padding-top:16px;border-top:1px solid var(--line)}
+.p-root .p-eq-mails h4{margin:0 0 3px;font-size:14px}
+.p-root .p-eq-mails>p{margin:0}
+.p-root .p-eq-mailList{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:8px;margin-top:10px}
+.p-root .p-eq-mailList label{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border:1px solid var(--line);border-radius:12px;cursor:pointer}
+.p-root .p-eq-mailList label.is-on{border-color:rgba(33,212,194,.45);background:rgba(33,212,194,.06)}
+.p-root .p-eq-mailList input{flex:none;width:16px;height:16px;margin:2px 0 0;accent-color:var(--cyan)}
+.p-root .p-eq-mailList span{display:grid;min-width:0}
+.p-root .p-eq-mailList b{font-size:13px}
+.p-root .p-eq-mailList small{color:var(--dim);font-size:12px;line-height:1.4}
+.p-root .p-eq-near{flex:1 1 100%;margin:0}
+/* Historial */
+.p-root .p-eq-history{padding:18px}
+.p-root .p-eq-history h3{margin:0 0 10px}
+.p-root .p-eq-history ul{display:grid;gap:12px;margin:0;padding:0;list-style:none}
+.p-root .p-eq-history li{display:grid;grid-template-columns:96px minmax(0,1fr);gap:10px;align-items:baseline}
+.p-root .p-eq-history time{color:var(--dim);font-size:12px}
+.p-root .p-eq-history li b{font-size:13px;font-weight:600;overflow-wrap:anywhere}
+.p-root .p-eq-history small{display:grid;gap:1px;margin-top:2px;color:var(--dim);font-size:12px}
+.p-root .p-eq-history .p-linkBtn{margin-top:12px}
+/* Celular: se ve la lista o una persona, y el botón de guardar queda siempre a mano */
+@media (max-width:980px){
+  .p-root .p-tp .p-tpEditor{display:none}
+  .p-root .p-tp.is-open .p-tpEditor{display:block;overflow:visible}
+  .p-root .p-tp.is-open .p-eq-side,.p-root .p-tp.is-open>.p-head{display:none}
+  .p-root .p-eq-back{display:inline-flex}
+  /* El contenido del panel tapa lo que se sale por los costados; así, además, la barra puede quedarse abajo */
+  .p-root main.p-content:has(.p-tp.is-open){overflow:clip visible}
+  .p-root .p-tp.is-open .p-tpFoot{position:sticky;bottom:0;z-index:5;margin:16px -16px -16px;padding:12px 16px calc(12px + env(safe-area-inset-bottom));border-top:1px solid var(--line);border-radius:0 0 18px 18px;background:#0b1828}
+  .p-root .p-tp.is-open .p-tpFoot{flex-wrap:nowrap}
+  .p-root .p-tp.is-open .p-tpFoot:has(.p-eq-near){flex-wrap:wrap}
+  .p-root .p-tp.is-open .p-tpFoot .p-btn{flex:1 1 auto;justify-content:center;min-height:46px;white-space:nowrap}
+  .p-root .p-eq-long{display:none}
+}
+@media (max-width:560px){
+  .p-root .p-tpMember .p-eq-line{grid-column:1/-1;margin-top:4px}
+  .p-root .p-eq-groups>div{grid-template-columns:1fr;gap:5px}
+  .p-root .p-eq-history li{grid-template-columns:1fr;gap:1px}
+  .p-root .p-tpEditorHead{flex-wrap:wrap}
+  .p-root .p-tpMember{grid-template-columns:34px minmax(0,1fr) auto}
+  .p-root .p-tpMember .p-tpRole{grid-column:3;text-align:right}
+  .p-root .p-tpMember .p-tpRole small{display:none}
+  .p-root .p-tpMember .p-tpWho small{white-space:normal}
+  .p-root .p-tp .p-tpProfiles{display:grid;grid-template-columns:1fr 1fr}
+  .p-root .p-tpProfiles button{align-content:start}
+  .p-root .p-tpEmail,.p-root .p-tpEmail input{width:100%}
+}

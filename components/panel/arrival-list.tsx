@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { Search } from 'lucide-react';
 import RpSelect from './rp-select';
 import { ARRIVAL_INFO, ARRIVAL_KEYS, MAX_SALES, nameKey, type ArrivalReport, type ArrivalSale } from '../../lib/sale-origin';
+import { useSeesProfit } from '../../app/panel/shared';
 
 // "Cada venta": por dónde llegó cada una, qué llevó y si esa persona ya había comprado. Con buscador.
 const PAGE=20;
@@ -12,6 +13,7 @@ const plain=(value:string)=>nameKey(value).normalize('NFD').replace(/[\u0300-\u0
 const matches=(sale:ArrivalSale,words:string[])=>{const text=plain([`#${sale.number||sale.id}`,sale.what,sale.arrival.label,sale.arrival.campaign,sale.arrival.ad].filter(Boolean).join(' '));return words.every(word=>text.includes(word));};
 
 export default function ArrivalList({report,money}:{report:ArrivalReport;money:(value:number)=>string}) {
+  const profit=useSeesProfit();
   const [filter,setFilter]=useState(''),[search,setSearch]=useState(''),[shown,setShown]=useState(PAGE);
   const words=plain(search).split(' ').filter(Boolean),sales=report.sales.filter(sale=>(!filter||sale.arrival.key===filter)&&matches(sale,words));
   const when=(iso:string)=>new Intl.DateTimeFormat('es-AR',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit',hour12:false,timeZone:'America/Argentina/Buenos_Aires'}).format(new Date(iso));
@@ -25,7 +27,7 @@ export default function ArrivalList({report,money}:{report:ArrivalReport;money:(
         {(sale.arrival.ad||sale.arrival.campaign)&&<small className="p-sub" translate="no">{[sale.arrival.ad,sale.arrival.campaign].filter(Boolean).join(' · ')}</small>}
         {sale.first?<small className="p-sub"><span>La primera vez llegó por:</span> <span>{sale.first}</span></small>:sale.returning!==null&&sale.arrival.key!=='known'?<small className="p-sub">{sale.returning?'Ya te había comprado':'Primera compra'}</small>:null}
         {sale.what&&<small className="p-lle-what" translate="no" title={sale.what}>{sale.what}</small>}</div>
-      <div className="p-lle-end"><b className="p-mono">{money(sale.total)}</b><small className={sale.profit<0?'p-neg':'p-pos'}>{sale.costsMissing?`Te dejó ${money(sale.profit)}, falta un costo`:`Te dejó ${money(sale.profit)}`}</small></div>
+      <div className="p-lle-end"><b className="p-mono">{money(sale.total)}</b>{profit&&<small className={sale.profit<0?'p-neg':'p-pos'}>{sale.costsMissing?`Te dejó ${money(sale.profit)}, falta un costo`:`Te dejó ${money(sale.profit)}`}</small>}</div>
     </li>)}</ul>}
     {sales.length>shown&&<button type="button" className="p-btn p-small p-lle-more" onClick={()=>setShown(value=>value+PAGE)}>Ver más ventas</button>}
   </div>;

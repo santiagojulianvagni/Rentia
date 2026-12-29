@@ -106,6 +106,9 @@ const per100=(value:number)=>`$ ${Math.round(value).toLocaleString('es-AR')}`;
 
 const paymentThings=(list:PaymentNotice[]):AlertThing[]=>list.slice(0,MAX_THINGS).map(item=>({name:`${item.ref}/${item.date}`.slice(0,200),level:1}));
 
+// Avisos que hablan de ganancia, costos o caja: solo para quien ve Finanzas.
+export const PROFIT_ALERTS=new Set(['costs','campaigns','launched-ads','products','margin-low','margin-drop','cashflow','import-payments-overdue','import-payments-soon','import-late']);
+
 export function buildAlerts(input:AlertInput):BusinessAlert[] {
   const {metrics,previous,settings,money}=input;
   const alerts:BusinessAlert[]=[];

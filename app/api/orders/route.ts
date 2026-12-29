@@ -2,6 +2,8 @@ import {NextResponse} from 'next/server';
 import {ORDERS_PAGE,findOrdersElsewhere,getOrderStates,getOrdersByIds,getOrdersPage,iterateAnalyticsOrders} from '../../../db/database';
 import {visibleHistoryFrom} from '../../../server/analytics-window';
 import {ordersContext} from '../../../server/orders-list';
+import { seesProfit } from '../../../lib/team-permissions';
+import { permissionsFor } from '../../../server/team-permissions';
 import { route } from '../../../server/http/route';
 import type {AnalyticsOrder} from '../../../lib/order-calculations';
 import {inView,listTotals,sortOrders,viewCounts,type ListOrder} from '../../../lib/order-list';
@@ -9,7 +11,7 @@ import {inView,listTotals,sortOrders,viewCounts,type ListOrder} from '../../../l
 export const GET=route({},async({user,request})=>{
   const url=new URL(request.url),requested=Number(url.searchParams.get('page')||1);
   if(!Number.isSafeInteger(requested)||requested<1)return NextResponse.json({error:'invalid_page'},{status:400});
-  const {days,range,query,filter,ads,arrivals,price}=await ordersContext(user.id,url);
+  const {days,range,query,filter,ads,arrivals,price}=await ordersContext(user.id,url,!seesProfit(await permissionsFor(user)));
   const everything=await getOrderStates(user.id,days,range),states=query?await getOrderStates(user.id,days,range,query):everything;
   const channels=[...new Set(everything.map(row=>row.provider))].sort(),counts=viewCounts(states,filter.channel);
   const filtered=Boolean(query||filter.channel||filter.view!=='todas');

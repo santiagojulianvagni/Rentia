@@ -11,6 +11,7 @@ import type { CustomersView, PeopleView } from '../../server/customers-view';
 import CustomerPeople, { fullDate } from './customer-people';
 import CustomerProducts from './customer-products';
 import { CustomerMap, WhenTheyBuy } from './customer-when-where';
+import { useSeesProfit } from '../../app/panel/shared';
 import '../../app/panel/area-operacion.css';
 import '../../app/panel/area-carritos.css';
 import '../../app/panel/area-productos.css';
@@ -71,14 +72,14 @@ function Worth({first,again,adSpend,newCount,money}:{first:SaleGroup;again:SaleG
 }
 
 function Channels({rows,money}:{rows:CustomersView['channels'];money:Money}) {
-  const meli=rows.some(row=>row.provider==='mercadolibre');
+  const profit=useSeesProfit(),meli=rows.some(row=>row.provider==='mercadolibre');
   if(rows.length<2&&!meli)return null;
   const max=Math.max(...rows.map(row=>row.orders));
   return <div className="p-card p-reveal"><div className="p-cardHead"><div><h3>Por qué canal te compran</h3><span className="p-sub">Todas las ventas del período.</span></div></div>
     <ul className="p-barList">{rows.map(row=><li key={row.provider}>
       <div className="p-barLabel"><span className="p-cl-chan"><img src={LOGOS[row.provider]||'/brands/local.svg'} alt=""/>{channelLabel(row.provider)}</span><b className="p-mono">{money(row.revenue)}</b></div>
       <div className="p-barTrack"><i style={{width:`${row.orders/max*100}%`}}/></div>
-      <small className="p-sub">{`${count(row.orders)} ${row.orders===1?'orden':'órdenes'}`}{row.known>0&&<> · <span>{`te deja ${money(row.profit/row.known)} por venta`}</span></>}</small>
+      <small className="p-sub">{`${count(row.orders)} ${row.orders===1?'orden':'órdenes'}`}{profit&&row.known>0&&<> · <span>{`te deja ${money(row.profit/row.known)} por venta`}</span></>}</small>
     </li>)}</ul>
     {meli&&<p className="p-op-how">De Mercado Libre no guardamos quién compra: esas ventas cuentan en los horarios y los medios de pago, pero no como clientes nuevos ni como los que vuelven.</p>}
   </div>;
@@ -117,11 +118,11 @@ export default function Customers({query,period,money}:{query:string;period:stri
     } catch { setFile('error'); }
   }
 
-  const c=data?.customers,previous=data?.previous&&data.previous.orders>=MIN_COMPARE?data.previous:undefined;
+  const profit=useSeesProfit(),c=data?.customers,previous=data?.previous&&data.previous.orders>=MIN_COMPARE?data.previous:undefined;
   const store=data?data.channels.filter(row=>row.provider==='tiendanube'||row.provider==='shopify').reduce((sum,row)=>sum+row.orders,0):0,unknown=data?Math.max(0,store-data.totals.identifiedOrders):0;
   return <>
-    <div className="p-head"><div><div className="p-eyebrow">{period}</div><h1>Clientes</h1><p>Quiénes te compran, cuánto te dejan y a quién escribirle para que vuelva.</p></div>
-      {people&&people.count>0&&data&&<div className="p-actions"><button type="button" className="p-btn" disabled={file==='busy'} onClick={()=>void download()}><Download className="p-i" aria-hidden="true"/><span>{file==='busy'?'Preparando…':'Descargar Excel'}</span></button></div>}</div>
+    <div className="p-head"><div><div className="p-eyebrow">{period}</div><h1>Clientes</h1><p>{profit?'Quiénes te compran, cuánto te dejan y a quién escribirle para que vuelva.':'Quiénes te compran y a quién escribirle para que vuelva.'}</p></div>
+      {profit&&people&&people.count>0&&data&&<div className="p-actions"><button type="button" className="p-btn" disabled={file==='busy'} onClick={()=>void download()}><Download className="p-i" aria-hidden="true"/><span>{file==='busy'?'Preparando…':'Descargar Excel'}</span></button></div>}</div>
     {file==='error'&&<p className="p-sub p-warnLine" role="alert">No pudimos armar el Excel. Intentá de nuevo.</p>}
     {error&&<div className="p-notice p-warning" role="alert"><div><b>No pudimos cargar tus clientes</b><p>Recargá la página para intentar de nuevo.</p></div></div>}
     {!data&&!error&&<div className="p-empty">Armando el perfil de tus clientes…</div>}
@@ -135,7 +136,7 @@ export default function Customers({query,period,money}:{query:string;period:stri
           <div className="p-card p-kpi p-reveal" style={{'--i':2} as CSSProperties}><small>Volvieron a comprar</small><b className="p-mono">{count(c.returningCount)}</b><span className="p-sub"><span>{c.both?c.both===c.returningCount?'Su primera compra también fue en este período':c.both===1?'1 de ellos también hizo su primera compra en este período':`${count(c.both)} de ellos también hicieron su primera compra en este período`:`${pct(c.returningCount/c.total)} de los que compraron`}</span><Change now={c.returningCount} before={previous?.returningCount}/></span></div>
           <div className="p-card p-kpi p-reveal" style={{'--i':3} as CSSProperties}><small>Gasto por cliente</small><b className="p-mono">{money(c.revenuePerCustomer)}</b><span className="p-sub"><span>{c.ordersPerCustomer<1.005?'1 compra cada uno':`${c.ordersPerCustomer.toFixed(2).replace('.',',')} compras cada uno`}</span>{previous&&<small className="p-cl-change">{`Antes: ${money(previous.revenuePerCustomer)}`}</small>}</span></div>
         </div>
-        <Worth first={c.first} again={c.again} adSpend={data.adSpend} newCount={c.newCount} money={money}/>
+        {profit&&<Worth first={c.first} again={c.again} adSpend={data.adSpend} newCount={c.newCount} money={money}/>}
       </>}
     </>}
 

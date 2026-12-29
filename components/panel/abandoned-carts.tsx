@@ -10,6 +10,7 @@ import type { CartsView } from '../../server/carts-view';
 import CartList, { type OpenCart, type Via } from './cart-list';
 import CartMessage, { oldMessages } from './cart-message';
 import RpChart from './rp-chart';
+import { useSeesProfit } from '../../app/panel/shared';
 import '../../app/panel/area-operacion.css';
 import '../../app/panel/area-carritos.css';
 
@@ -44,6 +45,7 @@ function Steps({steps}:{steps:CartsView['steps']}) {
 
 // Carritos abandonados: a quién escribirle, cuánto deja cada venta si se recupera, el mensaje listo y qué pasó después.
 export default function AbandonedCarts({query,period,money,tiendanubeConnected,channels,products,onChange,onConnect}:{query:string;period:string;money:(value:number)=>string;tiendanubeConnected:boolean;channels:CartChannel[]|null;products:CartProduct[]|null;onChange?:()=>void;onConnect:()=>void}) {
+  const seesProfit=useSeesProfit();
   const [data,setData]=useState<Summary|null>(null),[error,setError]=useState(false),[notice,setNotice]=useState(''),[now,setNow]=useState(0);
   const load=useCallback(async()=>{
     const response=await fetch(`/api/insights/carts?${query}`,{cache:'no-store'});
@@ -97,7 +99,7 @@ export default function AbandonedCarts({query,period,money,tiendanubeConnected,c
     {head}
     <div className="p-grid p-g4" style={{marginBottom:16}}>
       <div className={`p-card p-kpi p-reveal ${data.pendingContact?'p-hero':''}`}><small>Para escribirles</small><b className="p-mono">{data.pendingContact===1?'1 persona':`${data.pendingContact.toLocaleString('es-AR')} personas`}</b><span className="p-sub">{`${money(data.pendingContactValue)} en sus carritos`}</span></div>
-      <div className="p-card p-kpi p-reveal p-tone-r" style={{'--i':1} as CSSProperties}><small>Plata sin cobrar</small><b className="p-mono">{money(data.value)}</b><span className="p-sub">{profit!==null&&data.count?`Si compraran todos, te quedarían ${money(profit)}`:data.count===1?'1 carrito':`${data.count.toLocaleString('es-AR')} carritos`}</span></div>
+      <div className="p-card p-kpi p-reveal p-tone-r" style={{'--i':1} as CSSProperties}><small>Plata sin cobrar</small><b className="p-mono">{money(data.value)}</b><span className="p-sub">{seesProfit&&profit!==null&&data.count?`Si compraran todos, te quedarían ${money(profit)}`:data.count===1?'1 carrito':`${data.count.toLocaleString('es-AR')} carritos`}</span></div>
       <div className="p-card p-kpi p-reveal" style={{'--i':2} as CSSProperties}><small>Recuperado con tus mensajes</small><b className="p-mono">{money(data.recoveredAfterContactValue)}</b><span className="p-sub">{data.recoveredAlone?data.recoveredAlone===1?`Otra persona compró sin mensaje: ${money(data.recoveredAloneValue)}`:`Otras ${data.recoveredAlone} compraron sin mensaje: ${money(data.recoveredAloneValue)}`:data.recoveredAfterContact===1?'1 persona compró':`${data.recoveredAfterContact} personas compraron`}</span></div>
       <div className="p-card p-kpi p-reveal" style={{'--i':3} as CSSProperties}><small><span>Tasa de abandono</span> <Hint>De cada 100 personas que dejaron sus datos para comprar, cuántas no pagaron. Los que volvieron y compraron no cuentan.</Hint></small><b className="p-mono">{data.count?pct(data.rate):'—'}</b><span className="p-sub">{data.rateFrom?`Desde el ${longDate(argentinaDay(data.rateFrom))}, que es cuando empezamos a guardarlos`:delta!==null?<><span>{`Período anterior: ${pct(data.previousRate!)}`}</span> · {Math.abs(delta)<0.005?<span>igual</span>:delta<0?<span style={{color:'var(--green)'}}>mejoró</span>:<span style={{color:'var(--coral)'}}>empeoró</span>}</>:'De cada 100 que dejaron sus datos, cuántas no pagaron'}</span></div>
     </div>
@@ -121,6 +123,6 @@ export default function AbandonedCarts({query,period,money,tiendanubeConnected,c
         average={chart.unit==='día'&&data.period?{label:'Promedio por día',format:value=>compactMoney(value,money)}:undefined}
         tipNote={point=>{const carts=Number(point.carts)||0,bought=Number(point.recoveredCarts)||0;if(!carts&&!bought)return `${words.That} no hubo carritos abandonados.`;return bought?`${carts.toLocaleString('es-AR')} sin cobrar y ${bought} que compraron después ${words.that}.`:`${carts.toLocaleString('es-AR')} sin cobrar ${words.that}.`;}}/>
     </div>;})()}
-    <p className="p-ct-foot">El contacto del comprador se guarda cifrado, lo ven solo quienes pueden editar Ventas y clientes, y se borra a los 90 días. Lo que te queda es antes de publicidad, con los costos promedio de tus últimos 30 días.</p>
+    <p className="p-ct-foot">El contacto del comprador se guarda cifrado, lo ven solo quienes pueden editar Ventas y clientes, y se borra a los 90 días.{seesProfit&&<> <span>Lo que te queda es antes de publicidad, con los costos promedio de tus últimos 30 días.</span></>}</p>
   </>;
 }

@@ -7,6 +7,7 @@ import { MESSAGE_MAX } from '../../lib/cart-messages';
 import type { BuyerContact } from '../../lib/tiendanube';
 import type { PeopleView } from '../../server/customers-view';
 import { ProductPhoto } from './product-parts';
+import { useSeesProfit } from '../../app/panel/shared';
 
 // A quién escribirle para que vuelva a comprar y quiénes compraron más. Los nombres y teléfonos se le piden a Tiendanube
 // cuando la persona los necesita: quedan solo en esta pantalla, hasta que se cierra.
@@ -89,7 +90,7 @@ const contactName=(contact:Contacts[string]|undefined)=>typeof contact==='object
 
 type RowProps={person:Row;rank?:number;contact:Contacts[string]|undefined;now:number;store:string;message:string;money:Money;canWrite:boolean;logo:boolean;onLoad:()=>void;onMark:(via:Via|null)=>void};
 function PersonRow({person,rank,contact,now,store,message,money,canWrite,logo,onLoad,onMark}:RowProps) {
-  const [open,setOpen]=useState(false),[asking,setAsking]=useState<Via|null>(null);
+  const [open,setOpen]=useState(false),[asking,setAsking]=useState<Via|null>(null),seesProfit=useSeesProfit();
   const found=typeof contact==='object'?contact:null,name=found?.name||null,number=person.number||person.orderId;
   const written=person.mark,waiting=Boolean(written&&Date.parse(written.at)>Date.parse(person.lastAt)),text=fillRecoveryTemplate(message,{name,product:person.product,link:null,store});
   const whatsapp=found&&whatsappLink(found.phone,text),mail=found?.email?`mailto:${found.email}?subject=${encodeURIComponent(store)}&body=${encodeURIComponent(text)}`:null;
@@ -106,7 +107,7 @@ function PersonRow({person,rank,contact,now,store,message,money,canWrite,logo,on
         {written&&!waiting&&!person.bought&&<span className="p-chip p-n">{`Le escribiste el ${shortDay(written.at)}`}</span>}
       </div>}
     </div>
-    <div className="p-ct-money"><b className="p-mono">{money(person.total)}</b>{person.profit===null?<small>Falta cargar un costo</small>:<small className={person.profit>=0?'is-good':'is-bad'}>{person.profit>=0?`Te dejó ${money(person.profit)}`:`Perdiste ${money(-person.profit)}`}</small>}</div>
+    <div className="p-ct-money"><b className="p-mono">{money(person.total)}</b>{!seesProfit?null:person.profit===null?<small>Falta cargar un costo</small>:<small className={person.profit>=0?'is-good':'is-bad'}>{person.profit>=0?`Te dejó ${money(person.profit)}`:`Perdiste ${money(-person.profit)}`}</small>}</div>
     {asking?<div className="p-ct-ask" role="group" aria-label="¿Se lo mandaste?"><b>¿Se lo mandaste?</b><button type="button" className="p-btn p-small p-primary" onClick={()=>{setAsking(null);setOpen(false);onMark(asking);}}>Sí, marcarlo</button><button type="button" className="p-btn p-small" onClick={()=>setAsking(null)}>No</button></div>
     :<div className="p-ct-act">
       {waiting&&written&&<><span className="p-ct-note">{`Le escribiste ${ago(written.at,now)}`}</span>{canWrite&&<button type="button" className="p-linkBtn" onClick={()=>onMark(null)}><Undo2 className="p-i" aria-hidden="true"/><span>Desmarcar</span></button>}</>}

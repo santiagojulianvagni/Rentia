@@ -41,6 +41,8 @@ export type RouteDeps<TUser>={
   // Permisos del equipo por área: si está, decide (con el método y la ruta) en lugar de canManage.
   permits?:(user:TUser,pathname:string,method:string,manager:boolean)=>Promise<boolean>;
   configuredOrigin:()=>string;
+  // Lo último que se hace con la respuesta: sacar lo que esa persona no puede ver (la ganancia y los costos).
+  veil?:(user:TUser,pathname:string)=>Promise<((payload:unknown)=>unknown)|null>;
   log?:(entry:Record<string,unknown>)=>void;
 };
 
@@ -87,7 +89,11 @@ export function createRoute<TUser>(deps:RouteDeps<TUser>) {
         if(options.origin) assertOrigin(request,options.origin==='configured'?deps.configuredOrigin():url.origin);
         const body=options.body?await readJsonBody(request,options.body,options.invalidBody):undefined as TBody;
         const result=await handler({user,body,request,url});
-        return result instanceof Response?result:json(result??{ok:true},200,options.headers);
+        const veil=deps.veil?await deps.veil(user,url.pathname):null;
+        if(!(result instanceof Response)) return json(veil?veil(result??{ok:true}):result??{ok:true},200,options.headers);
+        if(!veil||!result.headers.get('content-type')?.includes('application/json')) return result;
+        const headers=new Headers(result.headers);headers.delete('content-length');
+        return new Response(JSON.stringify(veil(await result.json())),{status:result.status,headers});
       } catch(error) {
         if(error instanceof HttpError) return json({error:error.code,...error.extra},error.status,options.headers);
         (deps.log||defaultLog)({level:'error',method:request.method,path:url.pathname,message:error instanceof Error?error.message:String(error),stack:error instanceof Error?error.stack:undefined});

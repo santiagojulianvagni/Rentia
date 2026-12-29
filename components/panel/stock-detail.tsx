@@ -10,13 +10,14 @@ import type { ProductAnalyticsRow } from '../../app/panel/shared';
 import { ChannelLogo, count } from './product-parts';
 import Stepper from './stepper';
 import { dayText, durText, orderText, rateText, saleDay } from './stock-text';
+import { useSeesProfit } from '../../app/panel/shared';
 
 type Item=StockItem<ProductAnalyticsRow>;
 type Props={item:Item;settings:PlanSettings;lead:Lead|undefined;leadDays:number;supplier:ProductSupplier|undefined;mates:number;best:string|null;adsStopped:boolean;now:number;money:(value:number)=>string;canEdit:boolean;payment:ReactNode;onLead:(days:number|null,everyone:boolean)=>Promise<boolean>;onPacks:()=>void};
 
 // Cuándo y cuánto pedir, con la línea de tiempo del pedido.
 function OrderPlan({item:{row:{plan}},settings,leadDays,now,payment}:Props) {
-  const wait=Math.max(0,plan.daysToOrder??0),span=Math.max(1,wait)+leadDays+settings.coverDays,posOrder=wait/span*100,posArrive=(wait+leadDays)/span*100,when=orderText(plan,now);
+  const profit=useSeesProfit(),wait=Math.max(0,plan.daysToOrder??0),span=Math.max(1,wait)+leadDays+settings.coverDays,posOrder=wait/span*100,posArrive=(wait+leadDays)/span*100,when=orderText(plan,now);
   return <section><h4>Cuándo y cuánto pedir</h4>
     <div className="p-op-answer">
       <div><small>Cuándo pedir</small><b>{when??'Hoy'}</b><span>{when===null?'Ya estás tarde: pedí cuanto antes':`Dentro de ${count(Math.floor(wait))} días, cuando te queden unas ${count(Math.round(plan.reorderPoint))} u.`}</span></div>
@@ -29,16 +30,16 @@ function OrderPlan({item:{row:{plan}},settings,leadDays,now,payment}:Props) {
       <span className="p-op-tl" style={{left:`${posArrive}%`}}><i style={{background:'var(--green)'}}/>Llega</span>
       <span className="p-op-tl" style={{left:'100%',transform:'translateX(-100%)',justifyItems:'end'}}><i style={{background:'#2c4863'}}/>Stock hasta acá</span>
     </div>
-    {plan.cost?<div className="p-op-payRow">{payment}</div>:<p>Cargá su costo en Costos de productos para saber cuánta plata necesitás.</p>}
+    {!profit?null:plan.cost?<div className="p-op-payRow">{payment}</div>:<p>Cargá su costo en Costos de productos para saber cuánta plata necesitás.</p>}
     <p className="p-pd-hint">{`Se calcula con lo que vendiste en ${PACE_DAYS} días y un colchón de ${settings.safetyDays} días. Los días a cubrir se cambian en «Armar pedido».`}</p>
   </section>;
 }
 
 // Plata parada: desde cuándo, hasta qué precio bajarlo y cuánto se recupera.
 function Recover({item,best,money,now}:Props) {
-  const {row,pace,exit}=item,{plan}=row,price=Number(row.price)||0,channel=salesChannelLabel(row.provider);
+  const profit=useSeesProfit(),{row,pace,exit}=item,{plan}=row,price=Number(row.price)||0,channel=salesChannelLabel(row.provider);
   const quiet=pace?.last?Math.round((now-Date.parse(pace.last))/86_400_000):null;
-  return <section><h4>Cómo recuperar esta plata</h4>
+  return <section><h4>{profit?'Cómo recuperar esta plata':'Hace rato que no se vende'}</h4>
     <p>{!pace?'No se vendió en los últimos 30 días.':quiet===null?'No tenemos ninguna venta registrada de este producto.':`La última venta fue el ${saleDay(pace.last!)}, hace ${count(quiet)} días.`}{pace&&pace.units365>0&&<> <span>{pace.units365===1?'En el último año se vendió 1.':`En el último año se vendieron ${count(pace.units365)}.`}</span></>}</p>
     {exit&&<dl className="p-iv-exit">
       <div><dt>{`Precio de hoy en ${channel}`}</dt><dd className="p-mono">{price>0?money(price):'—'}</dd></div>
@@ -46,8 +47,8 @@ function Recover({item,best,money,now}:Props) {
       <div><dt>{exit.room==='baja'?'Vendiendo todo a ese precio recuperás':'Lo que te costó este stock'}</dt><dd className="p-mono">{money(plan.value)}</dd></div>
     </dl>}
     {exit&&<p className="p-pd-hint">{exit.room==='baja'?`A ese precio no ganás ni perdés: cubre lo que te costó, la comisión, el envío y los impuestos de tus últimas ventas en ${channel}. No incluye publicidad.`:`Con el precio de hoy perdés plata en cada venta: no cubre lo que te cuesta, la comisión, el envío y los impuestos de tus últimas ventas en ${channel}.`}</p>}
-    {!plan.cost&&<p>Cargá su costo en Costos de productos para saber cuánta plata tenés parada y hasta cuánto bajarlo.</p>}
-    {best&&best!==row.product_name&&<p>{`Otra opción: armar un combo con «${best}», que es lo que más vendés.`}</p>}
+    {profit&&!plan.cost&&<p>Cargá su costo en Costos de productos para saber cuánta plata tenés parada y hasta cuánto bajarlo.</p>}
+    {best&&best!==row.product_name&&<p>{profit?`Otra opción: armar un combo con «${best}», que es lo que más vendés.`:`Una opción: armar un combo con «${best}», que es lo que más vendés.`}</p>}
   </section>;
 }
 

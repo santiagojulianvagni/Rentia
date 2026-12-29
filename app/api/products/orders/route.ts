@@ -5,6 +5,8 @@ import { argentinaDay } from '../../../../lib/local-date';
 import { MAX_PLANNED_PAYMENTS } from '../../../../lib/planned-payments';
 import { MAX_ORDERS_AT_ONCE, MAX_ORDER_LINES, MAX_ORDER_UNITS, MAX_STOCK_ORDERS, orderPayment } from '../../../../lib/stock-orders';
 import { HttpError, route } from '../../../../server/http/route';
+import { getProductCostRows } from '../../../../db/database';
+import { seesProfit } from '../../../../lib/team-permissions';
 import { permissionsFor } from '../../../../server/team-permissions';
 
 // Inventario · Armar pedido: pedidos hechos a proveedores (uno por proveedor), en camino hasta que se
@@ -27,7 +29,12 @@ export const GET=route({},async({user})=>{
 export const POST=route({access:'manager',origin:'same',body:Create,invalidBody:'invalid_order'},async({user,body})=>{
   if(!await variantsBelongToUser(user.id,body.orders.flatMap(order=>order.lines.map(line=>line.variantId)))) throw new HttpError(400,'unknown_product');
   if((await listStockOrders(user.id,true)).length+body.orders.length>MAX_STOCK_ORDERS) throw new HttpError(409,'too_many_orders');
-  const canPay=body.payOn!==null&&(await permissionsFor(user)).finanzas==='edit';
+  const permissions=await permissionsFor(user),canPay=body.payOn!==null&&permissions.finanzas==='edit';
+  // Quien no ve los costos no los manda: se completan acá con los de la tienda.
+  if(!seesProfit(permissions)) {
+    const costs=new Map((await getProductCostRows(user.id)).results.map(row=>[Number(row.variant_id),Number(row.effective_cost)||0]));
+    for(const order of body.orders) for(const line of order.lines) line.unitCost=costs.get(line.variantId)??0;
+  }
   const items=body.orders.map(order=>({order,payment:canPay?orderPayment(order,body.payOn!):null}));
   const payments=items.filter(item=>item.payment).length;
   if(payments&&await countPlannedPayments(user.id)+payments>MAX_PLANNED_PAYMENTS) throw new HttpError(409,'too_many_payments');

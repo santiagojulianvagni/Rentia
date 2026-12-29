@@ -62,6 +62,12 @@ ${layout.note?`<p style="margin:0;font-size:13px;line-height:1.55;color:${COLORS
   return {html,text:lines.join('\n')};
 }
 
+// El mismo mail para otra persona del equipo: al pie dice por qué le llega.
+export function forTeam(email:Email,store:string):Email {
+  const why=`Te llega porque ${store} te sumó a este aviso. Para dejar de recibirlo, pedíselo a quien maneja el equipo.`;
+  return {...email,html:email.html.replace('Rentia · La ganancia real de tu tienda<br>',`${esc(why)}<br>Rentia · La ganancia real de tu tienda<br>`),text:`${email.text}\n${why}`};
+}
+
 const PLAN_URL=`${APP_URL}/panel?section=plan`;
 // Lo que incluye el plan Gratis, tomado de los planes para que el mail no quede desactualizado.
 const FREE=getPlan('free');

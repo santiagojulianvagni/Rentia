@@ -14,6 +14,9 @@ const perms=await import('../lib/team-permissions.ts');
 const {createRoute,HttpError}=await import('../server/http/handler.ts');
 const {setDatabase}=await import('../db/client.ts');
 const store=await import('../server/team-permissions.ts');
+const {setMemberReader}=await import('../server/team-member.ts');
+const {saveNotices,listNotices,inviteKey}=await import('../server/team-notices.ts');
+const {listHistory}=await import('../server/team-history.ts');
 
 const marketing=perms.PROFILES.find(profile=>profile.id==='marketing').permissions;
 
@@ -70,16 +73,29 @@ test('el servidor bloquea lo que no se ve y los cambios sin permiso',async()=>{
 test('permisos guardados: invitación, primer ingreso y otra tienda',async()=>{
   const {pg,driver}=await createTestDatabase();setDatabase(driver);
   for(const user of ['a','b'])await pg.query(`INSERT INTO accounts (user_id,email,owner_name,store_name,trial_started_at,created_at,updated_at) VALUES ('${user}','${user}@example.com','Ana','Tienda','2026-08-01','2026-08-01','2026-08-01')`);
+  // El correo de la persona sale de Clerk; user.email es siempre el del dueño de la tienda.
+  setMemberReader(async id=>id==='user_123'?{emails:['otro@example.com','estudio@contable.com'],name:'Estudio Contable'}:{emails:['nadie@example.com'],name:'Nadie'});
   const contador=perms.PROFILES.find(profile=>profile.id==='contador').permissions;
   // Se invita por mail con el perfil Contador.
   await store.savedInvitePermissions('a','Estudio@Contable.com',contador,'owner-clerk');
   assert.deepEqual((await store.listPermissions('a')).byEmail('estudio@contable.com'),contador);
+  await saveNotices('a',inviteKey('Estudio@Contable.com'),['monotributo'],'owner-clerk');
   // Cuando entra por primera vez, los permisos pasan a su usuario.
-  const member={id:'a',role:'member',clerkUserId:'user_123',email:'estudio@contable.com'};
+  const member={id:'a',role:'member',clerkUserId:'user_123',email:'a@example.com'};
   assert.deepEqual(await store.permissionsFor(member),contador);
   const saved=await store.listPermissions('a');
   assert.deepEqual(saved.byMember('user_123'),contador);
   assert.equal(saved.byEmail('estudio@contable.com'),null);
+  assert.deepEqual([...await listNotices('a')],[['user_123',['monotributo']]]);
+  assert.deepEqual((await listHistory('a')).map(item=>[item.action,item.name,item.email]),[['joined','Estudio Contable','estudio@contable.com']]);
+  // Alguien sin invitación guardada ve lo de su rol, y la invitación de otro no se toca.
+  await store.savedInvitePermissions('a','nueva@example.com',marketing,'owner-clerk');
+  assert.deepEqual(await store.permissionsFor({...member,clerkUserId:'user_555'}),perms.allAreas('view'));
+  assert.deepEqual((await store.listPermissions('a')).byEmail('nueva@example.com'),marketing);
+  // Si Clerk no responde no se le muestra todo: el pedido falla.
+  setMemberReader(async()=>{throw new Error('clerk');});
+  await assert.rejects(store.permissionsFor({...member,clerkUserId:'user_777'}));
+  await store.deleteInvitePermissions('a','nueva@example.com');
   // En otra tienda no tiene nada guardado: ve lo de su rol.
   assert.deepEqual(await store.permissionsFor({...member,id:'b',clerkUserId:'user_999'}),perms.allAreas('view'));
   // El dueño siempre todo, y un cambio se ve después de limpiar la memoria.

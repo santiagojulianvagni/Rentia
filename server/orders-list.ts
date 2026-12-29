@@ -9,11 +9,13 @@ import {adBucket,isSort,isSplit,isView,type AdContext,type AdSpendByChannel} fro
 const text=(value:unknown)=>value===null||value===undefined?null:String(value);
 
 // Lo que comparten la lista de Órdenes y su Excel: el período, el filtro y la cuenta de cada venta.
-export async function ordersContext(userId:string,url:URL) {
+// hidden: quien no ve la ganancia tampoco puede deducirla ordenando o filtrando por ella.
+export async function ordersContext(userId:string,url:URL,hidden=false) {
   const param=(name:string)=>(url.searchParams.get(name)||'').trim();
   const {days,range}=await planAnalyticsRange(userId,url),query=param('q').slice(0,256);
   const view=param('view'),sort=param('sort'),split=param('split');
-  const filter={view:isView(view)?view:'todas' as const,sort:isSort(sort)?sort:'recientes' as const,channel:param('channel').slice(0,64)};
+  const moneyView=view==='pierden'||view==='falta',moneySort=sort.startsWith('ganancia');
+  const filter={view:isView(view)&&!(hidden&&moneyView)?view:'todas' as const,sort:isSort(sort)&&!(hidden&&moneySort)?sort:'recientes' as const,channel:param('channel').slice(0,64)};
   const [settings,rulesData,totals,origin,arrived]=await Promise.all([getSettings(userId),getCostRules(userId),getPaidOrderTotals(userId,days,range),getOriginSettings(userId),getOrderArrivals(userId,days,range)]);
   const rules=rulesData.results as unknown as CostRule[],config=costSettings(settings as Record<string,unknown>|null);
   const additional=calculateVariableAdditionalCosts(totals.revenue,days,rules,new Date(analyticsWindow(days,0,range).periodEnd));

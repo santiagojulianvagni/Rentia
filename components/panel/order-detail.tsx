@@ -3,7 +3,7 @@
 import { useContext, useState, type FormEvent } from 'react';
 import { Receipt, RefreshCw, X } from 'lucide-react';
 import { MeliOrderReview, OrderItemCost, RefundAdjustmentEditor } from '../order-review';
-import { AccessContext, parseCost, useMoney, useMoneyUnit, type OrderRow } from '../../app/panel/shared';
+import { AccessContext, parseCost, useMoney, useMoneyUnit, useSeesProfit, type OrderRow } from '../../app/panel/shared';
 import { orderCounting, orderReturnNeedsReview, salesChannelLabel } from '../../lib/sales-channels';
 import { orderPaymentLabel } from '../../lib/order-status';
 import { orderAccount, orderDataFlag } from '../../lib/order-row-view';
@@ -20,7 +20,7 @@ const AD_NOTES:Record<OrderSplit,string>={igual:'Lo mismo para cada venta del pe
 
 // El detalle de una venta: primero cuánto dejó y la cuenta; después los productos y los datos de la compra.
 export default function OrderDetail({order,ads,split,taxPending,onClose,onRefresh}:{order:OrderRow;ads:number|null;split:OrderSplit;taxPending:boolean;onClose:()=>void;onRefresh:()=>Promise<unknown>}) {
-  const canManage=useContext(AccessContext),money=useMoney(),unit=useMoneyUnit()(order.currency);
+  const canManage=useContext(AccessContext),profit=useSeesProfit(),money=useMoney(),unit=useMoneyUnit()(order.currency);
   const pay=(value:number)=>money(value,order.currency),minus=(value:number)=>value>0?`− ${pay(value)}`:pay(0);
   const counting=orderCounting(order),returned=counting==='refund',counted=counting==='counted';
   const account=orderAccount(order,counted?ads:null,unit),flag=counted?orderDataFlag(order):null;
@@ -36,7 +36,8 @@ export default function OrderDetail({order,ads,split,taxPending,onClose,onRefres
     <aside className="p-drawer p-open" role="dialog" aria-modal="true" aria-label={`Detalle de la orden #${order.order_number||order.external_order_id}`}>
       <div className="p-drawerHead"><div><span className={`p-chip ${paymentTone(order)}`}>{orderPaymentLabel(order)}</span><h3>{`Orden #${order.order_number||order.external_order_id}`}</h3><span className="p-sub"><span>{new Intl.DateTimeFormat('es-AR',{dateStyle:'long'}).format(new Date(order.source_created_at))}</span> · <span>{salesChannelLabel(order.provider)}</span></span></div><button type="button" className="p-iconBtn" onClick={onClose} aria-label="Cerrar detalle"><X className="p-i" aria-hidden="true"/></button></div>
       <div className="p-drawerBody p-orderDetail">
-        {counted&&<>
+        {counted&&!profit&&<div className="p-od-hero"><small>Venta</small><b className="p-mono">{pay(order.total)}</b><span>{orderPaymentLabel(order)}</span></div>}
+        {counted&&profit&&<>
           <div className="p-od-hero"><small>{flag?'Te quedó, por ahora':'Te quedó'}</small><b className={`p-mono ${result<0?'p-neg':'p-pos'}`}>{pay(result)}</b><span>{result<0?'Perdiste plata con esta venta.':`De cada $ 100 que pagó tu cliente, te quedaron ${pay(Math.round(result/Math.max(1,Number(order.total))*100))}.`}</span></div>
           {productsMissing&&<p className="p-warnLine">Falta el costo de un producto: todavía no está restado. Cargalo acá abajo.</p>}
           {feeMissing&&<p className="p-warnLine">{order.provider==='mercadolibre'?'Mercado Libre todavía no informó su comisión: no está restada. Rentia la vuelve a pedir sola.':'Falta la comisión del pago: todavía no está restada.'}</p>}
@@ -53,21 +54,22 @@ export default function OrderDetail({order,ads,split,taxPending,onClose,onRefres
           <div className="p-kv p-od-sum"><b>{withAds?'Ganancia final':'Ganancia'}</b><b className={`p-mono ${result<0?'p-neg':'p-pos'}`}>{pay(result)}</b></div>
           {Number(order.mp_withheld)>0&&<p className="p-sub p-od-note">{`Mercado Pago retuvo además ${pay(Number(order.mp_withheld))}, que suelen ser impuestos. No se resta de esta ganancia.`}</p>}
         </>}
-        {!counted&&!returned&&<div className="p-od-hero"><small>{counting==='unpaid'?'Todavía no se cobró':'La venta no se concretó'}</small><b className="p-mono p-sub">{pay(order.total)}</b><span>{counting==='unpaid'?'No suma a tus ventas ni a tu ganancia. Cuando se cobre, entra con sus costos.':'No suma a tus ventas, a tus costos ni a tu ganancia.'}</span></div>}
-        {returned&&<div id={`meli-review-${order.external_order_id}`} className="p-od-anchor">
+        {!counted&&!returned&&<div className="p-od-hero"><small>{counting==='unpaid'?'Todavía no se cobró':'La venta no se concretó'}</small><b className="p-mono p-sub">{pay(order.total)}</b><span>{!profit?'No suma a tus ventas.':counting==='unpaid'?'No suma a tus ventas ni a tu ganancia. Cuando se cobre, entra con sus costos.':'No suma a tus ventas, a tus costos ni a tu ganancia.'}</span></div>}
+        {returned&&!profit&&<div className="p-od-hero"><small>{order.payment_status==='partially_refunded'?'Devolviste una parte':'Venta devuelta'}</small><b className="p-mono p-sub">{pay(order.total)}</b><span>No suma a tus ventas.</span></div>}
+        {returned&&profit&&<div id={`meli-review-${order.external_order_id}`} className="p-od-anchor">
           <div className="p-od-hero"><small>{loss===null?'Devolución sin cerrar':loss>0?'Perdiste con esta devolución':'Devolución cerrada, sin pérdida'}</small><b className={loss===null?'p-sub':`p-mono ${loss?'p-neg':'p-sub'}`}>{loss===null?'Por revisar':pay(loss>0?-loss:0)}</b><span>{order.payment_status==='partially_refunded'?`La venta era de ${pay(order.total)} y devolviste una parte. Por ahora no suma a tus ventas ni a tu ganancia.`:`La venta era de ${pay(order.total)} y no suma a tus ventas.`}</span></div>
           {lost&&loss!==null&&loss>0&&<><h4 className="p-od-title">Lo que perdiste</h4>{([['El producto',0],['Envío que no te devolvieron',1],['Comisiones que no te devolvieron',2],['Impuestos que no te devolvieron',3],['Otros cargos',4]] as const).filter(([,index])=>lost[index]>0).map(([label,index])=><div className="p-kv" key={label}><span>{label}</span><b className="p-mono">{minus(lost[index])}</b></div>)}</>}
           {closable(order)&&<RefundAdjustmentEditor key={`${order.external_order_id}:${kept?.confirmedAt||''}`} provider={order.provider} orderId={order.external_order_id} currency={order.currency} value={kept} loss={loss} canManage={canManage} onRefresh={onRefresh}/>}
         </div>}
         <h4 className="p-od-title">{order.items.length===1?'Producto':'Productos'}</h4>
-        {order.items.map((item,index)=><div className="p-orderLine" key={item.external_line_id}><div className="p-kv"><span><b className="p-od-name" translate="no">{`${item.quantity} × ${item.name}`}</b><small>{item.cost_source==='sin_costo'?'Sin costo cargado':Number(item.quantity)>1?`Te costó ${pay(Number(item.unit_cost))} cada uno`:'Lo que te costó'}{item.cost_source==='orden_manual'&&<span> · lo cargaste para esta venta</span>}</small></span><b className="p-mono">{item.cost_source==='sin_costo'?<span className="p-od-miss">Falta</span>:pay(counted?itemCosts[index]:Number(item.unit_cost)*Number(item.quantity))}</b></div>{canManage&&(counted||returned)&&<OrderItemCost provider={order.provider} orderId={order.external_order_id} lineId={item.external_line_id} currency={order.currency} cost={Number(item.unit_cost)} manual={item.cost_source==='orden_manual'} onRefresh={onRefresh}/>}</div>)}
+        {order.items.map((item,index)=><div className="p-orderLine" key={item.external_line_id}><div className="p-kv"><span><b className="p-od-name" translate="no">{`${item.quantity} × ${item.name}`}</b>{profit&&<small>{item.cost_source==='sin_costo'?'Sin costo cargado':Number(item.quantity)>1?`Te costó ${pay(Number(item.unit_cost))} cada uno`:'Lo que te costó'}{item.cost_source==='orden_manual'&&<span> · lo cargaste para esta venta</span>}</small>}</span>{profit&&<b className="p-mono">{item.cost_source==='sin_costo'?<span className="p-od-miss">Falta</span>:pay(counted?itemCosts[index]:Number(item.unit_cost)*Number(item.quantity))}</b>}</div>{profit&&canManage&&(counted||returned)&&<OrderItemCost provider={order.provider} orderId={order.external_order_id} lineId={item.external_line_id} currency={order.currency} cost={Number(item.unit_cost)} manual={item.cost_source==='orden_manual'} onRefresh={onRefresh}/>}</div>)}
         {!order.items.length&&<p className="p-sub">El canal no nos informó los productos de esta venta.</p>}
         <h4 className="p-od-title">La compra</h4>
         <div className="p-kv"><span>Pagó con</span><b className="p-od-right">{payment.length?payment.map((label,index)=><span key={label}>{index>0&&' · '}<span>{label}</span></span>):<span>No informado</span>}{installments>1&&<small>{`${installments} cuotas`}</small>}</b></div>
         {order.arrival&&<div className="p-kv"><span>Llegó por</span><b className="p-od-right"><span>{order.arrival.label}</span>{(order.arrival.campaign||order.arrival.ad)&&<small translate="no">{[order.arrival.ad,order.arrival.campaign].filter(Boolean).join(' · ')}</small>}</b></div>}
-        {order.provider==='mercadolibre'&&<a className="p-linkBtn p-od-link" href={`/panel?section=cargos-meli&billing-order=${encodeURIComponent(order.external_order_id)}`}><Receipt className="p-i" aria-hidden="true"/><span>Ver los cargos de Mercado Libre por esta venta</span></a>}
-        {order.provider==='mercadolibre'&&counting!=='unpaid'&&<MeliOrderReview orderId={order.external_order_id} currency={order.currency} postSale={order.post_sale} canManage={canManage} onRefresh={onRefresh}/>}
-        {counted&&order.provider==='tiendanube'&&canManage&&(feeMissing||feeEstimated)&&<MissingFee order={order} onRefresh={onRefresh}/>}
+        {profit&&order.provider==='mercadolibre'&&<a className="p-linkBtn p-od-link" href={`/panel?section=cargos-meli&billing-order=${encodeURIComponent(order.external_order_id)}`}><Receipt className="p-i" aria-hidden="true"/><span>Ver los cargos de Mercado Libre por esta venta</span></a>}
+        {profit&&order.provider==='mercadolibre'&&counting!=='unpaid'&&<MeliOrderReview orderId={order.external_order_id} currency={order.currency} postSale={order.post_sale} canManage={canManage} onRefresh={onRefresh}/>}
+        {profit&&counted&&order.provider==='tiendanube'&&canManage&&(feeMissing||feeEstimated)&&<MissingFee order={order} onRefresh={onRefresh}/>}
       </div>
     </aside>
   </>;

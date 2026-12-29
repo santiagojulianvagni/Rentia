@@ -2,12 +2,15 @@
 
 import { Image as ImageIcon } from 'lucide-react';
 import type { AnalyzedCreative } from '../../lib/creative-analysis';
+import { useSeesProfit } from '../../app/panel/shared';
 
 export type WinnersState={state:'loading'|'ready'|'failed';ads:AnalyzedCreative[]};
 export const WINNER_DAYS=90;
 
 // Anuncios que ya dejaron ganancia, para volver a lanzarlos tal cual en otra campaña.
 export default function AdLauncherWinners({winners,chosen,full,money,hasMargin,onToggle,onRetry}:{winners:WinnersState;chosen:string[];full:boolean;money:(value:number)=>string;hasMargin:boolean;onToggle:(id:string)=>void;onRetry:()=>void}) {
+  const profit=useSeesProfit();
+  if(!profit)return <div className="p-empty">Los anuncios que más ganaron los ve quien tiene acceso a la ganancia. Podés subir fotos y videos nuevos.</div>;
   if(!hasMargin)return <div className="p-empty">Cargá el costo de tus productos y te mostramos qué anuncios dejan ganancia.</div>;
   if(winners.state==='loading')return <div className="p-empty" role="status">Buscando tus anuncios que más ganaron…</div>;
   if(winners.state==='failed')return <div className="p-empty"><p>No pudimos leer tus anuncios de Meta.</p><button type="button" className="p-btn p-small" onClick={onRetry}>Probar de nuevo</button></div>;

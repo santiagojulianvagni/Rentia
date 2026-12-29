@@ -21,6 +21,7 @@ import AdLauncherWinners, { WINNER_DAYS } from './ad-launcher-winners';
 import { CampaignSwitch } from './campaign-switch';
 import { confirmDialog } from './rp-confirm';
 import { filesOf, useAdPieces, type Piece } from './use-ad-pieces';
+import { useSeesProfit } from '../../app/panel/shared';
 import '../../app/panel/area-lanzador.css';
 
 const DAYS=60,DAY=86_400_000;
@@ -41,6 +42,7 @@ const STATE_FOR={paused:'paused',waiting:'inside',scheduled:'scheduled',live:'do
 // Crear varios anuncios de Meta juntos, en conjuntos que ya existen o en una campaña nueva. Quedan pausados, salvo
 // que la persona elija el día en que empiezan.
 export default function AdLauncher({money,margin,averageTicket,results,period}:{money:(value:number)=>string;margin:number|null;averageTicket:number|null;results:Record<string,number|null>;period:string}) {
+  const seesProfit=useSeesProfit();
   const today=argentinaDay(new Date().toISOString());
   const pieces=useAdPieces(today);
   const [options,setOptions]=useState<LaunchOptions|null>(null),[loadFailure,setLoadFailure]=useState<Failure|null>(null),[reload,setReload]=useState(0);
@@ -336,7 +338,7 @@ export default function AdLauncher({money,margin,averageTicket,results,period}:{
         {checking?<p className="p-sub" role="status">Revisando la cuenta y el link…</p>:<ul className="p-lz-checks">{checks.map(item=>{const Icon=ICONS[item.level];return <li key={item.key} className={`p-lz-${item.level}`}><Icon aria-hidden="true"/><span><b>{item.title}</b><small className="p-sub">{item.detail}</small></span>{item.step!==null&&item.level!=='ok'&&<button type="button" className="p-btn p-small" onClick={()=>go(item.step!)}>Cambiar</button>}</li>;})}</ul>}
       </section>
       {fresh&&<section className="p-card p-reveal p-lz-toggle"><span><b id="p-lz-retouch">Dejar que Meta retoque tus anuncios</b><small className="p-sub">{untouched?'Apagado: le pedimos a Meta que no les agregue música, textos ni fondos.':'Prendido: Meta puede agregarles música, textos o fondos.'}</small></span><button type="button" role="switch" aria-checked={!untouched} aria-labelledby="p-lz-retouch" className={`p-switch${untouched?'':' p-on'}`} onClick={()=>setUntouched(value=>!value)}/></section>}
-      <section className="p-card p-reveal p-lz-toggle"><span><b id="p-lz-watch">Avisarme si alguno pierde plata</b><small className="p-sub">{perSale===null?(canWatch?'Cargá el costo de tus productos para poder avisarte.':'No se puede: tu cuenta de Meta está en otra moneda.'):'Comparamos lo que gasta con la ganancia de sus ventas. Te avisamos en la campanita y por mail.'}</small></span><button type="button" role="switch" aria-checked={watching&&perSale!==null} aria-labelledby="p-lz-watch" disabled={perSale===null} className={`p-switch${watching&&perSale!==null?' p-on':''}`} onClick={()=>setWatching(value=>!value)}/></section>
+      <section className="p-card p-reveal p-lz-toggle"><span><b id="p-lz-watch">Avisarme si alguno pierde plata</b><small className="p-sub">{perSale===null?(!seesProfit?'Lo prende quien tiene acceso a la ganancia.':canWatch?'Cargá el costo de tus productos para poder avisarte.':'No se puede: tu cuenta de Meta está en otra moneda.'):'Comparamos lo que gasta con la ganancia de sus ventas. Te avisamos en la campanita y por mail.'}</small></span><button type="button" role="switch" aria-checked={watching&&perSale!==null} aria-labelledby="p-lz-watch" disabled={perSale===null} className={`p-switch${watching&&perSale!==null?' p-on':''}`} onClick={()=>setWatching(value=>!value)}/></section>
     </div><div className="p-lz-col p-lz-side"><section className="p-card p-reveal"><h3>Tus números</h3>
       <dl className="p-lz-facts">
         {fresh&&<div><dt>Podés pagar por venta hasta</dt><dd className={product?.maxPerSale===0?'p-neg':''}>{!product?'Elegí un producto':product.maxPerSale===null?(product.missingCost?'Falta cargar su costo':`Sin ventas en ${DAYS} días`):product.maxPerSale===0?'No deja margen':money(product.maxPerSale)}</dd></div>}

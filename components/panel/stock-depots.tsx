@@ -6,7 +6,7 @@ import RpClamp from './rp-clamp';
 import { FULL_TARGETS, FULL_TARGET_DAYS, stockDepots, type Depot, type FullPlan } from '../../lib/stock-depots';
 import { FULL_PLACE, OWN_PLACE, type StockLocation } from '../../lib/stock-places';
 import type { StockLink } from '../../lib/inventory-plan';
-import { downloadCsv, useMoney, type ProductAnalyticsRow } from '../../app/panel/shared';
+import { downloadCsv, useMoney, useSeesProfit, type ProductAnalyticsRow } from '../../app/panel/shared';
 
 // Inventario · Depósitos: dónde está cada producto y qué conviene mandar a Full de Mercado Libre.
 // Rentia solo muestra y sugiere: no mueve stock ni avisa a Mercado Libre. Las cuentas están en lib/stock-depots.
@@ -37,6 +37,7 @@ export default function StockDepots({rows,links,locations,paceDays}:{rows:Produc
   const [onlySend,setOnlySend]=useState(false);
   const data=useMemo(()=>stockDepots(rows,links,locations,{paceDays,target}),[rows,links,locations,paceDays,target]);
   // Con muchos depósitos, los más chicos se juntan en una sola columna.
+  const profit=useSeesProfit();
   const extra=data.depots.length>MAX_DEPOTS?data.depots.slice(MAX_DEPOTS-1):[];
   const main=extra.length?data.depots.slice(0,MAX_DEPOTS-1):data.depots;
   const depots:Depot[]=extra.length?[...main,{id:OTHERS,name:'Otros depósitos',units:extra.reduce((sum,item)=>sum+item.units,0),value:extra.reduce((sum,item)=>sum+item.value,0),missingCost:extra.reduce((sum,item)=>sum+item.missingCost,0)}]:main;
@@ -52,8 +53,8 @@ export default function StockDepots({rows,links,locations,paceDays}:{rows:Produc
   return <>
     <div className="p-op-depots">{depots.map(depot=><div className="p-card p-kpi p-reveal" key={depot.id}>
       <small><i className="p-op-dot" style={{background:colors.get(depot.id)}} aria-hidden="true"/><span>{depot.name}</span></small>
-      <b className="p-mono">{money(depot.value)}</b>
-      <span className="p-sub"><span>{`${num(depot.units)} unidades`}</span> · <span>{about(depot.id)}</span>{depot.missingCost>0&&<> · <span>{`${depot.missingCost} sin costo cargado`}</span></>}</span>
+      <b className="p-mono">{profit?money(depot.value):`${num(depot.units)} unidades`}</b>
+      <span className="p-sub">{profit&&<><span>{`${num(depot.units)} unidades`}</span> · </>}<span>{about(depot.id)}</span>{profit&&depot.missingCost>0&&<> · <span>{`${depot.missingCost} sin costo cargado`}</span></>}</span>
     </div>)}</div>
     <div className="p-toolbar">
       <label className="p-search"><Search className="p-i" aria-hidden="true"/><input value={query} onChange={event=>setQuery(event.target.value)} placeholder="Buscar producto o SKU" aria-label="Buscar producto o SKU"/></label>

@@ -6,7 +6,7 @@ import RpSelect from './rp-select';
 import Stepper from './stepper';
 import type { StockLink } from '../../lib/inventory-plan';
 import { MAX_COMBO_PARTS, comboList, comboQuestions, makesLoop, mergeLinkedStock, packSuggestions, type PackGroup, type PackReason, type PackRow } from '../../lib/stock-packs';
-import { useMoney } from '../../app/panel/shared';
+import { useMoney, useSeesProfit } from '../../app/panel/shared';
 
 // Inventario · Combos y packs: productos que se venden aparte pero salen del mismo stock. Rentia pregunta
 // lo que parece repetido, y la tienda confirma o arma sus combos. Las cuentas están en lib/stock-packs.
@@ -33,7 +33,7 @@ export default function StockPacks({rows,links,canManage,onLinks}:Props) {
   const groups=useMemo(()=>packSuggestions(rows,links),[rows,links]);
   const questions=useMemo(()=>comboQuestions(rows,links),[rows,links]);
   const form=useRef<HTMLDivElement>(null);
-  const combos=useMemo(()=>comboList(rows,links),[rows,links]);
+  const profit=useSeesProfit(),combos=useMemo(()=>comboList(rows,links),[rows,links]);
   const unitsOf=(row:number,base:number,suggested:number)=>units[pairKey(row,base)]??suggested;
   const answers=(group:PackGroup<PackRow>,yes:boolean):StockLink[]=>group.items.map(item=>{const same=yes&&!off.has(pairKey(item.row.variant_id,group.base.variant_id));return {meliVariantId:item.row.variant_id,storeVariantId:group.base.variant_id,same,units:same?unitsOf(item.row.variant_id,group.base.variant_id,item.units):1};});
   const now=stockValue(rows,links),after=groups.length?stockValue(rows,[...links,...groups.flatMap(group=>answers(group,true))]):now;
@@ -106,7 +106,7 @@ export default function StockPacks({rows,links,canManage,onLinks}:Props) {
     </div>}
 
     <div className="p-card p-op-packGroup p-reveal" ref={form}>
-      <div className="p-op-packHead"><div><span className="p-eyebrowS">TUS COMBOS Y PACKS</span><h3>{combos.length?'Lo que sale del stock de otro producto':'Todavía no armaste ninguno'}</h3><p className="p-sub">Elegí un producto que vendas en combo y contanos qué lleva. Rentia calcula cuánto te cuesta y cuántos podés armar.</p></div>
+      <div className="p-op-packHead"><div><span className="p-eyebrowS">TUS COMBOS Y PACKS</span><h3>{combos.length?'Lo que sale del stock de otro producto':'Todavía no armaste ninguno'}</h3><p className="p-sub">{profit?'Elegí un producto que vendas en combo y contanos qué lleva. Rentia calcula cuánto te cuesta y cuántos podés armar.':'Elegí un producto que vendas en combo y contanos qué lleva. Rentia calcula cuántos podés armar.'}</p></div>
         {canManage&&!draft&&<button type="button" className="p-btn p-small" onClick={()=>{setFailed(null);setDraft({variantId:null,parts:[{variantId:null,units:1}],editing:false});}}><Plus className="p-i" aria-hidden="true"/>Armar un combo</button>}</div>
       {draft&&<div className="p-op-comboForm">
         <label><span>Combo o pack</span>{draft.editing?<b>{draftRow?.product_name}</b>:<span className="p-input"><RpSelect value={draft.variantId===null?'':String(draft.variantId)} onChange={event=>setDraft(current=>current&&{...current,variantId:Number(event.target.value)||null,parts:current.parts.map(part=>part.variantId===Number(event.target.value)?{...part,variantId:null}:part)})} aria-label="Combo o pack"><option value="" disabled>Elegí el producto</option>{byName.filter(row=>!comboIds.has(row.variant_id)).map(row=><option key={row.variant_id} value={String(row.variant_id)}>{optionLabel(row)}</option>)}</RpSelect></span>}</label>
@@ -117,7 +117,7 @@ export default function StockPacks({rows,links,canManage,onLinks}:Props) {
           {draft.parts.length>1&&<button type="button" className="p-op-iconBtn" onClick={()=>setDraft(current=>current&&{...current,parts:current.parts.filter((_,at)=>at!==index)})} aria-label="Sacar este producto"><X aria-hidden="true"/></button>}
         </div>)}
         {draft.parts.length<MAX_COMBO_PARTS&&<button type="button" className="p-linkBtn p-op-comboAdd" onClick={()=>setDraft(current=>current&&{...current,parts:[...current.parts,{variantId:null,units:1}]})}>Agregar otro producto</button>}
-        {preview&&<div className="p-note p-op-packNote"><span>{preview.cost===null?'A un producto le falta el costo, así que no se puede calcular cuánto te cuesta.':`Te cuesta ${money(preview.cost)}.`}</span> <span>{preview.canMake===null?'Un producto no lleva stock en tu tienda, así que no se sabe cuántos podés armar.':`Con el stock que tenés podés armar ${num(preview.canMake)}.`}</span></div>}
+        {preview&&<div className="p-note p-op-packNote">{profit&&<span>{preview.cost===null?'A un producto le falta el costo, así que no se puede calcular cuánto te cuesta.':`Te cuesta ${money(preview.cost)}.`}</span>} <span>{preview.canMake===null?'Un producto no lleva stock en tu tienda, así que no se sabe cuántos podés armar.':`Con el stock que tenés podés armar ${num(preview.canMake)}.`}</span></div>}
         <small className="p-sub">Al guardarlo, su stock deja de contarse aparte: usalo si lo armás cuando te lo compran. Si ya lo tenés armado en cajas, no lo cargues acá.</small>
         <div className="p-op-dupActions"><button type="button" className="p-btn p-small p-primary" disabled={!ready||busy==='combo'} onClick={()=>void saveDraft()}>Guardar</button><button type="button" className="p-btn p-small p-ghost" disabled={busy==='combo'} onClick={()=>{setDraft(null);setFailed(null);}}>Cancelar</button>{error('combo')}</div>
       </div>}
@@ -125,7 +125,7 @@ export default function StockPacks({rows,links,canManage,onLinks}:Props) {
         <Logo provider={combo.row.provider}/>
         <div className="p-op-packName"><span>{combo.row.product_name}</span><small>{combo.parts.map(part=>`${part.units} × ${part.row.product_name}`).join(' + ')}</small></div>
         <div className="p-op-comboData"><small>{combo.parts.length===1&&combo.parts[0].units===1?'Tenés':'Podés armar'}</small><b className="p-mono">{combo.canMake===null?'—':num(combo.canMake)}</b></div>
-        <div className="p-op-comboData"><small>Te cuesta</small><b className="p-mono">{combo.cost===null?'—':money(combo.cost)}</b>{different&&<small className="p-op-comboWarn">{`En Costos tiene ${money(loaded)}`}</small>}</div>
+        {profit&&<div className="p-op-comboData"><small>Te cuesta</small><b className="p-mono">{combo.cost===null?'—':money(combo.cost)}</b>{different&&<small className="p-op-comboWarn">{`En Costos tiene ${money(loaded)}`}</small>}</div>}
         {canManage&&<div className="p-op-comboAct"><button type="button" className="p-linkBtn" disabled={busy===key} onClick={()=>{setFailed(null);setDraft({variantId:combo.row.variant_id,parts:combo.parts.map(part=>({variantId:part.row.variant_id,units:part.units})),editing:true});}}>Editar</button><button type="button" className="p-linkBtn" disabled={busy===key} onClick={()=>void save(key,'PUT',{variantId:combo.row.variant_id,parts:[]})}>Separar</button>{error(key)}</div>}
       </div>;})}
     </div>

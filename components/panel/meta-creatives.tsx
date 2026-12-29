@@ -10,6 +10,7 @@ import RpSelect from './rp-select';
 import { RetentionBox, RetentionDetail } from './video-retention';
 import { splitVideos } from '../../lib/creative-videos';
 import { VideosBox, VideosDetail } from './creative-videos';
+import { useSeesProfit } from '../../app/panel/shared';
 
 type Response={connected:boolean;since:string;until:string;account:{id:string;name:string;status?:number}|null;currency:string|null;ads:CreativeRow[];store?:{ordersWithUtm:number;ordersFromMeta:number}};
 type Preview={ad:AnalyzedCreative;format:string;src:string|null;width:number|null;height:number|null;adsManager:string|null;loading:boolean;failed:boolean};
@@ -43,6 +44,7 @@ function PreviewFrame({src,width,height,title}:{src:string;width:number|null;hei
 // Pestaña "Creativos" de Publicidad: qué anuncios de Meta escalar, mantener o apagar, con su
 // ganancia real y, en los videos, cuánto enganchan en los primeros segundos.
 export default function MetaCreatives({money,margin,averageTicket,onConnect}:{money:(value:number,currency?:string)=>string;margin:number|null;averageTicket:number|null;onConnect:()=>void}) {
+  const seesProfit=useSeesProfit();
   const [days,setDays]=useState(30);
   const [reload,setReload]=useState(0);
   const [data,setData]=useState<Response|null>(null);
@@ -99,7 +101,7 @@ export default function MetaCreatives({money,margin,averageTicket,onConnect}:{mo
     } catch {setPreview(current=>current&&current.ad.adId===ad.adId?{...current,loading:false,failed:true}:current);}
   }
 
-  const head=<div className="p-cardHead p-crHead"><div><span className="p-eyebrowS">CREATIVOS DE META</span><h3>Qué anuncios escalar y cuáles apagar</h3>{data?.account&&<span className="p-sub">{data.account.name} · del {new Date(`${data.since}T12:00:00`).toLocaleDateString('es-AR')} al {new Date(`${data.until}T12:00:00`).toLocaleDateString('es-AR')}</span>}</div>
+  const head=<div className="p-cardHead p-crHead"><div><span className="p-eyebrowS">CREATIVOS DE META</span><h3>{seesProfit?'Qué anuncios escalar y cuáles apagar':'Cómo rinde cada anuncio'}</h3>{data?.account&&<span className="p-sub">{data.account.name} · del {new Date(`${data.since}T12:00:00`).toLocaleDateString('es-AR')} al {new Date(`${data.until}T12:00:00`).toLocaleDateString('es-AR')}</span>}</div>
     <div className="p-crHeadTools">
       <button type="button" className="p-btn p-small" onClick={()=>setReload(value=>value+1)} disabled={!data&&!failed}><RefreshCw className="p-i" aria-hidden="true"/> Actualizar</button>
       <span className="p-input" style={{height:38}}><RpSelect value={String(days)} onChange={event=>setDays(Number(event.target.value))} aria-label="Período">{[7,14,30,90].map(value=><option key={value} value={value}>Últimos {value} días</option>)}</RpSelect></span>
@@ -117,37 +119,37 @@ export default function MetaCreatives({money,margin,averageTicket,onConnect}:{mo
     {head}
     <div className="p-crTotals">
       <div><small>Gasto del período</small><b className="p-mono">{money(summary.spend,currency)}</b></div>
-      <div><small>Ganancia estimada</small><b className={`p-mono ${summary.profit===null?'':summary.profit>=0?'p-pos':'p-neg'}`}>{summary.profit===null?'—':money(summary.profit,currency)}</b></div>
+      {seesProfit&&<div><small>Ganancia estimada</small><b className={`p-mono ${summary.profit===null?'':summary.profit>=0?'p-pos':'p-neg'}`}>{summary.profit===null?'—':money(summary.profit,currency)}</b></div>}
       <div><small>En anuncios sin ventas</small><b className={`p-mono ${summary.spendWithoutSales>0?'p-neg':''}`}>{money(summary.spendWithoutSales,currency)}</b></div>
       <div title="Suma del presupuesto diario de los conjuntos (o campañas) de estos anuncios, cada uno contado una vez."><small>Presupuesto de estos anuncios</small><b className="p-mono">{summary.dailyBudgets?`${money(summary.dailyBudget,currency)} / día`:'—'}</b>{summary.lifetimeBudgets>0&&<small className="p-sub">+ {summary.lifetimeBudgets} con presupuesto total</small>}</div>
     </div>
     {(onlyActive||clickOnly)&&<div className="p-note p-crScope" role="note"><span>{onlyActive&&clickOnly?'Acá mirás solo los anuncios activos y las compras después de un clic. Por eso estos totales no coinciden con «Ganancia por campaña», que suma todos los anuncios con gasto y todas las compras que informa Meta.':onlyActive?'Acá mirás solo los anuncios activos. Por eso estos totales no coinciden con «Ganancia por campaña», que suma todos los anuncios con gasto en el período.':'Acá contás solo las compras después de un clic. Por eso estos totales no coinciden con «Ganancia por campaña», que usa todas las compras que informa Meta.'}</span> <button type="button" className="p-linkBtn" onClick={()=>{setOnlyActive(false);setClickOnly(false);}}>Ver todos los anuncios y todas las compras</button></div>}
     <div className="p-crStats">
-      <div><small>Para escalar</small><b className="p-pos">{summary.escalar}</b></div>
+      {seesProfit&&<><div><small>Para escalar</small><b className="p-pos">{summary.escalar}</b></div>
       <div><small>Para apagar</small><b className="p-neg">{summary.apagar}</b></div>
       <div><small>Mantener</small><b>{summary.mantener}</b></div>
-      <div><small>Aprendiendo</small><b>{summary.aprendiendo}</b></div>
+      <div><small>Aprendiendo</small><b>{summary.aprendiendo}</b></div></>}
       <div><small>Hook rate promedio</small><b>{percent(summary.hookRate)}</b></div>
     </div>
-    {!analysis.breakEven&&<div className="p-note p-warn">Todavía no sabemos tu margen: cargá el costo de tus productos para calcular la ganancia real de cada anuncio.</div>}
+    {seesProfit&&!analysis.breakEven&&<div className="p-note p-warn">Todavía no sabemos tu margen: cargá el costo de tus productos para calcular la ganancia real de cada anuncio.</div>}
     {data.store&&data.store.ordersWithUtm===0&&<div className="p-note">Para confirmar desde tu tienda qué anuncio trajo cada venta, poneles la marca de Rentia a tus anuncios (Meta Ads → Revisar links). Las ventas que entren desde ahora con esa marca aparecen como “Confirmadas por tu tienda”.</div>}
     {analysis.insights.map(text=><div className="p-crInsight" key={text}><Lightbulb className="p-i" aria-hidden="true"/><span>{text}</span></div>)}
     <div className="p-crTools">
       <div className="p-simChips" role="group" aria-label="Tipo de creativo">{(['todos','video','imagen'] as const).map(value=><button type="button" key={value} className={kind===value?'p-on':undefined} aria-pressed={kind===value} onClick={()=>setKind(value)}>{value==='todos'?'Todos':value==='video'?'Videos':'Imágenes'}</button>)}</div>
       <label className="p-check p-crToggle"><input type="checkbox" checked={onlyActive} onChange={event=>setOnlyActive(event.target.checked)}/><span>Solo activos{hidden>0?` (${hidden} pausado${hidden===1?'':'s'} o dado${hidden===1?'':'s'} de baja)`:''}</span></label>
       <label className="p-check p-crToggle" title="Meta también cuenta compras de gente que solo vio el anuncio, sin hacer clic. Con esto prendido, no se cuentan."><input type="checkbox" checked={clickOnly} onChange={event=>setClickOnly(event.target.checked)}/><span>Contar solo compras con clic</span></label>
-      <label className="p-crSort"><span className="p-sub">Ordenar por</span><span className="p-input" style={{height:34}}><RpSelect value={sort} onChange={event=>setSort(event.target.value as Sort)} aria-label="Ordenar por">{(Object.keys(SORTS) as Sort[]).map(key=><option key={key} value={key}>{SORTS[key]}</option>)}</RpSelect></span></label>
+      <label className="p-crSort"><span className="p-sub">Ordenar por</span><span className="p-input" style={{height:34}}><RpSelect value={sort} onChange={event=>setSort(event.target.value as Sort)} aria-label="Ordenar por">{(Object.keys(SORTS) as Sort[]).filter(key=>seesProfit||key!=='profit').map(key=><option key={key} value={key}>{SORTS[key]}</option>)}</RpSelect></span></label>
     </div>
     {!shown.length&&<div className="p-empty">No hay anuncios activos con inversión en este período. Destildá “Solo activos” para ver los pausados.</div>}
     <div className="p-crGrid">{shown.map(ad=>{const [label,tone]=VERDICTS[ad.verdict];const [state,stateName]=adState(ad.status),halted=stopped&&state==='activo',stateLabel=halted?'Frenado por Meta':stateName,split=splitOf(ad);return <article className="p-crCard" key={ad.adId} data-focus={ad.name}>
-      <button type="button" className="p-crThumb" onClick={()=>void openPreview(ad)} aria-label={`Ver la vista previa de ${ad.name}`}>{ad.thumbnail?<img src={ad.thumbnail} alt="" loading="lazy" referrerPolicy="no-referrer"/>:ad.kind==='video'?<Play aria-hidden="true"/>:<ImageIcon aria-hidden="true"/>}<span className={`p-chip ${tone}`}>{label}</span><span className={`p-crState p-${halted?'frenado':state}`}>{stateLabel}</span><i className="p-crPlay"><Play aria-hidden="true"/></i></button>
+      <button type="button" className="p-crThumb" onClick={()=>void openPreview(ad)} aria-label={`Ver la vista previa de ${ad.name}`}>{ad.thumbnail?<img src={ad.thumbnail} alt="" loading="lazy" referrerPolicy="no-referrer"/>:ad.kind==='video'?<Play aria-hidden="true"/>:<ImageIcon aria-hidden="true"/>}{seesProfit&&<span className={`p-chip ${tone}`}>{label}</span>}<span className={`p-crState p-${halted?'frenado':state}`}>{stateLabel}</span><i className="p-crPlay"><Play aria-hidden="true"/></i></button>
       <div className="p-crBody">
         <b className="p-crName" title={ad.name}>{ad.name}</b>
         <small className="p-sub p-crCamp" title={`${ad.campaign} · ${ad.adset}`}>{ad.campaign}{ad.adset?` · ${ad.adset}`:''}</small>
         <dl>
           <dt>Gasto</dt><dd className="p-mono">{money(ad.spend,currency)}</dd>
           <dt title={ad.budget?.level==='campaña'?'El presupuesto está en la campaña y lo comparten todos sus conjuntos.':'Presupuesto del conjunto de anuncios donde está este anuncio.'}>Presupuesto</dt><dd className="p-mono">{ad.budget?<><span style={{whiteSpace:'nowrap'}}>{money(ad.budget.amount,currency)}{ad.budget.period==='día'?'/día':' total'}</span><small className="p-sub" style={{display:'block'}}>{ad.budget.level==='campaña'?'de la campaña (compartido)':'del conjunto'}</small></>:'—'}</dd>
-          <dt>Ganancia estimada</dt><dd className={`p-mono ${ad.profit===null?'':ad.profit>=0?'p-pos':'p-neg'}`}>{ad.profit===null?'—':money(ad.profit,currency)}</dd>
+          {seesProfit&&<><dt>Ganancia estimada</dt><dd className={`p-mono ${ad.profit===null?'':ad.profit>=0?'p-pos':'p-neg'}`}>{ad.profit===null?'—':money(ad.profit,currency)}</dd></>}
           <dt>ROAS</dt><dd className="p-mono">{times(ad.roas)}{analysis.breakEven?<small className="p-sub"> / {times(analysis.breakEven)}</small>:null}</dd>
           {ad.kind==='video'?<><dt>Hook rate</dt><dd className="p-mono">{percent(ad.hookRate)}</dd>{!showsRetention(ad)&&<><dt>Lo vieron casi completo</dt><dd className="p-mono">{percent(ad.holdRate)}</dd></>}</>
             :<><dt>CTR</dt><dd className="p-mono">{percent(ad.ctr,1)}</dd><dt>Costo por compra</dt><dd className="p-mono">{ad.cpa===null?'—':money(ad.cpa,currency)}</dd></>}
@@ -157,10 +159,10 @@ export default function MetaCreatives({money,margin,averageTicket,onConnect}:{mo
         {ad.viewPurchases>0&&<small className="p-sub p-crViews">{clickOnly?`+ ${Math.round(ad.viewPurchases)} que Meta cuenta solo por ver el anuncio (sin clic), no sumadas.`:`${Math.round(ad.viewPurchases)} de estas compras fueron solo por ver el anuncio, sin clic.`}</small>}
         {split&&<VideosBox split={split} onOpen={()=>void openPreview(ad)}/>}
         {showsRetention(ad)&&ad.retention&&<RetentionBox retention={ad.retention} others={others.get(ad.adId)||[]} context={contextOf(ad)} onOpen={()=>void openPreview(ad)}/>}
-        <small className={`p-crReason ${ad.verdict==='apagar'?'p-neg':''}`}>{ad.reason}</small>
+        {seesProfit&&<small className={`p-crReason ${ad.verdict==='apagar'?'p-neg':''}`}>{ad.reason}</small>}
       </div>
     </article>;})}</div>
-    <p className="p-sub p-crFoot">Ganancia estimada = ventas atribuidas por Meta{clickOnly?' después de un clic':''} × tu margen antes de publicidad − gasto. Hook rate: de cada 100 personas que vieron el video, cuántas se quedaron al menos 3 segundos. Retención: de los que empezaron el video, cuántos seguían mirando en cada momento.</p>
+    <p className="p-sub p-crFoot">{seesProfit&&<>Ganancia estimada = ventas atribuidas por Meta{clickOnly?' después de un clic':''} × tu margen antes de publicidad − gasto. </>}Hook rate: de cada 100 personas que vieron el video, cuántas se quedaron al menos 3 segundos. Retención: de los que empezaron el video, cuántos seguían mirando en cada momento.</p>
 
     {/* Fuera de la tarjeta: su fondo esmerilado haría que se centre en la tarjeta y no en la pantalla. */}
     {preview&&createPortal(<>
