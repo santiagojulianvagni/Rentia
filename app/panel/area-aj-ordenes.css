@@ -25,6 +25,8 @@
 .p-root .p-ajord-q:hover,.p-root .p-ajord-q.p-on{border-color:var(--cyan);color:var(--cyan)}
 .p-root .p-ajord-pop{position:absolute;top:calc(100% + 8px);left:-10px;z-index:6;width:310px;padding:11px 13px;border:1px solid var(--line2);border-radius:11px;background:#0d1a2a;box-shadow:0 14px 34px rgba(0,0,0,.5);color:#c8d6e2;font-size:12.5px;font-weight:500;line-height:1.5}
 .p-root .p-ajord-pop b{color:var(--text)}
+.p-root .p-ajord-pop>span{display:block}
+.p-root .p-ajord-pop>span+span{margin-top:6px}
 
 /* Tabla */
 .p-root .p-ajord-table td{vertical-align:middle}
@@ -72,4 +74,65 @@
 }
 @media (max-width:420px){
   .p-root .p-ajord-pop{left:auto;right:-10px}
+}
+
+/* Buscar, canal y orden; debajo, qué órdenes ver */
+.p-root .p-od-tools{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:0 0 10px}
+.p-root .p-od-tools .p-search{position:relative;flex:1 1 260px;max-width:420px}
+.p-root .p-od-tools .p-search input{width:100%;padding-right:26px}
+.p-root .p-od-clear{position:absolute;right:8px;top:50%;display:grid;place-items:center;width:24px;height:24px;padding:0;transform:translateY(-50%);border:0;border-radius:7px;background:none;color:var(--muted);cursor:pointer}
+.p-root .p-od-clear:hover{color:var(--text)}
+.p-root .p-od-clear svg{width:14px;height:14px}
+.p-root .p-od-pick{width:210px}
+.p-root .p-od-views{display:flex;gap:7px;flex-wrap:wrap;margin:0 0 14px}
+.p-root .p-od-views button{display:inline-flex;align-items:center;gap:7px;height:32px;padding:0 12px;border:1px solid var(--line);border-radius:99px;background:rgba(255,255,255,.03);color:var(--muted);font-size:12.5px;font-weight:650;white-space:nowrap;cursor:pointer}
+.p-root .p-od-views button:hover{color:var(--text);border-color:var(--line2)}
+.p-root .p-od-views button.p-on{border-color:rgba(33,212,194,.55);background:rgba(33,212,194,.12);color:var(--text)}
+.p-root .p-od-views button b{color:var(--dim);font-weight:700;font-variant-numeric:tabular-nums}
+.p-root .p-od-views button.p-on b{color:var(--cyan)}
+.p-root .p-ajord-tiles{transition:opacity .15s ease}
+.p-root .p-ajord-tiles.p-updating{opacity:.55}
+.p-root .p-od-oneTile{grid-template-columns:minmax(0,1fr)}
+.p-root .p-od-empty{display:grid;justify-items:center;gap:8px;padding:34px 18px}
+.p-root .p-od-empty b{color:var(--text)}
+.p-root .p-od-empty p{margin:0;color:var(--muted);font-size:13px}
+.p-root .p-od-empty .p-btn{margin-top:6px}
+
+/* Detalle de una venta */
+.p-root .p-od-hero{margin:0 0 14px;padding:15px 17px;border:1px solid rgba(33,212,194,.35);border-radius:14px;background:rgba(33,212,194,.06)}
+.p-root .p-od-hero:has(b.p-neg){border-color:rgba(255,102,120,.38);background:rgba(255,102,120,.07)}
+.p-root .p-od-hero:has(b.p-sub){border-color:var(--line2);background:rgba(255,255,255,.03)}
+.p-root .p-od-hero small{display:block;color:var(--muted);font-size:12.5px;font-weight:600}
+.p-root .p-od-hero b{display:block;margin:4px 0 3px;font-size:28px;font-weight:650;letter-spacing:-.03em}
+.p-root .p-od-hero span{color:#c8d6e2;font-size:12.5px;line-height:1.45}
+.p-root .p-od-title{margin:20px 0 2px;color:var(--text);font-size:14px;font-weight:650}
+.p-root .p-od-sum{border-top:1px solid var(--line2)}
+.p-root .p-od-sum b{color:var(--text);font-size:14.5px}
+.p-root .p-od-sum b.p-pos{color:var(--green)}
+.p-root .p-od-sum b.p-neg{color:#ff8c99}
+.p-root .p-drawer .p-kv .p-od-miss{color:var(--amber);font-family:inherit;font-weight:700}
+.p-root .p-drawer .p-kv b:has(.p-od-miss){font-family:inherit}
+.p-root .p-od-note{margin:8px 0 0;font-size:12px}
+.p-root .p-od-name{color:var(--text);font-weight:600}
+.p-root .p-od-right{max-width:62%;text-align:right}
+.p-root .p-od-right small{color:var(--dim);font-weight:500;overflow-wrap:anywhere}
+.p-root .p-od-link{display:inline-flex;align-items:center;gap:7px;margin:12px 0 4px;font-size:13px}
+.p-root .p-od-anchor{scroll-margin-top:12px}
+.p-root .p-od-fee{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.p-root .p-od-fee .p-input{flex:1 1 150px}
+.p-root .p-od-closed{margin:0 0 10px}
+.p-root .p-od-closed small{display:block;margin-top:2px;color:var(--muted);font-size:12px}
+.p-root .p-refund .p-od-chargesTitle{display:block;margin:18px 0 10px}
+.p-root .p-refund .p-g2{gap:12px}
+.p-root .p-refund .p-g2 .p-field{gap:6px;margin:0}
+.p-root .p-refund .p-g2 .p-fieldLabel{margin:0}
+.p-root .p-refund form>.p-actions{margin-top:16px}
+@media (max-width:900px){
+  .p-root .p-od-tools .p-search{flex-basis:100%;max-width:none}
+  .p-root .p-od-pick{flex:1 1 140px;width:auto;min-width:0}
+  /* Los tipos de orden van en una tira que se desliza, para no ocupar media pantalla. */
+  .p-root .p-od-views{flex-wrap:nowrap;margin-inline:-4px;padding:0 4px 4px;overflow-x:auto;scrollbar-width:none}
+  .p-root .p-od-views::-webkit-scrollbar{display:none}
+  .p-root .p-od-views button{flex:none;height:36px}
+  .p-root .p-ajord-bar .p-ajord-seg{flex:1 1 250px;flex-wrap:wrap}
 }

@@ -2,47 +2,76 @@
 import {useState,type FormEvent} from 'react';
 import {confirmDialog} from './panel/rp-confirm';
 import type {MeliPostSale} from '../lib/meli-post-sale';
+import {parseCost as parseAmount} from '../lib/amount-input';
 import type {RefundAdjustment,RefundKind} from '../lib/refund-adjustment';
 
-export function RefundAdjustmentEditor({orderId,currency,value,loss,canManage,onRefresh}:{orderId:string;currency:string;value?:RefundAdjustment|null;loss?:number|null;canManage:boolean;onRefresh:()=>Promise<unknown>}) {
-  const [open,setOpen]=useState(false),[busy,setBusy]=useState(false),[confirmed,setConfirmed]=useState(false),[message,setMessage]=useState('');
-  const [kind,setKind]=useState<RefundKind>(value?.kind||'full_not_shipped');
-  const shipped=kind==='full_keep_product';
-  const [amounts,setAmounts]=useState({shipping:String(value?.shipping??0),fees:String(value?.fees??0),taxes:String(value?.taxes??0),extra:String(value?.extra??0)});
-  async function submit(event:FormEvent){event.preventDefault();const numbers=Object.fromEntries(Object.entries(amounts).map(([k,v])=>[k,Number(v.replace(',','.'))]));if(!confirmed||Object.values(amounts).some(v=>!v.trim())||Object.values(numbers).some(v=>!Number.isFinite(v)||v<0||v>1e9)){setMessage('Confirmá el reembolso total e ingresá importes válidos.');return;}await save({version:1,kind,...numbers});}
-  async function save(adjustment:unknown){setBusy(true);setMessage('');try{const response=await fetch('/api/orders/refund-adjustment',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({orderId,adjustment,confirm:true})});if(!response.ok)throw new Error();await onRefresh();setOpen(false);setConfirmed(false);setMessage(adjustment?((adjustment as {kind?:string}).kind==='full_not_shipped'?'Ajuste guardado. El producto no se envió: solo se descuentan los cargos que no te reintegraron.':'Ajuste guardado. El costo del producto no recuperado se descuenta de la ganancia.'):'Ajuste retirado; el reembolso vuelve a quedar por conciliar.');}catch{setMessage('No pudimos guardar el ajuste. La orden debe tener un reembolso total confirmado.');}finally{setBusy(false);}}
-  return <div className="p-subcard p-refund"><b>Reembolso total</b><p className="p-sub">Registro contable en Rentia. No devuelve dinero ni modifica Mercado Libre. La venta ya está excluida de la facturación; contá si el producto llegó a enviarse y qué cargos no te reintegraron.</p>{value&&<p className="p-sub"><b>{value.kind==='full_not_shipped'?'Confirmado: no se envió el producto':'Confirmado: el cliente conservó el producto'}</b> · {new Date(value.confirmedAt).toLocaleDateString('es-AR')}<br/>{loss==null?'Falta el costo del producto para calcular la pérdida.':`Pérdida registrada: ${new Intl.NumberFormat('es-AR',{style:'currency',currency}).format(loss)}`}</p>}{canManage&&<button className="p-btn p-small" type="button" onClick={()=>setOpen(!open)} disabled={busy}>{value?'Revisar ajuste':'Registrar este caso'}</button>}{open&&<form onSubmit={submit}><fieldset className="p-choices" style={{border:0,padding:0,margin:'12px 0 0'}}><legend className="p-fieldLabel">¿Qué pasó con el producto?</legend><label className="p-check"><input type="radio" name={`refund-kind-${orderId}`} checked={!shipped} onChange={()=>setKind('full_not_shipped')}/> No se envió: devolví la plata antes de despacharlo</label><label className="p-check"><input type="radio" name={`refund-kind-${orderId}`} checked={shipped} onChange={()=>setKind('full_keep_product')}/> Se envió y el cliente se quedó con el producto</label></fieldset><div className="p-grid p-g2" style={{marginTop:12}}>{([['shipping','Envío no reintegrado'],['fees','Comisiones no reintegradas'],['taxes','Impuestos no reintegrados'],['extra','Otros cargos retenidos']] as const).map(([key,label])=><label className="p-field" key={key}><span className="p-fieldLabel">{label}</span><span className="p-input"><span>{currency}</span><input inputMode="decimal" value={amounts[key]} onChange={e=>setAmounts({...amounts,[key]:e.target.value})}/></span></label>)}</div><p className="p-sub">Si Mercado Libre te reintegró todos los cargos, dejá estos importes en 0.{shipped?' El producto no recuperado conserva su costo.':' El producto sigue en tu stock, así que no se descuenta su costo.'}</p><label className="p-check"><input type="checkbox" checked={confirmed} onChange={e=>setConfirmed(e.target.checked)}/> {shipped?'Confirmo que devolví el total del dinero, el cliente conservó el producto y revisé los cargos retenidos.':'Confirmo que devolví el total del dinero, el producto no se envió y revisé los cargos retenidos.'}</label><div className="p-actions"><button className="p-btn p-small p-primary" disabled={busy||!confirmed}>{busy?'Guardando…':'Confirmar ajuste'}</button>{value&&<button className="p-btn p-small p-ghost" type="button" disabled={busy} onClick={()=>{void confirmDialog({title:'¿Retirar este ajuste?',message:'El reembolso volverá a quedar pendiente de conciliación.',confirmLabel:'Retirar ajuste',danger:true}).then(ok=>{if(ok)void save(null);});}}>Retirar ajuste</button>}</div></form>}{message&&<p className="p-warnLine p-soft" role="status">{message}</p>}</div>;
+// Un monto guardado, como se escribe acá: con coma y hasta dos decimales.
+const written=(value?:number|null)=>value?String(Math.round(value*100)/100).replace('.',','):'';
+
+// Cerrar una devolución: qué pasó con el producto y qué cargos no volvieron. No mueve plata ni avisa a la tienda.
+export function RefundAdjustmentEditor({provider,orderId,currency,value,loss,canManage,onRefresh}:{provider:string;orderId:string;currency:string;value?:RefundAdjustment|null;loss?:number|null;canManage:boolean;onRefresh:()=>Promise<unknown>}) {
+  const [open,setOpen]=useState(false),[busy,setBusy]=useState(false),[message,setMessage]=useState('');
+  const [kind,setKind]=useState<RefundKind|null>(value?.kind||null);
+  const [amounts,setAmounts]=useState({shipping:written(value?.shipping),fees:written(value?.fees),taxes:written(value?.taxes),extra:written(value?.extra)});
+  async function submit(event:FormEvent) {
+    event.preventDefault();
+    const numbers=Object.fromEntries(Object.entries(amounts).map(([key,text])=>[key,text.trim()?parseAmount(text):0]));
+    if(!kind){setMessage('Elegí qué pasó con el producto.');return;}
+    if(Object.values(numbers).some(number=>!Number.isFinite(number)||number<0||number>1e9)){setMessage('Revisá los montos: tienen que ser números.');return;}
+    await save({version:1,kind,...numbers});
+  }
+  async function save(adjustment:unknown) {
+    setBusy(true);setMessage('');
+    try {
+      const response=await fetch('/api/orders/refund-adjustment',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({provider,orderId,adjustment,confirm:true})});
+      if(!response.ok)throw new Error('unavailable');
+      await onRefresh();setOpen(false);
+    }catch{setMessage('No pudimos guardarlo. Probá de nuevo.');}
+    finally{setBusy(false);}
+  }
+  const reopen=()=>void confirmDialog({title:'¿Volver a abrir esta devolución?',message:'Va a quedar otra vez por revisar.',confirmLabel:'Volver a abrirla',danger:true}).then(ok=>{if(ok)void save(null);});
+  return <div className="p-subcard p-refund">
+    {value?<p className="p-od-closed"><b>{value.kind==='full_not_shipped'?'El producto no se perdió':'El producto no volvió'}</b><small>{`Lo cargaste el ${new Date(value.confirmedAt).toLocaleDateString('es-AR')}`}</small>{loss==null&&<small>Falta el costo del producto para saber cuánto perdiste.</small>}</p>:<><b>¿Qué pasó con el producto?</b><p className="p-sub">Contanos y la devolución queda cerrada. No le devuelve plata a nadie: es solo para tu cuenta.</p></>}
+    {canManage&&!open&&<button className="p-btn p-small" type="button" onClick={()=>setOpen(true)} disabled={busy}>{value?'Cambiar':'Cerrar la devolución'}</button>}
+    {open&&<form onSubmit={submit}>
+      <fieldset className="p-choices" style={{border:0,padding:0,margin:'12px 0 0'}}><legend className="p-fieldLabel">Elegí una</legend>
+        <label className="p-check"><input type="radio" name={`refund-kind-${orderId}`} checked={kind==='full_not_shipped'} onChange={()=>setKind('full_not_shipped')}/> <span>Lo tengo yo: no se envió o me lo devolvieron</span></label>
+        <label className="p-check"><input type="radio" name={`refund-kind-${orderId}`} checked={kind==='full_keep_product'} onChange={()=>setKind('full_keep_product')}/> <span>Lo perdí: se lo quedó el cliente o volvió roto</span></label></fieldset>
+      <p className="p-fieldLabel p-od-chargesTitle">¿Te cobraron algo que no te devolvieron? Si no, dejalo vacío.</p>
+      <div className="p-grid p-g2">{([['shipping','Envío'],['fees','Comisiones'],['taxes','Impuestos'],['extra','Otros cargos']] as const).map(([key,label])=><label className="p-field" key={key}><span className="p-fieldLabel">{label}</span><span className="p-input"><span>{currency==='ARS'?'$':currency}</span><input inputMode="decimal" value={amounts[key]} placeholder="0" onChange={event=>setAmounts({...amounts,[key]:event.target.value})}/></span></label>)}</div>
+      <div className="p-actions"><button className="p-btn p-small p-primary" disabled={busy}>{busy?'Guardando…':'Guardar'}</button><button className="p-btn p-small p-ghost" type="button" disabled={busy} onClick={()=>{setOpen(false);setMessage('');}}>Cancelar</button>{value&&<button className="p-btn p-small p-ghost" type="button" disabled={busy} onClick={reopen}>Volver a abrirla</button>}</div>
+    </form>}
+    {message&&<p className="p-warnLine p-soft" role="status">{message}</p>}
+  </div>;
 }
 
 export function OrderItemCost({provider,orderId,lineId,currency,cost,manual,onRefresh}:{provider:string;orderId:string;lineId:string;currency:string;cost:number;manual:boolean;onRefresh:()=>Promise<unknown>}) {
-  const [open,setOpen]=useState(false),[draft,setDraft]=useState(String(cost||'')),[busy,setBusy]=useState(false),[message,setMessage]=useState('');
+  const [open,setOpen]=useState(false),[draft,setDraft]=useState(written(cost)),[busy,setBusy]=useState(false),[message,setMessage]=useState('');
   async function save(event:FormEvent) {
-    event.preventDefault();const value=Number(draft.replace(',','.'));
+    event.preventDefault();const value=parseAmount(draft);
     if(!draft.trim()||!Number.isFinite(value)||value<0||value>1e9){setMessage('Ingresá el costo por unidad.');return;}
     await submit(value);
   }
   async function submit(value:number|null) {
     setBusy(true);setMessage('');
-    try {const response=await fetch('/api/orders/item-cost',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({provider,orderId,lineId,cost:value})});if(!response.ok)throw new Error();await onRefresh();setMessage(value===null?'Se restauró el costo del catálogo.':'Costo guardado para esta venta.');setOpen(false);}catch{setMessage('No pudimos guardar el costo. Tu importe se conserva.');}finally{setBusy(false);}
+    try {const response=await fetch('/api/orders/item-cost',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({provider,orderId,lineId,cost:value})});if(!response.ok)throw new Error();await onRefresh();setMessage(value===null?'Listo: usa el costo de siempre.':'Costo guardado para esta venta.');setOpen(false);}catch{setMessage('No pudimos guardar el costo. Probá de nuevo.');}finally{setBusy(false);}
   }
-  return <div className="p-lineCost"><button className="p-btn p-small" type="button" onClick={()=>setOpen(!open)} disabled={busy}>{cost>0?'Ajustar costo de esta venta':'Asignar costo de producto'}</button>{open&&<form onSubmit={save} className="p-lineCostForm"><span className="p-input" style={{maxWidth:220}}><span>{currency}</span><input value={draft} onChange={event=>setDraft(event.target.value)} inputMode="decimal" placeholder="Costo real por unidad" aria-label={`Costo por unidad (${currency})`}/></span><button className="p-btn p-small p-primary" disabled={busy}>{busy?'Guardando…':'Guardar costo'}</button>{manual&&<button className="p-btn p-small p-ghost" type="button" disabled={busy} onClick={()=>void submit(null)}>Usar costo del catálogo</button>}<small className="p-sub">Solo afecta esta venta histórica, no el catálogo ni la publicación en Mercado Libre. Se conserva al sincronizar.</small></form>}{message&&<p className="p-warnLine p-soft" role="status">{message}</p>}</div>;
+  return <div className="p-lineCost"><button className="p-btn p-small" type="button" onClick={()=>setOpen(!open)} disabled={busy}>{cost>0?'Cambiar el costo':'Cargar el costo'}</button>{open&&<form onSubmit={save} className="p-lineCostForm"><span className="p-input" style={{maxWidth:220}}><span>{currency==='ARS'?'$':currency}</span><input value={draft} onChange={event=>setDraft(event.target.value)} inputMode="decimal" placeholder="Costo de cada uno" aria-label={`Costo por unidad (${currency})`}/></span><button className="p-btn p-small p-primary" disabled={busy}>{busy?'Guardando…':'Guardar costo'}</button>{manual&&<button className="p-btn p-small p-ghost" type="button" disabled={busy} onClick={()=>void submit(null)}>Usar el de siempre</button>}<small className="p-sub">Cambia solo en esta venta. Para cambiarlo en todas, andá a Costo de productos.</small></form>}{message&&<p className="p-warnLine p-soft" role="status">{message}</p>}</div>;
 }
 
 export function MeliOrderReview({orderId,currency,postSale,canManage,onRefresh}:{orderId:string;currency:string;postSale:MeliPostSale|null|undefined;canManage:boolean;onRefresh:()=>Promise<unknown>}) {
   const [busy,setBusy]=useState(false),[message,setMessage]=useState('');
   async function review() {
     setBusy(true);setMessage('');
-    try {const response=await fetch('/api/orders/mercadolibre-review',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({orderId})});const data=await response.json() as {error?:string;postSale?:MeliPostSale};if(!response.ok){setMessage(data.error==='mercadolibre_import_busy'?'Hay una sincronización en curso. Esperá unos segundos y volvé a consultar.':'No pudimos completar la consulta. Intentá nuevamente más tarde.');return;}await onRefresh();setMessage(data.postSale?.claimsError?'Se actualizaron los pagos, pero Mercado Libre no permitió consultar los reclamos. Revisá los permisos de la aplicación.':'Pagos y reclamos consultados. Rentia no realiza devoluciones de dinero.');}catch{setMessage('No pudimos completar la consulta.');}finally{setBusy(false);}
+    try {const response=await fetch('/api/orders/mercadolibre-review',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({orderId})});const data=await response.json() as {error?:string;postSale?:MeliPostSale};if(!response.ok){setMessage(data.error==='mercadolibre_import_busy'?'Estamos actualizando Mercado Libre. Probá de nuevo en unos segundos.':'No pudimos consultarlo. Probá de nuevo más tarde.');return;}await onRefresh();setMessage(data.postSale?.claimsError?'Actualizamos el pago, pero no los reclamos.':'Listo, está actualizado.');}catch{setMessage('No pudimos consultarlo. Probá de nuevo más tarde.');}finally{setBusy(false);}
   }
-  const refund=postSale&&postSale.refundStatus!=='none';
-  return <div className="p-subcard" id={`meli-review-${orderId}`} aria-labelledby={`meli-review-title-${orderId}`}>
-    <b id={`meli-review-title-${orderId}`}>Reclamos y reembolsos</b>
-    <p className="p-sub">El reclamo y la devolución se gestionan en Mercado Libre. Acá consultamos sus estados y los pagos para actualizar Rentia; no se cargan como un costo de producto.</p>
-    {refund&&<p className="p-sub"><b>{postSale.refundStatus==='partial'?'Reembolso parcial':postSale.refundStatus==='charged_back'?'Contracargo':postSale.refundStatus==='reported'?'Reembolso informado por resolución':'Reembolso informado por el pago'}</b><br/>{postSale.refundAmount===null?'Mercado Libre no informó el importe exacto. Volvé a consultar para buscar una actualización.':`Importe informado: ${new Intl.NumberFormat('es-AR',{style:'currency',currency}).format(postSale.refundAmount)}`}</p>}
-    {postSale?.claims.length?<div className="p-claims">{postSale.claims.map(claim=><span className={`p-chip ${claim.status==='opened'?'p-a':'p-n'}`} key={claim.id}>Reclamo #{claim.id} · {claim.status==='opened'?'Abierto':claim.status==='closed'?'Cerrado':claim.status}{claim.resolution&&` · Resolución: ${claim.resolution}`}</span>)}</div>:<p className="p-sub">{postSale?.claimsChecked?'Sin reclamos vinculados informados.':'Los reclamos aún no se consultaron para esta orden.'}</p>}
-    {canManage?<button className="p-btn p-small" type="button" onClick={()=>void review()} disabled={busy}>{busy?'Consultando Mercado Libre…':'Consultar Mercado Libre'}</button>:<p className="p-sub">Un propietario o administrador puede actualizar esta consulta.</p>}
-    <p className="p-sub" style={{fontSize:12}}>La consulta no devuelve dinero ni modifica el reclamo. Un reclamo abierto no confirma un reembolso. Si faltan el importe, los cargos reintegrados o la devolución del producto, el resultado sigue por conciliar.</p>
-    {postSale?.claimsError&&<p className="p-warnLine" role="status">No se pudo confirmar el estado de los reclamos con los permisos actuales.</p>}
+  const refund=postSale&&postSale.refundStatus!=='none',claims=postSale?.claims||[];
+  return <div className="p-subcard">
+    <b>Reclamos en Mercado Libre</b>
+    {refund&&<p className="p-sub">{postSale.refundAmount===null?'Mercado Libre informó una devolución, pero no el monto.':`Mercado Libre informó una devolución de ${new Intl.NumberFormat('es-AR',{style:'currency',currency,maximumFractionDigits:0}).format(postSale.refundAmount)}.`}</p>}
+    {claims.length?<div className="p-claims">{claims.map(claim=><span className={`p-chip ${claim.status==='opened'?'p-a':'p-n'}`} key={claim.id}>{claim.status==='opened'?'Reclamo abierto':'Reclamo cerrado'}</span>)}</div>:<p className="p-sub">{postSale?.claimsChecked?'Esta venta no tiene reclamos.':'Todavía no revisamos si tiene reclamos.'}</p>}
+    {canManage&&<button className="p-btn p-small" type="button" onClick={()=>void review()} disabled={busy}>{busy?'Consultando…':postSale?.claimsChecked?'Volver a consultar':'Consultar'}</button>}
+    {postSale?.claimsError&&<p className="p-warnLine" role="status">Mercado Libre no nos dejó ver los reclamos. Revisá la conexión en Integraciones.</p>}
     {message&&<p className="p-warnLine p-soft" role="status">{message}</p>}
   </div>;
 }

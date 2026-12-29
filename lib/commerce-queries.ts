@@ -25,11 +25,20 @@ export const ORDER_ANALYTICS_SELECT=`SELECT o.id AS cursor_id,o.provider,o.exter
   FROM orders o LEFT JOIN order_items oi ON oi.user_id=o.user_id AND oi.provider=o.provider AND oi.external_order_id=o.external_order_id
   ${ITEM_COST_JOINS}`;
 export const ORDER_SCOPE='o.user_id=? AND o.source_created_at>=? AND o.source_created_at<?';
-export const ORDER_SEARCH="strpos(lower(COALESCE(o.order_number,'') || ' ' || o.external_order_id || ' ' || COALESCE(o.payment_method,'')),lower(?::text))>0";
-export const ORDER_ANALYTICS_BATCH_SQL=`${ORDER_ANALYTICS_SELECT} WHERE ${ORDER_SCOPE} AND ${ORDER_SEARCH} AND (o.source_created_at>? OR (o.source_created_at=? AND o.id>?)) GROUP BY o.id ORDER BY o.source_created_at,o.id LIMIT ?`;
+// Las órdenes de un período que coinciden con la búsqueda (lib/order-search.ts). TRUE: sin búsqueda.
+const batchSql=(select:string,search:string)=>`${select} WHERE ${ORDER_SCOPE} AND ${search} AND (o.source_created_at>? OR (o.source_created_at=? AND o.id>?)) GROUP BY o.id ORDER BY o.source_created_at,o.id LIMIT ?`;
+export const orderBatchSql=(search='TRUE')=>batchSql(ORDER_ANALYTICS_SELECT,search);
+export const ORDER_ANALYTICS_BATCH_SQL=orderBatchSql();
 // La página de Órdenes también trae por dónde llegó la venta (lib/sale-origin.ts).
-export const ORDER_PAGE_SQL=`${ORDER_ANALYTICS_SELECT.replace('SELECT o.id AS cursor_id,','SELECT o.id AS cursor_id,o.landing_utm,o.storefront,o.synced_at,')} WHERE ${ORDER_SCOPE} AND ${ORDER_SEARCH} GROUP BY o.id ORDER BY o.source_created_at DESC,o.id DESC LIMIT ? OFFSET ?`;
-export const ORDER_COUNT_SQL=`SELECT COUNT(*) AS total FROM orders o WHERE ${ORDER_SCOPE} AND ${ORDER_SEARCH}`;
+const ORDER_ORIGIN_SELECT=ORDER_ANALYTICS_SELECT.replace('SELECT o.id AS cursor_id,','SELECT o.id AS cursor_id,o.landing_utm,o.storefront,o.synced_at,');
+export const orderListSql=(search='TRUE')=>batchSql(ORDER_ORIGIN_SELECT,search);
+// Para el Excel: además, qué se vendió en cada orden.
+export const orderExportSql=(search='TRUE')=>batchSql(ORDER_ORIGIN_SELECT.replace('SELECT o.id AS cursor_id,',"SELECT o.id AS cursor_id,(SELECT string_agg(s.quantity || ' × ' || s.name,' + ' ORDER BY s.id) FROM order_items s WHERE s.user_id=o.user_id AND s.provider=o.provider AND s.external_order_id=o.external_order_id) AS item_names,(SELECT COALESCE(SUM(s.quantity),0) FROM order_items s WHERE s.user_id=o.user_id AND s.provider=o.provider AND s.external_order_id=o.external_order_id) AS units,"),search);
+export const orderPageSql=(search='TRUE')=>`${ORDER_ORIGIN_SELECT} WHERE ${ORDER_SCOPE} AND ${search} GROUP BY o.id ORDER BY o.source_created_at DESC,o.id DESC LIMIT ? OFFSET ?`;
+export const orderIdsSql=(count:number)=>`${ORDER_ORIGIN_SELECT} WHERE o.user_id=? AND o.id IN (${Array(count).fill('?').join(',')}) GROUP BY o.id`;
+export const orderStatesSql=(search='TRUE')=>`SELECT o.provider,o.payment_status,o.status,COUNT(*) AS total FROM orders o WHERE ${ORDER_SCOPE} AND ${search} GROUP BY o.provider,o.payment_status,o.status`;
+export const ORDER_ARRIVALS_SQL=`SELECT o.provider,o.storefront,o.landing_utm,COUNT(*) AS total FROM orders o WHERE ${ORDER_SCOPE} AND o.payment_status='paid' AND o.status!='cancelled' AND (o.landing_utm<>'' OR o.provider='mercadolibre') GROUP BY o.provider,o.storefront,o.landing_utm`;
+export const orderElsewhereSql=(search:string)=>`SELECT COUNT(*) AS total,MIN(o.source_created_at) AS first,MAX(o.source_created_at) AS last FROM orders o WHERE o.user_id=? AND o.source_created_at>=? AND ${search}`;
 export const PAID_TOTAL_SQL=`SELECT COUNT(*) AS orders,COALESCE(SUM(o.total),0) AS revenue FROM orders o WHERE ${ORDER_SCOPE} AND o.payment_status='paid' AND o.status!='cancelled'`;
 export const PRODUCT_SALES_BATCH_SQL=`SELECT o.provider,o.id AS order_cursor,oi.id AS line_cursor,COALESCE(pv.id,base.id) AS variant_id,oi.external_order_id,oi.quantity,oi.unit_price,${ITEM_UNIT_COST_SQL} AS unit_cost,o.total AS order_total,o.currency,o.payment_method,o.payment_type,o.payment_installments,o.source_shipping_cost,o.source_commission_cost,o.mp_commission_cost,o.mp_withheld,o.manual_commission_cost,o.source_created_at,
   (SELECT COALESCE(SUM(g.quantity*g.unit_price),0) FROM order_items g WHERE g.user_id=oi.user_id AND g.provider=oi.provider AND g.external_order_id=oi.external_order_id) AS order_gross

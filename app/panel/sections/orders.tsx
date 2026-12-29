@@ -1,14 +1,17 @@
 'use client';
 
-import { OrderItemCost, MeliOrderReview, RefundAdjustmentEditor } from '../../../components/order-review';
-import { salesChannelLabel, orderReturnNeedsReview, orderCounting } from '../../../lib/sales-channels';
+import { orderReturnNeedsReview, orderCounting, salesChannelLabel } from '../../../lib/sales-channels';
 import { orderPaymentLabel } from '../../../lib/order-status';
-import { panelLanguage } from '../../../lib/download-language';
-import { FormEvent, useContext, useEffect, useRef, useState } from 'react';
-import { Receipt, RefreshCw, Search, Download, X, TriangleAlert } from 'lucide-react';
+import { fileNameIn, panelLanguage, sayIn } from '../../../lib/download-language';
+import { xlsxBook } from '../../../lib/xlsx-file';
+import { orderBook, type ExportOrder } from '../../../lib/order-book';
+import { useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { RefreshCw, Search, Download, TriangleAlert, X } from 'lucide-react';
 import OrderPagination, { orderPageWindow } from '../../../components/order-pagination';
-import { OrderRow, Dashboard, CustomDateRange, AccessContext, useMoney, useMoneyUnit, analyticsQuery, date, parseCost, sourceLabel, EmptyData } from '../shared';
-import { orderAdShare, type OrderSplit } from '../../../lib/ad-allocation';
+import OrderDetail, { paymentTone } from '../../../components/panel/order-detail';
+import RpSelect from '../../../components/panel/rp-select';
+import { OrderRow, Dashboard, CustomDateRange, AccessContext, useMoney, useMoneyUnit, analyticsQuery, date, EmptyData } from '../shared';
+import { ORDER_SORTS, ORDER_SORT_LABELS, ORDER_VIEW_LABELS, adShare, adsForAll, canSplitByAd, rangeAround, type AdContext, type AdSpendByChannel, type ListTotals, type OrderSort, type OrderSplit, type OrderView, type ViewCounts } from '../../../lib/order-list';
 import { refundView } from '../../../lib/refund-display';
 import { PgTip } from '../../../components/panel/ad-breakeven';
 import '../area-publicidad.css';
@@ -16,25 +19,28 @@ import { paymentMethodLabel } from '../../../lib/payment-methods';
 import { itemNames, unitsLabel } from '../../../lib/plain-labels';
 import '../area-cuenta.css';
 import { orderSummary, orderDataFlag, orderAccount } from '../../../lib/order-row-view';
-import { roundMinus, roundTotals, roundAccount, roundInto } from '../../../lib/rounding';
+import { roundMinus, roundTotals } from '../../../lib/rounding';
+import { argentinaDay } from '../../../lib/local-date';
 import '../area-aj-ordenes.css';
 
-export function OrdersSection({orders:recentOrders,days,range,refreshKey,period,syncing,onSync,onRefresh,expandedOrder,setExpandedOrder}:{orders:OrderRow[];days:number;range:CustomDateRange|null;refreshKey:Dashboard|null;period:string;syncing:boolean;onSync:()=>void;onRefresh:()=>Promise<unknown>;expandedOrder:string|null;setExpandedOrder:(value:string|null)=>void}) {
-  const canManage=useContext(AccessContext);
-  const money=useMoney();
-  const moneyUnit=useMoneyUnit();
-  const [query,setQuery]=useState('');
-  const [page,setPage]=useState(1);
-  const [orders,setOrders]=useState<OrderRow[]>([]);
-  const scrolledToReview=useRef(false);
-  useEffect(()=>{const params=new URLSearchParams(window.location.search),id=params.get('order'),provider=params.get('provider');if(id)queueMicrotask(()=>{setQuery(id);if(provider==='tiendanube'||provider==='mercadolibre')setExpandedOrder(`${provider}:${id}`);});},[setExpandedOrder]);
-  const [total,setTotal]=useState(0);
-  const [loading,setLoading]=useState(true);
-  const [updating,setUpdating]=useState(false);
-  const [loadError,setLoadError]=useState('');
-  const [reload,setReload]=useState(0);
-  const loadedRef=useRef(false);
-  const requestKeyRef=useRef('');
+type Reply={orders:OrderRow[];pagination:{total:number;page:number};counts:ViewCounts;channels:string[];arrivals:AdSpendByChannel;totals:ListTotals|null;elsewhere:{total:number;first:string;last:string}|null};
+type Loaded=Omit<Reply,'orders'|'pagination'>;
+const NOTHING:Loaded={counts:{todas:0,cobradas:0,pendientes:0,anuladas:0,devueltas:0},channels:[],arrivals:{meta:0,google:0,tiktok:0,mercadolibre:0},totals:null,elsewhere:null};
+const SPLITS:Array<[OrderSplit,string]>=[['igual','Igual para todas'],['proporcional','Según el precio'],['anuncio','Solo a las que llegaron por un anuncio']];
+const LOGOS:Record<string,string>={mercadolibre:'/brands/mercado-libre-icon.png',shopify:'/brands/shopify.svg',tiendanube:'/brands/tiendanube-icon.png'};
+const orderKey=(order:OrderRow)=>`${order.provider}:${order.external_order_id}`;
+const dayName=(iso:string)=>new Intl.DateTimeFormat('es-AR',{day:'numeric',month:'long',year:'numeric',timeZone:'America/Argentina/Buenos_Aires'}).format(new Date(iso));
+
+export function OrdersSection({orders:recentOrders,days,range,refreshKey,period,storeName='',syncing,onSync,onRefresh,onRange,expandedOrder,setExpandedOrder}:{orders:OrderRow[];days:number;range:CustomDateRange|null;refreshKey:Dashboard|null;period:string;storeName?:string;syncing:boolean;onSync:()=>void;onRefresh:()=>Promise<unknown>;onRange:(range:CustomDateRange)=>void;expandedOrder:string|null;setExpandedOrder:(value:string|null)=>void}) {
+  const canManage=useContext(AccessContext),money=useMoney(),moneyUnit=useMoneyUnit();
+  const [query,setQuery]=useState(''),[page,setPage]=useState(1);
+  const [view,setView]=useState<OrderView>('todas'),[channel,setChannel]=useState(''),[sort,setSort]=useState<OrderSort>('recientes'),[split,setSplit]=useState<OrderSplit>('igual');
+  const [orders,setOrders]=useState<OrderRow[]>([]),[info,setInfo]=useState<Loaded>(NOTHING),[total,setTotal]=useState(0);
+  const [loading,setLoading]=useState(true),[updating,setUpdating]=useState(false),[loadError,setLoadError]=useState(''),[reload,setReload]=useState(0);
+  const [exporting,setExporting]=useState(false),[exportError,setExportError]=useState('');
+  const loadedRef=useRef(false),requestKeyRef=useRef(''),scrolledToReview=useRef(false),tableStart=useRef<HTMLDivElement>(null);
+  // Un link a una venta (desde Calidad de datos, un aviso…) la busca y la abre.
+  useEffect(()=>{const params=new URLSearchParams(window.location.search),id=params.get('order'),provider=params.get('provider')||'';if(id)queueMicrotask(()=>{setQuery(id);if(/^[a-z_]+$/.test(provider))setExpandedOrder(`${provider}:${id}`);});},[setExpandedOrder]);
   useEffect(()=>{
     if(loading||scrolledToReview.current||!window.location.hash.startsWith('#meli-review-'))return;
     const target=document.getElementById(window.location.hash.slice(1));
@@ -42,26 +48,39 @@ export function OrdersSection({orders:recentOrders,days,range,refreshKey,period,
     const frame=requestAnimationFrame(()=>{target.scrollIntoView({block:'start'});scrolledToReview.current=true;});
     return()=>cancelAnimationFrame(frame);
   },[loading,orders,expandedOrder]);
-  // La actualización automática del panel (cada 30 s) recarga la lista en silencio: las
-  // órdenes visibles no se borran. Buscar o cambiar de página atenúa la tabla mientras carga.
+
+  // La publicidad del período es la misma de las tarjetas del Dashboard: total y lo que se gastó en cada plataforma.
+  const metrics=refreshKey?.metrics,adTotal=metrics?.totalAdSpend??0;
+  const spend=useMemo<AdSpendByChannel>(()=>({meta:metrics?.metaAdSpend||0,google:metrics?.googleAdSpendStore||0,tiktok:metrics?.tiktokAdSpendStore||0,mercadolibre:metrics?.meliAdsComparable?metrics.meliAdSpend||0:0}),[metrics]);
+  const byAd=canSplitByAd({spend,arrivals:info.arrivals}),mode:OrderSplit=split==='anuncio'&&!byAd?'igual':split;
+  const ads:AdContext={mode,total:adTotal,orders:metrics?.orders??0,revenue:metrics?.revenue??0,spend,arrivals:info.arrivals};
+  const filtered=Boolean(query.trim()||channel||view!=='todas');
+  const filterParams=new URLSearchParams({q:query.trim(),view,channel,sort,split:mode,ads:[adTotal,spend.meta,spend.google,spend.tiktok,spend.mercadolibre].map(value=>value.toFixed(2)).join(',')}).toString();
+  // El reparto solo cambia qué ventas vienen si se filtra o se ordena por ganancia.
+  const listKey=filtered||sort.startsWith('ganancia')?filterParams:sort;
+  const base=analyticsQuery(days,range);
+  const latest=useRef('');
+  useEffect(()=>{latest.current=`${base}&${filterParams}`;},[base,filterParams]);
+
+  // La actualización automática del panel (cada 30 s) recarga la lista en silencio: las órdenes visibles no se borran.
+  // Buscar, filtrar o cambiar de página atenúa la tabla mientras carga.
   useEffect(()=>{
-    const requestKey=JSON.stringify([query,page,period,days,range,reload]);
+    const requestKey=JSON.stringify([listKey,page,base,reload]);
     const background=loadedRef.current&&requestKeyRef.current===requestKey;
     requestKeyRef.current=requestKey;
     if(!background){setLoadError('');if(loadedRef.current)setUpdating(true);else setLoading(true);}
     const controller=new AbortController();
     const timer=window.setTimeout(async()=>{
       try {
-        const params=new URLSearchParams(analyticsQuery(days,range));params.set('page',String(page));params.set('q',query);
-        const response=await fetch(`/api/orders?${params}`,{signal:controller.signal});
+        const response=await fetch(`/api/orders?${latest.current}&page=${page}`,{signal:controller.signal});
         if(!response.ok)throw new Error('orders_unavailable');
-        const data=await response.json() as {orders:OrderRow[];pagination:{total:number;page:number}};
-        if(!controller.signal.aborted){loadedRef.current=true;setLoadError('');setOrders(data.orders);setTotal(data.pagination.total);if(data.pagination.page!==page)setPage(data.pagination.page);}
-      }catch{if(!controller.signal.aborted&&!background)setLoadError('No pudimos cargar las órdenes. No se muestran resultados parciales.');}
+        const {orders:rows,pagination,...rest}=await response.json() as Reply;
+        if(!controller.signal.aborted){loadedRef.current=true;setLoadError('');setOrders(rows);setInfo(rest);setTotal(pagination.total);if(pagination.page!==page)setPage(pagination.page);}
+      }catch{if(!controller.signal.aborted&&!background)setLoadError('No pudimos cargar las órdenes.');}
       finally{if(!controller.signal.aborted){setLoading(false);setUpdating(false);}}
     },background?0:250);
     return()=>{controller.abort();window.clearTimeout(timer);};
-  },[query,page,period,days,range,refreshKey,reload]);
+  },[listKey,page,base,refreshKey,reload]);
   const refreshOrders=async()=>{setReload(value=>value+1);await onRefresh();};
   useEffect(()=>{
     if(!expandedOrder)return;
@@ -69,67 +88,36 @@ export function OrdersSection({orders:recentOrders,days,range,refreshKey,period,
     window.addEventListener('keydown',close);
     return()=>window.removeEventListener('keydown',close);
   },[expandedOrder,setExpandedOrder]);
-  const tableStart=useRef<HTMLDivElement>(null);
-  // Al cambiar la búsqueda o el período se vuelve a la primera página (ajuste durante el render).
-  const [pageFilter,setPageFilter]=useState(`${query}|${period}`);
-  if(pageFilter!==`${query}|${period}`){setPageFilter(`${query}|${period}`);setPage(1);}
-  const [checkingOrder,setCheckingOrder]=useState<string|null>(null);
-  const [commissionCheck,setCommissionCheck]=useState<{orderId:string;message:string}|null>(null);
-  async function checkCommission(order:OrderRow) {
-    if(!canManage||order.provider!=='tiendanube')return;
-    setCheckingOrder(`${order.provider}:${order.external_order_id}`);
-    setCommissionCheck(null);
-    try {
-      const response=await fetch('/api/integrations/tiendanube/commission-diagnostic',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({orderId:order.external_order_id})});
-      const result=await response.json() as {outcome?:string;httpStatus?:number;source?:'order_aggregate'|'transactions_endpoint';commission?:number;transactionCount?:number;paidTransactions?:number;chargeTypes?:string[]};
-      let message='No pudimos comprobar el costo de esta orden. Intentá nuevamente.';
-      if (response.ok) {
-        if (result.outcome==='imported') { message=`Tiendanube informó un costo de procesamiento de ${money(result.commission||0,order.currency)}. Rentia ya lo descontó de la ganancia.`; await refreshOrders(); }
-        else if (result.outcome==='upstream_error'&&result.httpStatus===403) message='Tiendanube rechazó temporalmente la consulta de cargos de esta orden (403). Rentia volverá a intentarlo automáticamente.';
-        else if (result.outcome==='upstream_error'&&result.httpStatus===404) message='Tiendanube no encontró esta orden o todavía no publicó sus transacciones (404). Rentia volverá a comprobarla.';
-        else if (result.outcome==='upstream_error') message=`Tiendanube respondió ${result.httpStatus||'con un error'} al consultar la orden con sus transacciones. El cargo no se importó todavía.`;
-        else if (result.outcome==='no_charge') message=`Tiendanube respondió correctamente, pero no incluyó un cargo del comercio (${result.transactionCount||0} transacciones, ${result.paidTransactions||0} pagadas${result.chargeTypes?.length?`; tipos: ${result.chargeTypes.join(', ')}`:''}).`;
-        else if (result.outcome==='invalid_response') message='Tiendanube respondió, pero no envió una lista válida de transacciones.';
-        else if (result.outcome==='network_error') message='No se pudo completar la consulta. Probá nuevamente en unos minutos.';
-        else if (result.outcome==='not_paid') message='La orden todavía no figura como pagada o fue cancelada.';
-        else if (result.outcome==='not_connected') message='Primero conectá Tiendanube en Integraciones.';
-        else if (result.outcome==='order_not_found') message='Esta orden no pertenece a la tienda conectada.';
-      }
-      setCommissionCheck({orderId:`${order.provider}:${order.external_order_id}`,message});
-    } catch { setCommissionCheck({orderId:`${order.provider}:${order.external_order_id}`,message:'No pudimos completar la comprobación. Intentá nuevamente.'}); }
-    finally { setCheckingOrder(null); }
-  }
-  const {current}=orderPageWindow(total,page);
-  const visibleOrders=orders;
+  // Al cambiar la búsqueda, el filtro o el período se vuelve a la primera página (ajuste durante el render).
+  const pageKey=[query,view,channel,sort,period].join('|'),[pageFilter,setPageFilter]=useState(pageKey);
+  if(pageFilter!==pageKey){setPageFilter(pageKey);setPage(1);}
+  const {current,pages}=orderPageWindow(total,page);
   function changePage(next:number,fromBottom=false) {
     setPage(next);setExpandedOrder(null);
     if(fromBottom)tableStart.current?.scrollIntoView({block:'start'});
   }
-  const exportOrders=()=>{const params=new URLSearchParams(analyticsQuery(days,range));params.set('q',query);params.set('lang',panelLanguage());window.location.href=`/api/orders/export?${params}`;};
-  const orderKey=(order:OrderRow)=>`${order.provider}:${order.external_order_id}`;
-  const openOrder=expandedOrder?visibleOrders.find(order=>orderKey(order)===expandedOrder)||null:null;
-  const orderState=(order:OrderRow)=>{
-    const productsMissing=order.items.some(item=>item.cost_source==='sin_costo');
-    const commissionMissing=order.commission_source==='Sin costo de pago informado'||order.commission_source==='Mercado Libre · cargo pendiente';
-    const claimOpen=order.post_sale?.claims.some(claim=>claim.status==='opened')||false;
-    const estimated=order.commission_source.startsWith('Pago Nube · calculada');
-    // Devoluciones: nunca en verde (gris sin pérdida, rojo con pérdida, amarillo por revisar).
-    return orderReturnNeedsReview(order)?(view=>[view.label,view.tone])(refundView(order)):productsMissing?['Falta costo','p-a']:commissionMissing?['Falta comisión','p-a']:claimOpen?['Reclamo abierto','p-r']:estimated?['Estimada','p-b']:['Completa','p-g'];
-  };
-  const paymentTone=(order:OrderRow)=>orderReturnNeedsReview(order)?'p-n':['refunded','charged_back'].includes(order.payment_status)?'p-r':order.payment_status==='paid'?'p-g':['pending','authorized','in_process'].includes(order.payment_status)?'p-a':'p-n';
-  // Anuladas, canceladas o rechazadas: la venta no se concretó. Pendientes, en proceso o autorizadas:
-  // todavía no se cobró. En los dos casos no suma venta, costos ni ganancia (igual que en el resumen).
-  const notCounted=(order:OrderRow)=>{const counting=orderCounting(order);return counting==='not-concreted'||counting==='unpaid';};
-  const unpaid=(order:OrderRow)=>orderCounting(order)==='unpaid';
-  // Publicidad por venta: la del período (todas las plataformas) repartida entre las ventas cobradas. Es un
-  // promedio: las órdenes no traen el anuncio que las generó.
-  const [split,setSplit]=useState<OrderSplit>('igual');
-  const periodMetrics=refreshKey?.metrics,adTotal=periodMetrics?.totalAdSpend??0,paidOrders=periodMetrics?.orders??0,paidRevenue=periodMetrics?.revenue??0;
-  const adsFor=(order:OrderRow)=>periodMetrics&&orderCounting(order)==='counted'?orderAdShare(split,adTotal,paidOrders,paidRevenue,Number(order.total||0)):null;
-  // Arriba, la cuenta en tres cajitas: antes de publicidad − publicidad = te quedó (y cuánto da por venta).
-  const summary=periodMetrics?orderSummary({profitBeforeAds:periodMetrics.profitBeforeAds,adSpend:adTotal,orders:paidOrders}):null;
+  const clearFilters=()=>{setQuery('');setView('todas');setChannel('');};
+
+  async function exportOrders() {
+    setExporting(true);setExportError('');
+    try {
+      const response=await fetch(`/api/orders/export?${latest.current}`);
+      if(!response.ok)throw new Error('export_unavailable');
+      const rows=(await response.text()).split('\n').filter(Boolean).map(line=>JSON.parse(line) as ExportOrder),language=panelLanguage(),say=await sayIn(language);
+      const book=orderBook(rows,{store:storeName,period,filter:[say(ORDER_VIEW_LABELS[view]),channel?say(salesChannelLabel(channel)):''].filter(Boolean).join(' · '),query:query.trim(),split:SPLITS.find(([value])=>value===mode)![1]},say);
+      const url=URL.createObjectURL(new Blob([xlsxBook(book)],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'})),link=document.createElement('a');
+      link.href=url;link.download=fileNameIn('rentia-ordenes.xlsx',language,say);document.body.appendChild(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
+    }catch{setExportError('No pudimos armar el Excel. Probá de nuevo.');}
+    finally{setExporting(false);}
+  }
+
+  const openOrder=expandedOrder?orders.find(order=>orderKey(order)===expandedOrder)||null:null;
+  const adsFor=(order:OrderRow)=>metrics&&orderCounting(order)==='counted'?adShare(ads,order):null;
+  // Arriba, la cuenta en tres cajitas: antes de publicidad − publicidad = te quedó (y cuánto da por venta). Sin filtro es
+  // la del período; con filtro o búsqueda, la de las ventas que se están viendo.
+  const totals=filtered?info.totals:null;
+  const summary=filtered?totals&&orderSummary({profitBeforeAds:totals.before,adSpend:totals.ads,orders:totals.sales}):metrics?orderSummary({profitBeforeAds:metrics.profitBeforeAds,adSpend:adTotal,orders:metrics.orders}):null;
   const tiles=summary&&roundTotals(summary.before,summary.ads,moneyUnit()),tilesEach=summary&&roundMinus(summary.beforeEach,summary.adsEach,moneyUnit());
-  // El "?" del control de reparto: se cierra al tocar afuera o con Escape.
   const [splitHelp,setSplitHelp]=useState(false);
   const splitHelpRef=useRef<HTMLSpanElement>(null);
   useEffect(()=>{
@@ -139,133 +127,72 @@ export function OrdersSection({orders:recentOrders,days,range,refreshKey,period,
     document.addEventListener('pointerdown',outside);document.addEventListener('keydown',escape);
     return()=>{document.removeEventListener('pointerdown',outside);document.removeEventListener('keydown',escape);};
   },[splitHelp]);
-  const refundResult=(order:OrderRow)=>{const view=refundView(order);return view.loss===null?<span className="p-chip p-a">En revisión</span>:view.loss===0?<span className="p-sub">{money(0,order.currency)}</span>:<span className="p-neg">{money(-view.loss,order.currency)}</span>;};
+  const refundResult=(order:OrderRow)=>{const shown=refundView(order);return shown.loss===null?<span className="p-chip p-a">Por revisar</span>:shown.loss===0?<span className="p-sub">{money(0,order.currency)}</span>:<span className="p-neg">{money(-shown.loss,order.currency)}</span>;};
+
+  // Los tipos que no tienen ninguna orden no se ofrecen. «Perdieron plata» y «Les falta un dato» no llevan número: hay
+  // que hacer la cuenta de cada venta para saberlo.
+  const {counts,elsewhere}=info;
+  const views=(['todas','cobradas','pierden','falta','pendientes','anuladas','devueltas'] as const).filter(value=>value===view||value==='todas'||value==='cobradas'||value==='pierden'||value==='falta'||counts[value]>0);
+  const countOf=(value:OrderView)=>value==='pierden'||value==='falta'?view===value&&!updating?total:null:counts[value];
+  const jump=elsewhere?rangeAround(argentinaDay(elsewhere.first),argentinaDay(elsewhere.last),argentinaDay(new Date().toISOString())):null;
+  const empty=()=>{
+    if(elsewhere&&jump)return <><b>{`En este período no hay nada con “${query.trim()}”.`}</b><p><span>{elsewhere.total===1?'Pero hay 1 orden, del':`Pero hay ${elsewhere.total.toLocaleString('es-AR')} en otras fechas. La última es del`}</span> <span>{dayName(elsewhere.last)}</span></p><button type="button" className="p-btn p-small p-primary" onClick={()=>onRange(jump)}>{elsewhere.total===1?'Cambiar el período y verla':'Cambiar el período y verlas'}</button></>;
+    if(query.trim()&&!counts.todas)return <><b>{`No encontramos órdenes con “${query.trim()}”.`}</b><p>Probá con el número de la orden, el nombre del producto o el medio de pago.</p><button type="button" className="p-btn p-small" onClick={clearFilters}>Borrar la búsqueda</button></>;
+    return <><b>{view==='pierden'?'Ninguna de estas ventas perdió plata.':view==='falta'?'A ninguna de estas ventas le falta un dato.':'No hay órdenes con este filtro.'}</b><button type="button" className="p-btn p-small" onClick={clearFilters}>Ver todas</button></>;
+  };
+
   return <>
-    <div className="p-head"><div><div className="p-eyebrow">DATOS REALES</div><h1>Órdenes</h1><p>Buscá, exportá y abrí cualquier venta para ver exactamente cómo llega Rentia a la ganancia real.</p></div>{canManage&&<div className="p-actions"><button type="button" className={`p-btn ${syncing?'p-spin':''}`} onClick={onSync} disabled={syncing}><RefreshCw className="p-i" aria-hidden="true"/>{syncing?'Actualizando…':'Actualizar'}</button></div>}</div>
-    {(total>0||query||recentOrders.length||loading||loadError)?<>
-      {summary&&tiles&&tilesEach&&<div className="p-ajord-tiles">
+    <div className="p-head"><div><div className="p-eyebrow">ÓRDENES</div><h1>Tus ventas, una por una</h1><p>Cuánto te dejó cada una. Tocá una venta para ver la cuenta.</p></div><div className="p-actions">{canManage&&<button type="button" className={`p-btn ${syncing?'p-spin':''}`} onClick={onSync} disabled={syncing}><RefreshCw className="p-i" aria-hidden="true"/><span>{syncing?'Actualizando…':'Actualizar'}</span></button>}<button type="button" className="p-btn" onClick={()=>void exportOrders()} disabled={exporting||loading||Boolean(loadError)||!total}><Download className="p-i" aria-hidden="true"/><span>{exporting?'Armando el Excel…':'Descargar Excel'}</span></button></div></div>
+    {exportError&&<p className="p-warnLine" role="alert">{exportError}</p>}
+    {(total>0||filtered||recentOrders.length||loading||loadError)?<>
+      <div className="p-od-tools">
+        <label className="p-search"><Search className="p-i" aria-hidden="true"/><input value={query} onChange={event=>setQuery(event.target.value)} placeholder="Número, producto o pago" aria-label="Buscar una orden por número, producto o medio de pago"/>{query&&<button type="button" className="p-od-clear" onClick={()=>setQuery('')} aria-label="Borrar la búsqueda"><X aria-hidden="true"/></button>}</label>
+        {(info.channels.length>1||channel)&&<span className="p-input p-od-pick"><RpSelect value={channel} onChange={event=>setChannel(event.target.value)} aria-label="Canal"><option value="">Todos los canales</option>{[...new Set([...info.channels,...(channel?[channel]:[])])].map(value=><option key={value} value={value}>{salesChannelLabel(value)}</option>)}</RpSelect></span>}
+        <span className="p-input p-od-pick"><RpSelect value={sort} onChange={event=>setSort(event.target.value as OrderSort)} aria-label="Ordenar la lista">{ORDER_SORTS.map(value=><option key={value} value={value}>{ORDER_SORT_LABELS[value]}</option>)}</RpSelect></span>
+      </div>
+      <div className="p-od-views" role="group" aria-label="Qué órdenes ver">{views.map(value=>{const amount=countOf(value);return <button type="button" key={value} className={view===value?'p-on':''} aria-pressed={view===value} onClick={()=>setView(value)}><span>{ORDER_VIEW_LABELS[value]}</span>{amount!==null&&!loading&&<b>{amount.toLocaleString('es-AR')}</b>}</button>;})}</div>
+      {summary&&tiles&&tilesEach?<div className={`p-ajord-tiles ${updating?'p-updating':''}`}>
         <div className="p-ajord-tile"><small>Ganancia antes de publicidad</small><b className={summary.before<0?'p-ajord-red':''}>{money(tiles.before)}</b><span><strong>{money(tilesEach.before)}</strong>{` por venta · ${summary.sales.toLocaleString('es-AR')} ${summary.sales===1?'venta cobrada':'ventas cobradas'}`}</span></div>
         <div className="p-ajord-op" aria-hidden="true">−</div>
         <div className="p-ajord-tile"><small>Publicidad</small><b className={summary.ads>0?'p-ajord-red':''}>{money(tiles.minus>0?-tiles.minus:0)}</b><span><strong>{money(tilesEach.minus>0?-tilesEach.minus:0)}</strong> por venta, en promedio</span></div>
         <div className="p-ajord-op" aria-hidden="true">=</div>
         <div className="p-ajord-tile p-ajord-tileFinal"><small>Te quedó</small><b className={tiles.result<0?'p-ajord-red':'p-ajord-cyan'}>{money(tiles.result)}</b><span><strong>{money(tilesEach.result)}</strong> por venta · antes de gastos fijos</span></div>
-      </div>}
-      <div className="p-toolbar"><label className="p-search"><Search className="p-i" aria-hidden="true"/><input value={query} onChange={event=>setQuery(event.target.value)} placeholder="Buscar por orden o medio de pago" aria-label="Buscar por orden o medio de pago"/></label><span className="p-sub" title="La lista incluye órdenes anuladas, pendientes de pago y reembolsadas. El tablero cuenta solo las ventas cobradas, por eso el número puede ser menor allá.">{total.toLocaleString('es-AR')} {total===1?'orden':'órdenes'} · incluye anuladas, pendientes de pago y reembolsos</span><button type="button" className="p-btn" style={{marginLeft:'auto'}} onClick={exportOrders} disabled={loading||Boolean(loadError)}><Download className="p-i" aria-hidden="true"/>Exportar CSV</button></div>
+      </div>:totals&&totals.orders>0&&<div className="p-ajord-tiles p-od-oneTile"><div className="p-ajord-tile">{totals.refunds?<><small>Perdiste en devoluciones</small><b className={totals.refundLoss>0?'p-ajord-red':''}>{money(totals.refundLoss>0?-totals.refundLoss:0)}</b><span>{totals.refundPending===1?'Falta cerrar 1: tocala y contanos qué pasó con el producto.':totals.refundPending?`Faltan cerrar ${totals.refundPending}: tocalas y contanos qué pasó con cada producto.`:'Están todas cerradas.'}</span></>:<><small>{view==='pendientes'?'Todavía sin cobrar':'Ventas que no se concretaron'}</small><b>{money(totals.value)}</b><span>No suman a tus ventas ni a tu ganancia.</span></>}</div></div>}
       {summary&&adTotal>0&&<div className="p-ajord-bar">
         <span>Publicidad de cada venta:</span>
-        <div className="p-ajord-seg" role="group" aria-label="Publicidad de cada venta"><button type="button" aria-pressed={split==='igual'} className={split==='igual'?'p-on':''} onClick={()=>setSplit('igual')}>Igual para todas</button><button type="button" aria-pressed={split==='proporcional'} className={split==='proporcional'?'p-on':''} onClick={()=>setSplit('proporcional')}>Según el precio</button></div>
+        <div className="p-ajord-seg" role="group" aria-label="Publicidad de cada venta">{SPLITS.filter(([value])=>value!=='anuncio'||byAd).map(([value,label])=><button type="button" key={value} aria-pressed={mode===value} className={mode===value?'p-on':''} onClick={()=>setSplit(value)}>{label}</button>)}</div>
         <span className="p-ajord-help" ref={splitHelpRef}><button type="button" className={`p-ajord-q ${splitHelp?'p-on':''}`} onClick={()=>setSplitHelp(open=>!open)} aria-label="Qué es esto" aria-expanded={splitHelp}>?</button>{splitHelp&&<span className="p-ajord-pop" role="tooltip">
-          No sabemos qué anuncio trajo cada venta, así que repartimos lo que gastaste en publicidad.<br/>
-          <b>Igual para todas:</b>{` cada venta carga ${money(summary.adsEach)}.`}<br/>
-          <b>Según el precio:</b> una venta más cara carga más publicidad que una barata.<br/>
-          El total es el mismo: solo cambia cómo se reparte.
+          <span>Es cómo repartimos lo que gastaste en publicidad entre tus ventas. El total no cambia.</span>
+          <span><b>Igual para todas:</b>{` cada venta carga ${money(ads.orders?adTotal/ads.orders:0)}.`}</span>
+          <span><b>Según el precio:</b> una venta más cara carga más que una barata.</span>
+          {byAd&&<span><b>Solo a las que llegaron por un anuncio:</b> {adsForAll({...ads,mode:'anuncio'})>0?'lo de Meta, Google o TikTok va a las ventas que trajo cada uno. Las que no sabemos de dónde vinieron cargan solo lo que no se pudo repartir.':'lo de Meta, Google o TikTok va a las ventas que trajo cada uno. Las que no sabemos de dónde vinieron no cargan nada.'}</span>}
         </span>}</span>
       </div>}
-      <div ref={tableStart}><OrderPagination total={total} page={current} onChange={next=>changePage(next)} position="top"/></div>
-      {loading?<div className="p-empty" role="status">Cargando órdenes…</div>:loadError?<div className="p-empty" role="alert">{loadError} <button type="button" className="p-btn p-small" onClick={()=>setReload(value=>value+1)}>Reintentar</button></div>:<div className={`p-tableWrap p-fit p-reveal ${updating?'p-updating':''}`} aria-busy={updating}><table className="p-ajord-table">
-        {/* La publicidad ya no tiene columna propia (era el mismo número en todas las filas): va como línea gris
-            debajo de la ganancia final. En el celular cada fila se ve como una tarjeta (ver area-aj-ordenes.css). */}
+      <div ref={tableStart}>{pages>1&&<OrderPagination total={total} page={current} onChange={next=>changePage(next)} position="top"/>}</div>
+      {loading?<div className="p-empty" role="status">Cargando órdenes…</div>:loadError?<div className="p-empty" role="alert"><span>{loadError}</span> <button type="button" className="p-btn p-small" onClick={()=>setReload(value=>value+1)}>Reintentar</button></div>:!orders.length?<div className={`p-empty p-od-empty ${updating?'p-updating':''}`} role="status">{empty()}</div>:<div className={`p-tableWrap p-fit p-reveal ${updating?'p-updating':''}`} aria-busy={updating}><table className="p-ajord-table">
+        {/* La publicidad ya no tiene columna propia: va como línea gris debajo de la ganancia final. En el celular cada
+            fila se ve como una tarjeta (ver area-aj-ordenes.css). */}
         <thead><tr><th>Orden</th><th>Pago</th><th className="p-r">Venta</th><th className="p-r">Costos</th>
           <th className="p-r"><PgTip label="Antes de publicidad" title="Antes de publicidad">Lo que te deja la venta después de producto, envío, comisiones e impuestos. Todavía no resta la publicidad.</PgTip></th>
           <th className="p-r">Ganancia final</th></tr></thead>
-        <tbody>{visibleOrders.map(order=>{const key=orderKey(order);const review=orderReturnNeedsReview(order);const excluded=notCounted(order);const flag=excluded||review?null:orderDataFlag(order);return <tr key={key} className={`p-click ${expandedOrder===key?'p-openRow':''}${excluded?' p-ajord-void':''}`} onClick={()=>setExpandedOrder(expandedOrder===key?null:key)} onKeyDown={event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();setExpandedOrder(expandedOrder===key?null:key);}}} tabIndex={0} aria-expanded={expandedOrder===key} aria-label={`Ver detalle de la orden ${order.order_number||order.external_order_id}`}>
-          {/* Origen y fecha van en la misma celda que la orden, así la tabla entra en pantallas de 1280 px. */}
-          <td className="p-ajord-id"><span className="p-chan" title={salesChannelLabel(order.provider)}>{order.provider==='mercadolibre'||order.provider==='tiendanube'||order.provider==='shopify'?<img src={order.provider==='mercadolibre'?'/brands/mercado-libre-icon.png':order.provider==='shopify'?'/brands/shopify.svg':'/brands/tiendanube-icon.png'} alt={salesChannelLabel(order.provider)}/>:null}<b>#{order.order_number||order.external_order_id}</b><small className="p-cd-orderDate"><span className="p-cd-dot">· </span>{date(order.source_created_at)}</small></span>{order.items.length>0&&<span className="p-cd-items" title={itemNames(order.items)}>{itemNames(order.items)}</span>}<small className="p-sub p-cd-itemsMeta">{[unitsLabel(order.items),order.provider!=='mercadolibre'&&order.provider!=='tiendanube'&&order.provider!=='shopify'?salesChannelLabel(order.provider):''].filter(Boolean).join(' · ')}</small>{flag&&<span className={`p-ajord-flag${flag.tone==='p-r'?' p-ajord-flagR':''}`}><TriangleAlert aria-hidden="true"/>{flag.label}</span>}</td>
+        <tbody>{orders.map(order=>{const key=orderKey(order),counting=orderCounting(order),review=orderReturnNeedsReview(order),unpaid=counting==='unpaid',excluded=unpaid||counting==='not-concreted',flag=excluded||review?null:orderDataFlag(order),logo=LOGOS[order.provider],arrived=order.arrival&&order.arrival.key!=='none'?order.arrival.label:null;return <tr key={key} className={`p-click ${expandedOrder===key?'p-openRow':''}${excluded?' p-ajord-void':''}`} onClick={()=>setExpandedOrder(expandedOrder===key?null:key)} onKeyDown={event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();setExpandedOrder(expandedOrder===key?null:key);}}} tabIndex={0} aria-expanded={expandedOrder===key} aria-label={`Ver detalle de la orden ${order.order_number||order.external_order_id}`}>
+          <td className="p-ajord-id"><span className="p-chan" title={salesChannelLabel(order.provider)}>{logo?<img src={logo} alt={salesChannelLabel(order.provider)}/>:null}<b>#{order.order_number||order.external_order_id}</b><small className="p-cd-orderDate"><span className="p-cd-dot">· </span>{date(order.source_created_at)}</small></span>{order.items.length>0&&<span className="p-cd-items" title={itemNames(order.items)} translate="no">{itemNames(order.items)}</span>}<small className="p-sub p-cd-itemsMeta">{[unitsLabel(order.items),logo?'':salesChannelLabel(order.provider),arrived].filter(Boolean).map((label,index)=><span key={index}>{index>0&&' · '}<span>{label}</span></span>)}</small>{flag&&<span className={`p-ajord-flag${flag.tone==='p-r'?' p-ajord-flagR':''}`}><TriangleAlert aria-hidden="true"/><span>{flag.label}</span></span>}</td>
           <td className="p-ajord-payCell"><div className="p-ajord-pay"><span className={`p-chip ${paymentTone(order)}`}>{orderPaymentLabel(order)}</span>{order.payment_method&&<small className="p-sub">{paymentMethodLabel(order.payment_method)}</small>}</div></td>
-          <td className="p-r p-ajord-cell"><span className="p-ajord-lbl">Venta</span><span className="p-ajord-val">{review?<><s className="p-sub">{money(order.total,order.currency)}</s><small className="p-ajord-sub">no suma a lo vendido</small></>:excluded?(unpaid(order)?<span className="p-sub" title="Todavía no se cobró: no suma a la facturación">{money(order.total,order.currency)}</span>:<s className="p-sub" title="No se concretó: no suma a la facturación">{money(order.total,order.currency)}</s>):money(order.total,order.currency)}</span></td>
+          <td className="p-r p-ajord-cell"><span className="p-ajord-lbl">Venta</span><span className="p-ajord-val">{review?<><s className="p-sub">{money(order.total,order.currency)}</s><small className="p-ajord-sub">no suma a tus ventas</small></>:unpaid?<span className="p-sub">{money(order.total,order.currency)}</span>:excluded?<s className="p-sub">{money(order.total,order.currency)}</s>:money(order.total,order.currency)}</span></td>
           {excluded?<>
           <td className="p-r p-ajord-cell"><span className="p-ajord-lbl">Costos</span><span className="p-ajord-val p-sub">–</span></td>
           <td className="p-r p-ajord-cell"><span className="p-ajord-lbl">Antes de publicidad</span><span className="p-ajord-val p-sub">–</span></td>
-          <td className="p-r p-ajord-final"><span className="p-ajord-lbl">Ganancia final</span><span className="p-ajord-val"><b className="p-ajord-no">No cuenta</b><small className="p-ajord-sub">{unpaid(order)?'Todavía no se cobró':'La venta no se concretó'}</small></span></td></>:review?(view=><>
-          <td className="p-r p-ajord-cell"><span className="p-ajord-lbl">Costos</span><span className="p-ajord-val">{order.refund_loss==null?<span className="p-sub">Por conciliar</span>:order.refund_loss>0?money(-order.refund_loss,order.currency):<span className="p-sub">{money(0,order.currency)}</span>}</span></td>
-          <td className="p-r p-ajord-cell"><span className="p-ajord-lbl">Antes de publicidad</span><span className="p-ajord-val">{refundResult(order)}</span></td>
-          <td className="p-r p-ajord-final"><span className="p-ajord-lbl">Ganancia final</span><span className="p-ajord-val">{refundResult(order)}<small className="p-ajord-sub">{view.label}</small></span></td></>)(refundView(order)):(ads=>{const account=orderAccount(order,ads,moneyUnit(order.currency)),{final,costs}=account;return <>
+          <td className="p-r p-ajord-final"><span className="p-ajord-lbl">Ganancia final</span><span className="p-ajord-val"><b className="p-ajord-no">No suma</b><small className="p-ajord-sub">{unpaid?'Todavía no se cobró':'La venta no se concretó'}</small></span></td></>:review?<>
+          <td className="p-r p-ajord-cell"><span className="p-ajord-lbl">Costos</span><span className="p-ajord-val">{order.refund_loss==null?<span className="p-sub">–</span>:order.refund_loss>0?money(-order.refund_loss,order.currency):<span className="p-sub">{money(0,order.currency)}</span>}</span></td>
+          <td className="p-r p-ajord-cell"><span className="p-ajord-lbl">Antes de publicidad</span><span className="p-ajord-val">{order.refund_loss==null?<span className="p-sub">–</span>:refundResult(order)}</span></td>
+          <td className="p-r p-ajord-final"><span className="p-ajord-lbl">Ganancia final</span><span className="p-ajord-val">{refundResult(order)}<small className="p-ajord-sub">{refundView(order).loss===null?'Falta decir qué pasó':refundView(order).label}</small></span></td></>:(share=>{const account=orderAccount(order,share,moneyUnit(order.currency)),{final,costs}=account;return <>
           <td className="p-r p-ajord-cell"><span className="p-ajord-lbl">Costos</span><span className="p-ajord-val">{money(costs>0?-costs:0,order.currency)}</span></td>
           <td className="p-r p-ajord-cell"><span className="p-ajord-lbl">Antes de publicidad</span><span className={`p-ajord-val ${account.before<0?'p-ajord-red':''}`}>{money(account.before,order.currency)}</span></td>
-          <td className="p-r p-ajord-final"><span className="p-ajord-lbl">Ganancia final</span><span className="p-ajord-val">{final===null?<b className="p-sub">—</b>:<b className={final<0?'p-ajord-red':'p-ajord-green'}>{money(final,order.currency)}</b>}{ads?<small className="p-ajord-sub">{`${money(-ads,order.currency)} de publicidad`}</small>:null}</span></td></>;})(adsFor(order))}
-        </tr>;})}{!orders.length&&<tr><td colSpan={6} className="p-empty">No encontramos órdenes con esa búsqueda.</td></tr>}</tbody>
+          <td className="p-r p-ajord-final"><span className="p-ajord-lbl">Ganancia final</span><span className="p-ajord-val">{final===null?<b className="p-sub">—</b>:<b className={final<0?'p-ajord-red':'p-ajord-green'}>{money(final,order.currency)}</b>}{share?<small className="p-ajord-sub">{`${money(-share,order.currency)} de publicidad`}</small>:share===0&&adTotal>0?<small className="p-ajord-sub">sin publicidad</small>:null}</span></td></>;})(adsFor(order))}
+        </tr>;})}</tbody>
       </table></div>}
-      <OrderPagination total={total} page={current} onChange={next=>changePage(next,true)} position="bottom"/>
+      {pages>1&&<OrderPagination total={total} page={current} onChange={next=>changePage(next,true)} position="bottom"/>}
     </>:<EmptyData syncing={syncing} onSync={onSync}/>}
-    {openOrder&&(()=>{const review=orderReturnNeedsReview(openOrder);const [stateLabel]=orderState(openOrder);const provisional=stateLabel!=='Completa';const excluded=notCounted(openOrder);return <>
-      <button type="button" className="p-scrim p-open" onClick={()=>setExpandedOrder(null)} aria-label="Cerrar detalle"/>
-      <aside className="p-drawer p-open" role="dialog" aria-modal="true" aria-label={`Detalle de la orden #${openOrder.order_number||openOrder.external_order_id}`}>
-        <div className="p-drawerHead"><div><span className={`p-chip ${paymentTone(openOrder)}`}>{orderPaymentLabel(openOrder)}</span><h3>Orden #{openOrder.order_number||openOrder.external_order_id}</h3><span className="p-sub">{new Intl.DateTimeFormat('es-AR',{dateStyle:'long'}).format(new Date(openOrder.source_created_at))} · {salesChannelLabel(openOrder.provider)}</span></div><button type="button" className="p-iconBtn" onClick={()=>setExpandedOrder(null)} aria-label="Cerrar detalle"><X className="p-i" aria-hidden="true"/></button></div>
-        <div className="p-drawerBody">
-          <div className="p-grid p-g3" style={{marginBottom:16}}><div className="p-card p-kpi"><small>{review?'Venta original':'Venta'}</small><b className="p-mono" style={{fontSize:18}}>{money(openOrder.total,openOrder.currency)}</b></div><div className="p-card p-kpi"><small>Costos</small><b className="p-mono" style={{fontSize:18}}>{excluded?'—':review?(openOrder.refund_loss==null?'Por conciliar':money(openOrder.refund_loss,openOrder.currency)):money(orderAccount(openOrder,null,moneyUnit(openOrder.currency)).costs,openOrder.currency)}</b></div><div className="p-card p-kpi p-hero"><small>{excluded?'Ganancia':review?'Resultado':provisional?'Ganancia provisoria':'Ganancia antes de publicidad'}</small><b className="p-mono" style={{fontSize:18}}>{excluded?'No cuenta':review&&openOrder.refund_loss==null?'En revisión':money(openOrder.profit,openOrder.currency)}</b></div></div>
-          {excluded&&<p className="p-warnLine" role="status">{unpaid(openOrder)?'Todavía no se cobró: esta orden no suma a la facturación, a los costos ni a la ganancia. Cuando se cobre, entra con sus costos.':'No se concretó: esta orden no suma a la facturación, a los costos ni a la ganancia.'}</p>}
-          <OrderBreakdown order={openOrder} excluded={excluded} checking={checkingOrder===orderKey(openOrder)} checkMessage={commissionCheck?.orderId===orderKey(openOrder)?commissionCheck.message:null} onCheck={()=>void checkCommission(openOrder)} onRefresh={refreshOrders} adShare={adsFor(openOrder)} period={period}/>
-        </div>
-      </aside>
-    </>;})()}
+    {openOrder&&<OrderDetail key={orderKey(openOrder)} order={openOrder} ads={adsFor(openOrder)} split={mode} taxPending={Boolean(refreshKey?.quality?.taxesUnconfirmed)} onClose={()=>setExpandedOrder(null)} onRefresh={refreshOrders}/>}
   </>;
 }
-
-function OrderBreakdown({order,excluded=false,checking,checkMessage,onCheck,onRefresh,adShare=null,period=''}:{adShare?:number|null;period?:string;order:OrderRow;excluded?:boolean;checking:boolean;checkMessage:string|null;onCheck:()=>void;onRefresh:()=>Promise<unknown>}) {
-  const canManage=useContext(AccessContext);
-  const money=useMoney();
-  const [feeDraft,setFeeDraft]=useState(order.manual_commission_cost===null?'':String(order.manual_commission_cost));
-  const [savingFee,setSavingFee]=useState(false);
-  const [feeMessage,setFeeMessage]=useState('');
-  async function saveFee(event:FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if(order.provider!=='tiendanube')return;
-    const cost=parseCost(feeDraft);
-    if (!feeDraft.trim()||!Number.isFinite(cost)||cost<0||cost>order.total) {setFeeMessage('Ingresá el costo exacto de procesamiento, sin superar el total de la venta.');return;}
-    setSavingFee(true);setFeeMessage('Guardando…');
-    try {
-      const response=await fetch('/api/orders/commission',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({orderId:order.external_order_id,cost})});
-      if (!response.ok) {setFeeMessage('No pudimos guardar este costo.');return;}
-      await onRefresh();setFeeMessage('Costo exacto guardado. Se recalculó la ganancia.');
-    } catch {setFeeMessage('No pudimos guardar este costo.');}
-    finally {setSavingFee(false);}
-  }
-  const unit=useMoneyUnit()(order.currency),account=orderAccount(order,adShare,unit);
-  const returnReview=orderReturnNeedsReview(order);
-  // Devolución ya conciliada: el producto y los cargos retenidos suman justo la pérdida.
-  const kept=order.refund_adjustment,loss=order.refund_loss;
-  const [lostProduct,...lostFees]=kept?roundAccount(loss??0,[loss==null?order.product_cost:loss-kept.shipping-kept.fees-kept.taxes-kept.extra,kept.shipping,kept.fees,kept.taxes,kept.extra],0,unit).costs:[account.product];
-  // El costo de cada producto suma el renglón "Productos" de la cuenta.
-  const itemCosts=roundInto(order.items.map(item=>Number(item.unit_cost)*Number(item.quantity)),account.product,unit);
-  const claimOpen=order.post_sale?.claims.some(claim=>claim.status==='opened')||false;
-  const productsMissing=order.items.some(item=>item.cost_source==='sin_costo');
-  const commissionMissing=order.commission_source==='Sin costo de pago informado'||order.commission_source==='Mercado Libre · cargo pendiente';
-  const commissionEstimated=order.commission_source.startsWith('Pago Nube · calculada');
-  return <div className="p-orderDetail">
-    <span className="p-eyebrowS">PRODUCTOS DE LA ORDEN</span>
-    {order.items.map((item,index)=><div className="p-orderLine" key={item.external_line_id}><div className="p-kv"><span><b style={{color:'var(--text)'}}>{item.quantity}× {item.name}</b><small>{item.sku||'Sin SKU'} · {item.external_variant_id||item.external_product_id||'Identificador no informado'} · costo {sourceLabel(item.cost_source,order.provider).toLowerCase()}</small></span><b className="p-mono">{money(itemCosts[index],order.currency)}</b></div>{canManage&&<OrderItemCost provider={order.provider} orderId={order.external_order_id} lineId={item.external_line_id} currency={order.currency} cost={Number(item.unit_cost)} manual={item.cost_source==='orden_manual'} onRefresh={onRefresh}/>}</div>)}
-    {!order.items.length&&<p className="p-sub">No hay líneas de producto disponibles para esta orden.</p>}
-    {order.provider==='mercadolibre'&&<MeliOrderReview orderId={order.external_order_id} currency={order.currency} postSale={order.post_sale} canManage={canManage} onRefresh={onRefresh}/>}
-    {order.provider==='mercadolibre'&&['refunded','charged_back'].includes(order.payment_status)&&<RefundAdjustmentEditor key={`${order.external_order_id}:${order.refund_adjustment?.confirmedAt||''}`} orderId={order.external_order_id} currency={order.currency} value={order.refund_adjustment} loss={order.refund_loss} canManage={canManage} onRefresh={onRefresh}/>}
-    {order.arrival&&<div className="p-kv"><span>Llegó por</span><b style={{textAlign:'right'}}>{order.arrival.label}{(order.arrival.campaign||order.arrival.ad)&&<small className="p-sub" style={{display:'block',fontWeight:500}} translate="no">{[order.arrival.ad,order.arrival.campaign].filter(Boolean).join(' · ')}</small>}</b></div>}
-    <div className="p-kv"><span>Medio de pago</span><b>{paymentMethodLabel(order.payment_method)||'No informado'}</b></div>
-    {(order.payment_type||Number(order.payment_installments)>1)&&<div className="p-kv"><span>Forma de pago</span><b>{[order.payment_type?paymentMethodLabel(order.payment_type):null,Number(order.payment_installments)>1?`${order.payment_installments} cuotas`:'1 pago'].filter(Boolean).join(' · ')}</b></div>}
-    {Number(order.payment_installments)>1&&<p className="p-sub" style={{fontSize:12,margin:'0 0 6px'}}>En cuotas sin interés, el cargo de la plataforma incluye el costo de financiarlas: por eso la comisión es más alta que en un pago.</p>}
-    <div className="p-kv"><span>Origen de comisión</span><b style={{fontWeight:500,fontSize:12.5,textAlign:'right'}}>{order.commission_source}</b></div>
-    {order.provider==='mercadolibre'&&<a className="p-linkBtn" href={`/panel?section=cargos-meli&billing-order=${encodeURIComponent(order.external_order_id)}&billing-period=${encodeURIComponent(order.source_created_at.slice(0,7)+'-01')}`}><Receipt className="p-i" aria-hidden="true"/>Ver cargos oficiales relacionados con esta orden</a>}
-    <h4 style={{margin:'18px 0 4px'}}><span className="p-eyebrowS">CUENTA REAL</span></h4>
-    {excluded?<div className="p-kv" style={{border:0}}><span>{orderCounting(order)==='unpaid'?'Todavía no se cobró':'La venta no se concretó'}</span><b className="p-sub">No cuenta</b></div>:<>
-    {returnReview&&<p className="p-warnLine" role="status">{order.refund_adjustment?(order.refund_adjustment.kind==='full_not_shipped'?'Reembolso total confirmado manualmente: el producto no se envió. Solo se descuentan los cargos retenidos que confirmaste.':'Reembolso total confirmado manualmente: el cliente conservó el producto. La pérdida descuenta el costo del producto y los cargos retenidos que confirmaste, sin volver a descontar la venta.'):'Reembolso detectado. Esta orden no se cuenta como venta cobrada. Falta conciliar los cargos retenidos y el estado del producto; su resultado no es necesariamente cero.'}</p>}
-    <div className="p-kv"><span>{returnReview?'Venta original':'Facturación'}</span><b className="p-mono">{money(order.total,order.currency)}</b></div>
-    <div className="p-kv"><span>Productos{returnReview&&order.refund_adjustment&&order.refund_loss!=null?<small>{order.refund_adjustment.kind==='full_not_shipped'?'no se envió':'no recuperado'}</small>:null}</span><b className="p-mono">− {money(returnReview&&kept&&loss!=null?lostProduct:account.product,order.currency)}</b></div>
-    <div className="p-kv"><span>Envío<small>{order.refund_adjustment?'retenido · ajuste manual':order.shipping_source}</small></span><b className="p-mono">{returnReview?(order.refund_adjustment?`− ${money(lostFees[0],order.currency)}`:'Por conciliar'):`− ${money(account.shipping,order.currency)}`}</b></div>
-    <div className="p-kv"><span>Comisiones</span><b className="p-mono">{returnReview?(order.refund_adjustment?`− ${money(lostFees[1],order.currency)}`:'Por conciliar'):commissionMissing?'Pendiente':`− ${money(account.commission,order.currency)}`}</b></div>
-    <div className="p-kv"><span>Impuestos{order.provider==='mercadolibre'&&<small>{order.refund_adjustment?'retenidos · ajuste manual':'configurados, no conciliados'}</small>}</span><b className="p-mono">{returnReview?(order.refund_adjustment?`− ${money(lostFees[2],order.currency)}`:'Por conciliar'):`− ${money(account.tax,order.currency)}`}</b></div>
-    {!returnReview&&Number(order.mp_withheld)>0&&<p className="p-sub" style={{fontSize:12,margin:'0 0 6px'}}>Mercado Pago retuvo además {money(Number(order.mp_withheld),order.currency)}, que suelen ser impuestos. No se resta de esta ganancia.</p>}
-    <div className="p-kv"><span>Gastos adicionales</span><b className="p-mono">{returnReview?(order.refund_adjustment?`− ${money(lostFees[3],order.currency)}`:'Por conciliar'):`− ${money(account.additional,order.currency)}`}</b></div>
-    <div className="p-kv" style={{border:0,paddingTop:14}}><b>{returnReview?'Resultado de la devolución':commissionMissing||commissionEstimated||productsMissing||claimOpen?'Ganancia provisoria':'Ganancia antes de publicidad'} {!returnReview&&<small className="p-sub">{order.margin.toFixed(1).replace('.',',')}% margen</small>}</b><b className={`p-mono ${returnReview&&order.refund_loss==null?'':order.profit<0?'p-neg':'p-pos'}`} style={{fontSize:18}}>{returnReview&&order.refund_loss==null?'En revisión':money(order.profit,order.currency)}</b></div>
-    {!returnReview&&account.ads!==null&&account.final!==null&&<><div className="p-kv"><span>Publicidad<small>promedio por venta · {period}</small></span><b className="p-mono p-neg">− {money(account.ads,order.currency)}</b></div>
-    <div className="p-kv" style={{border:0,paddingTop:14}}><b>Ganancia final</b><b className={`p-mono ${account.final<0?'p-neg':'p-pos'}`} style={{fontSize:18}}>{money(account.final,order.currency)}</b></div></>}
-    </>}
-    {claimOpen&&!returnReview&&<p className="p-warnLine">Hay un reclamo abierto. El pago todavía no confirma un reembolso y esta ganancia no se considera confirmada.</p>}
-    {productsMissing&&!returnReview&&!excluded&&<p className="p-warnLine">Hay productos sin costo configurado. La ganancia es provisoria y todavía no descuenta esos costos.</p>}
-    {order.provider==='mercadolibre'&&<p className="p-warnLine p-soft">Este resultado usa los costos de la orden y los impuestos configurados. Los cargos mensuales, percepciones, retenciones y bonificaciones del reporte oficial aún requieren conciliación; no se descuentan dos veces. El período de facturación puede ser distinto al mes de la venta.</p>}
-    {commissionMissing&&!excluded&&<p className="p-warnLine">{order.commission_missing_reason||'Falta el costo de procesamiento del pago.'} Esta ganancia todavía no lo descuenta.</p>}
-    {commissionEstimated&&<p className="p-warnLine p-soft">Comisión calculada automáticamente con la tarifa pública de Pago Nube; el proveedor no informó el cargo exacto de esta orden.</p>}
-    {order.provider==='tiendanube'&&order.payment_status==='paid'&&<div className="p-subcard"><button className="p-btn p-small" type="button" onClick={onCheck} disabled={checking}><RefreshCw className="p-i" aria-hidden="true"/>{checking?'Consultando Tiendanube…':'Comprobar costo de pago'}</button>{checkMessage&&<p className="p-warnLine p-soft" role="status">{checkMessage}</p>}
-      {order.source_commission_cost===null&&(commissionMissing||commissionEstimated)&&<form className="p-field" style={{marginTop:12}} onSubmit={saveFee}><span className="p-fieldLabel">Costo exacto, si Tiendanube no lo entrega por API</span><div className="p-actions"><span className="p-input" style={{flex:1}}><span>$</span><input value={feeDraft} onChange={event=>setFeeDraft(event.target.value)} inputMode="decimal" placeholder="Ej.: 4276,14" aria-label="Costo exacto de procesamiento"/></span><button className="p-btn p-small p-primary" type="submit" disabled={savingFee}>{savingFee?'Guardando…':'Guardar costo'}</button></div>{feeMessage&&<small className="p-sub" role="status">{feeMessage}</small>}</form>}
-    </div>}
-    <small className="p-sub" style={{display:'block',marginTop:10}}>{excluded?'Sin costos: la orden no suma a la ganancia.':returnReview?(order.refund_loss==null?'Costos retenidos pendientes de conciliación':`Pérdida confirmada manualmente: ${money(order.refund_loss,order.currency)}`):`Costos totales: ${money(account.costs,order.currency)}`}</small>
-  </div>;
-}
-

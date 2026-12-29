@@ -1,6 +1,7 @@
 // A local accounting confirmation, never a request to refund money upstream.
 // full_keep_product: se devolvió todo y el cliente se quedó con el producto (se pierde su costo).
-// full_not_shipped: se devolvió todo antes de despachar; el producto sigue en stock (solo cuentan los cargos retenidos).
+// full_not_shipped: se devolvió todo y el producto no se perdió, porque no se despachó o volvió en condiciones de
+// venderse (solo cuentan los cargos retenidos).
 export type RefundKind='full_keep_product'|'full_not_shipped';
 export type RefundAdjustment={version:1;kind:RefundKind;shipping:number;fees:number;taxes:number;extra:number;confirmedAt:string;confirmedBy?:string};
 export function readRefundAdjustment(value:unknown):RefundAdjustment|null {

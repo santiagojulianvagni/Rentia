@@ -97,7 +97,7 @@ test('12,050 paid orders, >1,000/day: totals, all 121 pages, exports and 24,100 
   assert.equal(products.totalRevenue,paid.revenue);assert.equal(products.catalog.length,2);
   // With 12k rows Postgres may prefer a sequential scan; disabling it checks the query can use the index.
   await adapter.pg.exec('SET enable_seqscan=off');
-  const plan=await adapter.pg.query(`EXPLAIN ${toPositional(ORDER_ANALYTICS_BATCH_SQL)}`,['store-a','2026-09-01','2026-10-01','','','',0,5000]);
+  const plan=await adapter.pg.query(`EXPLAIN ${toPositional(ORDER_ANALYTICS_BATCH_SQL)}`,['store-a','2026-09-01','2026-10-01','','',0,5000]);
   await adapter.pg.exec('RESET enable_seqscan');
   assert.ok(plan.rows.some(row=>/idx_orders_user_/.test(row['QUERY PLAN'])),JSON.stringify(plan.rows));
   await adapter.pg.query('INSERT INTO store_settings (user_id,shipping_mode,tax_percent,onboarding_complete,updated_at) VALUES ($1,$2,$3,$4,$5)',['store-a','actual',5,1,'2026-09-01']);
@@ -112,11 +112,11 @@ test('12,050 paid orders, >1,000/day: totals, all 121 pages, exports and 24,100 
   assert.equal((await ordersEndpoint.GET(new Request(`${base}&page=-1`))).status,400);
   const hostile=await ordersEndpoint.GET(new Request(`${base}&q=${encodeURIComponent("' OR 1=1 --")}`));assert.equal((await hostile.json()).pagination.total,0);
   await adapter.pg.query('UPDATE orders SET order_number=$1 WHERE user_id=$2 AND external_order_id=$3',['=HYPERLINK("unsafe")','store-a','0']);
-  const download=await exportEndpoint.GET(new Request(base)),csv=await download.text();
-  assert.equal(download.headers.get('cache-control'),'private, no-store');assert.equal(csv.trimEnd().split('\r\n').length,12053);assert.ok(csv.includes("\"'=HYPERLINK(\"\"unsafe\"\")\""));assert.ok(!csv.includes('foreign'));
-  assert.ok(csv.startsWith('Orden,Origen,Fecha,Estado,')||csv.startsWith('\uFEFFOrden,Origen,Fecha,Estado,'));
-  assert.match(csv,/"Pagada"/);assert.deepEqual([...new Set(csv.trimEnd().split('\r\n').slice(1).map(line=>line.split('","')[3]))].sort(),['Pagada','Pendiente']);
-  const english=await exportEndpoint.GET(new Request(`${base}&lang=en&q=no-existe`));assert.match(await english.text(),/^\uFEFF?Order,Source,Date,Status,Sale,Costs,Profit,Margin\r\n$/);const englishRow=await exportEndpoint.GET(new Request(`${base}&lang=en&q=HYPERLINK`));assert.match(await englishRow.text(),/"(?:Paid|Pending|Returned|Voided)"/);assert.match(english.headers.get('content-disposition'),/rentia-orders\.csv/);
+  const download=await exportEndpoint.GET(new Request(base)),excelRows=(await download.text()).split('\n').filter(Boolean).map(line=>JSON.parse(line));
+  assert.equal(download.headers.get('cache-control'),'private, no-store');assert.equal(excelRows.length,12052);assert.ok(excelRows.some(line=>line.number==='=HYPERLINK("unsafe")'));assert.ok(!excelRows.some(line=>line.number==='foreign'));
+  // La ganancia de todos los renglones es la misma que la del período.
+  assert.ok(Math.abs(excelRows.reduce((sum,line)=>sum+(line.profit||0),0)-12050*43000)<0.01);assert.equal(excelRows.filter(line=>line.counting==='counted').length,12050);
+  const losing=await (await ordersEndpoint.GET(new Request(`${base}&view=cobradas&sort=ganancia-menor&page=2`))).json();assert.equal(losing.pagination.total,12050);assert.equal(losing.orders.length,100);assert.equal(losing.totals.revenue,paid.revenue);
   const productResponse=await productsEndpoint.GET(new Request(base));assert.equal(productResponse.status,200);
   const analytics=await productResponse.json();assert.equal(analytics.products.reduce((sum,row)=>sum+row.units_sold,0),36150);assert.equal(analytics.products.reduce((sum,row)=>sum+row.revenue,0),paid.revenue);
   assert.ok(Math.abs(analytics.products.reduce((sum,row)=>sum+row.profit,0)-12050*43000)<0.01,'products show their margin before fixed costs');

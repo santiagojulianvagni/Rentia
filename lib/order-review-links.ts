@@ -1,6 +1,7 @@
 import {analyticsRangeFromUrl} from './analytics-range';
 import {argentinaDay} from './local-date';
 
+// review: abre la venta en el bloque para cerrar la devolución.
 export function orderDetailsHref(order:{provider?:string;externalOrderId:string;date:string},review=false) {
   const params=new URLSearchParams({section:'ordenes',provider:order.provider||'',order:order.externalOrderId});
   const day=argentinaDay(order.date);

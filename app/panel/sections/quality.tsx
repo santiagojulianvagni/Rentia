@@ -25,10 +25,10 @@ const lastUpdate=(iso:string)=>argentinaDay(iso)===argentinaDay(new Date().toISO
 function fromDashboard(quality:DataQuality):PendingOrder[] {
   const order=(row:{provider?:string;externalOrderId:string;date:string;total:number;currency:string},kinds:PendingKind[],orderNumber:string|null=null):PendingOrder=>({provider:row.provider||'',externalOrderId:row.externalOrderId,orderNumber,date:row.date,total:row.total,currency:row.currency,kinds,calculated:false,atRisk:0});
   return [...quality.incompleteOrders.map(row=>order(row,row.missing.filter(key=>key!=='taxes') as PendingKind[],row.orderNumber)).filter(row=>row.kinds.length),
-    ...(quality.postSale?.orders||[]).filter(row=>row.loss===null&&row.state!=='Reclamo abierto').map(row=>order(row,[row.provider==='mercadolibre'?'refund':'store_refund']))];
+    ...(quality.postSale?.orders||[]).filter(row=>row.loss===null&&row.state!=='Reclamo abierto').map(row=>order(row,[['mercadolibre','tiendanube','shopify'].includes(row.provider)?'refund':'store_refund']))];
 }
 const keyOf=(order:PendingOrder)=>`${order.provider}:${order.externalOrderId}`;
-const hrefOf=(order:PendingOrder)=>orderDetailsHref(order,order.provider==='mercadolibre'&&order.kinds.some(kind=>kind==='refund'||kind==='claim'));
+const hrefOf=(order:PendingOrder)=>orderDetailsHref(order,order.kinds.includes('refund'));
 
 const SHOWN=8;
 function OrderLinks({orders}:{orders:PendingOrder[]}) {
@@ -140,7 +140,7 @@ export function DataQualitySection({dashboard,period,products,costRows,sees,canR
     </section>}
 
     {post.length>0&&<details className="p-card p-dq-block p-dq-fold"><summary><span><b>Reclamos y reembolsos del período ({post.length})</b><small className="p-sub">Lo que perdiste se descuenta aparte, no como venta</small></span><ChevronDown className="p-i" aria-hidden="true"/></summary>
-      <CardTable><table><tbody>{post.map(order=><tr key={`${order.provider}:${order.externalOrderId}`}><td><a href={orderDetailsHref(order)}><b translate="no">#{order.externalOrderId}</b></a></td><td><span className={`p-chip p-pg-postChip ${order.tone||'p-a'}`}>{order.state}{order.loss?<> · pérdida {money(order.loss,order.currency)}</>:null}</span></td><td className="p-sub">{order.refundAmount===null?'Importe de reembolso no informado':`Reembolsado: ${money(order.refundAmount,order.currency)}`}</td><td className="p-r"><a className="p-btn p-small" href={orderDetailsHref(order,order.provider==='mercadolibre')}>Abrir la venta</a></td></tr>)}</tbody></table></CardTable>
+      <CardTable><table><tbody>{post.map(order=><tr key={`${order.provider}:${order.externalOrderId}`}><td><a href={orderDetailsHref(order)}><b translate="no">#{order.externalOrderId}</b></a></td><td><span className={`p-chip p-pg-postChip ${order.tone||'p-a'}`}>{order.state}{order.loss?<> · pérdida {money(order.loss,order.currency)}</>:null}</span></td><td className="p-sub">{order.refundAmount===null?'Importe de reembolso no informado':`Reembolsado: ${money(order.refundAmount,order.currency)}`}</td><td className="p-r"><a className="p-btn p-small" href={orderDetailsHref(order,order.state!=='Reclamo abierto')}>Abrir la venta</a></td></tr>)}</tbody></table></CardTable>
     </details>}
 
     <details className="p-card p-dq-block p-dq-fold"><summary><span><b>Cómo lo calculamos</b><small className="p-sub">Primero lo real, después tus promedios, y si falta algo te avisamos</small></span><ChevronDown className="p-i" aria-hidden="true"/></summary>

@@ -4,7 +4,9 @@ import type { StockPlace } from '../lib/stock-places';
 import { defaultAlertSettings, type AlertSettings } from '../lib/alerts';
 import { markPrefix, type AlertMark } from '../lib/alert-marks';
 import { database, type Statement } from './client';
-import {SKU_COST_LOOKUP,ITEM_COST_JOINS,ITEM_UNIT_COST_SQL,ITEM_COST_SOURCE_SQL,ORDER_ANALYTICS_BATCH_SQL,ORDER_COUNT_SQL,ORDER_PAGE_SQL,PAID_TOTAL_SQL,PRODUCT_SALES_BATCH_SQL} from '../lib/commerce-queries';
+import {orderSearch} from '../lib/order-search';
+import type {StateRow} from '../lib/order-list';
+import {SKU_COST_LOOKUP,ITEM_COST_JOINS,ITEM_UNIT_COST_SQL,ITEM_COST_SOURCE_SQL,ORDER_ARRIVALS_SQL,orderBatchSql,orderElsewhereSql,orderExportSql,orderIdsSql,orderListSql,orderPageSql,orderStatesSql,PAID_TOTAL_SQL,PRODUCT_SALES_BATCH_SQL} from '../lib/commerce-queries';
 import type {AnalyticsOrder} from '../lib/order-calculations';
 import {atomicBatches} from '../lib/atomic-batches';
 import {ARGENTINA_DAY_SQL,ARGENTINA_MONTH_SQL,argentinaDay,argentinaDayStart,argentinaMonth} from '../lib/local-date';
@@ -718,11 +720,13 @@ export async function getDashboardData(userId:string,days:number,offsetDays=0,ra
   return {orders:iterateAnalyticsOrders(userId,days,offsetDays,range),products:products.results,sync:sync?{...sync,reliability}:sync,settings,costRules:costRules.results,externalRevenue:externalRevenue.results,exchangeRate,paidTotals:{orders:Number(paidTotals?.orders||0),revenue:Number(paidTotals?.revenue||0)},paymentMethods:methods.results.map(row=>row.payment_method)};
 }
 
-export async function* iterateAnalyticsOrders(userId:string,days:number,offsetDays=0,range?:AnalyticsDateRange,query='') {
-  const {since,until}=analyticsWindow(days,offsetDays,range);
+// detail: 'list' suma por dónde llegó cada venta; 'export', además qué se vendió (para el Excel).
+export async function* iterateAnalyticsOrders(userId:string,days:number,offsetDays=0,range?:AnalyticsDateRange,query='',detail:'none'|'list'|'export'='none') {
+  const {since,until}=analyticsWindow(days,offsetDays,range),search=orderSearch(query);
+  const sql=(detail==='export'?orderExportSql:detail==='list'?orderListSql:orderBatchSql)(search.sql);
   let cursorDate='',cursorId=0;
   for (;;) {
-    const batch=await database().prepare(ORDER_ANALYTICS_BATCH_SQL).bind(userId,since,until,query,cursorDate,cursorDate,cursorId,5000).all<AnalyticsOrder>();
+    const batch=await database().prepare(sql).bind(userId,since,until,...search.binds,cursorDate,cursorDate,cursorId,5000).all<AnalyticsOrder>();
     if (!batch.results.length) return;
     for (const row of batch.results) yield row;
     const last=batch.results[batch.results.length-1];
@@ -731,24 +735,57 @@ export async function* iterateAnalyticsOrders(userId:string,days:number,offsetDa
   }
 }
 
-export async function getOrdersPage(userId:string,days:number,range:AnalyticsDateRange|undefined,page=1,query='') {
-  const {since,until}=analyticsWindow(days,0,range);
-  const count=await database().prepare(ORDER_COUNT_SQL).bind(userId,since,until,query).first<{total:number}>();
-  const total=Number(count?.total||0),pages=Math.max(1,Math.ceil(total/100));
-  const current=Math.min(pages,Math.max(1,Math.floor(page)));
-  const rows=await database().prepare(ORDER_PAGE_SQL).bind(userId,since,until,query,100,(current-1)*100).all<AnalyticsOrder>();
-  const orders=[];
+export const ORDERS_PAGE=100;
+// Los productos de cada orden de una página.
+async function withItems(userId:string,rows:AnalyticsOrder[]) {
   // At most 75 ids per statement keeps each query small.
   const itemsByOrder=new Map<string,Record<string,unknown>[]>();
   const byProvider=new Map<string,string[]>();
-  for (const row of rows.results) byProvider.set(row.provider,[...(byProvider.get(row.provider)||[]),row.external_order_id]);
+  for (const row of rows) byProvider.set(row.provider,[...(byProvider.get(row.provider)||[]),row.external_order_id]);
   for (const [provider,ids] of byProvider) for (let index=0;index<ids.length;index+=75) {
     const part=ids.slice(index,index+75);
     const items=await database().prepare(`SELECT oi.external_order_id,oi.external_line_id,oi.external_product_id,oi.external_variant_id,oi.name,oi.sku,oi.quantity,oi.unit_price,${ITEM_UNIT_COST_SQL} AS unit_cost,${ITEM_COST_SOURCE_SQL} AS cost_source FROM order_items oi ${ITEM_COST_JOINS} WHERE oi.user_id=? AND oi.provider=? AND oi.external_order_id IN (${part.map(()=>'?').join(',')}) ORDER BY oi.id`).bind(userId,provider,...part).all<Record<string,unknown>>();
     for (const item of items.results) {const key=`${provider}:${item.external_order_id}`;const list=itemsByOrder.get(key)||[];list.push(item);itemsByOrder.set(key,list);}
   }
-  for (const row of rows.results) orders.push({...row,items:itemsByOrder.get(`${row.provider}:${row.external_order_id}`)||[]});
-  return {orders,pagination:{total,page:current,pages,pageSize:100}};
+  return rows.map(row=>({...row,items:itemsByOrder.get(`${row.provider}:${row.external_order_id}`)||[]}));
+}
+
+// Cuántas órdenes hay por canal y estado en el período (con la búsqueda aplicada).
+export async function getOrderStates(userId:string,days:number,range?:AnalyticsDateRange,query=''):Promise<StateRow[]> {
+  const {since,until}=analyticsWindow(days,0,range),search=orderSearch(query);
+  const rows=await database().prepare(orderStatesSql(search.sql)).bind(userId,since,until,...search.binds).all<StateRow>();
+  return rows.results.map(row=>({...row,total:Number(row.total||0)}));
+}
+
+export async function getOrdersPage(userId:string,days:number,range:AnalyticsDateRange|undefined,page=1,query='',known?:number) {
+  const {since,until}=analyticsWindow(days,0,range),search=orderSearch(query);
+  const total=known??(await getOrderStates(userId,days,range,query)).reduce((sum,row)=>sum+row.total,0),pages=Math.max(1,Math.ceil(total/ORDERS_PAGE));
+  const current=Math.min(pages,Math.max(1,Math.floor(page)));
+  const rows=await database().prepare(orderPageSql(search.sql)).bind(userId,since,until,...search.binds,ORDERS_PAGE,(current-1)*ORDERS_PAGE).all<AnalyticsOrder>();
+  return {orders:await withItems(userId,rows.results),pagination:{total,page:current,pages,pageSize:ORDERS_PAGE}};
+}
+
+// Las órdenes con esos números internos, en el mismo orden en que se pidieron.
+export async function getOrdersByIds(userId:string,ids:number[]) {
+  if(!ids.length)return [];
+  const rows=await database().prepare(orderIdsSql(ids.length)).bind(userId,...ids).all<AnalyticsOrder>();
+  const byId=new Map(rows.results.map(row=>[Number(row.cursor_id),row]));
+  return withItems(userId,ids.flatMap(id=>byId.get(id)||[]));
+}
+
+// Ventas cobradas que traen por dónde llegaron (o son de Mercado Libre), agrupadas por link de entrada.
+export async function getOrderArrivals(userId:string,days:number,range?:AnalyticsDateRange) {
+  const {since,until}=analyticsWindow(days,0,range);
+  const rows=await database().prepare(ORDER_ARRIVALS_SQL).bind(userId,since,until).all<{provider:string;storefront:string|null;landing_utm:string|null;total:number}>();
+  return rows.results.map(row=>({...row,total:Number(row.total||0)}));
+}
+
+// La misma búsqueda en todo el historial visible, para decir en qué fechas está lo que se busca.
+export async function findOrdersElsewhere(userId:string,query:string,historyFrom:string|null) {
+  const search=orderSearch(query);
+  if(!search.binds.length)return null;
+  const row=await database().prepare(orderElsewhereSql(search.sql)).bind(userId,historyFrom?argentinaDayStart(historyFrom):'',...search.binds).first<{total:number;first:string|null;last:string|null}>();
+  return Number(row?.total||0)&&row?.first&&row.last?{total:Number(row.total),first:row.first,last:row.last}:null;
 }
 
 export async function saveOrderItemCost(userId:string,provider:string,orderId:string,lineId:string,cost:number|null) {

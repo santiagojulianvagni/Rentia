@@ -1,0 +1,36 @@
+import {analyticsWindow,getSettings,getCostRules,getPaidOrderTotals,getOrderArrivals} from '../db/database';
+import {getOriginSettings} from '../db/customer-origin';
+import {planAnalyticsRange} from './analytics-window';
+import {allocateOrderCosts,costSettings,orderCosts,type AnalyticsOrder} from '../lib/order-calculations';
+import {calculateVariableAdditionalCosts,type CostRule} from '../lib/cost-engine';
+import {saleArrival} from '../lib/sale-origin';
+import {adBucket,isSort,isSplit,isView,type AdContext,type AdSpendByChannel} from '../lib/order-list';
+
+const text=(value:unknown)=>value===null||value===undefined?null:String(value);
+
+// Lo que comparten la lista de Órdenes y su Excel: el período, el filtro y la cuenta de cada venta.
+export async function ordersContext(userId:string,url:URL) {
+  const param=(name:string)=>(url.searchParams.get(name)||'').trim();
+  const {days,range}=await planAnalyticsRange(userId,url),query=param('q').slice(0,256);
+  const view=param('view'),sort=param('sort'),split=param('split');
+  const filter={view:isView(view)?view:'todas' as const,sort:isSort(sort)?sort:'recientes' as const,channel:param('channel').slice(0,64)};
+  const [settings,rulesData,totals,origin,arrived]=await Promise.all([getSettings(userId),getCostRules(userId),getPaidOrderTotals(userId,days,range),getOriginSettings(userId),getOrderArrivals(userId,days,range)]);
+  const rules=rulesData.results as unknown as CostRule[],config=costSettings(settings as Record<string,unknown>|null);
+  const additional=calculateVariableAdditionalCosts(totals.revenue,days,rules,new Date(analyticsWindow(days,0,range).periodEnd));
+  const arrivals:AdSpendByChannel={meta:0,google:0,tiktok:0,mercadolibre:0};
+  for(const row of arrived){
+    const bucket=adBucket({provider:row.provider,arrival:saleArrival({provider:row.provider,storefront:row.storefront,landingUtm:row.landing_utm,syncedAt:null},origin.sourceMap)});
+    if(bucket)arrivals[bucket]+=row.total;
+  }
+  // La publicidad del período es la que ya calculó el panel (la misma de las tarjetas): total, Meta, Google, TikTok y Mercado Ads.
+  const [total,meta,google,tiktok,mercadolibre]=Array.from({length:5},(_,index)=>{const value=Number(param('ads').split(',')[index]);return Number.isFinite(value)&&value>0?value:0;});
+  const ads:AdContext={mode:isSplit(split)?split:'igual',total,orders:totals.orders,revenue:totals.revenue,spend:{meta,google,tiktok,mercadolibre},arrivals};
+  const price=(row:AnalyticsOrder)=>{
+    const {landing_utm,storefront,synced_at,...order}=row;
+    // Por dónde llegó, ya resuelto: el link de entrada no sale del servidor.
+    const arrival=saleArrival({provider:order.provider,storefront:text(storefront),landingUtm:text(landing_utm),syncedAt:text(synced_at)},origin.sourceMap);
+    const priced=allocateOrderCosts(orderCosts(order as AnalyticsOrder,config,rules),totals.revenue,totals.orders,additional);
+    return {...priced,arrival,payment_status:String(priced.payment_status||''),status:text(priced.status),total:Number(priced.total||0)};
+  };
+  return {days,range,query,filter,ads,arrivals,price};
+}

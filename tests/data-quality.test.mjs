@@ -30,7 +30,8 @@ test('ventas pendientes: comisión calculada, reembolsos y devoluciones de la ti
   assert.deepEqual([fee.kinds,fee.calculated],[['commissions'],true]);
   assert.deepEqual(pendingOrder(order({provider:'mercadolibre',payment_status:'refunded'}),true,true).kinds,['refund']);
   assert.equal(pendingOrder(order({provider:'mercadolibre',payment_status:'refunded'}),true,true).atRisk,7000);
-  assert.deepEqual(pendingOrder(order({payment_status:'refunded'}),true,true).kinds,['store_refund']);
+  assert.deepEqual(pendingOrder(order({payment_status:'refunded'}),true,true).kinds,['refund'],'las de la tienda también se cierran en Rentia');
+  assert.deepEqual(pendingOrder(order({payment_status:'partially_refunded'}),true,true).kinds,['store_refund']);
   assert.equal(pendingOrder(order({provider:'mercadolibre',payment_status:'refunded',refund_loss:0}),true,true),null);
   // Una venta sin cobrar no tiene costos que reclamar.
   assert.equal(pendingOrder(order({payment_status:'pending',missing_product_costs:1}),true,false),null);

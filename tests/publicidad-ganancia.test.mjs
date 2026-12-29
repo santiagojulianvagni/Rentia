@@ -169,9 +169,9 @@ test('product rows after ads: final profit, minimum ROAS and state',()=>{
 test('refunds are never green: grey without loss, red with loss, amber to review',()=>{
   const adjustment=kind=>({version:1,kind,shipping:0,fees:0,taxes:0,extra:0,confirmedAt:'2026-12-15T10:00:00.000Z'});
   const notShipped=refundView({refund_adjustment:adjustment('full_not_shipped'),refund_loss:0});
-  assert.equal(notShipped.tone,'p-n');assert.equal(notShipped.quality,'Reembolso total · no se llegó a enviar · sin pérdida');
+  assert.equal(notShipped.tone,'p-n');assert.equal(notShipped.quality,'Reembolso total · el producto no se perdió · sin pérdida');
   const kept=refundView({refund_adjustment:adjustment('full_keep_product'),refund_loss:18400});
-  assert.equal(kept.tone,'p-r');assert.equal(kept.loss,18400);assert.equal(kept.quality,'Reembolso total · producto no recuperado');
+  assert.equal(kept.tone,'p-r');assert.equal(kept.loss,18400);assert.equal(kept.quality,'Reembolso total · el producto no volvió');
   const review=refundView({refund_adjustment:null,refund_loss:null});
   assert.equal(review.tone,'p-a');assert.equal(review.loss,null);assert.equal(review.label,'Devolución por revisar');
   assert.equal(refundView({refund_adjustment:adjustment('full_keep_product'),refund_loss:null}).quality,'Reembolso total · falta el costo del producto');

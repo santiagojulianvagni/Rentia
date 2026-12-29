@@ -15,7 +15,7 @@ export default function OrderPagination({total,page,onChange,position}:{total:nu
   const number=(value:number)=>value.toLocaleString('es-AR');
   const visible=[...new Set([1,current-1,current,current+1,pages])].filter(value=>value>=1&&value<=pages).sort((a,b)=>a-b);
   return <nav className={`p-pager ${position==='top'?'p-pagerTop':'p-pagerBottom'}`} aria-label={`Páginas de órdenes · ${position==='top'?'arriba':'abajo'}`}>
-    <span>{number(start+1)}–{number(end)} de {number(total)} {total===1?'orden':'órdenes'} · hasta 100 por página</span>
+    <span>{number(start+1)}–{number(end)} de {number(total)} {total===1?'orden':'órdenes'}</span>
     <div className="p-pages">
       <button type="button" disabled={current===1} onClick={()=>onChange(current-1)} aria-label="Página anterior">‹</button>
       {visible.map((value,index)=><span key={value} style={{display:'contents'}}>{index>0&&value-visible[index-1]>1&&<span className="p-ellipsis" aria-hidden="true">…</span>}<button type="button" className={value===current?'p-on':''} aria-label={`Página ${value}`} aria-current={value===current?'page':undefined} onClick={()=>onChange(value)}>{value}</button></span>)}

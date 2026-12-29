@@ -21,6 +21,7 @@ export function tiendanubeSyncDue(sync:Pick<ConnectionSync,'last_completed_at'|'
   return !Number.isFinite(last)||last>now||now-last>=TIENDANUBE_SAFETY_SYNC_MS;
 }
 
+const MELI_QUIET_MS=6*60*60_000;
 // A connected account alone does not prove that its data is up to date.
 // Only observed provider activity/completed work can turn the global dot green.
 export function connectionHealth(input:ConnectionHealthInput,now=Date.now()):ConnectionHealth {
@@ -48,17 +49,19 @@ export function connectionHealth(input:ConnectionHealthInput,now=Date.now()):Con
   }
   const initial:string[]=[];
   if(connected.includes('tiendanube')&&tn&&!tn.last_completed_at&&['running','pending'].includes(tn.status))initial.push('Tiendanube');
-  if(meli?.pending&&meli.phase!=='done')initial.push('Mercado Libre');
+  // Mercado Libre se repasa cada 20 minutos con el mismo proceso que la primera vez: si ya terminó una, no es el historial.
+  if(meli?.pending&&meli.phase!=='done'&&!meli.status?.last_completed_at)initial.push('Mercado Libre');
   if(connected.includes('meta')&&meta&&!meta.last_completed_at&&(input.metaRunning||meta.status==='running'))initial.push('Meta Ads');
   if(tiktok&&!tiktok.last_completed_at&&(input.tiktokRunning||tiktok.status==='running'))initial.push('TikTok Ads');
   if(google&&!google.last_completed_at&&(input.googleRunning||google.status==='running'))initial.push('Google Ads');
-  const paused=!!meli&&(meli.retryAt>now||!!meli.status?.last_error);
+  // Un repaso que Mercado Libre frena un rato sigue solo: se avisa recién si pasaron más de 6 horas sin completar uno.
+  const lastMeli=Date.parse(meli?.status?.last_completed_at||''),paused=!!meli&&(meli.retryAt>now||!!meli.status?.last_error)&&!(now-lastMeli<MELI_QUIET_MS);
   if(initial.length){
     const detail=paused?'El proveedor pidió una pausa. Conservamos el avance de la importación.':`Estamos incorporando el historial de ${initial.join(', ')}. Podés seguir usando Rentia.`;
     return {tone:paused?'warning':'working',label:paused?'Importación en pausa':'Importando historial…',detail,notice:{kind:'import',title:paused?'Importación inicial en pausa':'Importación inicial en curso',message:detail}};
   }
   if(paused)return {tone:'warning',label:'Actualización pendiente',detail:'Mercado Libre tiene una actualización pendiente. Consultá el avance en Integraciones.',notice:{kind:'warning',title:'Mercado Libre tiene una actualización pendiente',message:'Conservamos el historial importado. Consultá el avance y los reintentos en Integraciones.'}};
-  const working=input.tiendanubeRunning||input.metaRunning||input.meliRunning||input.tiktokRunning||input.googleRunning||tn?.status==='running'||meta?.status==='running'||tiktok?.status==='running'||google?.status==='running'||meli?.pending||(meli?.leaseExpiresAt||0)>now||!!tn?.reliability?.events.pending;
+  const working=input.tiendanubeRunning||input.metaRunning||input.meliRunning||input.tiktokRunning||input.googleRunning||tn?.status==='running'||meta?.status==='running'||tiktok?.status==='running'||google?.status==='running'||meli?.pending||(meli?.retryAt||0)>now||(meli?.leaseExpiresAt||0)>now||!!tn?.reliability?.events.pending;
   if(working)return {tone:'working',label:'Sincronizando…',detail:`Actualizando ${connected.map(provider=>names[provider]).join(', ')}.`,notice:null};
   if(connected.includes('tiendanube')&&!tn||connected.includes('meta')&&!meta||connected.includes('mercadolibre')&&!meli)return neutral('Comprobando conexiones…','Estamos consultando el estado de tus conexiones.');
   // Shopify avisa cada venta al instante por webhook y se repasa sola: no frena el punto verde.

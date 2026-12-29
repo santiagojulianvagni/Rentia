@@ -30,14 +30,16 @@ export function missingImpact(known:{revenue:number;cost:number},missing:{revenu
 }
 
 // ——— Ventas con algo pendiente (últimos 12 meses) ———
-// store_refund: devolución de una tienda propia. No tiene cómo cerrarse en Rentia (solo las de Mercado Libre).
+// store_refund: devolución que no se puede cerrar en Rentia (parcial de una tienda propia o de una venta cargada a mano).
 export type PendingKind=CostKey|'claim'|'refund'|'store_refund';
 export type PendingOrder={provider:string;externalOrderId:string;orderNumber:string|null;date:string;total:number;currency:string;kinds:PendingKind[];calculated:boolean;atRisk:number};
 type CostedOrder=RawOrder&{external_order_id:string;order_number?:unknown;source_created_at:string;total?:unknown;currency?:unknown;status?:unknown;payment_status?:unknown;product_cost:number;shipping_source:string;commission_source:string;commission_cost:number;refund_loss:number|null;post_sale:{claims:Array<{status:string}>}|null};
 
+export const refundCanClose=(provider:string,status:string)=>provider==='mercadolibre'||['tiendanube','shopify'].includes(provider)&&status!=='partially_refunded';
+
 export function pendingOrder(order:CostedOrder,configurationSaved:boolean,returned:boolean):PendingOrder|null {
   const kinds:PendingKind[]=[],claim=order.post_sale?.claims.some(row=>row.status==='opened')||false;
-  if(returned){if(order.refund_loss===null)kinds.push(order.provider==='mercadolibre'?'refund':'store_refund');}
+  if(returned){if(order.refund_loss===null)kinds.push(refundCanClose(order.provider,String(order.payment_status))?'refund':'store_refund');}
   // Sin la configuración guardada falta todo en todas: eso se avisa una sola vez, no venta por venta.
   else if(order.payment_status==='paid'&&order.status!=='cancelled')for(const kind of orderGaps(order,order,configurationSaved).missing)if(kind!=='taxes'&&(kind==='products'||configurationSaved))kinds.push(kind);
   if(claim)kinds.push('claim');
