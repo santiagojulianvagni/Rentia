@@ -14,7 +14,7 @@ registerHooks({resolve(specifier,context,next){
 test('a Tiendanube checkout is stored without any contact data',()=>{
   const cart=normalizeTiendanubeCheckout({id:77,created_at:'2026-10-10T12:00:00+0000',completed_at:null,total:'15000.00',currency:'ARS',contact_email:'ana@example.com',contact_name:'Ana',contact_phone:'1155550000',abandoned_checkout_url:'https://tienda.com/checkout/v3/abc',
     products:[{name:'Remera',quantity:2,price:'5000',product_id:1,variant_id:11},{name:{es:'Gorra'},quantity:1,price:'5000',product_id:2,variant_id:21}]});
-  assert.deepEqual(Object.keys(cart).sort(),['completedAt','createdAt','currency','externalId','items','total','units']);
+  assert.deepEqual(Object.keys(cart).sort(),['completedAt','createdAt','currency','externalId','items','reached','shippingCost','shippingOption','total','units']);
   assert.ok(!JSON.stringify(cart).includes('ana@example.com')&&!JSON.stringify(cart).includes('1155550000')&&!JSON.stringify(cart).includes('checkout/v3'));
   assert.equal(cart.total,15000);assert.equal(cart.units,3);assert.equal(cart.items[1].name,'Gorra');
   assert.equal(normalizeTiendanubeCheckout({created_at:'2026-10-10'}),null);
@@ -39,7 +39,7 @@ test('the summary counts open carts, money left behind, the abandonment rate and
 });
 
 test('the contact for recovering a cart and a ready WhatsApp message',async()=>{
-  const {checkoutContact,whatsappLink,recoveryMessage}=await import('../lib/abandoned-carts.ts');
+  const {checkoutContact,whatsappLink}=await import('../lib/abandoned-carts.ts');
   assert.deepEqual(checkoutContact({contact_name:'Ana Pérez',contact_email:'ana@example.com',contact_phone:'011 15-5555-0000',abandoned_checkout_url:'https://tienda.com/checkout/v3/abc'}),{name:'Ana Pérez',email:'ana@example.com',phone:'011 15-5555-0000',recoveryUrl:'https://tienda.com/checkout/v3/abc'});
   assert.equal(checkoutContact({abandoned_checkout_url:'javascript:alert(1)'}),null);
   assert.equal(whatsappLink('11 5555 0000','hola'),'https://wa.me/5491155550000?text=hola');
@@ -47,7 +47,6 @@ test('the contact for recovering a cart and a ready WhatsApp message',async()=>{
   assert.equal(whatsappLink('011 15-5555-0000','hola'),'https://wa.me/5491155550000?text=hola');
   assert.equal(whatsappLink('0351 15 555-0000','hola'),'https://wa.me/5493515550000?text=hola');
   assert.equal(whatsappLink('123',''),null);
-  assert.match(recoveryMessage('Naturae','Ana Pérez','https://t.co/x'),/^¡Hola Ana! Te escribimos de Naturae\..*https:\/\/t\.co\/x/);
 });
 
 test('contacted carts go last, and a later payment counts as recovered after the message',()=>{
@@ -63,57 +62,115 @@ test('contacted carts go last, and a later payment counts as recovered after the
   assert.equal(summary.contacted+summary.pendingContact,summary.count,'contactados + por contactar = carritos sin comprar');
 });
 
-const recoveryOrder=(id,date,total,items,contactKeys=[],provider='tiendanube')=>({id,number:id,provider,createdAt:date,total,contactKeys,items});
+const recoveryOrder=(id,date,total,contactKeys=[],extra={})=>({id,number:id,provider:'tiendanube',createdAt:date,total,contactKeys,paid:true,...extra});
 const bag={name:'Desodorante Deos',quantity:2,price:46749,productId:'10',variantId:'101'};
 const openCart=(id,date,total,items,extra={})=>({externalId:id,createdAt:date,completedAt:null,total,currency:'ARS',units:items.reduce((sum,item)=>sum+item.quantity,0),items,...extra});
 
-test('a cart counts as bought when the same person pays within 7 days, or an order has the same amount and product',async()=>{
+test('how far the buyer got: contact data, shipping or payment',()=>{
+  const step=extra=>{const cart=normalizeTiendanubeCheckout({id:1,created_at:'2026-12-10T12:00:00+0000',total:'100',currency:'ARS',products:[],...extra});return [cart.reached,cart.shippingOption,cart.shippingCost];};
+  assert.deepEqual(step({}),[null,null,null],'the store says nothing: unknown, not "left their details"');
+  assert.deepEqual(step({shipping_option:null,gateway:'not-provided',shipping_cost_customer:'0.00'}),['datos',null,null]);
+  assert.deepEqual(step({shipping_option:'Correo Argentino',shipping_cost_customer:'7500.00'}),['envio','Correo Argentino',7500]);
+  assert.deepEqual(step({shipping_option:{name:'Retiro'},gateway:'mercado-pago'}),['pago','Retiro',null]);
+});
+
+test('a cart counts as bought only when the same person pays, never because of the same amount',async()=>{
   const {matchRecoveredCarts}=await import('../lib/abandoned-carts.ts');
   const carts=[
     openCart('a','2026-12-18T10:00:00Z',93498,[bag],{contactKeys:['k-ana']}),
-    openCart('b','2026-12-02T10:00:00Z',93498,[bag]),
-    openCart('c','2026-11-22T10:00:00Z',123748,[bag]),
-    openCart('d','2026-12-01T10:00:00Z',50000,[bag]),
-    openCart('e','2026-11-01T10:00:00Z',93498,[bag]),
+    openCart('b','2026-12-02T10:00:00Z',93498,[bag],{contactKeys:['k-bea']}),
+    openCart('c','2026-11-01T10:00:00Z',1000,[bag],{contactKeys:['k-ceci']}),
+    openCart('d','2026-11-01T10:00:00Z',1000,[bag],{contactKeys:['k-dani'],contactedAt:'2026-11-28T10:00:00Z'}),
+    openCart('e','2026-12-05T10:00:00Z',1000,[bag],{contactKeys:['k-eva']}),
     openCart('f','2026-12-10T10:00:00Z',93498,[bag],{completedAt:'2026-12-10T12:00:00Z'}),
+    openCart('g','2026-12-10T10:20:00Z',1000,[bag],{contactKeys:['k-gabi']}),
+    openCart('h','2026-12-10T10:00:00Z',1000,[bag]),
+    openCart('sh1','2026-12-18T10:00:00Z',1000,[bag],{contactKeys:['k-ana']}),
   ];
-  const orders=[
-    recoveryOrder('578','2026-12-19T09:00:00Z',90000,[{productId:'99',variantId:null,name:'Otra cosa'}],['k-ana']),
-    recoveryOrder('551','2026-12-02T15:00:00Z',93498,[{productId:'10',variantId:'101',name:'Desodorante Deos'}]),
-    recoveryOrder('541','2026-11-22T11:00:00Z',123748,[{productId:null,variantId:null,name:'desodorante  DEOS'}]),
-    recoveryOrder('560','2026-12-03T10:00:00Z',50000,[{productId:'77',variantId:null,name:'Remera'}]),
-    recoveryOrder('520','2026-11-09T11:00:00Z',93498,[{productId:'10',variantId:'101',name:'Desodorante Deos'}]),
-  ];
-  const found=matchRecoveredCarts(carts,orders);
-  assert.deepEqual(found.get('a'),{orderId:'578',orderNumber:'578',paidAt:'2026-12-19T09:00:00Z',amount:90000,how:'contact'},'same person, even with a different amount');
-  assert.equal(found.get('b').how,'amount');assert.equal(found.get('b').orderId,'551');
-  assert.equal(found.get('c').orderId,'541','product matched by name, ignoring case, accents and spaces');
-  assert.equal(found.has('d'),false,'same amount but no product in common');
-  assert.equal(found.has('e'),false,'paid more than 7 days later');
-  assert.equal(found.get('f').how,'platform');
-  // Una orden cierra un solo carrito por monto: el más cercano antes de pagar.
-  const twice=matchRecoveredCarts([openCart('x','2026-12-01T10:00:00Z',93498,[bag]),openCart('y','2026-12-02T09:00:00Z',93498,[bag])],[orders[1]]);
-  assert.deepEqual([...twice.keys()],['y']);
-  // Un carrito de Shopify solo se cruza con órdenes de Shopify.
-  assert.equal(matchRecoveredCarts([openCart('sh1','2026-12-02T10:00:00Z',93498,[bag])],[orders[1]]).size,0);
+  const {bought,waiting}=matchRecoveredCarts(carts,[
+    recoveryOrder('578','2026-12-19T09:00:00Z',90000,['k-ana']),
+    recoveryOrder('551','2026-12-02T15:00:00Z',93498,['k-otra']),
+    recoveryOrder('552','2026-12-05T10:00:00Z',1000,['k-ceci']),
+    recoveryOrder('553','2026-12-08T10:00:00Z',1000,['k-dani']),
+    recoveryOrder('554','2026-12-05T11:00:00Z',1000,['k-eva'],{paid:false}),
+    recoveryOrder('555','2026-12-10T10:00:00Z',1000,['k-gabi']),
+  ]);
+  assert.deepEqual(bought.get('a'),{orderId:'578',orderNumber:'578',paidAt:'2026-12-19T09:00:00Z',amount:90000,how:'contact'},'same person, even with a different amount');
+  assert.equal(bought.has('b'),false,'same amount, same product, another person');
+  assert.equal(bought.has('c'),false,'34 days later');
+  assert.equal(bought.get('d').orderId,'553','37 days after the cart, but 10 days after the message');
+  assert.equal(bought.has('e'),false);assert.equal(waiting.get('e'),'554','the order exists and is not paid yet');
+  assert.equal(bought.get('f').how,'platform');
+  assert.equal(bought.get('g').orderId,'555','a second cart left open minutes after paying');
+  assert.equal(bought.has('h'),false);
+  assert.equal(bought.has('sh1'),false,'a Shopify cart is only matched with Shopify orders');
+});
+
+test('one row per person: the latest cart counts, and a new cart after the message goes back to the list',async()=>{
+  const {cartPeople}=await import('../lib/abandoned-carts.ts');
+  const people=cartPeople([
+    openCart('a1','2026-12-15T10:00:00Z',5000,[bag],{contactKeys:['mail-a'],contactedAt:'2026-12-16T10:00:00Z',contactCount:1,contactedVia:'whatsapp'}),
+    openCart('a2','2026-12-20T10:00:00Z',9000,[bag],{contactKeys:['mail-a','tel-a']}),
+    openCart('b1','2026-12-10T10:00:00Z',1000,[bag],{contactKeys:['tel-b']}),
+    openCart('b2','2026-12-11T10:00:00Z',2000,[bag],{contactKeys:['mail-b']}),
+    openCart('b3','2026-12-09T10:00:00Z',3000,[bag],{contactKeys:['mail-b','tel-b'],contactedAt:'2026-12-12T10:00:00Z',contactCount:2}),
+    openCart('c','2026-12-01T10:00:00Z',700,[bag]),openCart('d','2026-12-01T09:00:00Z',800,[bag]),
+  ]);
+  const by=id=>people.find(cart=>cart.externalId===id);
+  assert.equal(people.length,4,'carts without contact are never joined');
+  assert.deepEqual([by('a2').ids,by('a2').tries,by('a2').total,by('a2').contactedAt,by('a2').writtenBefore],[['a2','a1'],2,9000,null,'2026-12-16T10:00:00Z']);
+  assert.deepEqual([by('b2').ids,by('b2').contactedAt,by('b2').contactCount],[['b2','b1','b3'],'2026-12-12T10:00:00Z',2],'joined through a third cart; written after the latest one');
+});
+
+test('new carts to warn about: last 48 hours, reachable, not written and without an order',async()=>{
+  const {newCarts}=await import('../lib/abandoned-carts.ts'),now=Date.parse('2026-12-20T12:00:00Z');
+  const list=newCarts([
+    openCart('ok','2026-12-19T10:00:00Z',1,[bag],{canContact:true}),openCart('old','2026-12-18T10:00:00Z',1,[bag],{canContact:true}),
+    openCart('nocontact','2026-12-19T10:00:00Z',1,[bag],{canContact:false}),openCart('written','2026-12-19T10:00:00Z',1,[bag],{contactedAt:'2026-12-19T12:00:00Z'}),
+    openCart('order','2026-12-19T10:00:00Z',1,[bag],{waitingOrder:'600'}),openCart('bought','2026-12-19T10:00:00Z',1,[bag],{completedAt:'2026-12-19T11:00:00Z'}),
+  ],now);
+  assert.deepEqual(list.map(cart=>cart.externalId),['ok']);
+});
+
+test('what is left if the cart is recovered, with and without a coupon, and what is out of stock',async()=>{
+  const {cartNumbers,cartProfit,cartOutOfStock}=await import('../lib/cart-profit.ts');
+  const channel={provider:'tiendanube',label:'Tiendanube',orders:10,revenue:100000,netRevenue:100000,profit:0,aov:10000,costCoverage:true,completeOrders:10,pendingOrders:0,commissions:10000,taxes:5000,additional:0,shipping:20000};
+  const product=(id,cost,stock)=>({provider:'tiendanube',external_variant_id:id,effective_cost:cost,stock});
+  const numbers=cartNumbers([channel],[product('101',10000,1),product('7',0,null)]),cart=openCart('a','2026-12-18T10:00:00Z',100000,[bag]);
+  const rates=numbers.rates.get('tiendanube'),expected=share=>100000*share*(1-rates.commissionRate-rates.taxRate-rates.otherRate)-rates.shippingPerOrder-20000;
+  assert.ok(rates.commissionRate>0&&rates.shippingPerOrder>0);
+  assert.equal(Math.round(cartProfit(cart,numbers)),Math.round(expected(1)));
+  assert.equal(Math.round(cartProfit(cart,numbers,10)),Math.round(expected(.9)));
+  assert.equal(cartProfit(openCart('b','2026-12-18T10:00:00Z',1,[{...bag,variantId:'7'}]),numbers),null,'without a cost there is no profit');
+  assert.equal(cartProfit(openCart('sh1','2026-12-18T10:00:00Z',1,[bag]),numbers),null);
+  assert.deepEqual(cartOutOfStock(cart,numbers),['Desodorante Deos'],'2 wanted, 1 left');
+  assert.deepEqual(cartOutOfStock(openCart('b','2026-12-18T10:00:00Z',1,[{...bag,variantId:'7'}]),numbers),[],'stock not tracked');
+});
+
+test('the messages of the store are cleaned before saving',async()=>{
+  const {cleanCartMessages,DEFAULT_CART_MESSAGES}=await import('../lib/cart-messages.ts');
+  assert.deepEqual(cleanCartMessages(null),DEFAULT_CART_MESSAGES);
+  const saved=cleanCartMessages({first:'x'.repeat(900),second:'  ',coupon:{on:true,code:' VUELVE ',percent:150}});
+  assert.equal(saved.first.length,600);assert.equal(saved.second,DEFAULT_CART_MESSAGES.second);assert.deepEqual(saved.coupon,{on:true,code:'VUELVE',percent:90});
 });
 
 test('bought carts leave the abandoned money and the rate, and are split into bought alone and after the message',async()=>{
   const {cartSummary,recoveryLabel}=await import('../lib/abandoned-carts.ts');
   const summary=cartSummary([
-    openCart('a','2026-12-18T10:00:00Z',93498,[bag],{recovery:{orderId:'578',orderNumber:'578',paidAt:'2026-12-19T09:00:00Z',amount:93498,how:'amount'}}),
+    openCart('a','2026-12-18T10:00:00Z',93498,[bag],{recovery:{orderId:'578',orderNumber:'578',paidAt:'2026-12-19T09:00:00Z',amount:93498,how:'contact'}}),
     openCart('b','2026-12-17T10:00:00Z',60000,[bag],{contactedAt:'2026-12-17T12:00:00Z',recovery:{orderId:'580',orderNumber:'580',paidAt:'2026-12-18T09:00:00Z',amount:60000,how:'contact'}}),
     openCart('c','2026-12-17T08:00:00Z',60000,[bag],{recovery:{orderId:'580',orderNumber:'580',paidAt:'2026-12-18T09:00:00Z',amount:60000,how:'contact'}}),
     openCart('d','2026-12-16T10:00:00Z',50000,[bag]),
   ],9);
-  assert.deepEqual([summary.count,summary.value,summary.recovered,summary.recoveredAlone,summary.recoveredAfterContact],[1,50000,3,2,1]);
+  assert.deepEqual([summary.count,summary.value,summary.recovered,summary.recoveredAlone,summary.recoveredAfterContact],[1,50000,2,1,1],'two purchases: order 580 closed two carts of the same person');
   assert.equal(summary.recoveredValue,153498,'order 580 closed two carts of the same person: counted once');
   assert.equal(summary.recoveredAfterContactValue,60000);
   assert.equal(summary.rate,1/10,'1 open cart against 9 paid orders');
   assert.deepEqual(summary.recent.map(cart=>cart.externalId),['d']);
-  assert.deepEqual(summary.bought.map(cart=>cart.externalId),['a','b','c']);
+  assert.deepEqual(summary.bought.map(cart=>cart.externalId),['a','c']);
+  assert.deepEqual(summary.bought.map(cart=>cart.byMessage),[false,true]);
   assert.equal(recoveryLabel('2026-12-18T10:00:00Z',summary.bought[0].recovery),'Pagó la orden #578 al día siguiente');
-  assert.equal(recoveryLabel('2026-12-02T10:00:00Z',{orderId:'551',orderNumber:'551',paidAt:'2026-12-02T23:30:00Z',amount:1,how:'amount'}),'Pagó la orden #551 el mismo día','11:30 p. m. in UTC is still the same day in Argentina');
+  assert.equal(recoveryLabel('2026-12-02T10:00:00Z',{orderId:'551',orderNumber:'551',paidAt:'2026-12-02T23:30:00Z',amount:1,how:'contact'}),'Pagó la orden #551 el mismo día','11:30 p. m. in UTC is still the same day in Argentina');
   assert.equal(recoveryLabel('2026-12-02T10:00:00Z',{orderId:null,orderNumber:null,paidAt:'2026-12-05T10:00:00Z',amount:1,how:'platform'}),'Compró a los 3 días');
 });
 
@@ -165,32 +222,15 @@ test('the "bought later" bars add up to the legend: what was paid, once per orde
   ],5);
   assert.equal(summary.recoveredValue,90000);
   assert.equal(summary.daily.reduce((sum,day)=>sum+day.recovered,0),summary.recoveredValue);
-  assert.deepEqual(summary.daily.map(day=>[day.date,day.recoveredCarts,day.recovered,day.value]),[['2026-12-10',1,30000,0],['2026-12-12',1,60000,0],['2026-12-13',1,0,20000]]);
+  assert.deepEqual(summary.daily.map(day=>[day.date,day.recoveredCarts,day.recovered,day.value]),[['2026-12-10',1,30000,0],['2026-12-12',1,60000,0],['2026-12-13',0,0,20000]]);
 });
 
-test('matching with many carts and orders gives the same result as checking every order, and fast',async()=>{
-  const {matchRecoveredCarts,RECOVERY_DAYS}=await import('../lib/abandoned-carts.ts');
-  // Regla de antes, orden por orden (para comparar).
-  const slow=(carts,orders)=>{
-    const result=new Map(),used=new Set(),key=order=>order.provider+':'+order.id,sorted=[...orders].sort((a,b)=>a.createdAt.localeCompare(b.createdAt));
-    const provider=cart=>cart.externalId.startsWith('sh')?'shopify':'tiendanube',plain=value=>value.toLocaleLowerCase('es-AR').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/\s+/g,' ').trim();
-    const inWindow=(cart,order)=>{const start=Date.parse(cart.createdAt),paid=Date.parse(order.createdAt);return order.provider===provider(cart)&&paid>=start&&paid<=start+RECOVERY_DAYS*864e5;};
-    for(const cart of carts)if(cart.completedAt)result.set(cart.externalId,{orderId:null,orderNumber:null,paidAt:cart.completedAt,amount:cart.total,how:'platform'});
-    const open=carts.filter(cart=>!cart.completedAt).sort((a,b)=>b.createdAt.localeCompare(a.createdAt));
-    for(const cart of open){const keys=new Set(cart.contactKeys||[]);if(!keys.size)continue;const order=sorted.find(order=>inWindow(cart,order)&&order.contactKeys.some(k=>keys.has(k)));if(order){used.add(key(order));result.set(cart.externalId,{orderId:order.id,orderNumber:order.number,paidAt:order.createdAt,amount:order.total,how:'contact'});}}
-    for(const cart of open){if(result.has(cart.externalId))continue;const products=new Set(cart.items.flatMap(item=>[item.productId&&'p:'+item.productId,item.variantId&&'v:'+item.variantId,'n:'+plain(item.name)].filter(Boolean)));
-      const order=sorted.find(order=>!used.has(key(order))&&inWindow(cart,order)&&Math.abs(order.total-cart.total)<=1&&order.items.some(item=>(item.productId&&products.has('p:'+item.productId))||(item.variantId&&products.has('v:'+item.variantId))||(item.name&&products.has('n:'+plain(item.name)))));
-      if(order){used.add(key(order));result.set(cart.externalId,{orderId:order.id,orderNumber:order.number,paidAt:order.createdAt,amount:order.total,how:'amount'});}}
-    return result;
-  };
-  let seed=7;const random=()=>(seed=(seed*1103515245+12345)%2147483648)/2147483648;
-  const at=day=>new Date(Date.UTC(2026,0,1)+day*864e5).toISOString().replace('.000','');
-  const item=()=>{const id=String(1+Math.floor(random()*30));return {name:'Producto '+id,quantity:1,price:1000,productId:id,variantId:null};};
-  const carts=Array.from({length:3000},(_,index)=>openCart((random()<0.1?'sh':'')+'c'+index,at(random()*360),1000*(1+Math.floor(random()*20))+(random()<0.2?0.6:0),[item()],{contactKeys:random()<0.5?['k'+Math.floor(random()*400)]:[],completedAt:random()<0.05?at(361):null}));
-  const orders=Array.from({length:3000},(_,index)=>recoveryOrder('o'+index,at(random()*367),1000*(1+Math.floor(random()*20))+(random()<0.2?0.4:0),[{productId:null,variantId:null,name:'producto  '+(1+Math.floor(random()*30))}],random()<0.5?['k'+Math.floor(random()*400)]:[],random()<0.1?'shopify':'tiendanube'));
-  const started=Date.now(),fast=matchRecoveredCarts(carts,orders),took=Date.now()-started;
-  const expected=slow(carts,orders);
-  assert.ok(expected.size>100,'the sample has matches by contact and by amount');
-  assert.deepEqual(new Map([...fast].sort()),new Map([...expected].sort()));
+test('matching many carts and orders is fast',async()=>{
+  const {matchRecoveredCarts,cartSummary}=await import('../lib/abandoned-carts.ts');
+  const at=index=>new Date(Date.UTC(2026,0,1)+index*36e5).toISOString();
+  const carts=Array.from({length:5000},(_,index)=>openCart('c'+index,at(index),1000,[bag],{contactKeys:['k'+index%1700]}));
+  const orders=Array.from({length:20000},(_,index)=>recoveryOrder('o'+index,at(index/4),1000,['k'+index%1900]));
+  const started=Date.now(),{bought}=matchRecoveredCarts(carts,orders),summary=cartSummary(carts.map(cart=>({...cart,recovery:bought.get(cart.externalId)||null})),20000),took=Date.now()-started;
+  assert.ok(bought.size>100&&summary.recovered>100);
   assert.ok(took<1500,'took '+took+' ms');
 });

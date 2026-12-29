@@ -25,7 +25,7 @@ export const carritosAbandonadosPage: FeaturePageData = {
     title: 'Cómo se calcula la tasa de abandono',
     lead: 'De cada 100 compras que llegaron al checkout con los datos de contacto cargados, cuántas no se pagaron:',
     items: [['Carritos sin pagar', '64', 'de tu tienda'], ['Órdenes pagas', '412', 'del mismo período'], ['Llegaron al checkout', '476', '64 + 412'], ['Tasa de abandono', '13 %', '64 ÷ 476']],
-    note: <>Solo cuentan las compras que llegaron hasta el checkout y dejaron sus datos: quien miró un producto y se fue antes <b>no es un carrito abandonado</b>. Si tu tienda informa que un carrito se pagó después de que le escribiste, suma en <b>Recuperados después del mensaje</b>.</>,
+    note: <>Solo cuentan las compras que llegaron hasta el checkout y dejaron sus datos: quien miró un producto y se fue antes <b>no es un carrito abandonado</b>. Si esa misma persona compra después de que le escribiste, suma en <b>Recuperados después del mensaje</b>.</>,
   },
   features: [
     {

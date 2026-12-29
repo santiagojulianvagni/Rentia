@@ -7,6 +7,7 @@ import {dailyBillingMaintenance} from '../../../../lib/billing-checkout';
 import {dailyTrialNotifications} from '../../../../lib/notifications';
 import {weeklySummaryEmails} from '../../../../server/weekly-email';
 import {dailyDispatchNotices} from '../../../../lib/dispatch-notices';
+import {dailyCartNotices} from '../../../../server/cart-notices';
 import {refreshMeliShippingRule} from '../../../../lib/meli-shipping-rule-sync';
 import {dailyMeliListingWatch} from '../../../../server/meli-listing-watch';
 import {dailyMercadoPagoRefresh} from '../../../../server/mercadopago-sync';
@@ -30,6 +31,8 @@ export async function POST(request:Request) {
   const weekly=await weeklySummaryEmails().catch(()=>({error:'weekly_summary_failed'}));
   // Despachos de todos los canales: aviso de la mañana con lo que vence hoy y los atrasados (tope de 45 s).
   const dispatch=await dailyDispatchNotices().catch(()=>({error:'dispatch_notices_failed'}));
+  // Carritos nuevos para escribirles: un mail a la mañana con los de las últimas 48 horas (tope de 20 s).
+  const carts=await dailyCartNotices().catch(()=>({error:'cart_notices_failed'}));
   // Regla de envío gratis obligatorio de Mercado Libre: se revisa una vez por día con sus tarifas oficiales.
   const shippingRule=mercadoLibreConfigured()?await refreshMeliShippingRule().catch(()=>({error:'shipping_rule_failed'})):null;
   // Limpieza: avisos de Mercado Libre ya resueltos y contadores de límites de uso vencidos.
@@ -51,7 +54,7 @@ export async function POST(request:Request) {
   const monotributo=await dailyMonotributoNotices().catch(()=>({error:'monotributo_notices_failed'}));
   // Mail de cosas urgentes: solo a quien lo prendió en Acciones y solo si hay algo nuevo (tope de 30 s).
   const alerts=await dailyAlertEmails().catch(()=>({error:'alert_emails_failed'}));
-  return NextResponse.json({ok:true,alerts,monotributo,billing,trials,weekly,dispatch,shippingRule,listingFees,mercadoPago,losingAds,cleanup,seats,invoicing,importPayments});
+  return NextResponse.json({ok:true,alerts,monotributo,billing,trials,weekly,dispatch,carts,shippingRule,listingFees,mercadoPago,losingAds,cleanup,seats,invoicing,importPayments});
 }
 
 // Vercel Cron Jobs call the path with GET.

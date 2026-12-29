@@ -59,6 +59,8 @@ export type AlertInput={
   importPayments?:{soon:PaymentNotice[];overdue:PaymentNotice[]}|null;
   // Reputación de Mercado Libre en rojo, naranja o por bajar. Sale de lib/meli-reputation-notice.
   reputation?:{kind:'danger'|'warning';title:string;detail:string;things:AlertThing[]}|null;
+  // Carritos de las últimas 48 horas a los que todavía no se les escribió. Sale de server/carts-view.
+  carts?:{ids:string[];value:number}|null;
   // Anuncios creados desde Rentia que están perdiendo plata, del peor al mejor. Sale de server/launched-ads.
   losingAds?:LosingAd[]|null;
   // Facturación ARCA: frenada, facturas para revisar y ventas del mes sin facturar. Sale de server/arca-view.
@@ -81,6 +83,7 @@ export function reviewedAlerts(input:AlertInput,loaded:{products:boolean;costs:b
   if(input.adsConnected&&input.metaProblem!==undefined)ids.push('meta-account');
   if(input.dispatch)ids.push('meli-dispatch-overdue');
   for(const {channel} of input.storeDispatch||[])ids.push(`dispatch-overdue-${channel}`);
+  if(input.carts)ids.push('carts-new');
   if(loaded.reputation)ids.push('meli-reputation');
   if(input.invoicing)ids.push('invoicing-problem','invoicing-review');
   if(loaded.costs)ids.push('costs');
@@ -114,6 +117,7 @@ export function buildAlerts(input:AlertInput):BusinessAlert[] {
     if(overdue)alerts.push({id:`dispatch-overdue-${channel}`,kind:'warning',icon:'⏱',title:overdue===1?`1 venta de ${name} atrasada para despachar`:`${overdue} ventas de ${name} atrasadas para despachar`,detail:'Ya pasó tu plazo para mandarlas. Si alguna ya salió, marcala como enviada.',action:'Ver despachos',section:'despachos',things:one(overdue)});
     if(today)alerts.push({id:`dispatch-today-${channel}`,kind:'warning',icon:'📦',title:today===1?`Hoy vence 1 despacho de ${name}`:`Hoy vencen ${today} despachos de ${name}`,detail:'Es el último día de tu plazo para mandarlos.',action:'Ver despachos',section:'despachos',things:one(today,input.today)});
   }
+  if(input.carts?.ids.length){const count=input.carts.ids.length;alerts.push({id:'carts-new',kind:'warning',icon:'🛒',title:count===1?'1 carrito nuevo para escribirle':`${count} carritos nuevos para escribirles`,detail:'Dejaron sus datos y no pagaron en las últimas 48 horas. Cuanto antes les escribas, más chances de que compren.',action:'Escribirles',section:'carritos',amount:{value:input.carts.value,label:count===1?'en ese carrito':'en esos carritos'},things:input.carts.ids.slice(0,MAX_THINGS).map(name=>({name,level:1}))});}
   if(input.shippingRuleChange){const rule=input.shippingRuleChange;alerts.push({id:`meli-shipping-rule-${rule.threshold}`,kind:'warning',icon:'🚚',title:`Mercado Libre cambió el envío gratis obligatorio a ${money(rule.threshold)}`,detail:`Ahora es desde ${money(rule.threshold)} (antes, desde ${money(rule.previous)}). Mirá en el simulador cuánto te queda con tus precios.`,action:'Simular precios',section:'precio-meli'});}
   if(input.importPayments?.overdue.length){
     const list=input.importPayments.overdue,first=list[0];

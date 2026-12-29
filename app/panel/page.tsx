@@ -15,7 +15,7 @@ import { connectedChannels, sectionVisible, sortIntegrations } from '../../lib/p
 import MetaAccountNotice from '../../components/panel/meta-account-notice';
 import { ConnectionNotice, ConnectionUpdatedAt } from '../../components/connection-status';
 import { automaticSyncDue, connectionHealth, tiendanubeSyncDue } from '../../lib/connection-health';
-import { FormEvent, Fragment, useEffect, useRef, useState } from 'react';
+import { FormEvent, Fragment, useCallback, useEffect, useRef, useState } from 'react';
 import { Trophy, Plus, RefreshCw, ArrowRight, LogOut, PanelLeft, Search, CalendarDays, ChevronDown, Coins, CreditCard, Languages, LifeBuoy, Menu, PlugZap, ShieldCheck, Sparkles, TriangleAlert, UsersRound, X } from 'lucide-react';
 import SetupChecklist from '../../components/setup-checklist';
 import { useUiTranslation } from '../../components/ui-language';
@@ -278,6 +278,10 @@ function PanelApp() {
   const mercadoLibreState=useMercadoLibreSync(canManage,()=>Promise.all([loadDashboard(periodDaysRef.current),loadProductCosts(),loadProductAnalytics(periodDaysRef.current)]));
   // Despachos y reputación de Mercado Libre: se vuelven a pedir cada vez que cambia el resumen.
   const meliOps=useDispatchOps(dashboard);
+  // Carritos de las últimas 48 horas para la campanita: se piden al cambiar el resumen y al marcar uno como contactado.
+  const [newCarts,setNewCarts]=useState<{ids:string[];value:number}|null>(null);
+  const reloadNewCarts=useCallback(()=>{fetch('/api/insights/carts?view=new',{cache:'no-store'}).then(response=>response.ok?response.json() as Promise<{ids:string[];value:number}>:null).then(value=>{if(value)setNewCarts(value);}).catch(()=>undefined);},[]);
+  useEffect(()=>{if(dashboard)reloadNewCarts();},[dashboard,reloadNewCarts]);
   // Pagos de importaciones para la campanita: se vuelven a leer al cambiar de sección (por si los marcaron).
   const [importNotices,setImportNotices]=useState<ReturnType<typeof importPaymentNotices>|null>(null);
   useEffect(()=>{
@@ -762,9 +766,10 @@ function PanelApp() {
   const alertMetrics=(value:Dashboard|null)=>value?{revenue:value.metrics.totalRevenue,profit:value.metrics.profit,margin:value.metrics.margin,orders:value.metrics.totalOrders,parts:{ads:value.metrics.totalAdSpend??value.metrics.adSpend,productCost:value.metrics.productCost,shipping:value.metrics.shipping,commissions:value.metrics.commissions,taxes:value.metrics.taxes,additional:value.metrics.additional,fixed:value.metrics.fixedCosts||0}}:null;
   const metaAccount=dashboard?.ads.connected&&(!permissions||permissions[areaForSection('publicidad')]!=='none')?dashboard.ads.selected:null;
   const alertDashboard=alertBase.dashboard,alertMargins=campaignMargins(alertDashboard);
-  const alertInput:AlertInput={metrics:alertMetrics(alertDashboard),previous:alertMetrics(alertBase.previous),quality:alertDashboard?.quality?{completeOrders:alertDashboard.quality.completeOrders,totalOrders:alertDashboard.quality.totalOrders}:null,adsConnected:Boolean(dashboard?.ads.connected),metaProblem:metaAccount?metaAccountProblem(metaAccount):undefined,syncError:dashboard?.sync?.status==='error',products:sharedStockRows((alertBase.products||[]).filter(row=>!row.rentia_archived),alertBase.stockLinks),missingCosts:costRows.filter(row=>!row.rentia_archived&&row.effective_cost<=0).length,
+  const stockRows=sharedStockRows((alertBase.products||[]).filter(row=>!row.rentia_archived),alertBase.stockLinks);
+  const alertInput:AlertInput={metrics:alertMetrics(alertDashboard),previous:alertMetrics(alertBase.previous),quality:alertDashboard?.quality?{completeOrders:alertDashboard.quality.completeOrders,totalOrders:alertDashboard.quality.totalOrders}:null,adsConnected:Boolean(dashboard?.ads.connected),metaProblem:metaAccount?metaAccountProblem(metaAccount):undefined,syncError:dashboard?.sync?.status==='error',products:stockRows,missingCosts:costRows.filter(row=>!row.rentia_archived&&row.effective_cost<=0).length,
     campaigns:campaignProfits({meta:alertDashboard?.countedCampaigns?.meta||[],mercadolibre:alertDashboard?.metrics.meliAdsComparable?alertDashboard.meliAds?.campaigns||[]:[],tiktok:alertDashboard?.countedCampaigns?.tiktok||[],google:alertDashboard?.countedCampaigns?.google||[],metaMargin:alertMargins.meta,meliMargin:alertMargins.mercadolibre}),
-    settings:alertSettings,money,cashflow:cashflowAlert,dispatch:meliOps.alert,storeDispatch:meliOps.storeAlerts,shippingRuleChange:meliOps.shippingRuleChange,importPayments:importNotices,invoicing:invoicingNotice,losingAds,reputation:reputationNotice(meliOps.data?.reputation?.data,meliOps.data?.reputation?.site??null),today:meliOps.now?new Date(meliOps.now.getTime()-3*3600000).toISOString().slice(0,10):undefined};
+    settings:alertSettings,money,cashflow:cashflowAlert,dispatch:meliOps.alert,storeDispatch:meliOps.storeAlerts,carts:newCarts,shippingRuleChange:meliOps.shippingRuleChange,importPayments:importNotices,invoicing:invoicingNotice,losingAds,reputation:reputationNotice(meliOps.data?.reputation?.data,meliOps.data?.reputation?.site??null),today:meliOps.now?new Date(meliOps.now.getTime()-3*3600000).toISOString().slice(0,10):undefined};
   const businessAlerts=buildAlerts(alertInput);
   // Recién con todo cargado se cuentan: mientras tanto la lista está a medio armar.
   const alertsLoaded=Boolean(alertDashboard&&alertBase.products&&costsLoaded);
@@ -864,7 +869,7 @@ function PanelApp() {
       :active==='facturas'?<Invoicing canManage={canManage}/>
       :active==='importaciones'?<Imports money={money} canManage={canManage} usdRate={rates.USD||null} onCostApplied={()=>Promise.all([loadDashboard(periodDaysRef.current),costsLoaded?loadProductCosts():undefined])}/>
       :active==='inventario'?<InventorySection key={`inventario-${arrival.at}`} initialFilter={arrival.filter} onLinksChange={setStockLinks} onIncomingChange={setIncomingStock} rows={productAnalytics.filter(row=>!row.rentia_archived)} period={displayPeriod} periodDays={selectedPeriodDays} syncing={syncing} onSync={()=>void runSync()}/>
-      :active==='carritos'?<AbandonedCarts query={analyticsQuery(periodOptions.find(option=>option.label===period)?.days||30,customRange)} period={displayPeriod} money={money} tiendanubeConnected={Boolean(tiendanube||connectedSet?.has('shopify'))} onConnect={()=>selectSection('integraciones')}/>
+      :active==='carritos'?<AbandonedCarts query={analyticsQuery(periodOptions.find(option=>option.label===period)?.days||30,customRange)} period={displayPeriod} money={money} tiendanubeConnected={Boolean(tiendanube||connectedSet?.has('shopify'))} channels={alertDashboard?.channels||null} products={alertBase.products?stockRows:null} onChange={reloadNewCarts} onConnect={()=>selectSection('integraciones')}/>
       :active==='lifetime'?<LifetimeValue query={analyticsQuery(periodOptions.find(option=>option.label===period)?.days||30,customRange)} period={displayPeriod} money={money} marginBeforeAds={dashboard?.metrics.revenue?dashboard.metrics.profitBeforeAds/dashboard.metrics.revenue:null} adSpend={dashboard?.metrics.totalAdSpend??dashboard?.metrics.adSpend??0}/>
       :active==='clientes'?<Customers query={analyticsQuery(periodOptions.find(option=>option.label===period)?.days||30,customRange)} period={displayPeriod} money={money}/>
       :active==='origen'?<SaleOrigin query={analyticsQuery(periodOptions.find(option=>option.label===period)?.days||30,customRange)} period={displayPeriod} money={money} canManage={canManage} onNavigate={selectSection}/>

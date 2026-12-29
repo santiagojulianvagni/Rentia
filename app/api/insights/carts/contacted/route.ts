@@ -1,12 +1,12 @@
 import { z } from 'zod';
-import { markCartContacted } from '../../../../../db/database';
+import { markCartContacted } from '../../../../../db/cart-recovery';
 import { HttpError, route } from '../../../../../server/http/route';
 
-const Body=z.object({externalId:z.string().min(1).max(64),via:z.enum(['whatsapp','email','telefono','otro']).nullable()});
+const Body=z.object({ids:z.array(z.string().min(1).max(64)).min(1).max(50),via:z.enum(['whatsapp','email','telefono','otro']).nullable()});
 
-// Quien ve los contactos (propietario o administrador) marca el carrito como contactado, para
-// que nadie del equipo le vuelva a escribir. Con via null se desmarca.
+// Marca que ya se le escribió a esa persona (todos sus carritos), para que nadie del equipo le repita el mensaje.
+// Con via null se deshace la última marca.
 export const POST=route({access:'manager',origin:'same',body:Body,invalidBody:'invalid_data'},async({user,body})=>{
-  if(!await markCartContacted(user.id,body.externalId,user.name||user.email||'Alguien del equipo',body.via)) throw new HttpError(404,'cart_not_found');
+  if(!await markCartContacted(user.id,body.ids,user.name||user.email||'Alguien del equipo',body.via)) throw new HttpError(404,'cart_not_found');
   return {ok:true};
 });

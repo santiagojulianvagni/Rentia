@@ -6,14 +6,14 @@ import { EXAMPLE_TAX_PERCENT, taxNoticeVisible, type TaxSetupView } from './tax-
 // «Para ganar más» en Acciones: plata que está quieta o números que faltan. No son urgencias, así que no suman a
 // la campanita. Cada una sale solo si hay algo para hacer.
 type StockRow={variant_id:number;provider:string;product_name:string;stock:number|null;units_sold:number;effective_cost:number;stock_places?:unknown};
-export function opportunities(input:{carts:{pendingContact:number;pendingContactValue:number}|null;products:StockRow[]|null;stockLinks:StockLink[];taxSetup:TaxSetupView|null|undefined;money:(value:number)=>string;now?:number}):BusinessAlert[] {
+export function opportunities(input:{newCarts?:number;carts:{pendingContact:number;pendingContactValue:number}|null;products:StockRow[]|null;stockLinks:StockLink[];taxSetup:TaxSetupView|null|undefined;money:(value:number)=>string;now?:number}):BusinessAlert[] {
   const {money}=input,list:BusinessAlert[]=[];
   if(input.taxSetup&&input.taxSetup.base>0&&taxNoticeVisible(input.taxSetup,input.now)) {
     const missing=input.taxSetup.base*EXAMPLE_TAX_PERCENT/100;
     list.push({id:'taxes',kind:'info',icon:'%',title:'Cargá tus impuestos por venta',detail:`Hoy están en 0 %, así que tu ganancia real puede ser menor. Por ejemplo, con 3,5 % de Ingresos Brutos serían ${money(missing)} menos en estos 30 días.`,action:'Cargar mis impuestos',section:'configuracion',focus:'impuestos',things:[{name:'',level:1}]});
   }
   const carts=input.carts;
-  if(carts&&carts.pendingContact>0)list.push({id:'carts',kind:'info',icon:'🛒',title:carts.pendingContact===1?'1 carrito sin contactar':`${carts.pendingContact} carritos sin contactar`,detail:'Llegaron hasta el pago, dejaron sus datos y no compraron. Un mensaje a tiempo puede recuperar algunos.',action:'Escribirles',section:'carritos',amount:{value:carts.pendingContactValue,label:'en esos carritos'},things:[{name:'',level:carts.pendingContact}]});
+  if(carts&&carts.pendingContact>(input.newCarts||0))list.push({id:'carts',kind:'info',icon:'🛒',title:carts.pendingContact===1?'1 carrito sin contactar':`${carts.pendingContact} carritos sin contactar`,detail:'Dejaron sus datos y no terminaron de pagar. Un mensaje a tiempo puede recuperar algunos.',action:'Escribirles',section:'carritos',amount:{value:carts.pendingContactValue,label:'en esos carritos'},things:[{name:'',level:carts.pendingContact}]});
   if(input.products) {
     const {dead,deadValue}=inventoryTotals(mergeLinkedStock(input.products,input.stockLinks).map(row=>({...row,plan:inventoryPlan({stock:row.stock,unitsSold:row.units_sold,unitCost:row.effective_cost})})));
     const top=dead[0];

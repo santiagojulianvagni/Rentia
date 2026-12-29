@@ -9,8 +9,15 @@ const number=(value:unknown)=>{const parsed=Number(value);return Number.isFinite
 // Día en hora argentina (UTC−3): un carrito de las 22 h es de ese día, no del siguiente.
 const argentinaDate=(value:string)=>{const time=value.length>10?Date.parse(value):NaN;return Number.isNaN(time)?value.slice(0,10):new Date(time-3*60*60*1000).toISOString().slice(0,10);};
 export type CartItem={name:string;quantity:number;price:number;productId:string|null;variantId:string|null};
-export type AbandonedCart={externalId:string;createdAt:string;completedAt:string|null;total:number;currency:string;units:number;items:CartItem[];contactedAt?:string|null;contactedBy?:string|null;contactedVia?:string|null;contactKeys?:string[];recovery?:CartRecovery|null};
+// Hasta dónde llegó: dejó sus datos, eligió el envío o eligió cómo pagar. null: la tienda no lo informó.
+export type CartStep='datos'|'envio'|'pago';
+export type AbandonedCart={externalId:string;createdAt:string;completedAt:string|null;total:number;currency:string;units:number;items:CartItem[];reached?:CartStep|null;shippingOption?:string|null;shippingCost?:number|null;contactedAt?:string|null;firstContactedAt?:string|null;contactCount?:number;contactedBy?:string|null;contactedVia?:string|null;contactKeys?:string[];recovery?:CartRecovery|null;
+  // Hizo la orden y todavía no la pagó (número de la orden).
+  waitingOrder?:string|null;
+  // false: no dejó mail ni teléfono, o ya se borró a los 90 días.
+  canContact?:boolean};
 
+const given=(value:unknown)=>{const found=typeof value==='string'||typeof value==='number'?text(value):text(record(value).name)||text(record(value).code);return /^(?:null|none|not[-_ ]?provided)$/i.test(found)?'':found;};
 export function normalizeTiendanubeCheckout(row:UnknownRecord):AbandonedCart|null {
   const externalId=text(row.id);
   const createdAt=text(row.created_at);
@@ -20,78 +27,88 @@ export function normalizeTiendanubeCheckout(row:UnknownRecord):AbandonedCart|nul
     const name=typeof item.name==='string'?item.name:text(record(item.name).es)||'Producto';
     return {name:name.trim()||'Producto',quantity:Math.max(0,Math.round(number(item.quantity))),price:number(item.price),productId:text(item.product_id)||null,variantId:text(item.variant_id)||null};
   });
-  return {externalId,createdAt,completedAt:text(row.completed_at)||null,total:number(row.total),currency:text(row.currency)||'ARS',units:items.reduce((sum,item)=>sum+item.quantity,0),items};
+  const shipping=given(row.shipping_option)||given(row.shipping),payment=given(row.gateway)||given(record(row.payment_details).method);
+  return {externalId,createdAt,completedAt:text(row.completed_at)||null,reached:payment?'pago':shipping?'envio':'shipping_option' in row||'gateway' in row?'datos':null,shippingOption:shipping.slice(0,120)||null,shippingCost:shipping&&text(row.shipping_cost_customer)?number(row.shipping_cost_customer):null,total:number(row.total),currency:text(row.currency)||'ARS',units:items.reduce((sum,item)=>sum+item.quantity,0),items};
 }
 
-// Carrito que terminó en compra. 'platform': la tienda lo marcó completado; 'contact': la misma
-// persona (mismo email o teléfono) pagó una orden; 'amount': una orden pagada con el mismo monto y
-// al menos un producto del carrito. Siempre dentro de los 7 días siguientes al carrito.
-export type CartRecovery={orderId:string|null;orderNumber:string|null;paidAt:string;amount:number;how:'platform'|'contact'|'amount'};
-export type RecoveryOrder={id:string;number:string|null;provider:string;createdAt:string;total:number;contactKeys:string[];items:Array<{productId:string|null;variantId:string|null;name:string}>};
-export const RECOVERY_DAYS=7;
+// Carrito que terminó en compra. 'platform': la tienda lo marcó completado; 'contact': la misma persona (mismo email o
+// teléfono) pagó una orden. Un mismo monto con el mismo producto no alcanza: en una tienda que vende casi siempre lo
+// mismo, esa compra suele ser de otra persona.
+export type CartRecovery={orderId:string|null;orderNumber:string|null;paidAt:string;amount:number;how:'platform'|'contact'};
+export type RecoveryOrder={id:string;number:string|null;provider:string;createdAt:string;total:number;contactKeys:string[];paid:boolean};
+// Hasta cuándo se mira si compró: 30 días desde el carrito o 14 desde el último mensaje, lo que termine después.
+export const RECOVERY_DAYS=30,MESSAGE_DAYS=14;
 const DAY_MS=24*60*60*1000;
-const cartProvider=(cart:AbandonedCart)=>cart.externalId.startsWith('sh')?'shopify':'tiendanube';
-const plainName=(value:string)=>value.toLocaleLowerCase('es-AR').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/\s+/g,' ').trim();
+// Si la persona pagó y a los minutos quedó otro carrito suyo abierto, ya compró: no hay que escribirle.
+const JUST_PAID_MS=60*60*1000;
+export const cartProvider=(cart:Pick<AbandonedCart,'externalId'>)=>cart.externalId.startsWith('sh')?'shopify' as const:'tiendanube' as const;
 
-// Órdenes ordenadas por fecha de pago (index = posición) y agrupadas por contacto y por monto, para
-// buscar solo entre las que pueden servir: recorrer todas por cada carrito tardaba demasiado con
-// muchos carritos y órdenes.
-type IndexedOrder={order:RecoveryOrder;time:number;index:number};
-const firstFrom=(list:IndexedOrder[],time:number)=>{let low=0,high=list.length;while(low<high){const mid=(low+high)>>1;if(list[mid].time<time)low=mid+1;else high=mid;}return low;};
-const earliest=(a:IndexedOrder|null,b:IndexedOrder|null)=>!a?b:!b?a:a.index<=b.index?a:b;
-
-export function matchRecoveredCarts<T extends AbandonedCart&{contactKeys?:string[]}>(carts:T[],orders:RecoveryOrder[]):Map<string,CartRecovery> {
-  const result=new Map<string,CartRecovery>();
-  const used=new Set<number>();
-  const sorted=orders.map(order=>({order,time:Date.parse(order.createdAt)})).filter(item=>Number.isFinite(item.time)).sort((a,b)=>a.time-b.time).map((item,index):IndexedOrder=>({...item,index}));
-  const byContact=new Map<string,IndexedOrder[]>(),byAmount=new Map<string,IndexedOrder[]>();
-  const push=(map:Map<string,IndexedOrder[]>,key:string,item:IndexedOrder)=>{const list=map.get(key);if(list)list.push(item);else map.set(key,[item]);};
-  for(const item of sorted){for(const key of new Set(item.order.contactKeys))push(byContact,key,item);push(byAmount,`${item.order.provider}:${Math.round(item.order.total)}`,item);}
-  // La primera orden de la lista (la que se pagó antes) del mismo canal, dentro de los 7 días del carrito.
-  const firstIn=(list:IndexedOrder[]|undefined,cart:T,start:number,ok:(item:IndexedOrder)=>boolean)=>{
-    if(!list)return null;
-    const provider=cartProvider(cart),end=start+RECOVERY_DAYS*DAY_MS;
-    for(let at=firstFrom(list,start);at<list.length&&list[at].time<=end;at++){const item=list[at];if(item.order.provider===provider&&ok(item))return item;}
-    return null;
-  };
-  const recovery=(item:IndexedOrder,how:'contact'|'amount'):CartRecovery=>({orderId:item.order.id,orderNumber:item.order.number,paidAt:item.order.createdAt,amount:item.order.total,how});
-  for(const cart of carts)if(cart.completedAt)result.set(cart.externalId,{orderId:null,orderNumber:null,paidAt:cart.completedAt,amount:cart.total,how:'platform'});
-  const open=carts.filter(cart=>!cart.completedAt&&Number.isFinite(Date.parse(cart.createdAt))).sort((a,b)=>b.createdAt.localeCompare(a.createdAt));
-  // 1) Misma persona: una orden puede cerrar varios carritos suyos (volvió a intentar antes de pagar).
-  for(const cart of open) {
-    const keys=new Set(cart.contactKeys||[]);
-    if(!keys.size)continue;
-    const start=Date.parse(cart.createdAt);
-    let best:IndexedOrder|null=null;
-    for(const key of keys)best=earliest(best,firstIn(byContact.get(key),cart,start,()=>true));
-    if(best){used.add(best.index);result.set(cart.externalId,recovery(best,'contact'));}
+export function matchRecoveredCarts<T extends AbandonedCart>(carts:T[],orders:RecoveryOrder[]):{bought:Map<string,CartRecovery>;waiting:Map<string,string>} {
+  const bought=new Map<string,CartRecovery>(),waiting=new Map<string,string>();
+  // Órdenes de cada persona, por fecha.
+  const byContact=new Map<string,Array<{order:RecoveryOrder;time:number}>>();
+  for(const order of orders) {
+    const time=Date.parse(order.createdAt);
+    if(!Number.isFinite(time))continue;
+    for(const key of new Set(order.contactKeys)){const id=`${order.provider}:${key}`,list=byContact.get(id);if(list)list.push({order,time});else byContact.set(id,[{order,time}]);}
   }
-  // 2) Sin contacto en común: mismo monto (hasta $ 1 de diferencia) y al menos un producto igual.
-  // Cada orden cierra un solo carrito: el más cercano antes de pagar.
-  for(const cart of open) {
-    if(result.has(cart.externalId))continue;
-    const products=new Set(cart.items.flatMap(item=>[item.productId&&`p:${item.productId}`,item.variantId&&`v:${item.variantId}`,`n:${plainName(item.name)}`].filter(Boolean) as string[]));
-    const sameProduct=(order:RecoveryOrder)=>order.items.some(item=>(item.productId&&products.has(`p:${item.productId}`))||(item.variantId&&products.has(`v:${item.variantId}`))||(item.name&&products.has(`n:${plainName(item.name)}`)));
-    const start=Date.parse(cart.createdAt),amount=Math.round(cart.total),provider=cartProvider(cart);
-    // Hasta $ 1 de diferencia: la orden está en el grupo del mismo monto redondeado o en uno de al lado.
-    let best:IndexedOrder|null=null;
-    for(const delta of [-1,0,1])best=earliest(best,firstIn(byAmount.get(`${provider}:${amount+delta}`),cart,start,item=>!used.has(item.index)&&Math.abs(item.order.total-cart.total)<=1&&sameProduct(item.order)));
-    if(best){used.add(best.index);result.set(cart.externalId,recovery(best,'amount'));}
+  for(const list of byContact.values())list.sort((a,b)=>a.time-b.time);
+  for(const cart of carts) {
+    if(cart.completedAt){bought.set(cart.externalId,{orderId:null,orderNumber:null,paidAt:cart.completedAt,amount:cart.total,how:'platform'});continue;}
+    const start=Date.parse(cart.createdAt),message=Date.parse(cart.contactedAt||'');
+    if(!Number.isFinite(start))continue;
+    const end=Math.max(start+RECOVERY_DAYS*DAY_MS,Number.isFinite(message)?message+MESSAGE_DAYS*DAY_MS:0);
+    let paid:{order:RecoveryOrder;time:number}|null=null,open:{order:RecoveryOrder;time:number}|null=null;
+    for(const key of new Set(cart.contactKeys||[]))for(const item of byContact.get(`${cartProvider(cart)}:${key}`)||[]) {
+      if(item.time<start-JUST_PAID_MS||item.time>end)continue;
+      if(item.order.paid){if(!paid||item.time<paid.time)paid=item;}else if(!open||item.time>open.time)open=item;
+    }
+    if(paid)bought.set(cart.externalId,{orderId:paid.order.id,orderNumber:paid.order.number,paidAt:paid.order.createdAt,amount:paid.order.total,how:'contact'});
+    else if(open)waiting.set(cart.externalId,open.order.number||open.order.id);
   }
-  return result;
+  return {bought,waiting};
 }
 
-type SummaryCart=AbandonedCart&{recovery?:CartRecovery|null};
-export function cartSummary<T extends SummaryCart>(carts:T[],paidOrders:number) {
+// Una fila por persona: si alguien dejó dos carritos, cuenta el último (la plata no se suma dos veces). Si volvió a
+// dejar un carrito después de tu mensaje, vuelve a la lista para escribirle y se avisa que ya le escribiste.
+export type CartPerson<T>=T&{ids:string[];tries:number;writtenBefore:string|null};
+export function cartPeople<T extends AbandonedCart>(carts:T[]):Array<CartPerson<T>> {
+  const groups:Array<{carts:T[]}>=[],byKey=new Map<string,{carts:T[]}>();
+  for(const cart of carts.slice().sort((a,b)=>Date.parse(b.createdAt)-Date.parse(a.createdAt))) {
+    const keys=(cart.contactKeys||[]).map(key=>`${cartProvider(cart)}:${key}`);
+    const found=[...new Set(keys.map(key=>byKey.get(key)).filter(group=>group!==undefined))];
+    const group=found[0]||{carts:[]};
+    if(!found.length)groups.push(group);
+    // Un mail y un teléfono que venían separados resultan ser la misma persona: se juntan.
+    for(const other of found.slice(1)){group.carts.push(...other.carts);other.carts=[];for(const [key,value] of byKey)if(value===other)byKey.set(key,group);}
+    group.carts.push(cart);
+    for(const key of keys)byKey.set(key,group);
+  }
+  return groups.filter(group=>group.carts.length).map(group=>{
+    const list=group.carts.sort((a,b)=>Date.parse(b.createdAt)-Date.parse(a.createdAt)),last=list[0];
+    const written=list.filter(cart=>cart.contactedAt).sort((a,b)=>Date.parse(b.contactedAt!)-Date.parse(a.contactedAt!))[0]||null;
+    const current=written&&Date.parse(written.contactedAt!)>=Date.parse(last.createdAt)?written:null;
+    return {...last,contactedAt:current?.contactedAt||null,firstContactedAt:current?.firstContactedAt||current?.contactedAt||null,contactCount:current?current.contactCount||1:0,contactedBy:current?.contactedBy||null,contactedVia:current?.contactedVia||null,ids:list.map(cart=>cart.externalId),tries:list.length,writtenBefore:!current&&written?written.contactedAt!:null};
+  });
+}
+
+// Compró después de tu mensaje: pagó cuando ya le habías escrito y no más de 14 días después del último.
+const afterMessage=(cart:AbandonedCart,recovery:CartRecovery)=>{
+  const paid=Date.parse(recovery.paidAt),first=Date.parse(cart.firstContactedAt||cart.contactedAt||''),last=Date.parse(cart.contactedAt||'');
+  return Number.isFinite(first)&&paid>=first&&paid<=last+MESSAGE_DAYS*DAY_MS;
+};
+
+export const LIST_LIMIT=200;
+export function cartSummary<T extends AbandonedCart>(carts:T[],paidOrders:number) {
   const recoveryOf=(cart:T)=>cart.recovery||(cart.completedAt?{orderId:null,orderNumber:null,paidAt:cart.completedAt,amount:cart.total,how:'platform' as const}:null);
-  const open=carts.filter(cart=>!recoveryOf(cart));
-  const bought=carts.filter(cart=>recoveryOf(cart));
+  const open=cartPeople(carts.filter(cart=>!recoveryOf(cart)));
+  const closed=carts.filter(cart=>recoveryOf(cart));
   const value=open.reduce((sum,cart)=>sum+cart.total,0);
   const products=new Map<string,{name:string;carts:number;units:number;value:number}>();
   for(const cart of open) {
     const seen=new Set<string>();
     // El importe de cada producto es su parte del total del carrito (con descuentos), así la tabla
-    // suma lo mismo que "Plata en carritos sin comprar".
+    // suma lo mismo que "Plata sin cobrar".
     const listTotal=cart.items.reduce((sum,item)=>sum+item.quantity*item.price,0);
     const scale=listTotal>0?cart.total/listTotal:1;
     for(const item of cart.items) {
@@ -102,53 +119,50 @@ export function cartSummary<T extends SummaryCart>(carts:T[],paidOrders:number) 
       products.set(key,row);
     }
   }
-  // Una orden que cerró varios carritos de la misma persona se cuenta una vez.
-  const recoveryKey=(cart:T)=>{const recovery=recoveryOf(cart)!;return recovery.orderId?`o:${recovery.orderId}`:`c:${cart.externalId}`;};
-  const orderAmounts=(list:T[])=>{const seen=new Set<string>();let sum=0;for(const cart of list){const key=recoveryKey(cart);if(seen.has(key))continue;seen.add(key);sum+=recoveryOf(cart)!.amount;}return sum;};
-  // Por día: la plata de los carritos de ese día, separada en "sin comprar" y "compraron después".
-  // "Compraron después" suma lo que se pagó (la orden), una vez por orden, en el día del primer carrito
-  // que cerró: así las barras suman lo mismo que el total de la leyenda.
-  const firstCart=new Map<string,T>();
-  for(const cart of bought){const key=recoveryKey(cart),current=firstCart.get(key);if(!current||cart.createdAt<current.createdAt)firstCart.set(key,cart);}
-  const days=new Map<string,{date:string;carts:number;value:number;recoveredCarts:number;recovered:number}>();
-  for(const cart of carts) {
-    const date=argentinaDate(cart.createdAt);
-    const day=days.get(date)||{date,carts:0,value:0,recoveredCarts:0,recovered:0};
-    const recovery=recoveryOf(cart);
-    if(recovery){day.recoveredCarts++;if(firstCart.get(recoveryKey(cart))===cart)day.recovered+=recovery.amount;}else{day.carts++;day.value+=cart.total;}
-    days.set(date,day);
+  // Una orden que cerró varios carritos de la misma persona es una sola compra: queda el primer carrito, y cuenta
+  // como recuperada por tu mensaje si le habías escrito por cualquiera de ellos.
+  const purchases=new Map<string,{cart:T;recovery:CartRecovery;byMessage:boolean}>();
+  for(const cart of closed) {
+    const recovery=recoveryOf(cart)!,key=recovery.orderId?`o:${recovery.orderId}`:`c:${cart.externalId}`,found=purchases.get(key),byMessage=afterMessage(cart,recovery);
+    purchases.set(key,!found?{cart,recovery,byMessage}:{cart:Date.parse(cart.createdAt)<Date.parse(found.cart.createdAt)?cart:found.cart,recovery,byMessage:found.byMessage||byMessage});
   }
-  // Contactados que todavía no compraron (los que compraron después de tu mensaje van en recoveredAfterContact).
-  const contacted=open.filter(cart=>cart.contactedAt);
-  // Recuperado después del mensaje: se pagó más tarde que el contacto.
-  const recoveredAfterContact=bought.filter(cart=>cart.contactedAt&&recoveryOf(cart)!.paidAt>=cart.contactedAt);
-  const afterContact=new Set(recoveredAfterContact);
-  const recoveredAlone=bought.filter(cart=>!afterContact.has(cart));
+  const bought=[...purchases.values()],written=bought.filter(item=>item.byMessage),paid=(list:typeof bought)=>list.reduce((sum,item)=>sum+item.recovery.amount,0);
+  // Por día: la plata de los carritos de ese día, separada en "sin comprar" y "compraron después" (lo que se pagó).
+  const days=new Map<string,{date:string;carts:number;value:number;recoveredCarts:number;recovered:number}>();
+  const dayOf=(cart:T)=>{const date=argentinaDate(cart.createdAt),day=days.get(date)||{date,carts:0,value:0,recoveredCarts:0,recovered:0};days.set(date,day);return day;};
+  for(const cart of open){const day=dayOf(cart);day.carts++;day.value+=cart.total;}
+  for(const {cart,recovery} of bought){const day=dayOf(cart);day.recoveredCarts++;day.recovered+=recovery.amount;}
+  // Sin mail ni teléfono no hay a quién escribirle, y quien ya hizo la orden solo tiene que pagarla.
+  const reachable=open.filter(cart=>cart.canContact!==false),waiting=reachable.filter(cart=>cart.waitingOrder),pending=reachable.filter(cart=>!cart.contactedAt&&!cart.waitingOrder);
+  const newest=(a:{createdAt:string},b:{createdAt:string})=>Date.parse(b.createdAt)-Date.parse(a.createdAt);
+  const steps=open.filter(cart=>cart.reached),at=(step:CartStep)=>steps.filter(cart=>cart.reached===step).length;
   return {
     count:open.length,value,average:open.length?value/open.length:0,
-    recovered:bought.length,
-    recoveredValue:orderAmounts(bought),
-    recoveredAlone:recoveredAlone.length,
-    contacted:contacted.length,
-    recoveredAfterContact:recoveredAfterContact.length,
-    recoveredAfterContactValue:orderAmounts(recoveredAfterContact),
-    pendingContact:open.filter(cart=>!cart.contactedAt).length,
-    pendingContactValue:open.reduce((sum,cart)=>cart.contactedAt?sum:sum+cart.total,0),
-    // De cada 100 compras que empezaron con datos de contacto, cuántas no se terminaron. Los carritos
-    // que se compraron después ya no cuentan como abandonados (su orden está en paidOrders).
+    recovered:bought.length,recoveredValue:paid(bought),
+    recoveredAlone:bought.length-written.length,recoveredAloneValue:paid(bought)-paid(written),
+    recoveredAfterContact:written.length,recoveredAfterContactValue:paid(written),
+    contacted:reachable.filter(cart=>cart.contactedAt).length,waiting:waiting.length,
+    pendingContact:pending.length,pendingContactValue:pending.reduce((sum,cart)=>sum+cart.total,0),
+    unreachable:open.length-reachable.length,
+    // De cada 100 compras que empezaron con datos de contacto, cuántas no se terminaron.
     rate:open.length+paidOrders?open.length/(open.length+paidOrders):0,
+    steps:{total:steps.length,datos:at('datos'),envio:at('envio'),pago:at('pago')},
     topProducts:[...products.values()].sort((a,b)=>b.carts-a.carts||b.value-a.value).slice(0,10),
     daily:[...days.values()].sort((a,b)=>a.date.localeCompare(b.date)),
-    // Primero los que falta contactar; los contactados, después.
-    recent:open.slice().sort((a,b)=>Number(Boolean(a.contactedAt))-Number(Boolean(b.contactedAt))||b.createdAt.localeCompare(a.createdAt)).slice(0,60),
-    bought:bought.slice().sort((a,b)=>b.createdAt.localeCompare(a.createdAt)).slice(0,20).map(cart=>({...cart,recovery:recoveryOf(cart)!})),
+    // Primero los que falta contactar, del más nuevo al más viejo; los contactados y los que no dejaron datos, después.
+    recent:open.slice().sort((a,b)=>Number(a.canContact===false)-Number(b.canContact===false)||Number(Boolean(a.contactedAt))-Number(Boolean(b.contactedAt))||newest(a,b)).slice(0,LIST_LIMIT),
+    bought:bought.sort((a,b)=>newest(a.cart,b.cart)).slice(0,LIST_LIMIT).map(({cart,recovery,byMessage})=>({...cart,recovery,byMessage})),
   };
 }
+
+// Carritos nuevos para escribirles (hasta 48 horas): los que avisan la campanita y el mail de la mañana.
+export const NEW_HOURS=48;
+export const newCarts=<T extends AbandonedCart>(carts:T[],now:number)=>cartPeople(carts.filter(cart=>!cart.recovery&&!cart.completedAt)).filter(cart=>cart.canContact!==false&&!cart.contactedAt&&!cart.waitingOrder&&now-Date.parse(cart.createdAt)<=NEW_HOURS*3600000);
 
 // Grupo de "Para contactar": de hoy (menos de 24 h), de esta semana (hasta 7 días) o más viejos.
 export function cartAgeGroup(createdAt:string,now:number) {
   const hours=(now-Date.parse(createdAt))/3600000;
-  return hours<24?'hoy':hours<=24*RECOVERY_DAYS?'semana':'viejos';
+  return hours<24?'hoy':hours<=24*7?'semana':'viejos';
 }
 
 // "Pagó la orden #578 al día siguiente": cuándo se compró, contado en días de Argentina.
@@ -206,9 +220,4 @@ export function normalizePhone(phone:string|null) {
 export function whatsappLink(phone:string|null,message:string) {
   const digits=normalizePhone(phone);
   return digits?`https://wa.me/${digits}?text=${encodeURIComponent(message)}`:null;
-}
-
-export function recoveryMessage(storeName:string,name:string|null,url:string|null) {
-  const hello=name?`¡Hola ${name.split(' ')[0]}!`:'¡Hola!';
-  return `${hello} Te escribimos de ${storeName}. Vimos que dejaste productos en tu carrito.${url?` Podés terminar tu compra acá: ${url}`:''} Si tenés alguna duda, contanos.`;
 }

@@ -7,6 +7,7 @@ import { merchantShippingCost } from './tiendanube-shipping';
 import { tiendanubeCategories, tiendanubeOrderExtras } from './order-customer';
 import { checkoutContact, normalizeTiendanubeCheckout, type AbandonedCart } from './abandoned-carts';
 import { purgeOldCartContacts, upsertAbandonedCarts } from '../db/database';
+import { contactBackfillDone, contactBackfillSince, fillContactKeys } from '../db/cart-recovery';
 import { encryptToken } from './token-crypto';
 import { merchantCommissionCost } from './tiendanube-commissions';
 import { tiendanubeFetch, tiendanubeRetryDelay } from './tiendanube-http';
@@ -679,7 +680,22 @@ export async function syncAbandonedCheckouts(userId:string) {
     if(rows.length<200)break;
   }
   await purgeOldCartContacts(userId);
+  // Si falla, se reintenta en la próxima vuelta: los carritos ya quedaron guardados.
+  await fillOrderContacts(userId,integration.external_store_id,token).catch(()=>undefined);
   return saved;
+}
+
+// Completa una sola vez el código seudónimo del comprador en las órdenes viejas que no lo tenían, para saber si quien
+// dejó un carrito compró después. El email y el teléfono se usan en el momento y no se guardan.
+async function fillOrderContacts(userId:string,storeId:string,token:string) {
+  const since=await contactBackfillSince(userId);
+  if(!since)return;
+  for(let page=1;page<=50;page++) {
+    const orders=await fetchImportPage(storeId,token,`orders?${new URLSearchParams({created_at_min:since,fields:'id,contact_email,contact_phone,customer,shipping_address',per_page:'200',page:String(page)})}`);
+    await fillContactKeys(userId,orders.map(order=>({externalId:text(order.id),contactKeys:tiendanubeOrderExtras(order).contactKeys||''})).filter(row=>row.externalId&&row.contactKeys));
+    if(orders.length<200)break;
+  }
+  await contactBackfillDone(userId,storeId);
 }
 
 // Facturador ARCA: mail del comprador (para mandarle la factura) y si cargó datos de empresa

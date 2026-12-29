@@ -71,7 +71,7 @@ export default function ActionsCenter({dashboard,previous,products,stockLinks,ca
   const metrics=dashboard?.metrics,margin=campaignMargins(dashboard).meta,averageTicket=dashboard?.channels?.find(row=>row.provider==='tiendanube')?.aov||null;
   const ads=creatives?creativeActions({ads:creatives.ads,campaigns,margin,averageTicket,periodText:'en los últimos 30 días',money:value=>money(value,creatives.currency||'ARS'),stopped:metaStopped}):[];
   const urgent=urgentAlerts(alerts);
-  const better=[...alerts.filter(item=>item.kind==='info'),...opportunities({carts,products:sees('inventario')?products:null,stockLinks,taxSetup:sees('configuracion')?dashboard?.taxSetup:null,money}),...ads].sort(byImportance);
+  const better=[...alerts.filter(item=>item.kind==='info'),...opportunities({newCarts:alerts.find(item=>item.id==='carts-new')?.things?.length,carts,products:sees('inventario')?products:null,stockLinks,taxSetup:sees('configuracion')?dashboard?.taxSetup:null,money}),...ads].sort(byImportance);
   const reads=marks.reads||{},hidden=(alert:BusinessAlert)=>isHidden(alertState(alert,reads));
   const toSolve=urgent.filter(alert=>!hidden(alert)),toWin=better.filter(alert=>!hidden(alert)),saved=[...urgent,...better].filter(hidden);
 

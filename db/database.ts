@@ -1451,21 +1451,21 @@ export async function getCustomerOrders(userId:string,since:string,until:string)
 }
 
 // Carritos abandonados (sin datos de contacto). Un carrito ya guardado se actualiza si cambia.
-export async function upsertAbandonedCarts(userId:string,provider:string,carts:Array<{externalId:string;createdAt:string;completedAt:string|null;total:number;currency:string;units:number;items:unknown[];contactEncrypted?:string|null;contactIv?:string|null}>) {
+export async function upsertAbandonedCarts(userId:string,provider:string,carts:Array<{externalId:string;createdAt:string;completedAt:string|null;total:number;currency:string;units:number;items:unknown[];reached?:string|null;shippingOption?:string|null;shippingCost?:number|null;contactEncrypted?:string|null;contactIv?:string|null}>) {
   if(!carts.length)return;
   const now=new Date().toISOString();
-  const statements:Statement[]=carts.map(cart=>database().prepare('INSERT INTO abandoned_checkouts (user_id,provider,external_id,created_at,completed_at,total,currency,units,items_json,synced_at,contact_encrypted,contact_iv) VALUES (?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(user_id,provider,external_id) DO UPDATE SET completed_at=excluded.completed_at,total=excluded.total,units=excluded.units,items_json=excluded.items_json,synced_at=excluded.synced_at,contact_encrypted=CASE WHEN excluded.contact_encrypted IS NOT NULL THEN excluded.contact_encrypted ELSE abandoned_checkouts.contact_encrypted END,contact_iv=CASE WHEN excluded.contact_encrypted IS NOT NULL THEN excluded.contact_iv ELSE abandoned_checkouts.contact_iv END')
-    .bind(userId,provider,cart.externalId,cart.createdAt,cart.completedAt,cart.total,cart.currency,cart.units,JSON.stringify(cart.items),now,cart.contactEncrypted??null,cart.contactIv??null));
+  const statements:Statement[]=carts.map(cart=>database().prepare('INSERT INTO abandoned_checkouts (user_id,provider,external_id,created_at,completed_at,total,currency,units,items_json,synced_at,reached,shipping_option,shipping_cost,contact_encrypted,contact_iv) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(user_id,provider,external_id) DO UPDATE SET completed_at=excluded.completed_at,total=excluded.total,units=excluded.units,items_json=excluded.items_json,synced_at=excluded.synced_at,reached=COALESCE(excluded.reached,abandoned_checkouts.reached),shipping_option=excluded.shipping_option,shipping_cost=excluded.shipping_cost,contact_encrypted=CASE WHEN excluded.contact_encrypted IS NOT NULL THEN excluded.contact_encrypted ELSE abandoned_checkouts.contact_encrypted END,contact_iv=CASE WHEN excluded.contact_encrypted IS NOT NULL THEN excluded.contact_iv ELSE abandoned_checkouts.contact_iv END')
+    .bind(userId,provider,cart.externalId,cart.createdAt,cart.completedAt,cart.total,cart.currency,cart.units,JSON.stringify(cart.items),now,cart.reached??null,cart.shippingOption??null,cart.shippingCost??null,cart.contactEncrypted??null,cart.contactIv??null));
   await runInChunks(statements);
 }
 
-export async function getAbandonedCarts(userId:string,since:string,until:string) {
+export async function getAbandonedCarts(userId:string,since:string,until:string,ordersSince=since) {
   const [carts,orders]=await Promise.all([
-    database().prepare('SELECT external_id,created_at,completed_at,total,currency,units,items_json,contact_encrypted,contact_iv,contacted_at,contacted_by,contacted_via FROM abandoned_checkouts WHERE user_id=? AND created_at>=? AND created_at<? ORDER BY created_at LIMIT 50000').bind(userId,since,until).all<Record<string,unknown>>(),
-    database().prepare("SELECT COUNT(*) AS total FROM orders WHERE user_id=? AND provider IN ('tiendanube','shopify') AND source_created_at>=? AND source_created_at<? AND payment_status='paid' AND status!='cancelled'").bind(userId,since,until).first<{total:number}>(),
+    database().prepare('SELECT external_id,created_at,completed_at,total,currency,units,items_json,contact_encrypted,contact_iv,contacted_at,first_contacted_at,contact_count,contacted_by,contacted_via,reached,shipping_option,shipping_cost FROM abandoned_checkouts WHERE user_id=? AND created_at>=? AND created_at<? ORDER BY created_at LIMIT 50000').bind(userId,since,until).all<Record<string,unknown>>(),
+    database().prepare("SELECT COUNT(*) AS total FROM orders WHERE user_id=? AND provider IN ('tiendanube','shopify') AND source_created_at>=? AND source_created_at<? AND payment_status='paid' AND status!='cancelled'").bind(userId,ordersSince,until).first<{total:number}>(),
   ]);
   const parse=(value:unknown)=>{try{const items=JSON.parse(String(value)) as unknown;return Array.isArray(items)?items:[];}catch{return [];}};
-  return {carts:carts.results.map(row=>({externalId:String(row.external_id),createdAt:String(row.created_at),completedAt:row.completed_at?String(row.completed_at):null,total:Number(row.total||0),currency:String(row.currency||'ARS'),units:Number(row.units||0),items:parse(row.items_json),contactEncrypted:row.contact_encrypted?String(row.contact_encrypted):null,contactIv:row.contact_iv?String(row.contact_iv):null,contactedAt:row.contacted_at?String(row.contacted_at):null,contactedBy:row.contacted_by?String(row.contacted_by):null,contactedVia:row.contacted_via?String(row.contacted_via):null})),paidOrders:Number(orders?.total||0)};
+  return {carts:carts.results.map(row=>({externalId:String(row.external_id),createdAt:String(row.created_at),completedAt:row.completed_at?String(row.completed_at):null,total:Number(row.total||0),currency:String(row.currency||'ARS'),units:Number(row.units||0),items:parse(row.items_json),contactEncrypted:row.contact_encrypted?String(row.contact_encrypted):null,contactIv:row.contact_iv?String(row.contact_iv):null,contactedAt:row.contacted_at?String(row.contacted_at):null,firstContactedAt:row.first_contacted_at?String(row.first_contacted_at):null,contactCount:Number(row.contact_count||0),reached:(row.reached?String(row.reached):null) as 'datos'|'envio'|'pago'|null,shippingOption:row.shipping_option?String(row.shipping_option):null,shippingCost:row.shipping_cost===null||row.shipping_cost===undefined?null:Number(row.shipping_cost),contactedBy:row.contacted_by?String(row.contacted_by):null,contactedVia:row.contacted_via?String(row.contacted_via):null})),paidOrders:Number(orders?.total||0)};
 }
 
 export async function abandonedCartsSyncedAt(userId:string) {
@@ -1477,15 +1477,6 @@ export async function abandonedCartsSyncedAt(userId:string) {
 export async function purgeOldCartContacts(userId:string,now=Date.now()) {
   const cutoff=new Date(now-90*24*60*60*1000).toISOString();
   await database().prepare('UPDATE abandoned_checkouts SET contact_encrypted=NULL,contact_iv=NULL WHERE user_id=? AND created_at<? AND contact_encrypted IS NOT NULL').bind(userId,cutoff).run();
-}
-
-// Marca (o desmarca, con via null) que alguien del equipo le escribió al comprador del carrito.
-export async function markCartContacted(userId:string,externalId:string,by:string,via:string|null) {
-  const row=await database().prepare(via
-    ?'UPDATE abandoned_checkouts SET contacted_at=?,contacted_by=?,contacted_via=? WHERE user_id=? AND external_id=? RETURNING external_id'
-    :'UPDATE abandoned_checkouts SET contacted_at=NULL,contacted_by=NULL,contacted_via=NULL WHERE user_id=? AND external_id=? RETURNING external_id')
-    .bind(...(via?[new Date().toISOString(),by,via,userId,externalId]:[userId,externalId])).first<{external_id:string}>();
-  return Boolean(row);
 }
 
 // Todas las órdenes pagas con cliente identificado, para el valor de vida (LTV).
