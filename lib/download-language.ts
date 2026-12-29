@@ -26,6 +26,7 @@ const FILE_NAMES:Record<string,[en:string,pt:string]>={
   'rentia-medios-de-pago':['rentia-payment-methods','rentia-meios-de-pagamento'],
   'rentia-clientes':['rentia-customers','rentia-clientes'],
   'rentia-cuanto-vale-un-cliente':['rentia-customer-value','rentia-quanto-vale-um-cliente'],
+  'rentia-por-donde-llegaron':['rentia-where-they-came-from','rentia-por-onde-chegaram'],
   'rentia-monotributo':['rentia-monotributo','rentia-monotributo'],
   'costos-de-mis-productos':['my-product-costs','custos-dos-meus-produtos'],
 };

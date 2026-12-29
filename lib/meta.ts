@@ -393,8 +393,8 @@ export async function fetchMetaAdSpend(userId:string,since:string,until:string) 
   if (!runtime.TOKEN_ENCRYPTION_KEY) throw new Error('Falta la clave de cifrado del servidor');
   const token=await decryptToken(integration.encrypted_access_token,integration.token_iv,runtime.TOKEN_ENCRYPTION_KEY);
   const accounts=await getCountedMetaAccounts(userId);
-  const rows=await Promise.all(accounts.map(account=>fetchAll(`${account.external_account_id}/insights`,token,{level:'ad',fields:'ad_name,campaign_id,spend',time_range:JSON.stringify({since,until}),limit:'500'},10)));
-  return rows.flat().map(row=>({campaignId:text(row.campaign_id),ad:text(row.ad_name),spend:number(row.spend)})).filter(row=>row.ad&&row.spend>0);
+  const rows=await Promise.all(accounts.map(account=>fetchAll(`${account.external_account_id}/insights`,token,{level:'ad',fields:'ad_name,campaign_id,spend,actions',time_range:JSON.stringify({since,until}),limit:'500'},10)));
+  return rows.flat().map(row=>({campaignId:text(row.campaign_id),ad:text(row.ad_name),spend:number(row.spend),claimed:actionValue(row.actions)})).filter(row=>row.ad&&row.spend>0);
 }
 
 // Vista previa de un anuncio tal como lo muestra Meta (un iframe de facebook.com). Solo de la cuenta

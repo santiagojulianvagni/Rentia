@@ -30,10 +30,11 @@ export async function firstCustomerOrderAt(userId:string) {
 }
 
 export type SoldItem={provider:string;orderId:string;productId:string|null;name:string;quantity:number;revenue:number};
-export async function getCustomerItems(userId:string,since:string,until:string):Promise<SoldItem[]> {
+// all: también las ventas sin comprador identificado.
+export async function getCustomerItems(userId:string,since:string,until:string,all=false):Promise<SoldItem[]> {
   const rows=await database().prepare(`SELECT o.provider,o.external_order_id,oi.external_product_id,COALESCE(p.name,oi.name) AS name,oi.quantity,oi.quantity*oi.unit_price AS revenue FROM orders o JOIN order_items oi ON oi.user_id=o.user_id AND oi.provider=o.provider AND oi.external_order_id=o.external_order_id
     LEFT JOIN products p ON p.user_id=oi.user_id AND p.provider=COALESCE(oi.source_provider,oi.provider) AND p.external_product_id=oi.external_product_id
-    WHERE o.user_id=? AND o.source_created_at>=? AND o.source_created_at<? AND o.customer_key IS NOT NULL AND o.payment_status='paid' AND o.status!='cancelled' ORDER BY o.id,oi.id LIMIT 300000`)
+    WHERE o.user_id=? AND o.source_created_at>=? AND o.source_created_at<? ${all?"AND o.provider<>'mercadolibre'":'AND o.customer_key IS NOT NULL'} AND o.payment_status='paid' AND o.status!='cancelled' ORDER BY o.id,oi.id LIMIT 300000`)
     .bind(userId,since,until).all<Record<string,unknown>>();
   return rows.results.map(row=>({provider:String(row.provider),orderId:String(row.external_order_id),productId:row.external_product_id?String(row.external_product_id):null,name:String(row.name||'Producto'),quantity:Number(row.quantity||0),revenue:Number(row.revenue||0)}));
 }

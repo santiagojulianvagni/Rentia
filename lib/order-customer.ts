@@ -16,7 +16,8 @@ const SMALL_WORDS=new Set(['de','del','la','las','los','y','el']);
 const ACRONYMS=new Set(['caba','cp']);
 export const placeName=(value:string)=>value.toLocaleLowerCase('es-AR').replace(/\s+/g,' ').trim().split(' ').map((word,index)=>ACRONYMS.has(word.replace(/[^a-z]/g,''))?word.toLocaleUpperCase('es-AR'):index>0&&SMALL_WORDS.has(word)?word:word.replace(/^(\P{L}*)(\p{L})/u,(_,before:string,letter:string)=>before+letter.toLocaleUpperCase('es-AR'))).join(' ');
 
-// UTM de la página de entrada de la orden: solo utm_* (y fbclid=1 si venía de un clic en Meta).
+// Marcas de la página de entrada de la orden: solo utm_* y, sin su código, si venía de un clic en Meta (fbclid), de un anuncio
+// de Google (gclid y sus variantes) o de TikTok (ttclid), o de Google Shopping sin pagar (srsltid).
 const UTM_KEYS=['utm_source','utm_medium','utm_campaign','utm_term','utm_content','utm_id'];
 export function landingUtm(landingUrl:string) {
   const query=landingUrl.includes('?')?landingUrl.slice(landingUrl.indexOf('?')+1).split('#')[0]:'';
@@ -24,6 +25,9 @@ export function landingUtm(landingUrl:string) {
   const params=new URLSearchParams(query),kept=new URLSearchParams();
   for(const key of UTM_KEYS){const value=(params.get(key)||'').trim();if(value)kept.set(key,value.slice(0,200));}
   if(params.has('fbclid'))kept.set('fbclid','1');
+  if(params.has('gclid')||params.has('gbraid')||params.has('wbraid'))kept.set('gclid','1');
+  if(params.has('ttclid'))kept.set('ttclid','1');
+  if(params.has('srsltid'))kept.set('srsltid','1');
   const value=kept.toString();
   return value?value.slice(0,1200):null;
 }

@@ -29,8 +29,8 @@ export function lifetimeStart(today:string,visible:string|null=null) {
   return visible&&visible>start?visible:start;
 }
 
-type Buyer={key:string;time:number;month:string;orders:LifeOrder[];first:number|null;later:number|null;total:number};
-function buyers(orders:LifeOrder[],start:string):Buyer[] {
+export type Buyer={key:string;time:number;month:string;orders:LifeOrder[];first:number|null;later:number|null;total:number};
+export function buyers(orders:LifeOrder[],start:string):Buyer[] {
   const groups=new Map<string,LifeOrder[]>();
   for(const order of orders) {
     // Quien ya había comprado antes de start no cuenta: no se sabe cuánto costó conseguirlo.
@@ -45,7 +45,7 @@ function buyers(orders:LifeOrder[],start:string):Buyer[] {
   });
 }
 
-function worthOf(people:Buyer[],spend:number):Worth {
+export function worthOf(people:Buyer[],spend:number):Worth {
   const known=people.filter(person=>person.first!==null),first=average(known,person=>person.first!),later=average(known,person=>person.later!);
   const worth=first===null?null:first+later!,cost=spend>0&&people.length?spend/people.length:null;
   return {customers:people.length,known:known.length,spend,cost,first,later,worth,left:worth===null||cost===null?null:worth-cost};
