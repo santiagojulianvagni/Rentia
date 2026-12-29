@@ -32,7 +32,7 @@ test('the urgent alerts mail is off by default and sends only what is new, once 
   const mails=[],send=async(_to,message)=>{mails.push(message);return {sent:true};};
   const run=(day,load)=>alertEmailFor('s',{now:new Date(`${day}T12:00:00Z`),send,load});
   // Un aviso amarillo no manda mail.
-  assert.equal((await run('2026-12-28',loaded([],{products:[{product_name:'P',stock:3,units_sold:10,profit:10,days_stock:2}]}))).sent,false);
+  assert.equal((await run('2026-12-28',loaded([],{toOrder:[{name:'P',stock:3,days:2,lead:30}]}))).sent,false);
   assert.equal(mails.length,0);
   const one=loaded([campaign('A',-9000)]);
   assert.equal((await run('2026-12-28',one)).sent,true);

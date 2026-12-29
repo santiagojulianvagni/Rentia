@@ -20,7 +20,7 @@ export const resumenSemanalYAlertasPage: FeaturePageData = {
   vs: {
     title: 'Lo que cambia cuando tus números te avisan',
     today: ['Te enterás a fin de mes de que una campaña venía perdiendo plata.', 'Para saber cómo te fue la semana, abrís cinco pantallas y una planilla.', 'El stock se termina y te das cuenta cuando ya no podés vender.', 'Un despacho de Mercado Libre se atrasa y te baja la reputación.'],
-    rentia: ['La campana del panel te avisa cuando una campaña activa pierde plata.', 'El lunes tenés la semana resumida en un minuto, también por mail.', 'Te avisa cuando el stock alcanza para menos días de los que elegiste.', 'A la mañana te llega un mail con los despachos que vencen ese día.'],
+    rentia: ['La campana del panel te avisa cuando una campaña activa pierde plata.', 'El lunes tenés la semana resumida en un minuto, también por mail.', 'Te avisa cuando conviene pedir un producto, según lo que tarda en llegarte.', 'A la mañana te llega un mail con los despachos que vencen ese día.'],
   },
   calc: {
     title: 'El margen que vigilan las alertas, sin letra chica',
@@ -38,9 +38,9 @@ export const resumenSemanalYAlertasPage: FeaturePageData = {
     },
     {
       title: 'Alertas con tus propios límites.',
-      text: 'Elegís el margen mínimo, cuánto puede caer el margen o las ventas, para cuántos días de stock querés tener y desde qué inversión mirar una campaña. La campana del panel te avisa cuando algo se pasa y cada alerta te lleva a la sección para resolverlo.',
+      text: 'Elegís el margen mínimo, cuánto puede caer el margen o las ventas y desde qué inversión mirar una campaña. La campana del panel te avisa cuando algo se pasa y cada alerta te lleva a la sección para resolverlo.',
       visual: <div className="pnCard"><div className="pnCardHead"><b>Cuándo avisarte</b><span>valores de fábrica</span></div>
-        <ul className="rsList">{([['Margen mínimo', 'margen real', '10 %'], ['Caída de margen', 'frente al período anterior', '5 pts'], ['Caída de ventas', 'frente al período anterior', '30 %'], ['Stock mínimo', 'días que alcanza', '14 días'], ['Inversión mínima por campaña', 'para tenerla en cuenta', '$\u00a00']] as const).map(([label, hint, value]) => <li key={label}><span>{label}</span><small>{hint}</small><b>{value}</b></li>)}</ul>
+        <ul className="rsList">{([['Margen mínimo', 'margen real', '10 %'], ['Caída de margen', 'frente al período anterior', '5 pts'], ['Caída de ventas', 'frente al período anterior', '30 %'], ['Inversión mínima por campaña', 'para tenerla en cuenta', '$\u00a00']] as const).map(([label, hint, value]) => <li key={label}><span>{label}</span><small>{hint}</small><b>{value}</b></li>)}</ul>
       </div>,
     },
     {
@@ -51,7 +51,7 @@ export const resumenSemanalYAlertasPage: FeaturePageData = {
   ],
   faq: [
     ['¿Viene incluido en mi plan?', 'Sí. El resumen semanal y las alertas están en todos los planes, también en el Gratis. Los planes cambian según la cantidad de órdenes por mes y de personas del equipo, no por funciones.'],
-    ['¿Qué tengo que configurar?', 'Nada obligatorio: las alertas vienen con valores de fábrica, como margen mínimo de 10 % y stock para 14 días, y los cambiás en Acciones → Cuándo avisarte. El resumen por mail viene apagado: lo activás con una casilla. Los límites y el mail los cambia el propietario o un administrador.'],
+    ['¿Qué tengo que configurar?', 'Nada obligatorio: las alertas vienen con valores de fábrica, como margen mínimo de 10 %, y los cambiás en Acciones → Cuándo avisarte. El aviso de stock sale según lo que tarda en llegarte cada producto. El resumen por mail viene apagado: lo activás con una casilla. Los límites y el mail los cambia el propietario o un administrador.'],
     ['¿Qué alertas hay?', 'Campañas activas que pierden plata, productos que pierden, SKU sin costo, margen bajo o en caída, ventas en caída, stock que se termina, despachos de Mercado Libre atrasados o que vencen hoy, cambios en el envío gratis de Mercado Libre, pagos de importaciones, una conexión que falló y, desde la segunda semana del mes, si a este ritmo no cubrís tus gastos fijos.'],
     ['¿Me llegan todas las alertas por mail?', 'No. Por mail llegan el resumen de los lunes, si lo activás, los despachos de Mercado Libre y los pagos de importaciones. Las demás alertas las ves en la campana del panel. El resumen lo apagás cuando quieras.'],
     ['¿Le llega a mi equipo?', 'Los mails llegan a la casilla del propietario de la cuenta. Las alertas de la campana las ve el equipo en el panel, y cada persona las marca como vistas u ocultas por su cuenta. Si la situación cambia, vuelven a aparecer.'],

@@ -1,9 +1,11 @@
 import { analyticsWindow, getProductAnalyticsData, listImports } from '../db/database';
 import { listStockLinks } from '../db/inventory-cash';
-import { listStockOrders } from '../db/stock-orders';
+import { getInventorySettings } from '../db/inventory-state';
+import { listStockOrders, listSuppliers } from '../db/stock-orders';
 import { listStockLocations } from '../db/stock-places';
 import { argentinaDay } from '../lib/local-date';
 import { incomingUnits } from '../lib/stock-orders';
+import { DEFAULT_STOCK_PLAN, buildStockPlan } from '../lib/stock-plan';
 import { calculateVariableAdditionalCosts, calculateOrderCosts, type CostRule } from '../lib/cost-engine';
 import {planAnalyticsRange} from './analytics-window';
 import {parseTaxHistory} from '../lib/tax-setup';
@@ -19,8 +21,10 @@ export async function productAnalytics(userId:string,url:URL) {
   const back=Number(url.searchParams.get('offset')||0),offset=!range&&Number.isSafeInteger(back)&&back>=0?back:0;
   // Packs, combos y publicaciones que salen del stock de otro producto (Inventario). Si falla, sin vínculos.
   const links=listStockLinks(userId).catch(()=>[]);
-  // Unidades ya pedidas que vienen en camino (pedidos e importaciones).
-  const incoming=Promise.all([listStockOrders(userId,true),listImports(userId)]).then(([orders,imports])=>incomingUnits(orders,imports,argentinaDay(new Date().toISOString()))).catch(()=>[]);
+  // Unidades ya pedidas que vienen en camino (pedidos e importaciones) y cuánto tarda en llegar cada producto.
+  const imported=listImports(userId);
+  const incoming=Promise.all([listStockOrders(userId,true),imported]).then(([orders,imports])=>incomingUnits(orders,imports,argentinaDay(new Date().toISOString()))).catch(()=>[]);
+  const plan=Promise.all([getInventorySettings(userId),listSuppliers(userId),imported]).then(([own,suppliers,imports])=>buildStockPlan(own,suppliers,imports)).catch(()=>DEFAULT_STOCK_PLAN);
   // Nombres de los depósitos cargados en la tienda (Inventario · Depósitos).
   const locations=listStockLocations(userId).catch(()=>[]);
   const data=await getProductAnalyticsData(userId,days,range,offset);
@@ -69,5 +73,5 @@ export async function productAnalytics(userId:string,url:URL) {
     row.sales_per_day=row.units_sold/days;
     row.days_stock=row.stock===null||row.sales_per_day<=0?null:Math.max(0,Number(row.stock))/row.sales_per_day;
   }
-  return {days,products:rows,stockLinks:await links,incoming:await incoming,stockLocations:await locations};
+  return {days,products:rows,stockLinks:await links,incoming:await incoming,stockPlan:await plan,stockLocations:await locations};
 }

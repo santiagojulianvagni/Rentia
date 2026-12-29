@@ -40,9 +40,10 @@ import type { InvoicingNotice } from '../../lib/invoice-list';
 import { buildAlerts, defaultAlertSettings, reviewedAlerts, urgentAlerts, type AlertInput, type BusinessAlert, type AlertSettings } from '../../lib/alerts';
 import type { LosingAd } from '../../lib/launched-ads';
 import { importPaymentNotices, type ImportRecord } from '../../lib/imports';
-import { orderNowCount, type StockLink } from '../../lib/inventory-plan';
-import { mergeLinkedStock, sharedStockRows } from '../../lib/stock-packs';
-import { incomingByProduct, type Incoming } from '../../lib/stock-orders';
+import type { StockLink } from '../../lib/inventory-plan';
+import { sharedStockRows } from '../../lib/stock-packs';
+import { DEFAULT_STOCK_PLAN, toOrder, type StockPlan } from '../../lib/stock-plan';
+import type { Incoming } from '../../lib/stock-orders';
 import { areaForSection, effectivePermissions, type Permissions } from '../../lib/team-permissions';
 import { DispatchSection } from '../../components/panel/dispatch';
 import { dispatchBadge, useDispatchOps } from '../../components/panel/dispatch-data';
@@ -95,6 +96,8 @@ const ProductAnalyticsSection=dynamic(()=>import('./sections/products').then(mod
 const InventorySection=dynamic(()=>import('./sections/products').then(module=>module.InventorySection),{loading:sectionLoading});
 const Monotributo=dynamic(()=>import('../../components/panel/monotributo'),{loading:sectionLoading});
 const MonotributoAlert=dynamic(()=>import('../../components/panel/monotributo-alert'));
+
+type StockData={products:ProductAnalyticsRow[];stockLinks?:StockLink[];incoming?:Incoming[];stockPlan?:StockPlan};
 
 // Fundido corto del contenido al cambiar idioma, moneda o período.
 function flashContent() {
@@ -187,7 +190,7 @@ function PanelApp() {
   const [alertSettings,setAlertSettings]=useState<AlertSettings>(defaultAlertSettings);
   // Las alertas miran siempre los últimos 30 días, aunque en pantalla se elija otro período: así no
   // aparecen ni desaparecen al cambiarlo. Con 30 días elegidos son los mismos datos; si no, se piden aparte.
-  const [alertBase,setAlertBase]=useState<{dashboard:Dashboard|null;previous:Dashboard|null;products:ProductAnalyticsRow[]|null;stockLinks:StockLink[]}>({dashboard:null,previous:null,products:null,stockLinks:[]});
+  const [alertBase,setAlertBase]=useState<{dashboard:Dashboard|null;previous:Dashboard|null;products:ProductAnalyticsRow[]|null}>({dashboard:null,previous:null,products:null});
   const alertBaseVersion=useRef<string|null>(null);
   useEffect(()=>{fetch('/api/alerts/settings',{cache:'no-store'}).then(response=>response.ok?response.json() as Promise<{settings?:AlertSettings}>:null).then(data=>{if(data?.settings)setAlertSettings(data.settings);}).catch(()=>undefined);},[]);
   const [monotributo,setMonotributo]=useState<boolean|null>(null);
@@ -234,6 +237,7 @@ function PanelApp() {
   const [previousDashboard,setPreviousDashboard]=useState<Dashboard|null>(null);
   const [productAnalytics,setProductAnalytics]=useState<ProductAnalyticsRow[]>([]);
   const [stockLinks,setStockLinks]=useState<StockLink[]>([]);
+  const [stockPlan,setStockPlan]=useState<StockPlan>(DEFAULT_STOCK_PLAN);
   const [incomingStock,setIncomingStock]=useState<Incoming[]>([]);
   const [syncing,setSyncing]=useState(false);
   const [syncMessage,setSyncMessage]=useState('');
@@ -338,9 +342,10 @@ function PanelApp() {
     if(alertBaseVersion.current!==null&&(!version||version===alertBaseVersion.current))return;
     const before=alertBaseVersion.current;alertBaseVersion.current=version||'';
     try {
-      const [current,previous,products]=await Promise.all(['/api/dashboard?days=30','/api/dashboard?days=30&offset=30','/api/products/analytics?days=30'].map(url=>fetch(url).then(response=>response.ok?response.json():null))) as [Dashboard|null,Dashboard|null,{products:ProductAnalyticsRow[];stockLinks?:StockLink[]}|null];
+      const [current,previous,products]=await Promise.all(['/api/dashboard?days=30','/api/dashboard?days=30&offset=30','/api/products/analytics?days=30'].map(url=>fetch(url).then(response=>response.ok?response.json():null))) as [Dashboard|null,Dashboard|null,StockData|null];
       if(!current)throw new Error('alert_base');
-      setAlertBase(last=>({dashboard:current,previous,products:products?.products||last.products,stockLinks:products?.stockLinks||last.stockLinks}));
+      setAlertBase(last=>({dashboard:current,previous,products:products?.products||last.products}));
+      if(products)takeStock(products);
     } catch {alertBaseVersion.current=before;}
   }
 
@@ -384,14 +389,16 @@ function PanelApp() {
     setCostDraft(Object.fromEntries(data.products.map(row=>[row.variant_id,row.manual_cost===null?'':String(row.manual_cost)])));
   }
 
+  // Vínculos, lo que viene en camino y cómo compra la tienda: no dependen del período.
+  function takeStock(data:StockData) {setStockLinks(data.stockLinks||[]);setIncomingStock(data.incoming||[]);setStockPlan(data.stockPlan||DEFAULT_STOCK_PLAN);}
+
   async function loadProductAnalytics(days=30,range=activeRangeRef.current) {
     const response=await fetch(`/api/products/analytics?${analyticsQuery(days,range)}`);
     if (!response.ok) return;
-    const data=await response.json() as {products:ProductAnalyticsRow[];stockLinks?:StockLink[];incoming?:Incoming[]};
+    const data=await response.json() as StockData;
     setProductAnalytics(data.products);
-    setStockLinks(data.stockLinks||[]);
-    setIncomingStock(data.incoming||[]);
-    if(days===30&&!range)setAlertBase(current=>({...current,products:data.products,stockLinks:data.stockLinks||[]}));
+    takeStock(data);
+    if(days===30&&!range)setAlertBase(current=>({...current,products:data.products}));
   }
 
   async function loadCostRules() {
@@ -768,8 +775,10 @@ function PanelApp() {
   const alertMetrics=(value:Dashboard|null)=>value?{revenue:value.metrics.totalRevenue,profit:value.metrics.profit,margin:value.metrics.margin,orders:value.metrics.totalOrders,parts:{ads:value.metrics.totalAdSpend??value.metrics.adSpend,productCost:value.metrics.productCost,shipping:value.metrics.shipping,commissions:value.metrics.commissions,taxes:value.metrics.taxes,additional:value.metrics.additional,fixed:value.metrics.fixedCosts||0}}:null;
   const metaAccount=dashboard?.ads.connected&&(!permissions||permissions[areaForSection('publicidad')]!=='none')?dashboard.ads.selected:null;
   const alertDashboard=alertBase.dashboard,alertMargins=campaignMargins(alertDashboard);
-  const stockRows=sharedStockRows((alertBase.products||[]).filter(row=>!row.rentia_archived),alertBase.stockLinks);
-  const alertInput:AlertInput={metrics:alertMetrics(alertDashboard),previous:alertMetrics(alertBase.previous),quality:alertDashboard?.quality?{completeOrders:alertDashboard.quality.completeOrders,totalOrders:alertDashboard.quality.totalOrders}:null,adsConnected:Boolean(dashboard?.ads.connected),metaProblem:metaAccount?metaAccountProblem(metaAccount):undefined,syncError:dashboard?.sync?.status==='error',products:stockRows,missingCosts:costRows.filter(row=>!row.rentia_archived&&row.effective_cost<=0).length,
+  // Lo que conviene pedir ya: la misma lista para la campanita, el número del menú y el resumen semanal.
+  const monthProducts=useMemo(()=>(alertBase.products||[]).filter(row=>!row.rentia_archived),[alertBase.products]),stockRows=useMemo(()=>sharedStockRows(monthProducts,stockLinks),[monthProducts,stockLinks]);
+  const orderNowList=useMemo(()=>toOrder(monthProducts,stockLinks,incomingStock,stockPlan),[monthProducts,stockLinks,incomingStock,stockPlan]);
+  const alertInput:AlertInput={metrics:alertMetrics(alertDashboard),previous:alertMetrics(alertBase.previous),quality:alertDashboard?.quality?{completeOrders:alertDashboard.quality.completeOrders,totalOrders:alertDashboard.quality.totalOrders}:null,adsConnected:Boolean(dashboard?.ads.connected),metaProblem:metaAccount?metaAccountProblem(metaAccount):undefined,syncError:dashboard?.sync?.status==='error',products:monthProducts,toOrder:orderNowList,missingCosts:costRows.filter(row=>!row.rentia_archived&&row.effective_cost<=0).length,
     campaigns:campaignProfits({meta:alertDashboard?.countedCampaigns?.meta||[],mercadolibre:alertDashboard?.metrics.meliAdsComparable?alertDashboard.meliAds?.campaigns||[]:[],tiktok:alertDashboard?.countedCampaigns?.tiktok||[],google:alertDashboard?.countedCampaigns?.google||[],metaMargin:alertMargins.meta,meliMargin:alertMargins.mercadolibre}),
     settings:alertSettings,money,cashflow:cashflowAlert,dispatch:meliOps.alert,storeDispatch:meliOps.storeAlerts,carts:newCarts,shippingRuleChange:meliOps.shippingRuleChange,importPayments:importNotices,invoicing:invoicingNotice,losingAds,reputation:reputationNotice(meliOps.data?.reputation?.data,meliOps.data?.reputation?.site??null),today:meliOps.now?new Date(meliOps.now.getTime()-3*3600000).toISOString().slice(0,10):undefined};
   const businessAlerts=buildAlerts(alertInput);
@@ -780,11 +789,10 @@ function PanelApp() {
   const alertsReady=alertsLoaded&&alertMarks.reads!==null;
   const selectedPeriodDays=customRange?inclusiveRangeDays(customRange):(periodOptions.find(option=>option.label===period)?.days||30);
   const productCompareQuery=customRange?analyticsQuery(selectedPeriodDays,previousDateRange(customRange)):`days=${selectedPeriodDays}&offset=${selectedPeriodDays}`;
-  const activeProducts=useMemo(()=>productAnalytics.filter(row=>!row.rentia_archived),[productAnalytics]),onTheWay=incomingByProduct(activeProducts,stockLinks,incomingStock);
+  const activeProducts=useMemo(()=>productAnalytics.filter(row=>!row.rentia_archived),[productAnalytics]);
   const navBadges={
     costs:costRows.filter(row=>!row.rentia_archived&&row.effective_cost<=0).length,
-    // Misma regla que «Pedir ya» en Inventario (con el ritmo del período elegido y el plan por defecto).
-    inventory:orderNowCount(mergeLinkedStock(activeProducts,stockLinks).map(row=>({...row,incoming:onTheWay.get(row.variant_id)})),selectedPeriodDays),
+    inventory:orderNowList.length,
     actions:alertsReady?watched.filter(item=>!isHidden(item.state)).length:0,
   };
   const activeLabel=t(sections.find(item=>item.id===active)?.label||'Configuración');
@@ -857,13 +865,13 @@ function PanelApp() {
           {hasSalesConnection&&<EventLiveBanner onOpen={()=>selectSection('eventos')}/>}
           {(!permissions||permissions[areaForSection('monotributo')]!=='none')&&<MonotributoAlert onNavigate={selectSection}/>}
         </>} connected={connectedSet} meliOps={meliOps} monthGoal={cashflowViewNow?{result:cashflowViewNow.result,revenue:cashflowViewNow.revenue}:undefined} dashboard={dashboard} previousDashboard={previousDashboard} onPeriodChange={changePeriod} syncing={syncing} days={selectedPeriodDays} storeName={store} periodLabel={displayPeriod} layout={dashboardLayout} savingLayout={savingDashboard} onNavigate={selectSection} onEdit={()=>{setDashboardEditorOpen(true);setDashboardPreferenceMessage('');}} onLayoutReorder={next=>{setDashboardLayout(next);void saveDashboardPreferences(next,false);}} onChartChange={chart=>{const next={...dashboardLayout,chart};setDashboardLayout(next);void saveDashboardPreferences(next,false);}}/>
-      </>:active==='acciones'?<ActionsCenter dashboard={alertDashboard} previous={alertBase.previous?.metrics} products={alertBase.products?.filter(row=>!row.rentia_archived)||null} stockLinks={alertBase.stockLinks} campaigns={alertInput.campaigns} alerts={businessAlerts} marks={alertMarks} ready={alertsReady} metaStopped={Boolean(alertInput.metaProblem?.stopped)} sees={section=>!permissions||permissions[areaForSection(section)]!=='none'} alertSettings={alertSettings} canManage={canManage} onAlertSettings={setAlertSettings} onOpen={openAlert} onNavigate={selectSection}/>
+      </>:active==='acciones'?<ActionsCenter dashboard={alertDashboard} previous={alertBase.previous?.metrics} products={alertBase.products?.filter(row=>!row.rentia_archived)||null} toOrder={orderNowList.length} stockLinks={stockLinks} campaigns={alertInput.campaigns} alerts={businessAlerts} marks={alertMarks} ready={alertsReady} metaStopped={Boolean(alertInput.metaProblem?.stopped)} sees={section=>!permissions||permissions[areaForSection(section)]!=='none'} alertSettings={alertSettings} canManage={canManage} onAlertSettings={setAlertSettings} onOpen={openAlert} onNavigate={selectSection}/>
       :active==='medios-de-pago'?<PaymentCosts query={analyticsQuery(periodOptions.find(option=>option.label===period)?.days||30,customRange)} period={displayPeriod} money={money} canManage={canManage} onNavigate={selectSection}/>
       :active==='mercado-pago'?<MercadoPagoSection query={analyticsQuery(periodOptions.find(option=>option.label===period)?.days||30,customRange)} period={displayPeriod} money={money} canManage={canManage} onNavigate={selectSection}/>
       :active==='cashflow'?<Cashflow data={cashflowState.data} error={cashflowState.error} onRetry={cashflowState.reload} rules={costRules} money={money} onNavigate={selectSection} canManage={canManage} usdRate={rates.USD||null}/>
       :active==='monotributo'?<Monotributo canManage={canManage} onNavigate={selectSection} onRegime={setMonotributo}/>
       :active==='eventos'?<SalesEvents money={money} canManage={canManage} onNavigate={selectSection}/>
-      :active==='semanal'?<WeeklySummary money={money} storeName={store} settings={alertSettings} offset={weekOffset} onOffset={setWeekOffset} onNavigate={openWeek}/>
+      :active==='semanal'?<WeeklySummary toOrder={orderNowList} money={money} storeName={store} settings={alertSettings} offset={weekOffset} onOffset={setWeekOffset} onNavigate={openWeek}/>
       :active==='calidad'?<DataQualitySection dashboard={dashboard} period={displayPeriod} products={productAnalytics} costRows={costRows} sees={section=>!permissions||permissions[areaForSection(section)]!=='none'} canReviewCosts={permissions?permissions[areaForSection('costos')]==='edit':canManage} onCostsChanged={loadProductCosts} onNavigate={selectSection}/>
       :active==='informes'?<ReportsSection storeName={store} sees={section=>!permissions||permissions[areaForSection(section)]!=='none'} onNavigate={selectSection}/>
       :active==='despachos'?<DispatchSection ops={meliOps} onNavigate={selectSection}/>
@@ -871,7 +879,7 @@ function PanelApp() {
       :active==='productos'?<ProductAnalyticsSection key={`productos-${arrival.at}`} initialFilter={arrival.filter} rows={activeProducts} links={stockLinks} period={displayPeriod} syncing={syncing} onSync={()=>void runSync()} ads={productAdsNow} previous={{totals:previousDashboard?.metrics,period:previousDashboard?.period,ads:productAdsBefore}} compareQuery={productCompareQuery} refreshKey={dashboard} refundLoss={dashboard?.metrics.refundLoss??0} onNavigate={selectSection}/>
       :active==='facturas'?<Invoicing canManage={canManage}/>
       :active==='importaciones'?<Imports money={money} canManage={canManage} usdRate={rates.USD||null} onCostApplied={()=>Promise.all([loadDashboard(periodDaysRef.current),costsLoaded?loadProductCosts():undefined])}/>
-      :active==='inventario'?<InventorySection key={`inventario-${arrival.at}`} initialFilter={arrival.filter} onLinksChange={setStockLinks} onIncomingChange={setIncomingStock} rows={productAnalytics.filter(row=>!row.rentia_archived)} period={displayPeriod} periodDays={selectedPeriodDays} syncing={syncing} onSync={()=>void runSync()}/>
+      :active==='inventario'?<InventorySection key={`inventario-${arrival.at}`} initialFilter={arrival.filter} onLinksChange={setStockLinks} onIncomingChange={setIncomingStock} onPlanChange={setStockPlan} adsStopped={Boolean(alertInput.metaProblem?.stopped)} rows={activeProducts} period={displayPeriod} periodDays={selectedPeriodDays} syncing={syncing} onSync={()=>void runSync()}/>
       :active==='carritos'?<AbandonedCarts query={analyticsQuery(periodOptions.find(option=>option.label===period)?.days||30,customRange)} period={displayPeriod} money={money} tiendanubeConnected={Boolean(tiendanube||connectedSet?.has('shopify'))} channels={alertDashboard?.channels||null} products={alertBase.products?stockRows:null} onChange={reloadNewCarts} onConnect={()=>selectSection('integraciones')}/>
       :active==='lifetime'?<LifetimeValue query={analyticsQuery(periodOptions.find(option=>option.label===period)?.days||30,customRange)} period={displayPeriod} money={money} marginBeforeAds={dashboard?.metrics.revenue?dashboard.metrics.profitBeforeAds/dashboard.metrics.revenue:null} adSpend={dashboard?.metrics.totalAdSpend??dashboard?.metrics.adSpend??0}/>
       :active==='clientes'?<Customers query={analyticsQuery(periodOptions.find(option=>option.label===period)?.days||30,customRange)} period={displayPeriod} money={money}/>

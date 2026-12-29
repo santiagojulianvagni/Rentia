@@ -6,7 +6,6 @@ const Settings=z.object({
   marginMin:z.number().min(0).max(100),
   marginDrop:z.number().min(0).max(100),
   salesDrop:z.number().min(0).max(100),
-  stockDays:z.number().int().min(0).max(365),
   campaignMinSpend:z.number().min(0).max(1e12),
   alertEmail:z.boolean(),
   weeklyEmail:z.boolean(),

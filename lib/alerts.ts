@@ -19,8 +19,8 @@ function paymentWhen(notice:Pick<PaymentNotice,'date'|'daysLeft'>) {
 // Alertas del negocio: se calculan con los mismos datos que ve el panel, así que nunca
 // contradicen al resumen. Los umbrales los configura cada tienda.
 
-export type AlertSettings={marginMin:number;marginDrop:number;salesDrop:number;stockDays:number;campaignMinSpend:number;alertEmail:boolean;weeklyEmail:boolean};
-export const defaultAlertSettings:AlertSettings={marginMin:10,marginDrop:5,salesDrop:30,stockDays:14,campaignMinSpend:0,alertEmail:false,weeklyEmail:false};
+export type AlertSettings={marginMin:number;marginDrop:number;salesDrop:number;campaignMinSpend:number;alertEmail:boolean;weeklyEmail:boolean};
+export const defaultAlertSettings:AlertSettings={marginMin:10,marginDrop:5,salesDrop:30,campaignMinSpend:0,alertEmail:false,weeklyEmail:false};
 
 export type AlertKind='danger'|'warning'|'info'|'success';
 // De qué habla la alerta y cuánto: cada cosa (una campaña, un pago, el margen) con su nivel, donde más alto
@@ -32,7 +32,7 @@ export type BusinessAlert={id:string;kind:AlertKind;icon:string;title:string;det
   amount?:{value:number;label:string};focus?:string;href?:string};
 
 type Metrics={revenue:number;profit:number;margin:number;orders:number;parts?:MarginParts};
-type ProductInput={product_name:string;units_sold:number;profit:number;stock:number|null;days_stock:number|null};
+type ProductInput={product_name:string;units_sold:number;profit:number};
 
 export type AlertInput={
   metrics:Metrics|null;
@@ -43,6 +43,8 @@ export type AlertInput={
   metaProblem?:MetaAccountProblem|null;
   syncError?:boolean;
   products:ProductInput[];
+  // Lo que conviene pedir ya, con la misma regla que Inventario. Sale de lib/stock-plan.
+  toOrder?:Array<{name:string;stock:number;days:number;lead:number}>|null;
   missingCosts:number;
   campaigns:CampaignProfitRow[];
   settings:AlertSettings;
@@ -177,8 +179,8 @@ export function buildAlerts(input:AlertInput):BusinessAlert[] {
     if(-change>=settings.salesDrop)alerts.push({id:'sales-drop',kind:'warning',icon:'↘',title:`Las ventas cayeron ${Math.abs(change).toFixed(0)} %`,detail:`Facturaste ${money(metrics.revenue)} contra ${money(previous.revenue)} del período anterior.`,action:'Ver órdenes',section:'ordenes',amount:{value:previous.revenue-metrics.revenue,label:'menos que antes'},things:one(-change-settings.salesDrop)});
   }
 
-  const lowStock=input.products.filter(row=>row.stock!==null&&row.units_sold>0&&(row.days_stock===null||row.days_stock<=settings.stockDays)).sort((a,b)=>(a.days_stock??0)-(b.days_stock??0));
-  if(lowStock.length)alerts.push({id:'stock',kind:'warning',icon:'◈',title:lowStock.length===1?'1 producto se está quedando sin stock':`${lowStock.length} productos se están quedando sin stock`,detail:`${lowStock[0].product_name} tiene ${lowStock[0].stock||0} unidades y ${Math.max(0,lowStock[0].days_stock||0).toFixed(0)} días estimados de stock.`,action:'Revisar inventario',section:'inventario:pedir',things:one(lowStock.length)});
+  const first=input.toOrder?.[0];
+  if(first){const count=input.toOrder!.length,days=Math.floor(first.days);alerts.push({id:'stock',kind:'warning',icon:'◈',title:count===1?'1 producto para pedir ya':`${count} productos para pedir ya`,detail:first.stock<=0?`${first.name} se quedó sin stock y se venía vendiendo.`:`${first.name}: te quedan ${first.stock.toLocaleString('es-AR')} unidades, para unos ${days} días, y tarda ${first.lead} en llegarte.`,action:'Ver qué pedir',section:'inventario:pedir',things:one(count)});}
 
   // Recién desde la segunda semana del mes, para no alarmar con pocos días de datos.
   if(input.cashflow&&input.cashflow.status==='en-riesgo'&&input.cashflow.elapsed>=7)alerts.push({id:'cashflow',kind:'warning',icon:'$',title:`A este ritmo no cubrís los gastos fijos de ${input.cashflow.monthName}`,detail:`Te faltarían ${money(input.cashflow.shortfall)}.${input.cashflow.perDay?` Necesitás vender ${money(input.cashflow.perDay)} por día.`:''}`,action:'Ver cashflow',section:'cashflow',amount:{value:input.cashflow.shortfall,label:'te faltarían'},things:one(1,input.cashflow.monthName)});

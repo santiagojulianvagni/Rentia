@@ -32,11 +32,11 @@ test('campaign profit applies the real margin to attributed sales minus spend',(
 });
 
 test('alerts follow the configured thresholds and come most urgent first',()=>{
-  const base={metrics:{revenue:1000,profit:50,margin:5,orders:10},previous:{revenue:2000,profit:400,margin:20,orders:20},quality:{completeOrders:10,totalOrders:10},adsConnected:true,products:[{product_name:'Remera',units_sold:3,profit:-20,stock:2,days_stock:3}],missingCosts:0,campaigns:[],settings:defaultAlertSettings,money};
+  const base={metrics:{revenue:1000,profit:50,margin:5,orders:10},previous:{revenue:2000,profit:400,margin:20,orders:20},quality:{completeOrders:10,totalOrders:10},adsConnected:true,products:[{product_name:'Remera',units_sold:3,profit:-20}],toOrder:[{name:'Remera',stock:2,days:3,lead:30}],missingCosts:0,campaigns:[],settings:defaultAlertSettings,money};
   const ids=buildAlerts(base).map(alert=>alert.id);
   // Con la misma gravedad: primero lo que no se mide en plata (stock) y después lo que más plata mueve.
   assert.deepEqual(ids,['products','stock','sales-drop','margin-drop','margin-low']);
-  const relaxed=buildAlerts({...base,settings:{...defaultAlertSettings,marginMin:3,salesDrop:60,stockDays:1}}).map(alert=>alert.id);
+  const relaxed=buildAlerts({...base,toOrder:[],settings:{...defaultAlertSettings,marginMin:3,salesDrop:60}}).map(alert=>alert.id);
   assert.ok(!relaxed.includes('margin-low')&&!relaxed.includes('sales-drop')&&!relaxed.includes('stock'));
   // Con costos incompletos no se alerta sobre el margen: sería un número provisorio.
   const partial=buildAlerts({...base,quality:{completeOrders:5,totalOrders:10}}).map(alert=>alert.id);

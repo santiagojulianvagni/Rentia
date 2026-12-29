@@ -30,12 +30,12 @@ const WEEKS:Week[]=[
 ];
 
 // Datos de la campana: el período del panel es la última semana, contra la anterior.
-const STOCK:[string,number,number][]=[['Protector solar FPS 50',58,6],['Agua micelar 400 ml',41,9],['Crema niacinamida',96,18],['Sérum vitamina C',140,24]];
 type Alert={id:string;kind:'r'|'a';title:string;detail:string;action:string};
 const FIXED_ALERTS:Alert[]=[
   {id:'dispatch',kind:'r',title:'1 venta de Mercado Libre atrasada para despachar',detail:'Ya pasó el plazo que dio Mercado Libre. Despachala cuanto antes: cada demora cuenta para tu reputación.',action:'Ver despachos'},
   {id:'campaigns',kind:'r',title:'1 campaña activa pierde plata',detail:'Remarketing carrito perdió $\u00a0182.000 estimados. Pausala o bajale el presupuesto en Meta.',action:'Ver ganancia por campaña'},
   {id:'costs',kind:'r',title:'4 SKU sin costo',detail:'La ganancia de las órdenes con estos productos puede estar sobreestimada.',action:'Completar costos'},
+  {id:'stock',kind:'a',title:'2 productos para pedir ya',detail:'Protector solar FPS 50: te quedan 58 unidades, para unos 6 días, y tarda 15 en llegarte.',action:'Ver qué pedir'},
   {id:'import',kind:'a',title:'Mañana vence el saldo de Envases China: US$\u00a03.200',detail:'Tenelo en cuenta en tu plata disponible. Cuando lo pagues, marcalo como pagado.',action:'Ver importaciones'},
 ];
 
@@ -68,7 +68,6 @@ export default function WeeklyAlertsDemo() {
   const [day,setDay]=useState<string|null>(null);
   const [marginMin,setMarginMin]=useState(10);
   const [marginDrop,setMarginDrop]=useState(5);
-  const [stockDays,setStockDays]=useState(14);
   const [seen,setSeen]=useState<string[]>([]);
   const [hidden,setHidden]=useState<string[]>([]);
   const [weeklyEmail,setWeeklyEmail]=useState(true);
@@ -92,10 +91,8 @@ export default function WeeklyAlertsDemo() {
     const list=[...FIXED_ALERTS];
     if(margin<marginMin)list.push({id:'margin-low',kind:'a',title:`Margen real de ${num(margin)} %`,detail:`Está por debajo del mínimo que configuraste (${marginMin} %). Es después de productos, envíos, comisiones, publicidad y gastos fijos.`,action:'Ver desglose'});
     if(drop>=marginDrop)list.push({id:'margin-drop',kind:'a',title:`El margen real bajó ${num(drop)} puntos`,detail:`Pasó de ${num(previous)} % a ${num(margin)} % frente a la semana anterior.`,action:'Ver desglose'});
-    const low=STOCK.filter(item=>item[2]<=stockDays);
-    if(low.length)list.push({id:'stock',kind:'a',title:`${low.length} SKU ${low.length===1?'requiere':'requieren'} reposición`,detail:`${low[0][0]} tiene ${low[0][1]} unidades y ${low[0][2]} días estimados de stock.`,action:'Revisar inventario'});
     return list.sort((a,b)=>(a.kind==='r'?0:1)-(b.kind==='r'?0:1));
-  },[marginMin,marginDrop,stockDays]);
+  },[marginMin,marginDrop]);
   // Como en el panel, una alerta vuelve a aparecer si cambia lo que dice.
   const keyOf=(alert:Alert)=>`${alert.id}:${alert.title}`;
   const visible=alerts.filter(alert=>!hidden.includes(keyOf(alert)));
@@ -161,7 +158,6 @@ export default function WeeklyAlertsDemo() {
       <div className="rsSliders"><b>Cuándo avisarte · movelos y mirá qué alertas aparecen</b>
         <label><span>Margen mínimo<b>{marginMin} %</b></span><input type="range" min={0} max={30} value={marginMin} onChange={event=>setMarginMin(Number(event.target.value))}/><small>Avisar si el margen real queda por debajo.</small></label>
         <label><span>Caída de margen<b>{marginDrop} pts</b></span><input type="range" min={1} max={10} value={marginDrop} onChange={event=>setMarginDrop(Number(event.target.value))}/><small>Frente al período anterior.</small></label>
-        <label><span>Stock mínimo<b>{stockDays} días</b></span><input type="range" min={3} max={30} value={stockDays} onChange={event=>setStockDays(Number(event.target.value))}/><small>Avisar cuando el stock alcance para menos días.</small></label>
       </div>
     </>}
 

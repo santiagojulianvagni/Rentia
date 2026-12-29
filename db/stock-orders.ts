@@ -9,16 +9,16 @@ const text=(value:unknown)=>value==null?null:String(value);
 const orderRow=(row:Record<string,unknown>):StockOrder=>({id:Number(row.id),supplier:text(row.supplier),lines:(typeof row.lines==='string'?JSON.parse(row.lines):row.lines) as StockOrderLine[],orderedAt:String(row.ordered_at),expectedAt:text(row.expected_at),receivedAt:text(row.received_at),paymentId:row.payment_id==null?null:Number(row.payment_id)});
 
 export async function listSuppliers(userId:string):Promise<ProductSupplier[]> {
-  const rows=await database().prepare('SELECT variant_id,supplier,box_size FROM product_suppliers WHERE user_id=? ORDER BY variant_id').bind(userId).all<Record<string,unknown>>();
-  return rows.results.map(row=>({variantId:Number(row.variant_id),supplier:text(row.supplier),boxSize:Number(row.box_size)}));
+  const rows=await database().prepare('SELECT variant_id,supplier,box_size,lead_days FROM product_suppliers WHERE user_id=? ORDER BY variant_id').bind(userId).all<Record<string,unknown>>();
+  return rows.results.map(row=>({variantId:Number(row.variant_id),supplier:text(row.supplier),boxSize:Number(row.box_size),leadDays:row.lead_days==null?null:Number(row.lead_days)}));
 }
 
-// Todos juntos o ninguno. Sin proveedor y de a una unidad es lo mismo que no tener nada guardado.
+// Todos juntos o ninguno. Sin proveedor, de a una unidad y sin tiempo propio es lo mismo que no tener nada guardado.
 export async function saveSuppliers(userId:string,items:ProductSupplier[]) {
   const stamp=new Date().toISOString();
-  await database().batch(items.map(item=>!item.supplier&&item.boxSize===1
+  await database().batch(items.map(item=>!item.supplier&&item.boxSize===1&&!item.leadDays
     ?database().prepare('DELETE FROM product_suppliers WHERE user_id=? AND variant_id=?').bind(userId,item.variantId)
-    :database().prepare('INSERT INTO product_suppliers (user_id,variant_id,supplier,box_size,updated_at) VALUES (?,?,?,?,?) ON CONFLICT (user_id,variant_id) DO UPDATE SET supplier=EXCLUDED.supplier,box_size=EXCLUDED.box_size,updated_at=EXCLUDED.updated_at').bind(userId,item.variantId,item.supplier,item.boxSize,stamp)));
+    :database().prepare('INSERT INTO product_suppliers (user_id,variant_id,supplier,box_size,lead_days,updated_at) VALUES (?,?,?,?,?,?) ON CONFLICT (user_id,variant_id) DO UPDATE SET supplier=EXCLUDED.supplier,box_size=EXCLUDED.box_size,lead_days=EXCLUDED.lead_days,updated_at=EXCLUDED.updated_at').bind(userId,item.variantId,item.supplier,item.boxSize,item.leadDays,stamp)));
 }
 
 export async function listStockOrders(userId:string,onlyPending=false) {

@@ -15,6 +15,7 @@ import {dailyInvoicing} from '../../../../server/invoicing-daily';
 import {dailyImportPaymentNotices} from '../../../../lib/import-payment-notices';
 import {dailyMonotributoNotices} from '../../../../server/monotributo-notices';
 import {dailyLosingAds} from '../../../../server/launched-ads';
+import {dailyStockDays} from '../../../../server/stock-days';
 import {dailyAlertEmails} from '../../../../server/alert-email';
 import {rejectUnauthorizedCron} from '../../../../lib/cron-auth';
 
@@ -52,9 +53,11 @@ export async function POST(request:Request) {
   const losingAds=await dailyLosingAds().catch(()=>({error:'losing_ads_failed'}));
   // Monotributo: mail de la recategorización, solo a quien le toca cambiar de categoría (tope de 20 s).
   const monotributo=await dailyMonotributoNotices().catch(()=>({error:'monotributo_notices_failed'}));
+  // Inventario: la foto del stock de hoy de cada tienda, para el historial (tope de 30 s).
+  const stockDays=await dailyStockDays().catch(()=>({error:'stock_days_failed'}));
   // Mail de cosas urgentes: solo a quien lo prendió en Acciones y solo si hay algo nuevo (tope de 30 s).
   const alerts=await dailyAlertEmails().catch(()=>({error:'alert_emails_failed'}));
-  return NextResponse.json({ok:true,alerts,monotributo,billing,trials,weekly,dispatch,carts,shippingRule,listingFees,mercadoPago,losingAds,cleanup,seats,invoicing,importPayments});
+  return NextResponse.json({ok:true,alerts,stockDays,monotributo,billing,trials,weekly,dispatch,carts,shippingRule,listingFees,mercadoPago,losingAds,cleanup,seats,invoicing,importPayments});
 }
 
 // Vercel Cron Jobs call the path with GET.

@@ -8,7 +8,7 @@
 // - Cuánto pedir = ritmo × días que querés cubrir. Si ya pasaste el punto de pedido, se suma lo que
 //   te falta para llegar: ritmo × (llegada + colchón + cobertura) − stock.
 // - Lo que ya está pedido y en camino cuenta como stock para decidir cuándo y cuánto pedir.
-// - Sobrestock: stock para más de 180 días. Lo que sobra = stock − ritmo × 180.
+// - Stock de más: stock para más de 180 días. Lo que sobra = stock − ritmo × 180.
 // - Sin movimiento: tiene stock y no se vendió nada en 30 días.
 
 export const PACE_DAYS=30;
@@ -21,7 +21,7 @@ export const DEFAULT_PLAN:PlanSettings={leadDays:30,safetyDays:7,coverDays:60};
 // de hoy). boxSize: de a cuántas unidades viene; lo que se pide se redondea a cajas enteras.
 export type InventoryInput={stock:number|null;unitsSold:number;unitCost:number;incoming?:number;boxSize?:number};
 
-export const INVENTORY_LABELS:Record<InventoryStatus,string>={pedir:'Pedir ya',pronto:'Pedir pronto',saludable:'Saludable',sobrestock:'Sobrestock',sin_movimiento:'Sin movimiento',sin_stock:'Sin stock',no_controla:'No controla stock'};
+export const INVENTORY_LABELS:Record<InventoryStatus,string>={pedir:'Pedir ya',pronto:'Pedir pronto',saludable:'Saludable',sobrestock:'Stock de más',sin_movimiento:'Sin movimiento',sin_stock:'Sin stock',no_controla:'No controla stock'};
 
 const whole=(value:number)=>Math.max(0,Math.ceil(value-1e-9));
 
@@ -55,11 +55,6 @@ export type PlannedRow<T>=T&{plan:ReturnType<typeof inventoryPlan>};
 // "Pedir ya": se vende y ya pasó el punto de pedido, o se quedó sin stock vendiéndose.
 // Si lo que viene en camino alcanza, ya no hace falta pedir.
 export const orderNow=(plan:ReturnType<typeof inventoryPlan>)=>plan.status==='pedir'||plan.status==='sin_stock'&&plan.rate>0&&(plan.daysToOrder??0)<=0;
-// Número del menú lateral: productos para pedir ya, con la misma regla que la pantalla. paceDays son
-// los días de las ventas que se pasan (el período elegido si no son los últimos 30).
-export function orderNowCount(rows:Array<{stock:number|null;units_sold:number;effective_cost:number;incoming?:number}>,paceDays=PACE_DAYS,settings:PlanSettings=DEFAULT_PLAN) {
-  return rows.filter(row=>orderNow(inventoryPlan({stock:row.stock,unitsSold:row.units_sold,unitCost:row.effective_cost,incoming:row.incoming},settings,paceDays))).length;
-}
 
 // Totales para las tarjetas: valor del stock al costo, plata parada (sin ventas en 30 días), stock
 // de más (lo que pasa de 6 meses) y el próximo pedido. Los productos sin costo cargado no suman
@@ -69,13 +64,15 @@ export function inventoryTotals<T>(rows:PlannedRow<T>[]) {
   const dead=tracked.filter(row=>row.plan.status==='sin_movimiento').sort((a,b)=>b.plan.value-a.plan.value);
   const extra=tracked.filter(row=>row.plan.extraUnits>0);
   const next=tracked.filter(row=>row.plan.rate>0&&row.plan.status!=='sobrestock'&&row.plan.daysToOrder!==null).sort((a,b)=>a.plan.daysToOrder!-b.plan.daysToOrder!)[0]||null;
+  // Lo que se vende y se termina primero, aunque no haga falta pedirlo.
+  const lasts=tracked.filter(row=>row.plan.days!==null).sort((a,b)=>a.plan.days!-b.plan.days!)[0]||null;
   const value=tracked.reduce((sum,row)=>sum+row.plan.value,0);
   const deadValue=dead.reduce((sum,row)=>sum+row.plan.value,0);
   return {
     value,units:tracked.reduce((sum,row)=>sum+(row.plan.stock||0),0),
     dead,deadValue,deadShare:value>0?deadValue/value:0,
     extra,extraValue:extra.reduce((sum,row)=>sum+row.plan.extraValue,0),
-    next,
+    next,lasts,
     missingCost:tracked.filter(row=>(row.plan.stock||0)>0&&row.plan.cost<=0).length,
     untracked:rows.length-tracked.length,
   };

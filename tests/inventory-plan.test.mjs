@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {inventoryPlan,inventoryTotals,dayFromToday,orderNow,orderNowCount,DEFAULT_PLAN,OVERSTOCK_DAYS} from '../lib/inventory-plan.ts';
+import {inventoryPlan,inventoryTotals,dayFromToday,orderNow,DEFAULT_PLAN,OVERSTOCK_DAYS} from '../lib/inventory-plan.ts';
 
 // Inventario: estados con Sobrestock, plata en stock y parada, y cuánto pedir y cuándo.
 const plan=(stock,unitsSold,unitCost,settings)=>inventoryPlan({stock,unitsSold,unitCost},settings);
@@ -74,7 +74,7 @@ test('when the pace comes from another period, it is divided by that period\'s d
   assert.equal(inventoryPlan({stock:45,unitsSold:90,unitCost:100}).status,'pedir');
 });
 
-test('the side menu number counts "Pedir ya" with the same rule as the screen',()=>{
+test('"Pedir ya": what runs out before the next order arrives, never what is not selling',()=>{
   const rows=[
     {stock:20,units_sold:30,effective_cost:1},// 1 por día, punto de pedido 37: pedir ya
     {stock:0,units_sold:5,effective_cost:1},// sin stock y se vende: pedir ya
@@ -83,8 +83,9 @@ test('the side menu number counts "Pedir ya" with the same rule as the screen',(
     {stock:50,units_sold:30,effective_cost:1},// pedir pronto (13 días): no cuenta como ya
     {stock:null,units_sold:30,effective_cost:1},// no controla stock: no
   ];
-  assert.equal(orderNowCount(rows),2);
+  const urgent=days=>rows.filter(row=>orderNow(inventoryPlan({stock:row.stock,unitsSold:row.units_sold,unitCost:1},DEFAULT_PLAN,days))).length;
+  assert.equal(urgent(30),2);
   assert.equal(orderNow(inventoryPlan({stock:0,unitsSold:5,unitCost:1})),true);
   // Con 90 días de ventas, el primero vende 1 cada 3 días y ya no es urgente.
-  assert.equal(orderNowCount(rows,90),1);
+  assert.equal(urgent(90),1);
 });

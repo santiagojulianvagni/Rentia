@@ -7,7 +7,8 @@ import {stockParts} from './stock-packs';
 export type StockOrderLine={variantId:number;name:string;units:number;unitCost:number;dailyUnits:number};
 export type StockOrder={id:number;supplier:string|null;lines:StockOrderLine[];orderedAt:string;expectedAt:string|null;receivedAt:string|null;paymentId:number|null};
 export type StockOrderInput={supplier:string|null;expectedAt:string|null;lines:StockOrderLine[]};
-export type ProductSupplier={variantId:number;supplier:string|null;boxSize:number};
+// leadDays: cuánto tarda en llegar ese producto (null = el tiempo general de la tienda).
+export type ProductSupplier={variantId:number;supplier:string|null;boxSize:number;leadDays:number|null};
 export type Incoming={variantId:number;units:number};
 export const MAX_BOX=100_000;
 export const MAX_ORDER_UNITS=1_000_000;

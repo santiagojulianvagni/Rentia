@@ -1,11 +1,11 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { ArrowRight, Plus, X } from 'lucide-react';
 import RpSelect from './rp-select';
 import Stepper from './stepper';
 import type { StockLink } from '../../lib/inventory-plan';
-import { MAX_COMBO_PARTS, comboList, makesLoop, mergeLinkedStock, packSuggestions, type PackGroup, type PackReason, type PackRow } from '../../lib/stock-packs';
+import { MAX_COMBO_PARTS, comboList, comboQuestions, makesLoop, mergeLinkedStock, packSuggestions, type PackGroup, type PackReason, type PackRow } from '../../lib/stock-packs';
 import { useMoney } from '../../app/panel/shared';
 
 // Inventario · Combos y packs: productos que se venden aparte pero salen del mismo stock. Rentia pregunta
@@ -31,6 +31,8 @@ export default function StockPacks({rows,links,canManage,onLinks}:Props) {
   const [busy,setBusy]=useState<string|null>(null);
   const [failed,setFailed]=useState<{key:string;text:string}|null>(null);
   const groups=useMemo(()=>packSuggestions(rows,links),[rows,links]);
+  const questions=useMemo(()=>comboQuestions(rows,links),[rows,links]);
+  const form=useRef<HTMLDivElement>(null);
   const combos=useMemo(()=>comboList(rows,links),[rows,links]);
   const unitsOf=(row:number,base:number,suggested:number)=>units[pairKey(row,base)]??suggested;
   const answers=(group:PackGroup<PackRow>,yes:boolean):StockLink[]=>group.items.map(item=>{const same=yes&&!off.has(pairKey(item.row.variant_id,group.base.variant_id));return {meliVariantId:item.row.variant_id,storeVariantId:group.base.variant_id,same,units:same?unitsOf(item.row.variant_id,group.base.variant_id,item.units):1};});
@@ -89,7 +91,21 @@ export default function StockPacks({rows,links,canManage,onLinks}:Props) {
       </div>;
     })}
 
-    <div className="p-card p-op-packGroup p-reveal">
+    {questions.length>0&&<div className="p-card p-op-packGroup p-reveal">
+      <span className="p-eyebrowS">PARA REVISAR</span>
+      <h3>{questions.length===1?'¿Este producto se arma con otros?':'¿Estos productos se arman con otros?'}</h3>
+      <p className="p-sub">Por el nombre parecen combos. Si lo armás cuando te lo compran, decinos qué lleva: así su stock no se cuenta dos veces. Si ya lo tenés armado en cajas, es un producto aparte.</p>
+      {questions.slice(0,5).map(row=>{const key=`combo:${row.variant_id}`;return <div className="p-op-comboRow p-iv-question" key={row.variant_id}>
+        <Logo provider={row.provider}/>
+        <div className="p-op-packName"><span translate="no">{row.product_name}</span><small>{row.effective_cost>0?`${num(row.stock||0)} en stock · ${money((row.stock||0)*row.effective_cost)}`:`${num(row.stock||0)} en stock`}</small></div>
+        {canManage&&<div className="p-op-dupActions"><button type="button" className="p-btn p-small" onClick={()=>{setFailed(null);setDraft({variantId:row.variant_id,parts:[{variantId:null,units:1}],editing:true});window.setTimeout(()=>form.current?.scrollIntoView({block:'center'}),60);}}>Decir qué lleva</button><button type="button" className="p-btn p-small p-ghost" disabled={busy===key} onClick={()=>void save(key,'POST',{links:[{meliVariantId:row.variant_id,storeVariantId:row.variant_id,same:false,units:1}]})}>Es un producto aparte</button></div>}
+        {error(key)}
+      </div>;})}
+      {questions.length>5&&<p className="p-sub">{`Después te preguntamos por ${questions.length-5} más.`}</p>}
+      {!canManage&&<small className="p-sub">Lo puede confirmar el dueño o un administrador de la tienda.</small>}
+    </div>}
+
+    <div className="p-card p-op-packGroup p-reveal" ref={form}>
       <div className="p-op-packHead"><div><span className="p-eyebrowS">TUS COMBOS Y PACKS</span><h3>{combos.length?'Lo que sale del stock de otro producto':'Todavía no armaste ninguno'}</h3><p className="p-sub">Elegí un producto que vendas en combo y contanos qué lleva. Rentia calcula cuánto te cuesta y cuántos podés armar.</p></div>
         {canManage&&!draft&&<button type="button" className="p-btn p-small" onClick={()=>{setFailed(null);setDraft({variantId:null,parts:[{variantId:null,units:1}],editing:false});}}><Plus className="p-i" aria-hidden="true"/>Armar un combo</button>}</div>
       {draft&&<div className="p-op-comboForm">

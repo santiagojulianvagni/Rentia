@@ -11,7 +11,7 @@ registerHooks({resolve(specifier,context,next){
     throw error;
   }
 }});
-const {inventoryPlan,orderNow,orderNowCount,DEFAULT_PLAN}=await import('../lib/inventory-plan.ts');
+const {inventoryPlan,orderNow,DEFAULT_PLAN}=await import('../lib/inventory-plan.ts');
 const {incomingUnits,incomingByProduct,fitBudget,orderMessage,orderPayment,toBoxes}=await import('../lib/stock-orders.ts');
 const {weeklySchedule}=await import('../lib/cashflow.ts');
 const {setDatabase}=await import('../db/client.ts');
@@ -34,7 +34,7 @@ test('what is on the way counts for when and how much to order, not for the stoc
   assert.equal(inventoryPlan({stock:40,unitsSold:60,unitCost:100,boxSize:12}).orderQty,156,'154 → 13 cajas de 12');
   assert.equal(inventoryPlan({stock:40,unitsSold:0,unitCost:100,boxSize:12}).orderQty,0);
   const rows=[{stock:40,units_sold:60,effective_cost:1},{stock:40,units_sold:60,effective_cost:1,incoming:200}];
-  assert.equal(orderNowCount(rows),1);
+  assert.deepEqual(rows.map(row=>orderNow(inventoryPlan({stock:row.stock,unitsSold:row.units_sold,unitCost:1,incoming:row.incoming}))),[true,false]);
 });
 
 test('on the way: pending orders and imports, through packs, without stale imports',()=>{
@@ -98,8 +98,12 @@ test('orders and suppliers routes: one order per supplier, payment tied to the o
   const orders=(method,body,origin)=>call(ordersApi,method,body,origin),suppliers=body=>call(suppliersApi,'PUT',body);
   const payments=async()=>(await pg.query('SELECT name,amount,due_date FROM planned_payments ORDER BY id')).rows;
 
-  assert.deepEqual((await suppliers({items:[{variantId:a,supplier:' Norte ',boxSize:12},{variantId:b,supplier:'',boxSize:6}]})).suppliers,[{variantId:a,supplier:'Norte',boxSize:12},{variantId:b,supplier:null,boxSize:6}]);
-  assert.deepEqual((await suppliers({items:[{variantId:b,supplier:null,boxSize:1}]})).suppliers,[{variantId:a,supplier:'Norte',boxSize:12}]);
+  assert.deepEqual((await suppliers({items:[{variantId:a,supplier:' Norte ',boxSize:12},{variantId:b,supplier:'',boxSize:6}]})).suppliers,[{variantId:a,supplier:'Norte',boxSize:12,leadDays:null},{variantId:b,supplier:null,boxSize:6,leadDays:null}]);
+  assert.deepEqual((await suppliers({items:[{variantId:b,supplier:null,boxSize:1}]})).suppliers,[{variantId:a,supplier:'Norte',boxSize:12,leadDays:null}]);
+  // Un tiempo de llegada propio alcanza para guardar la fila.
+  assert.deepEqual((await suppliers({items:[{variantId:b,supplier:null,boxSize:1,leadDays:75}]})).suppliers.find(item=>item.variantId===b),{variantId:b,supplier:null,boxSize:1,leadDays:75});
+  assert.equal((await suppliers({items:[{variantId:b,supplier:null,boxSize:1,leadDays:0}]})).error,'invalid_supplier');
+  await suppliers({items:[{variantId:b,supplier:null,boxSize:1,leadDays:null}]});
   assert.equal((await suppliers({items:[{variantId:foreign,supplier:'X',boxSize:1}]})).error,'unknown_product');
   assert.equal((await suppliers({items:[{variantId:a,supplier:'X',boxSize:0}]})).error,'invalid_supplier');
 

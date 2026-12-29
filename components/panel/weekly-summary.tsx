@@ -6,8 +6,7 @@ import RpChart from './rp-chart';
 import ShareDialog, { type ShareContent } from './share-card';
 import { achievements } from '../../lib/achievements';
 import { buildAlerts, type AlertSettings } from '../../lib/alerts';
-import type { StockLink } from '../../lib/inventory-plan';
-import { sharedStockRows } from '../../lib/stock-packs';
+import type { ToOrder } from '../../lib/stock-plan';
 import { campaignMargins, campaignProfits, type CampaignProfitRow, type MeliCampaignInput, type MetaCampaignInput, type TiktokCampaignInput, type GoogleAdsCampaignInput } from '../../lib/campaign-profit';
 import { recordAchievements, type SalesDay } from '../../lib/records';
 import { comparisonBase, relativeChange, shareGrowth, type ComparisonBase, type PeriodChange } from '../../lib/period-compare';
@@ -78,14 +77,14 @@ async function getJson<T>(url:string):Promise<T|null> {
   return response.ok?await response.json() as T:null;
 }
 
-export default function WeeklySummary({money,storeName,settings,offset,onOffset,onNavigate}:{money:(value:number)=>string;storeName:string;settings:AlertSettings;offset:number;onOffset:(offset:number)=>void;onNavigate:(section:string,week?:Week)=>void}) {
+export default function WeeklySummary({money,storeName,settings,toOrder,offset,onOffset,onNavigate}:{toOrder:ToOrder[];money:(value:number)=>string;storeName:string;settings:AlertSettings;offset:number;onOffset:(offset:number)=>void;onNavigate:(section:string,week?:Week)=>void}) {
   const ongoing=offset===ONGOING;
   const week=useMemo(()=>panelWeek(offset),[offset]);
   const previousWeek=useMemo(()=>weekBefore(week),[week]);
   const [attempt,setAttempt]=useState(0);
   // Los botones abren la sección con las fechas de esta semana, no con las que estaban elegidas en el panel.
   const openWeek=(section:string)=>onNavigate(section,week);
-  const [data,setData]=useState<{current:WeekDashboard|null;previous:WeekDashboard|null;products:WeekProduct[];stockLinks:StockLink[];meta:MetaCampaignInput[]}|null>(null);
+  const [data,setData]=useState<{current:WeekDashboard|null;previous:WeekDashboard|null;products:WeekProduct[];meta:MetaCampaignInput[]}|null>(null);
   const [error,setError]=useState(false);
   const [share,setShare]=useState<ShareContent|null>(null);
   // Historial completo para récords y rachas: se pide una sola vez.
@@ -96,12 +95,12 @@ export default function WeeklySummary({money,storeName,settings,offset,onOffset,
     let cancelled=false;
     const query=(range:Week)=>`start=${range.start}&end=${range.end}`;
     void Promise.resolve().then(()=>{if(!cancelled){setData(null);setError(false);}});
-    Promise.all([getJson<WeekDashboard>(`/api/dashboard?${query(week)}`),getJson<WeekDashboard>(`/api/dashboard?${query(previousWeek)}`),getJson<WeekProduct[]|{products?:WeekProduct[];rows?:WeekProduct[];stockLinks?:StockLink[]}>(`/api/products/analytics?${query(week)}`),getJson<{campaigns?:MetaCampaignInput[]}>(`/api/ads?${query(week)}`)])
+    Promise.all([getJson<WeekDashboard>(`/api/dashboard?${query(week)}`),getJson<WeekDashboard>(`/api/dashboard?${query(previousWeek)}`),getJson<WeekProduct[]|{products?:WeekProduct[];rows?:WeekProduct[]}>(`/api/products/analytics?${query(week)}`),getJson<{campaigns?:MetaCampaignInput[]}>(`/api/ads?${query(week)}`)])
       .then(([current,previous,products,ads])=>{
         if(cancelled)return;
         if(!current){setError(true);return;}
         const productRows=Array.isArray(products)?products:products?.rows||products?.products||[];
-        setData({current,previous,products:productRows.filter(row=>!row.rentia_archived),stockLinks:Array.isArray(products)?[]:products?.stockLinks||[],meta:ads?.campaigns||[]});
+        setData({current,previous,products:productRows.filter(row=>!row.rentia_archived),meta:ads?.campaigns||[]});
       }).catch(()=>{if(!cancelled)setError(true);});
     return ()=>{cancelled=true;};
   },[week,previousWeek,attempt]);
@@ -114,7 +113,7 @@ export default function WeeklySummary({money,storeName,settings,offset,onOffset,
     const campaigns=campaignProfits({meta:m.adSpendComparable?data.meta:[],mercadolibre:m.meliAdsComparable?current.meliAds?.campaigns||[]:[],tiktok:m.tiktokAdsComparable?current.tiktokAds?.campaigns||[]:[],google:m.googleAdsComparable?current.googleAds?.campaigns||[]:[],metaMargin:margins.meta,meliMargin:margins.mercadolibre});
     const metrics={revenue:m.totalRevenue,profit:m.profit,margin:m.margin,orders:m.totalOrders};
     const previousMetrics=p?{revenue:p.totalRevenue,profit:p.profit,margin:p.margin,orders:p.totalOrders}:null;
-    const alerts=weekAlerts(buildAlerts({metrics:{...metrics,margin:m.margin},previous:previousMetrics&&p?{...previousMetrics,margin:p.margin}:null,quality:current.quality,adsConnected:current.ads.connected,syncError:current.sync?.status==='error',products:sharedStockRows(data.products,data.stockLinks),missingCosts:0,campaigns,settings,money}),current.quality,offset);
+    const alerts=weekAlerts(buildAlerts({metrics:{...metrics,margin:m.margin},previous:previousMetrics&&p?{...previousMetrics,margin:p.margin}:null,quality:current.quality,adsConnected:current.ads.connected,syncError:current.sync?.status==='error',products:data.products,toOrder,missingCosts:0,campaigns,settings,money}),current.quality,offset);
     // Una semana a medias todavía no tiene logros.
     const wins=ongoing?[]:[...recordAchievements(history,week,money),...achievements({...metrics,reportedRoas:m.reportedRoas,adSpend:m.adSpend},previousMetrics,current.timeline,money)];
     // Los siete días en el gráfico (los que no tuvieron movimiento, en cero), con la ganancia del día
@@ -134,7 +133,7 @@ export default function WeeklySummary({money,storeName,settings,offset,onOffset,
     ].filter(Boolean).map(line=>typeof line==='string'?[{text:line}]:line);
     const names=splitCampaignNames(spent.map(row=>row.name));
     return {m,p,base,previousTotals,spent,names,alerts,wins,days,topProducts,story,series};
-  },[data,settings,money,history,week,offset,ongoing]);
+  },[data,settings,toOrder,money,history,week,offset,ongoing]);
 
   // Sin montos: crecimiento solo con base y sin pérdidas de por medio (lib/period-compare shareGrowth).
   // Semana sin ventas: el margen no existe ("—", no se muestra) y no hay crecimientos de "-100%".

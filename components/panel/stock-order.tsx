@@ -15,15 +15,15 @@ import { downloadCsv, useMoney } from '../../app/panel/shared';
 // "Ya lo pedí" lo deja en camino (no se vuelve a sugerir) hasta que se marca que llegó. Las cuentas están
 // en lib/stock-orders y lib/inventory-plan.
 type Row=PlannedRow<{variant_id:number;provider:string;sku:string|null;product_name:string;stock:number|null;units_sold:number;effective_cost:number}>;
-type Props={rows:Row[];suppliers:ProductSupplier[];orders:StockOrder[];canManage:boolean;settings:PlanSettings;onSettings:(next:PlanSettings)=>void;leadFor:(variantId:number)=>number;now:number;onSuppliers:(items:ProductSupplier[])=>void;onOrders:(orders:StockOrder[],payments?:PlannedPayment[])=>void};
+type Props={rows:Row[];suppliers:ProductSupplier[];orders:StockOrder[];canManage:boolean;settings:PlanSettings;settingsError:boolean;onSettings:(next:PlanSettings)=>void;leadFor:(variantId:number)=>number;now:number;onSuppliers:(items:ProductSupplier[])=>void;onOrders:(orders:StockOrder[],payments?:PlannedPayment[])=>void};
 const num=(value:number)=>Math.round(value).toLocaleString('es-AR');
 const rateText=(value:number)=>value.toFixed(value<1?2:1).replace('.',',');
 const dayText=(date:string)=>new Intl.DateTimeFormat('es-AR',{day:'numeric',month:'long',timeZone:'UTC'}).format(new Date(`${date}T12:00:00Z`));
 const FAIL='No se pudo guardar. Probá de nuevo.';
 const NONE='';
-type Edit={variantId:number;supplier:string;box:number;all:boolean};
+type Edit={variantId:number;supplier:string;box:number;lead:number|null;all:boolean;everyone:boolean};
 
-export default function StockOrderBuilder({rows,suppliers,orders,canManage,settings,onSettings,leadFor,now,onSuppliers,onOrders}:Props) {
+export default function StockOrderBuilder({rows,suppliers,orders,canManage,settings,settingsError,onSettings,leadFor,now,onSuppliers,onOrders}:Props) {
   const money=useMoney();
   const [picked,setPicked]=useState<Record<number,boolean>>({});
   const [typed,setTyped]=useState<Record<number,number>>({});
@@ -92,7 +92,9 @@ export default function StockOrderBuilder({rows,suppliers,orders,canManage,setti
     if(!edit)return;
     const supplier=edit.supplier.trim()||null;
     const others=edit.all&&supplier?listed.filter(row=>row.variant_id!==edit.variantId&&!supplierOf.get(row.variant_id)?.supplier):[];
-    const data=await call<{suppliers:ProductSupplier[]}>('proveedor','/api/products/suppliers','PUT',{items:[{variantId:edit.variantId,supplier,boxSize:edit.box},...others.map(row=>({variantId:row.variant_id,supplier,boxSize:supplierOf.get(row.variant_id)?.boxSize||1}))]});
+    // El tiempo de llegada puede ir a todo lo que se le compra al mismo proveedor.
+    const mates=edit.everyone&&supplier?suppliers.filter(item=>item.variantId!==edit.variantId&&item.supplier===supplier):[];
+    const data=await call<{suppliers:ProductSupplier[]}>('proveedor','/api/products/suppliers','PUT',{items:[{variantId:edit.variantId,supplier,boxSize:edit.box,leadDays:edit.lead},...others.map(row=>{const own=supplierOf.get(row.variant_id);return {variantId:row.variant_id,supplier,boxSize:own?.boxSize||1,leadDays:edit.everyone?edit.lead:own?.leadDays??null};}),...mates.map(item=>({...item,leadDays:edit.lead}))]});
     if(!data)return;
     // Con otra caja, la cantidad se vuelve a redondear.
     setTyped(current=>current[edit.variantId]===undefined?current:{...current,[edit.variantId]:toBoxes(current[edit.variantId],edit.box)});
@@ -130,11 +132,13 @@ export default function StockOrderBuilder({rows,suppliers,orders,canManage,setti
 
   return <>
     <div className="p-card p-op-orderSet p-reveal">
-      <label>Tarda en llegarte (días)<input type="number" min={1} max={365} value={settings.leadDays} onChange={event=>setNumber('leadDays',event.target.value,1)}/></label>
-      <label>Querés stock para (días)<input type="number" min={7} max={365} value={settings.coverDays} onChange={event=>setNumber('coverDays',event.target.value,7)}/></label>
-      <label>Colchón por si se atrasa<select value={settings.safetyDays} onChange={event=>onSettings({...settings,safetyDays:Number(event.target.value)})}><option value={0}>sin colchón</option><option value={7}>1 semana</option><option value={14}>2 semanas</option><option value={30}>1 mes</option></select></label>
+      <label>Tarda en llegarte, en general (días)<input type="number" disabled={!canManage} min={1} max={365} value={settings.leadDays} onChange={event=>setNumber('leadDays',event.target.value,1)}/></label>
+      <label>Querés stock para (días)<input type="number" disabled={!canManage} min={7} max={365} value={settings.coverDays} onChange={event=>setNumber('coverDays',event.target.value,7)}/></label>
+      <label>Colchón por si se atrasa<select disabled={!canManage} value={settings.safetyDays} onChange={event=>onSettings({...settings,safetyDays:Number(event.target.value)})}><option value={0}>sin colchón</option><option value={7}>1 semana</option><option value={14}>2 semanas</option><option value={30}>1 mes</option></select></label>
       {addable.length>0&&<label>Agregar un producto<span className="p-input"><RpSelect value="" onChange={event=>{const id=Number(event.target.value);if(id){setAdded(current=>[...current,id]);setPicked(current=>({...current,[id]:true}));}}} aria-label="Agregar un producto"><option value="" disabled>Elegí el producto</option>{addable.map(row=><option key={row.variant_id} value={String(row.variant_id)}>{`${row.product_name}${row.sku?` · ${row.sku}`:''}${row.provider==='mercadolibre'?' · Mercado Libre':''}`}</option>)}</RpSelect></span></label>}
     </div>
+
+    {settingsError&&<p className="p-sub p-warnLine" role="alert">No se pudieron guardar estos días. Probá de nuevo.</p>}
 
     {!listed.length?<div className="p-card p-op-orderEmpty p-reveal"><PackageCheck aria-hidden="true"/><div><h3>Hoy no hace falta pedir nada</h3><p className="p-sub">{soonest?<><span>{`Lo próximo es «${soonest.product_name}»: conviene pedirlo el ${dayText(dayFromToday(soonest.plan.daysToOrder!,now))}.`}</span> <span>Si querés pedir antes, agregalo arriba.</span></>:'Todavía no hay ventas de productos con stock para calcular un pedido. Si querés armar uno igual, agregá los productos arriba.'}</p></div></div>
     :<div className="p-op-order">
@@ -147,7 +151,7 @@ export default function StockOrderBuilder({rows,suppliers,orders,canManage,setti
         {list.map(row=>{const on=isOn(row),plan=row.plan,urgent=orderNow(plan),current=supplierOf.get(row.variant_id);return <Fragment key={row.variant_id}>
           <div className={`p-op-orderRow ${on?'':'is-off'}`}>
             <input type="checkbox" checked={on} onChange={()=>{setPicked(state=>({...state,[row.variant_id]:!on}));setCut(state=>state.filter(id=>id!==row.variant_id));}} aria-label={`Pedir ${row.product_name}`}/>
-            <div className="p-op-packName"><span>{row.product_name}</span><small><span>{plan.rate>0?`${rateText(plan.rate)} por día`:'Sin ventas en 30 días'}</span> · <span>{plan.cost?`${money(plan.cost)} c/u`:'sin costo cargado'}</span>{plan.box>1&&<> · <span>{`cajas de ${num(plan.box)}`}</span></>}{!urgent&&plan.status==='pronto'&&<> · <span>{`conviene antes del ${dayText(dayFromToday(plan.daysToOrder!,now))}`}</span></>}{canManage&&<> <button type="button" className="p-linkBtn" onClick={()=>{setNotice(null);setEdit({variantId:row.variant_id,supplier:current?.supplier||'',box:current?.boxSize||1,all:!current?.supplier});}}>{current?.supplier?'Cambiar proveedor':'Poner proveedor'}</button></>}</small></div>
+            <div className="p-op-packName"><span>{row.product_name}</span><small><span>{plan.rate>0?`${rateText(plan.rate)} por día`:'Sin ventas en 30 días'}</span> · <span>{plan.cost?`${money(plan.cost)} c/u`:'sin costo cargado'}</span>{plan.box>1&&<> · <span>{`cajas de ${num(plan.box)}`}</span></>}{!urgent&&plan.status==='pronto'&&<> · <span>{`conviene antes del ${dayText(dayFromToday(plan.daysToOrder!,now))}`}</span></>}{canManage&&<> <button type="button" className="p-linkBtn" onClick={()=>{setNotice(null);setEdit({variantId:row.variant_id,supplier:current?.supplier||'',box:current?.boxSize||1,lead:current?.leadDays??null,all:!current?.supplier,everyone:true});}}>{current?.supplier?'Cambiar proveedor':'Poner proveedor'}</button></>}</small></div>
             <div data-label="Tenés"><span className="p-mono">{plan.stock===null?'—':num(plan.stock)}</span></div>
             <div data-label="En camino"><span className="p-mono">{plan.incoming?num(plan.incoming):'—'}</span></div>
             <div data-label="Te dura">{plan.days===null?<span className="p-sub">—</span>:<span className={`p-chip ${urgent?'p-r':plan.status==='pronto'?'p-a':'p-g'}`}>{plan.days<1?'Sin stock':Math.round(plan.days)===1?'1 día':`${num(plan.days)} días`}</span>}</div>
@@ -157,6 +161,8 @@ export default function StockOrderBuilder({rows,suppliers,orders,canManage,setti
           {edit?.variantId===row.variant_id&&<div className="p-op-orderEdit">
             <label>Proveedor<span className="p-input"><input value={edit.supplier} maxLength={80} list="p-op-suppliers" autoFocus placeholder="Ej.: Laboratorio Norte" onChange={event=>setEdit({...edit,supplier:event.target.value})}/></span></label>
             <label>Viene en cajas de<Stepper value={edit.box} max={MAX_BOX} onChange={value=>setEdit(state=>state&&{...state,box:value})} label="Unidades por caja"/></label>
+            <label>Tarda en llegarte (días)<span className="p-input"><input inputMode="numeric" value={edit.lead??''} placeholder={String(settings.leadDays)} onChange={event=>{const days=Number(event.target.value.replace(/\D/g,''));setEdit({...edit,lead:days>0?Math.min(365,days):null});}}/></span></label>
+            {edit.supplier.trim()&&suppliers.some(item=>item.variantId!==edit.variantId&&item.supplier===edit.supplier.trim())&&<label className="p-op-orderAll"><input type="checkbox" checked={edit.everyone} onChange={event=>setEdit({...edit,everyone:event.target.checked})}/><span>Usar estos días en todo lo que le comprás</span></label>}
             {!current?.supplier&&list.length>1&&<label className="p-op-orderAll"><input type="checkbox" checked={edit.all} onChange={event=>setEdit({...edit,all:event.target.checked})}/><span>Usar este proveedor para todos los que no tienen</span></label>}
             <div className="p-op-dupActions"><button type="button" className="p-btn p-small p-primary" disabled={busy==='proveedor'} onClick={()=>void saveSupplier()}>Guardar</button><button type="button" className="p-btn p-small p-ghost" disabled={busy==='proveedor'} onClick={()=>setEdit(null)}>Cancelar</button></div>
             {say('proveedor')}

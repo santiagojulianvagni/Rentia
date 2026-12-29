@@ -1290,9 +1290,9 @@ export async function getRecentErrors(limit=50) {
 
 // Umbrales de alertas de cada tienda; sin fila guardada se usan los valores por defecto.
 export async function getAlertSettings(userId:string):Promise<AlertSettings> {
-  const row=await database().prepare('SELECT margin_min,margin_drop,sales_drop,stock_days,campaign_min_spend,alert_email,weekly_email FROM alert_settings WHERE user_id=?').bind(userId).first<Record<string,unknown>>();
+  const row=await database().prepare('SELECT margin_min,margin_drop,sales_drop,campaign_min_spend,alert_email,weekly_email FROM alert_settings WHERE user_id=?').bind(userId).first<Record<string,unknown>>();
   if(!row)return {...defaultAlertSettings};
-  return {marginMin:Number(row.margin_min),marginDrop:Number(row.margin_drop),salesDrop:Number(row.sales_drop),stockDays:Number(row.stock_days),campaignMinSpend:Number(row.campaign_min_spend),alertEmail:Boolean(row.alert_email),weeklyEmail:Boolean(row.weekly_email)};
+  return {marginMin:Number(row.margin_min),marginDrop:Number(row.margin_drop),salesDrop:Number(row.sales_drop),campaignMinSpend:Number(row.campaign_min_spend),alertEmail:Boolean(row.alert_email),weeklyEmail:Boolean(row.weekly_email)};
 }
 
 // Tiendas que pidieron el mail de cosas urgentes.
@@ -1301,8 +1301,8 @@ export async function alertEmailUsers() {
 }
 
 export async function saveAlertSettings(userId:string,settings:AlertSettings) {
-  await database().prepare('INSERT INTO alert_settings (user_id,margin_min,margin_drop,sales_drop,stock_days,campaign_min_spend,alert_email,weekly_email,updated_at) VALUES (?,?,?,?,?,?,?,?,?) ON CONFLICT(user_id) DO UPDATE SET margin_min=excluded.margin_min,margin_drop=excluded.margin_drop,sales_drop=excluded.sales_drop,stock_days=excluded.stock_days,campaign_min_spend=excluded.campaign_min_spend,alert_email=excluded.alert_email,weekly_email=excluded.weekly_email,updated_at=excluded.updated_at')
-    .bind(userId,settings.marginMin,settings.marginDrop,settings.salesDrop,settings.stockDays,settings.campaignMinSpend,settings.alertEmail,settings.weeklyEmail,new Date().toISOString()).run();
+  await database().prepare('INSERT INTO alert_settings (user_id,margin_min,margin_drop,sales_drop,campaign_min_spend,alert_email,weekly_email,updated_at) VALUES (?,?,?,?,?,?,?,?) ON CONFLICT(user_id) DO UPDATE SET margin_min=excluded.margin_min,margin_drop=excluded.margin_drop,sales_drop=excluded.sales_drop,campaign_min_spend=excluded.campaign_min_spend,alert_email=excluded.alert_email,weekly_email=excluded.weekly_email,updated_at=excluded.updated_at')
+    .bind(userId,settings.marginMin,settings.marginDrop,settings.salesDrop,settings.campaignMinSpend,settings.alertEmail,settings.weeklyEmail,new Date().toISOString()).run();
   return getAlertSettings(userId);
 }
 

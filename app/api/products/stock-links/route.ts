@@ -5,7 +5,7 @@ import { MAX_COMBO_PARTS, MAX_PACK_UNITS, makesLoop } from '../../../../lib/stoc
 import { HttpError, route } from '../../../../server/http/route';
 
 // Inventario · Combos y packs: qué productos salen del stock de otro. Sí = se cuenta una sola vez (y se
-// guarda cuántas unidades usa); no = no se vuelve a preguntar. PUT arma o cambia un combo entero.
+// guarda cuántas unidades usa); no = no se vuelve a preguntar (un producto con él mismo y "no" = no es un combo). PUT arma o cambia un combo entero.
 const Id=z.number().int().positive();
 const Units=z.number().int().min(1).max(MAX_PACK_UNITS);
 const Pair=z.object({meliVariantId:Id,storeVariantId:Id});
@@ -15,7 +15,7 @@ const Combo=z.object({variantId:Id,parts:z.array(z.object({variantId:Id,units:Un
 
 const pairKey=(link:Pick<StockLink,'meliVariantId'|'storeVariantId'>)=>`${link.meliVariantId}:${link.storeVariantId}`;
 async function check(userId:string,current:StockLink[],next:StockLink[],changed:StockLink[]) {
-  if(changed.some(link=>link.meliVariantId===link.storeVariantId)||new Set(changed.map(pairKey)).size!==changed.length) throw new HttpError(400,'invalid_link');
+  if(changed.some(link=>link.same&&link.meliVariantId===link.storeVariantId)||new Set(changed.map(pairKey)).size!==changed.length) throw new HttpError(400,'invalid_link');
   if(!await variantsBelongToUser(userId,changed.flatMap(link=>[link.meliVariantId,link.storeVariantId]))) throw new HttpError(400,'unknown_product');
   if(next.length>MAX_STOCK_LINKS&&next.length>current.length) throw new HttpError(409,'too_many_links');
   if(changed.some(link=>link.same&&makesLoop(next,link.meliVariantId,next.filter(item=>item.same&&item.meliVariantId===link.meliVariantId).map(item=>item.storeVariantId)))) throw new HttpError(409,'stock_loop');

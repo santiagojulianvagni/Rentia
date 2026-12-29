@@ -195,6 +195,32 @@ export function packSuggestions<T extends PackRow>(rows:T[],links:StockLink[]):P
   return [...groups.values()].map(group=>({...group,items:group.items.sort((a,b)=>Number(a.row.provider==='mercadolibre')-Number(b.row.provider==='mercadolibre')||a.units-b.units||a.row.product_name.localeCompare(b.row.product_name,'es'))})).sort((a,b)=>b.value-a.value||a.base.product_name.localeCompare(b.base.product_name,'es'));
 }
 
+// Publicaciones que ofrecen más de lo que se puede armar con el stock del que salen: se podría vender algo que no hay.
+// Lo que está en Full no entra, porque es stock aparte.
+export type OverOffer<T>={row:T;offers:number;canMake:number};
+export function overOffered<T extends PlaceRow&{product_name:string}>(rows:T[],links:StockLink[]):OverOffer<T>[] {
+  const byId=new Map(rows.map(row=>[row.variant_id,row])),result:OverOffer<T>[]=[];
+  for(const [id,parts] of stockParts(rows,links)) {
+    const row=byId.get(id)!,bases=parts.map(part=>({stock:byId.get(part.variantId)!.stock,units:part.units}));
+    if(row.stock===null||row.stock===undefined||fullOf(row)?.units||bases.some(base=>base.stock===null||base.stock===undefined))continue;
+    const canMake=Math.min(...bases.map(base=>Math.floor(Math.max(0,Number(base.stock))/base.units)));
+    if(row.stock>canMake)result.push({row,offers:row.stock,canMake});
+  }
+  return result.sort((a,b)=>a.canMake/a.offers-b.canMake/b.offers||a.row.product_name.localeCompare(b.row.product_name,'es'));
+}
+
+// Por el nombre parecen armados con otros productos («Rutina», «Kit», «Combo»…) y nadie dijo qué llevan ni que son un
+// producto aparte (esa respuesta se guarda como un vínculo del producto con él mismo). Lo que más plata suma, primero.
+const COMBO_WORDS=/\b(rutinas?|kits?|combos?|packs?|sets?|duos?|trios?|promos?)\b/;
+export function comboQuestions<T extends PackRow>(rows:T[],links:StockLink[]):T[] {
+  const answered=new Set(links.filter(link=>link.same||link.meliVariantId===link.storeVariantId).map(link=>link.meliVariantId)),known=stockParts(rows,links);
+  for(const group of packSuggestions(rows,links))for(const item of group.items)answered.add(item.row.variant_id);
+  for(const parts of known.values())for(const part of parts)answered.add(part.variantId);
+  const value=(row:T)=>Math.max(0,Number(row.stock)||0)*Math.max(0,Number(row.effective_cost)||0);
+  return rows.filter(row=>Number(row.stock)>0&&!answered.has(row.variant_id)&&!known.has(row.variant_id)&&COMBO_WORDS.test(row.product_name.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase()))
+    .sort((a,b)=>value(b)-value(a)||a.product_name.localeCompare(b.product_name,'es'));
+}
+
 export type Combo<T>={row:T;parts:Array<{row:T;units:number}>;canMake:number|null;cost:number|null};
 // Combos y packs ya confirmados: qué lleva cada uno, cuántos se pueden armar con el stock que hay (null si
 // algún producto no lleva stock) y cuánto cuestan sus productos (null si a alguno le falta el costo).

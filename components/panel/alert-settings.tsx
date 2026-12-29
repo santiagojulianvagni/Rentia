@@ -9,7 +9,7 @@ const shown=(value:number)=>value.toLocaleString('es-AR',{maximumFractionDigits:
 // Umbrales de alertas de la tienda. Los cambia el propietario o un administrador.
 export default function AlertSettingsCard({settings,canManage,onSaved}:{settings:AlertSettings;canManage:boolean;onSaved:(settings:AlertSettings)=>void}) {
   const [draft,setDraft]=useState(settings);
-  const numericKeys=['marginMin','marginDrop','salesDrop','stockDays','campaignMinSpend'] as const;
+  const numericKeys=['marginMin','marginDrop','salesDrop','campaignMinSpend'] as const;
   const [texts,setTexts]=useState<Record<string,string>>(()=>Object.fromEntries(numericKeys.map(key=>[key,shown(settings[key])])));
   const [saving,setSaving]=useState(false);
   const [message,setMessage]=useState('');
@@ -17,7 +17,7 @@ export default function AlertSettingsCard({settings,canManage,onSaved}:{settings
   async function save(event:FormEvent) {
     event.preventDefault();if(!canManage||saving)return;setSaving(true);setMessage('');
     const parsed={...draft};
-    for(const key of numericKeys){const value=amountFromText(texts[key]||'0');parsed[key]=key==='stockDays'?Math.round(value):value;}
+    for(const key of numericKeys)parsed[key]=amountFromText(texts[key]||'0');
     try {
       const response=await fetch('/api/alerts/settings',{method:'PUT',headers:{'content-type':'application/json'},body:JSON.stringify(parsed)});
       const data=await response.json() as {settings?:AlertSettings};
@@ -32,9 +32,9 @@ export default function AlertSettingsCard({settings,canManage,onSaved}:{settings
       <label>Margen mínimo<span><input {...number('marginMin')} aria-label="Margen mínimo en porcentaje"/>%</span><small>Avisar si el margen real queda por debajo.</small></label>
       <label>Caída de margen<span><input {...number('marginDrop')} aria-label="Caída de margen en puntos"/>pts</span><small>Frente al período anterior.</small></label>
       <label>Caída de ventas<span><input {...number('salesDrop')} aria-label="Caída de ventas en porcentaje"/>%</span><small>Frente al período anterior.</small></label>
-      <label>Stock mínimo<span><input {...number('stockDays')} aria-label="Días de stock mínimo"/>días</span><small>Avisar cuando el stock alcance para menos días.</small></label>
       <label>Inversión mínima por campaña<span><input {...number('campaignMinSpend')} aria-label="Inversión mínima por campaña"/></span><small>Ignorar campañas que gastaron menos (en tu moneda).</small></label>
     </div>
+    <p className="p-sub">El aviso de stock sale cuando conviene pedir, según lo que tarda en llegarte cada producto. Eso se elige en Inventario.</p>
     <div className="p-alertEmails">
       <label className="p-check"><input type="checkbox" checked={draft.alertEmail} disabled={!canManage} onChange={event=>setDraft(current=>({...current,alertEmail:event.target.checked}))}/><span><b>Avisarme por mail cuando aparezca algo urgente</b></span></label>
       <p className="p-sub" style={{margin:0}}>Como mucho un mail por día, a la mañana, y solo si hay algo nuevo. Llega al email del propietario.</p>
