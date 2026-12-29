@@ -11,7 +11,7 @@ registerHooks({resolve(specifier,context,next){
 }});
 const {rateOn,usdRateOn,conversionFactor,convertDaily,periodFactors,adSpendGaps,parseRateHistory,asUsdRateKind,CARD_SURCHARGE}=await import('../lib/ad-currency.ts');
 const {countAccountsAds,countPlatformAds}=await import('../lib/counted-ads.ts');
-const {orderAdShare,perOrder,breakEvenRoas,roasForTarget,roasVerdict,nameTokens,allocateProductAds,groupProducts,productAdRows}=await import('../lib/ad-allocation.ts');
+const {orderAdShare,perOrder,breakEvenRoas,roasForTarget,roasVerdict}=await import('../lib/ad-allocation.ts');
 const {refundView}=await import('../lib/refund-display.ts');
 
 const close=(actual,expected,message)=>assert.ok(Math.abs(actual-expected)<1e-6,`${message??''} ${actual} != ${expected}`);
@@ -124,46 +124,6 @@ test('profit per order and the ROAS needed for a target are consistent with the 
   assert.equal(roasForTarget(numbers.ticket,numbers.beforeAds,numbers.beforeAds+1).roas,null);
   assert.equal(breakEvenRoas(1000,0),null);
   assert.equal(roasVerdict(1.5,1.59),'pierde');assert.equal(roasVerdict(1.6,1.59),'limite');assert.equal(roasVerdict(1.84,1.59),'rentable');
-});
-
-test('campaign names send their spend to the product they mention; the rest goes by sales',()=>{
-  assert.deepEqual(nameTokens('DEOS | Conversiones | Black Friday 2026'),['deos']);
-  assert.ok(nameTokens('Desodorante corporal Deos™').includes('deos'));
-  const products=[{key:'deos',name:'Desodorante corporal Deos™',revenue:3140120},{key:'mask',name:'Mascara Hidrogel Bio-Colageno',revenue:15099},{key:'mask4',name:'Mascara Hidrogel Bio-Colageno x4',revenue:10188},{key:'idle',name:'Jabón',revenue:0}];
-  const campaigns=[{name:'DEOS conversiones',spend:1500000},{name:'Retargeting general',spend:200000}];
-  const total=1764181;
-  const byName=allocateProductAds(products,campaigns,total,'campanas');
-  const sum=[...byName.ads.values()].reduce((a,b)=>a+b,0);
-  close(sum,total,'todo el gasto queda repartido');
-  assert.equal(byName.matchedCampaigns,1);
-  close(byName.byName,1500000);
-  const soldRevenue=3140120+15099+10188;
-  close(byName.ads.get('deos'),1500000+264181*3140120/soldRevenue);
-  assert.equal(byName.ads.get('idle'),0);
-  const bySales=allocateProductAds(products,campaigns,total,'ventas');
-  close(bySales.ads.get('mask'),total*15099/soldRevenue);
-  // Una campaña que nombra un producto sin ventas le carga todo a ese producto.
-  const idle=allocateProductAds(products,[{name:'Jabón artesanal',spend:100}],100,'campanas');
-  assert.equal(idle.ads.get('idle'),100);
-  // Sin ventas ni campañas con nombre, no se reparte nada y queda sin asignar.
-  assert.equal(allocateProductAds([{key:'x',name:'X',revenue:0}],[],50,'ventas').unassigned,50);
-});
-
-test('product rows after ads: final profit, minimum ROAS and state',()=>{
-  const variants=[
-    {provider:'tiendanube',external_product_id:'1',product_name:'Deos',revenue:3000,profit:1800,units_sold:3,orders:3,cost_source:'manual'},
-    {provider:'tiendanube',external_product_id:'1',product_name:'Deos',revenue:1000,profit:600,units_sold:1,orders:1,cost_source:'manual'},
-    {provider:'tiendanube',external_product_id:'2',product_name:'Mask',revenue:1000,profit:100,units_sold:1,orders:1,cost_source:'sin_costo'},
-    {provider:'tiendanube',external_product_id:'3',product_name:'Nada',revenue:0,profit:0,units_sold:0,orders:0},
-  ];
-  const grouped=groupProducts(variants);
-  const rows=productAdRows(grouped,new Map([['tiendanube:1',2000],['tiendanube:2',100]]));
-  const deos=rows.find(row=>row.key==='tiendanube:1');
-  assert.equal(deos.before,2400);assert.equal(deos.final,400);close(deos.minRoas,4000/2400);assert.equal(deos.roas,2);assert.equal(deos.state,'rentable');
-  assert.equal(rows.find(row=>row.key==='tiendanube:2').state,'falta-costo');
-  assert.equal(rows.find(row=>row.key==='tiendanube:3').state,'sin-publicidad');
-  const losing=productAdRows(grouped,new Map([['tiendanube:1',3000]]))[0];
-  assert.equal(losing.final,-600);assert.equal(losing.state,'pierde');
 });
 
 test('refunds are never green: grey without loss, red with loss, amber to review',()=>{

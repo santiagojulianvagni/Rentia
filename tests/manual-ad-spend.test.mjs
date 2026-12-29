@@ -11,7 +11,7 @@ registerHooks({resolve(specifier,context,next){
 }});
 const manual=await import('../lib/manual-ads.ts');
 const {spendRecency}=await import('../lib/counted-ads.ts');
-const {productTotals,allocateProductAds,groupProducts,productAdRows,breakEvenRoas}=await import('../lib/ad-allocation.ts');
+const {productTotals,breakEvenRoas}=await import('../lib/ad-allocation.ts');
 const {campaignMargins,storeMargin,campaignProfits}=await import('../lib/campaign-profit.ts');
 
 const close=(actual,expected,message)=>assert.ok(Math.abs(actual-expected)<1e-6,`${message??''} ${actual} != ${expected}`);
@@ -127,16 +127,3 @@ test('one break-even ROAS: campaigns use the same store margin as "Para no perde
   assert.equal(storeMargin({metrics:{revenue:0,profitBeforeAds:0}}),null);
 });
 
-test('split by sales, every product gets the store ROAS (so that column is replaced)',()=>{
-  const variants=[
-    {provider:'tn',external_product_id:'a',product_name:'Desodorante Deos',revenue:3140120,profit:1980145,units_sold:72,orders:36},
-    {provider:'tn',external_product_id:'b',product_name:'Mascara hidrogel',revenue:15099,profit:7866,units_sold:4,orders:1},
-    {provider:'tn',external_product_id:'c',product_name:'Mascara x4',revenue:10188,profit:2546,units_sold:1,orders:1},
-  ];
-  const grouped=groupProducts(variants),total=1764181;
-  const allocation=allocateProductAds(grouped.map(row=>({key:row.key,name:row.name,revenue:row.revenue})),[],total,'ventas');
-  const rows=productAdRows(grouped,allocation.ads);
-  const store=grouped.reduce((sum,row)=>sum+row.revenue,0)/total;
-  for(const row of rows)close(row.roas,store);
-  close(rows.reduce((sum,row)=>sum+row.ads,0),total);
-});

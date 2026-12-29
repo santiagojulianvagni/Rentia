@@ -297,6 +297,7 @@ export function buildPanelDemo(now=new Date()) {
     dashboard,
     previousDashboard:buildDashboard(previous,now),
     products:productRows(current),
+    previousProducts:productRows(previous),
     metaAds:metaAdsData(current,now,dashboard.ads.selected!),
     meliCampaigns:meliCampaigns(current),
     // Gasto de cada campaña de Meta por día, para el ritmo de gasto (lib/ad-pacing).

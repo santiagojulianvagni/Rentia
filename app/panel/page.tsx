@@ -15,7 +15,7 @@ import { connectedChannels, sectionVisible, sortIntegrations } from '../../lib/p
 import MetaAccountNotice from '../../components/panel/meta-account-notice';
 import { ConnectionNotice, ConnectionUpdatedAt } from '../../components/connection-status';
 import { automaticSyncDue, connectionHealth, tiendanubeSyncDue } from '../../lib/connection-health';
-import { FormEvent, Fragment, useCallback, useEffect, useRef, useState } from 'react';
+import { useMemo, FormEvent, Fragment, useCallback, useEffect, useRef, useState } from 'react';
 import { Trophy, Plus, RefreshCw, ArrowRight, LogOut, PanelLeft, Search, CalendarDays, ChevronDown, Coins, CreditCard, Languages, LifeBuoy, Menu, PlugZap, ShieldCheck, Sparkles, TriangleAlert, UsersRound, X } from 'lucide-react';
 import SetupChecklist from '../../components/setup-checklist';
 import { useUiTranslation } from '../../components/ui-language';
@@ -47,6 +47,7 @@ import { areaForSection, effectivePermissions, type Permissions } from '../../li
 import { DispatchSection } from '../../components/panel/dispatch';
 import { dispatchBadge, useDispatchOps } from '../../components/panel/dispatch-data';
 import type { AdControl } from '../../lib/ad-control';
+import { productAds } from '../../lib/product-profit';
 import { campaignMargins, campaignProfits, brandBreakEven, productBreakEvens } from '../../lib/campaign-profit';
 import dynamic from 'next/dynamic';
 import { confirmDialog } from '../../components/panel/rp-confirm';
@@ -751,6 +752,7 @@ function PanelApp() {
   // ROAS de equilibrio de la marca y de cada producto, para la sección de publicidad.
   const brandRoas=brandBreakEven(campaignMarginsNow.overall,dashboard?.metrics.revenue||0,dashboard?.metrics.totalAdSpend||0);
   const productRoas=productBreakEvens(productAnalytics);
+  const productAdsNow=useMemo(()=>productAds(dashboard),[dashboard]),productAdsBefore=useMemo(()=>productAds(previousDashboard),[previousDashboard]);
   // Campañas en la moneda de la tienda (todas las cuentas de Meta que suma, y las cuentas en dólares ya pasadas a pesos).
   // Publicidad: una pestaña por plataforma (lib/ad-tabs.ts), con los datos de TikTok y Google en el mismo formato.
   const tiktok=dashboard?.tiktokAds?.connected?dashboard.tiktokAds:null,google=dashboard?.googleAds?.connected?dashboard.googleAds:null;
@@ -777,7 +779,8 @@ function PanelApp() {
   const watched=urgentAlerts(businessAlerts).map(alert=>({alert,state:alertMarks.reads?alertState(alert,alertMarks.reads):'new' as const}));
   const alertsReady=alertsLoaded&&alertMarks.reads!==null;
   const selectedPeriodDays=customRange?inclusiveRangeDays(customRange):(periodOptions.find(option=>option.label===period)?.days||30);
-  const activeProducts=productAnalytics.filter(row=>!row.rentia_archived),onTheWay=incomingByProduct(activeProducts,stockLinks,incomingStock);
+  const productCompareQuery=customRange?analyticsQuery(selectedPeriodDays,previousDateRange(customRange)):`days=${selectedPeriodDays}&offset=${selectedPeriodDays}`;
+  const activeProducts=useMemo(()=>productAnalytics.filter(row=>!row.rentia_archived),[productAnalytics]),onTheWay=incomingByProduct(activeProducts,stockLinks,incomingStock);
   const navBadges={
     costs:costRows.filter(row=>!row.rentia_archived&&row.effective_cost<=0).length,
     // Misma regla que «Pedir ya» en Inventario (con el ritmo del período elegido y el plan por defecto).
@@ -865,7 +868,7 @@ function PanelApp() {
       :active==='informes'?<ReportsSection storeName={store} sees={section=>!permissions||permissions[areaForSection(section)]!=='none'} onNavigate={selectSection}/>
       :active==='despachos'?<DispatchSection ops={meliOps} onNavigate={selectSection}/>
       :active==='ordenes'?<OrdersSection orders={dashboard?.orders||[]} days={periodDaysRef.current} range={activeRangeRef.current} refreshKey={dashboard} period={displayPeriod} storeName={store} syncing={syncing} onSync={()=>void runSync()} onRefresh={()=>loadDashboard(periodDaysRef.current)} onRange={applyRange} expandedOrder={expandedOrder} setExpandedOrder={setExpandedOrder}/>
-      :active==='productos'?<ProductAnalyticsSection key={`productos-${arrival.at}`} initialFilter={arrival.filter} rows={productAnalytics.filter(row=>!row.rentia_archived)} period={displayPeriod} syncing={syncing} onSync={()=>void runSync()} adSpend={dashboard?dashboard.metrics.totalAdSpend??0:null} campaigns={[...(dashboard?.countedCampaigns?.meta||[]),...(dashboard?.countedCampaigns?.tiktok||[]),...(dashboard?.countedCampaigns?.google||[])].map(campaign=>({name:campaign.name,spend:campaign.spend}))} refundLoss={dashboard?.metrics.refundLoss??0}/>
+      :active==='productos'?<ProductAnalyticsSection key={`productos-${arrival.at}`} initialFilter={arrival.filter} rows={activeProducts} links={stockLinks} period={displayPeriod} syncing={syncing} onSync={()=>void runSync()} ads={productAdsNow} previous={{totals:previousDashboard?.metrics,period:previousDashboard?.period,ads:productAdsBefore}} compareQuery={productCompareQuery} refreshKey={dashboard} refundLoss={dashboard?.metrics.refundLoss??0} onNavigate={selectSection}/>
       :active==='facturas'?<Invoicing canManage={canManage}/>
       :active==='importaciones'?<Imports money={money} canManage={canManage} usdRate={rates.USD||null} onCostApplied={()=>Promise.all([loadDashboard(periodDaysRef.current),costsLoaded?loadProductCosts():undefined])}/>
       :active==='inventario'?<InventorySection key={`inventario-${arrival.at}`} initialFilter={arrival.filter} onLinksChange={setStockLinks} onIncomingChange={setIncomingStock} rows={productAnalytics.filter(row=>!row.rentia_archived)} period={displayPeriod} periodDays={selectedPeriodDays} syncing={syncing} onSync={()=>void runSync()}/>

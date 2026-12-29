@@ -42,58 +42,7 @@ export function nameTokens(name:string):string[] {
   return [...new Set(String(name||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().split(/[^a-z0-9]+/).filter(word=>word.length>=4&&!STOPWORDS.has(word)&&!/^\d+$/.test(word)))];
 }
 
-export type ProductSplit='campanas'|'ventas';
-export type ProductAdInput={key:string;name:string;revenue:number};
 export type CampaignAdInput={name:string;spend:number};
-// Publicidad de cada producto. ventas: el total se reparte según lo que vendió cada uno. campanas: el gasto
-// de una campaña va a los productos cuyo nombre aparece en el nombre de la campaña (entre varios, según lo
-// que vendió cada uno); lo que no nombra un producto (y el resto de la publicidad) se reparte según ventas.
-export function allocateProductAds(products:ProductAdInput[],campaigns:CampaignAdInput[],totalAds:number,mode:ProductSplit) {
-  const ads=new Map(products.map(product=>[product.key,0]));
-  const sold=products.filter(product=>product.revenue>0),soldRevenue=sold.reduce((sum,product)=>sum+product.revenue,0);
-  let byName=0,matchedCampaigns=0;
-  if(mode==='campanas'&&totalAds>0){
-    const tokens=new Map(products.map(product=>[product.key,new Set(nameTokens(product.name))]));
-    for(const campaign of campaigns){
-      if(!(campaign.spend>0))continue;
-      const words=nameTokens(campaign.name);
-      const matches=products.filter(product=>words.some(word=>tokens.get(product.key)!.has(word)));
-      if(!matches.length)continue;
-      const spend=Math.min(campaign.spend,totalAds-byName);
-      if(!(spend>0))break;
-      const revenue=matches.reduce((sum,product)=>sum+Math.max(0,product.revenue),0);
-      for(const product of matches)ads.set(product.key,ads.get(product.key)!+(revenue>0?spend*Math.max(0,product.revenue)/revenue:spend/matches.length));
-      byName+=spend;matchedCampaigns++;
-    }
-  }
-  const rest=Math.max(0,totalAds-byName);
-  if(rest>0&&soldRevenue>0)for(const product of sold)ads.set(product.key,ads.get(product.key)!+rest*product.revenue/soldRevenue);
-  return {ads,byName,bySales:soldRevenue>0?rest:0,unassigned:soldRevenue>0?0:rest,matchedCampaigns};
-}
-
-// Productos (agrupando variantes) con su ganancia antes de publicidad, para la tabla después de publicidad.
-type VariantRow={provider:string;external_product_id:string;product_name:string;revenue:number;profit:number;units_sold:number;orders:number;cost_source?:string;rentia_archived?:number};
-export function groupProducts(rows:VariantRow[]) {
-  const products=new Map<string,{key:string;name:string;revenue:number;before:number;units:number;orders:number;variantsSold:number;complete:boolean}>();
-  for(const row of rows){
-    if(row.rentia_archived)continue;
-    const key=`${row.provider}:${row.external_product_id}`,item=products.get(key)||{key,name:row.product_name,revenue:0,before:0,units:0,orders:0,variantsSold:0,complete:true};
-    item.revenue+=Number(row.revenue||0);item.before+=Number(row.profit||0);item.units+=Number(row.units_sold||0);item.orders+=Number(row.orders||0);
-    if(Number(row.units_sold||0)>0){item.variantsSold++;if(row.cost_source==='sin_costo')item.complete=false;}
-    products.set(key,item);
-  }
-  return [...products.values()];
-}
-
-export type ProductAdRow=ReturnType<typeof groupProducts>[number]&{ads:number;final:number;margin:number|null;minRoas:number|null;roas:number|null;state:'sin-publicidad'|'sin-margen'|'falta-costo'|RoasVerdict};
-export function productAdRows(products:ReturnType<typeof groupProducts>,ads:Map<string,number>):ProductAdRow[] {
-  return products.map(product=>{
-    const spend=ads.get(product.key)||0,margin=product.revenue>0?product.before/product.revenue:null;
-    const minRoas=margin!==null&&margin>0?1/margin:null,roas=spend>0?product.revenue/spend:null;
-    const state:ProductAdRow['state']=!product.complete?'falta-costo':spend<=0?'sin-publicidad':minRoas===null?'sin-margen':roasVerdict(roas!,minRoas);
-    return {...product,ads:spend,final:product.before-spend,margin,minRoas,roas,state};
-  }).sort((a,b)=>b.revenue-a.revenue||a.name.localeCompare(b.name,'es'));
-}
 
 // Tarjetas de Productos: la ganancia de los productos menos las pérdidas por devoluciones del período (como
 // Órdenes y el Dashboard, que las restan antes de la publicidad) y menos la publicidad. Así «Ganancia antes de

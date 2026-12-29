@@ -6,7 +6,7 @@ const read=path=>readFileSync(new URL(`../${path}`,import.meta.url),'utf8');
 const css=read('app/panel/area-celular.css');
 
 test('las tablas anchas del panel se ven como tarjetas en el celular',()=>{
-  const files=['app/panel/sections/advertising.tsx','app/panel/sections/dashboard.tsx','app/panel/sections/products.tsx','app/panel/sections/quality.tsx','components/product-costs.tsx','app/panel/sections/reports.tsx',...['campaign-profit','cashflow','category-summary','customer-origin','event-live','launch-simulator','product-ad-profit','sales-events','utm-tools'].map(name=>`components/panel/${name}.tsx`)];
+  const files=['app/panel/sections/advertising.tsx','app/panel/sections/dashboard.tsx','app/panel/sections/quality.tsx','components/product-costs.tsx','app/panel/sections/reports.tsx',...['campaign-profit','cashflow','category-summary','customer-origin','event-live','launch-simulator','product-table','sales-events','utm-tools'].map(name=>`components/panel/${name}.tsx`)];
   for(const file of files){
     const source=read(file);
     assert.match(source,/<CardTable/,file);
@@ -16,7 +16,7 @@ test('las tablas anchas del panel se ven como tarjetas en el celular',()=>{
 });
 
 test('un encabezado con ayuda adentro lleva el nombre a mano, para que no se mezcle con el texto de la ayuda',()=>{
-  const files=[...readdirSync(new URL('../components/panel',import.meta.url)).filter(name=>name.endsWith('.tsx')).map(name=>`components/panel/${name}`),'app/panel/sections/advertising.tsx','app/panel/sections/products.tsx'];
+  const files=[...readdirSync(new URL('../components/panel',import.meta.url)).filter(name=>name.endsWith('.tsx')).map(name=>`components/panel/${name}`),'app/panel/sections/advertising.tsx'];
   for(const file of files){
     const source=read(file);
     if(!source.includes('<CardTable'))continue;

@@ -1,60 +1,107 @@
 'use client';
 
-import RpClamp from '../../../components/panel/rp-clamp';
-import { useState } from 'react';
-import { Search, Download } from 'lucide-react';
-import { inCategory } from '../../../lib/categories';
-import { CategorySummary, ProductAnalyticsRow, useMoney, useMoneyUnit, downloadCsv, TermHelp, EmptyData } from '../shared';
-import ProductAdProfit from '../../../components/panel/product-ad-profit';
-import { productTotals, type CampaignAdInput } from '../../../lib/ad-allocation';
-import { roundAccount, roundTotals } from '../../../lib/rounding';
-import CardTable from '../../../components/panel/card-table';
+import { useEffect, useMemo, useState, type CSSProperties } from 'react';
+import { Download, Search } from 'lucide-react';
+import { NO_CATEGORY } from '../../../lib/categories';
+import { AD_FLOOR, buildProducts, productChange, productState, sortProducts, withAds, type AdSplit, type ProductAds, type ProductGroup, type ProductSort } from '../../../lib/product-profit';
+import { productBook } from '../../../lib/product-book';
+import { productTotals } from '../../../lib/ad-allocation';
+import { comparisonBase, previousPeriodName } from '../../../lib/period-compare';
+import { roundTotals } from '../../../lib/rounding';
+import { fileNameIn, panelLanguage, sayIn } from '../../../lib/download-language';
+import { xlsxBook } from '../../../lib/xlsx-file';
+import type { StockLink } from '../../../lib/inventory-plan';
+import { NoBasePill } from '../../../components/panel/compare-pill';
+import ProductTable from '../../../components/panel/product-table';
+import ProductIdle from '../../../components/panel/product-idle';
+import RpSelect from '../../../components/panel/rp-select';
+import { count, percent } from '../../../components/panel/product-parts';
+import { CategorySummary, ProductAnalyticsRow, useMoney, useMoneyUnit, EmptyData } from '../shared';
+import '../area-publicidad.css';
+import '../area-productos.css';
 
-export function ProductAnalyticsSection({rows,period,syncing,onSync,adSpend=null,campaigns=[],refundLoss=0,initialFilter}:{initialFilter?:string;rows:ProductAnalyticsRow[];period:string;syncing:boolean;onSync:()=>void;adSpend?:number|null;campaigns?:CampaignAdInput[];refundLoss?:number}) {
-  const money=useMoney();
-  const moneyUnit=useMoneyUnit();
+type Filter='todos'|'dejan'|'pierden';
+type Previous={totals:{totalOrders:number;totalRevenue:number}|null|undefined;period?:{start:string;end:string};ads:ProductAds|null};
+type Compare={query:string;rows:ProductAnalyticsRow[];lastSales:Record<string,string>};
+const SORTS:[ProductSort,string][]=[['final','Lo que te quedó'],['revenue','Facturación'],['units','Unidades'],['margin','Margen'],['ads','Publicidad'],['change','Cambio contra el anterior']];
+const NO_LINKS:StockLink[]=[];
+// Un producto pierde si no le quedó plata o si en alguna publicación vendió por menos de lo que le cuesta.
+const loses=(item:ProductGroup)=>item.final<0||item.rows.some(row=>row.units_sold>0&&row.profit<0);
+
+// previousRows: el período anterior ya calculado (la demo de la página). En el panel se pide con compareQuery.
+export function ProductAnalyticsSection({rows,links=NO_LINKS,period,syncing,onSync,ads=null,previous,compareQuery,refreshKey,previousRows,refundLoss=0,initialFilter,onNavigate}:{rows:ProductAnalyticsRow[];links?:StockLink[];period:string;syncing:boolean;onSync:()=>void;ads?:ProductAds|null;previous?:Previous;compareQuery?:string;refreshKey?:unknown;previousRows?:ProductAnalyticsRow[];refundLoss?:number;initialFilter?:string;onNavigate?:(section:string)=>void}) {
+  const money=useMoney(),moneyUnit=useMoneyUnit(),unit=moneyUnit();
   const [query,setQuery]=useState('');
-  const [filter,setFilter]=useState<'todos'|'ganancia'|'perdida'|'sin_ventas'>(initialFilter==='perdida'?'perdida':'todos');
+  const [filter,setFilter]=useState<Filter>(initialFilter==='perdida'?'pierden':'todos');
   const [category,setCategory]=useState<string|null>(null);
-  const filtered=rows.filter(row=>inCategory(row,category)&&`${row.product_name} ${row.sku||''}`.toLowerCase().includes(query.toLowerCase())&&(filter==='todos'||(filter==='ganancia'&&row.profit>0)||(filter==='perdida'&&row.profit<0)||(filter==='sin_ventas'&&row.units_sold===0))).sort((a,b)=>b.profit-a.profit||b.units_sold-a.units_sold||a.product_name.localeCompare(b.product_name,'es'));
-  const revenue=rows.reduce((sum,row)=>sum+Number(row.revenue||0),0);
-  const profit=rows.reduce((sum,row)=>sum+Number(row.profit||0),0);
-  const units=rows.reduce((sum,row)=>sum+Number(row.units_sold||0),0);
-  const margin=revenue?profit/revenue*100:0;
-  // Con la publicidad: las pérdidas por devoluciones se restan antes de publicidad, igual que en Órdenes.
-  const totals=productTotals(rows,adSpend||0,refundLoss),pct=(value:number)=>`${(value*100).toFixed(1).replace('.',',')} %`;
-  const tiles=roundTotals(totals.beforeAds,adSpend||0,moneyUnit());
-  const exportRows=()=>downloadCsv(
-    `rentia-productos-${period.replace(' ','-')}.csv`,
-    ['Producto','SKU','Unidades','Órdenes','Facturación','Costo producto','Envíos','Comisiones','Estado comisión','Impuestos','Costos adicionales','Costos totales','Ganancia','Margen'],
-    say=>filtered.map(row=>[row.product_name,row.sku||'',row.units_sold,row.orders,row.revenue,row.product_cost,row.shipping_cost,row.commission_cost,say(row.commission_pending?'Pendiente':row.commission_estimated?'Estimada':'Exacta'),row.tax_cost,row.additional_cost,row.total_costs,row.profit,row.margin.toFixed(2)]),
-  );
-  const barColor=(margin:number)=>margin>25?'var(--green)':margin>0?'var(--amber)':'var(--coral)';
+  const [split,setSplit]=useState<AdSplit>('campanas');
+  const [order,setOrder]=useState<{by:ProductSort;ascending:boolean}>({by:'final',ascending:initialFilter==='perdida'});
+  const [fetched,setFetched]=useState<Compare|null>(null);
+  const [exporting,setExporting]=useState(false),[exportError,setExportError]=useState('');
+  useEffect(()=>{
+    if(!compareQuery)return;
+    const controller=new AbortController();
+    void fetch(`/api/products/compare?${compareQuery}`,{signal:controller.signal}).then(response=>response.ok?response.json() as Promise<{products:ProductAnalyticsRow[];lastSales:Record<string,string>}>:null)
+      .then(data=>{if(data&&!controller.signal.aborted)setFetched({query:compareQuery,rows:data.products.filter(row=>!row.rentia_archived),lastSales:data.lastSales});}).catch(()=>undefined);
+    return()=>controller.abort();
+  },[compareQuery,refreshKey]);
+  // Lo del período que se eligió antes no sirve para comparar con el de ahora.
+  const beforeRows=previousRows??(fetched&&fetched.query===compareQuery?fetched.rows:null),base=comparisonBase(previous?.totals);
+  const {products,store,meli}=useMemo(()=>withAds(buildProducts(rows,links),ads,split),[rows,links,ads,split]);
+  const before=useMemo(()=>beforeRows&&base==='si'?new Map(withAds(buildProducts(beforeRows,links),previous?.ads??null,split).products.map(item=>[item.key,item])):null,[beforeRows,base,links,previous?.ads,split]);
+  const changes=useMemo(()=>new Map(products.map(item=>[item.key,before?productChange(item,before.get(item.key)):null])),[products,before]);
+  const changeOf=(item:ProductGroup)=>changes.get(item.key)||null;
+  const active=products.filter(item=>item.units>0||item.ads>=1),idle=products.filter(item=>item.units<=0&&item.ads<1);
+  const matches=(item:ProductGroup)=>(!category||(category===NO_CATEGORY?!item.categories.length:item.categories.includes(category)))&&[...item.names,...item.rows.map(row=>row.sku||'')].join(' ').toLowerCase().includes(query.trim().toLowerCase());
+  const listed=active.filter(matches),groups:Record<Filter,ProductGroup[]>={todos:listed,dejan:listed.filter(item=>!loses(item)),pierden:listed.filter(loses)};
+  const shown=sortProducts(groups[filter],order.by,order.ascending,item=>changeOf(item)?.final??null);
+  // Tocar la misma columna da vuelta el orden; una nueva arranca de mayor a menor.
+  const sortBy=(by:ProductSort)=>setOrder(current=>({by,ascending:current.by===by?!current.ascending:false}));
+
+  const adSpend=ads?ads.store.total+ads.meli.total:0,totals=productTotals(rows,adSpend,refundLoss),tiles=roundTotals(totals.beforeAds,adSpend,unit),revenue=totals.revenue,units=products.reduce((sum,item)=>sum+item.units,0);
+  const sellsOnMeli=products.some(item=>item.channels.some(channel=>channel.provider==='mercadolibre'&&channel.units>0));
+  const unassigned=store.unassigned+meli.unassigned;
+  const kpis:Array<[string,string,string,string]>=[['Facturación',money(revenue),'',units===1?'1 unidad':`${count(units)} unidades`],
+    [ads?'Ganancia antes de publicidad':'Ganancia',money(tiles.before),tiles.before<0?'p-neg':'',totals.refunds>0?`margen ${percent(totals.margin)} · incluye ${money(-totals.refunds)} de devoluciones`:`margen ${percent(totals.margin)}`],
+    ...(ads?[['Publicidad del período',money(-tiles.minus+0),adSpend>0?'p-neg':'','todas las plataformas'],['Te quedó',money(tiles.result),tiles.result<0?'p-neg':'',revenue?`margen final ${percent(totals.finalMargin)} · antes de gastos fijos`:'antes de gastos fijos']] as Array<[string,string,string,string]>:[])];
+  async function exportBook() {
+    setExporting(true);setExportError('');
+    try {
+      const language=panelLanguage(),say=await sayIn(language),sorted=[...sortProducts([...shown,...(filter==='todos'?idle.filter(matches):[])],order.by,order.ascending,item=>changeOf(item)?.final??null)];
+      const url=URL.createObjectURL(new Blob([xlsxBook(productBook(sorted,changeOf,say))],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'})),link=document.createElement('a');
+      link.href=url;link.download=fileNameIn('rentia-productos.xlsx',language,say);document.body.appendChild(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
+    }catch{setExportError('No pudimos armar el Excel. Probá de nuevo.');}
+    finally{setExporting(false);}
+  }
+  const previousName=previousPeriodName(previous?.period);
   return <>
-    <div className="p-head"><div><div className="p-eyebrow">DATOS REALES</div><h1>Rentabilidad <em>por producto</em></h1><p>Resultados reales del período {period}, calculados por variante y SKU.</p></div></div>
+    <div className="p-head"><div><div className="p-eyebrow">DATOS REALES</div><h1>Rentabilidad <em>por producto</em></h1><p>{`Qué te dejó cada producto, sumando todos tus canales. Período: ${period}.`}</p></div></div>
     {rows.length?<>
-      {/* Con la publicidad del período: facturación, ganancia antes de publicidad, publicidad y ganancia final (antes de gastos fijos). */}
-      <div className="p-grid p-g4" style={{marginBottom:16}}>{(adSpend===null?[['Facturación',money(revenue),'',''],['Ganancia antes de publicidad',money(profit),profit<0?'p-neg':'p-pos',''],['Margen antes de publicidad',`${margin.toFixed(1).replace('.',',')}%`,'',''],['Unidades vendidas',units.toLocaleString('es-AR'),'','']]
-        :[['Facturación',money(revenue),'',`${units.toLocaleString('es-AR')} unidades`],['Ganancia antes de publicidad',money(tiles.before),tiles.before<0?'p-neg':'',totals.refunds>0?`margen ${pct(totals.margin)} · incluye ${money(-totals.refunds)} de devoluciones`:`margen ${pct(totals.margin)}`],['Publicidad del período',money(-tiles.minus+0),adSpend>0?'p-neg':'','todas las plataformas'],['Ganancia final',money(tiles.result),tiles.result<0?'p-neg':'',revenue?`margen final ${pct(totals.finalMargin)} · antes de gastos fijos`:'antes de gastos fijos']]).map(([label,value,tone,detail],index)=><div className={`p-card p-kpi p-reveal ${label==='Ganancia final'?(tone?'p-tone-r':'p-hero'):''}`} style={{'--i':index} as React.CSSProperties} key={label}><small>{label}</small><b className={`p-mono ${tone}`}>{value}</b>{detail&&<span className="p-sub" style={{fontSize:11.5}}>{detail}</span>}</div>)}</div>
-      {adSpend!==null&&<ProductAdProfit rows={rows} adSpend={adSpend} campaigns={campaigns} refundLoss={totals.refunds} money={value=>money(value)}/>}
-      <CategorySummary rows={rows} money={value=>money(value)} selected={category} onSelect={setCategory}/>
-      {adSpend!==null&&<div className="p-cardHead" style={{marginTop:6}}><div><span className="p-eyebrowS">POR VARIANTE Y SKU</span><h3>Detalle antes de publicidad</h3></div></div>}
-      <div className="p-toolbar"><label className="p-search"><Search className="p-i" aria-hidden="true"/><input value={query} onChange={event=>setQuery(event.target.value)} placeholder="Buscar producto o SKU" aria-label="Buscar producto o SKU"/></label><div className="p-tabs">{([['todos','Todos'],['ganancia','Con ganancia'],['perdida','Con pérdida'],['sin_ventas','Sin ventas']] as const).map(([id,label])=><button type="button" key={id} className={filter===id?'p-on':''} onClick={()=>setFilter(id)}>{label}</button>)}</div><button type="button" className="p-btn" style={{marginLeft:'auto'}} onClick={exportRows}><Download className="p-i" aria-hidden="true"/>Exportar CSV</button></div>
-      <CardTable className="p-fit p-reveal"><table><thead><tr><th data-label="Producto / SKU">Producto / SKU <TermHelp term="SKU"/></th><th className="p-r">Unidades</th><th className="p-r">Facturación</th><th className="p-r">Costo unit.</th><th className="p-r" data-label="Comisiones">Comisiones <TermHelp term="Comisiones"/></th><th className="p-r">Costos totales</th><th className="p-r">Ganancia antes de publicidad</th><th>Margen</th></tr></thead>
-        <tbody>{filtered.map(row=><tr key={row.variant_id}>
-          <td><RpClamp text={row.product_name}/><br/><small className="p-sub">{row.sku||`Variante ${row.external_variant_id}`}</small>{row.units_sold>0&&<span className="p-keySm">Ganancia <b className={`p-mono ${row.profit<0?'p-neg':'p-pos'}`}>{money(row.profit,row.currency)}</b> · {row.margin.toFixed(1).replace('.',',')}%</span>}</td>
-          <td className="p-r p-mono">{row.units_sold.toLocaleString('es-AR')}<br/><small className="p-sub">{row.orders.toLocaleString('es-AR')} {row.orders===1?'orden':'órdenes'}</small></td><td className="p-r p-mono">{money(row.revenue,row.currency)}</td>
-          <td className="p-r p-mono">{row.effective_cost?money(row.effective_cost,row.currency):<span className="p-chip p-a">Sin costo</span>}</td>
-          <td className="p-r p-mono">{row.commission_pending&&row.commission_cost===0?<span className="p-chip p-a">Pendiente</span>:money(row.commission_cost,row.currency)}{row.commission_pending&&row.commission_cost>0?<><br/><small className="p-sub">Parcial</small></>:row.commission_estimated?<><br/><small className="p-sub">Estimada</small></>:null}</td>
-          <td className="p-r p-mono">{money(roundAccount(row.revenue,[row.total_costs],row.profit,moneyUnit(row.currency)).costs[0],row.currency)}</td>
-          <td className={`p-r p-mono ${row.profit<0?'p-neg':'p-pos'}`}>{money(row.profit,row.currency)}</td>
-          <td>{row.units_sold?<div className="p-mbar"><span><i style={{width:`${Math.max(0,Math.min(100,row.margin*2))}%`,background:barColor(row.margin)}}/></span>{row.margin.toFixed(1).replace('.',',')}%</div>:'—'}</td>
-        </tr>)}{!filtered.length&&<tr><td colSpan={8} className="p-empty">No hay productos para este filtro.</td></tr>}</tbody>
-      </table></CardTable>
+      <div className={`p-grid p-pd-kpis ${ads?'p-g4':'p-g2'}`} style={{marginBottom:16}}>{kpis.map(([label,value,tone,detail],index)=><div className={`p-card p-kpi p-reveal ${label==='Te quedó'?(tone?'p-tone-r':'p-hero'):''}`} style={{'--i':index} as CSSProperties} key={label}><small>{label}</small><b className={`p-mono ${tone}`}>{value}</b><span className="p-sub" style={{fontSize:11.5}}>{detail}</span></div>)}</div>
+      <div className="p-card p-reveal p-pd-main">
+        <div className="p-cardHead"><div><span className="p-eyebrowS">TUS PRODUCTOS</span><h3>Cuánto te dejó cada uno</h3><span className="p-sub">Tocá un producto para ver en qué se va la plata y cómo le va en cada canal.</span></div>
+          <button type="button" className="p-btn p-small" disabled={exporting} onClick={()=>void exportBook()}><Download className="p-i" aria-hidden="true"/><span>{exporting?'Armando el Excel…':'Descargar Excel'}</span></button></div>
+        {exportError&&<p className="p-note p-warn" role="alert">{exportError}</p>}
+        <div className="p-toolbar p-pd-tools"><label className="p-search"><Search className="p-i" aria-hidden="true"/><input value={query} onChange={event=>setQuery(event.target.value)} placeholder="Buscar producto o SKU" aria-label="Buscar producto o SKU"/></label>
+          <div className="p-tabs">{([['todos','Todos'],['dejan','Dejan plata'],['pierden','Pierden plata']] as const).map(([id,label])=><button type="button" key={id} className={filter===id?'p-on':''} aria-pressed={filter===id} onClick={()=>setFilter(id)}><span>{label}</span> <b>{groups[id].length}</b></button>)}</div>
+          <div className="p-pd-order"><span>Ordenar por</span><RpSelect value={order.by} aria-label="Ordenar por" onChange={event=>setOrder({by:event.target.value as ProductSort,ascending:false})}>{SORTS.filter(([id])=>(id!=='ads'||ads)&&(id!=='change'||before)).map(([id,label])=><option key={id} value={id}>{label}</option>)}</RpSelect></div></div>
+        {category&&<div className="p-pd-cat"><span>Solo de la categoría</span> <b translate="no">{category}</b> <button type="button" className="p-linkBtn" onClick={()=>setCategory(null)}>Ver todas</button></div>}
+        <ProductTable products={shown} changeOf={changeOf} previousName={previousName} comparing={Boolean(before)} withAds={Boolean(ads)} sort={order.by} ascending={order.ascending} onSort={sortBy} money={value=>money(value)} unit={unit}/>
+        <div className="p-pd-foot">
+          {previous?.totals&&base==='no'&&<p><NoBasePill previous={previous.totals} who={previousName}/></p>}
+          {ads&&adSpend>0&&<>
+            <p><span>{split==='ventas'?'La publicidad se reparte según cuánto vendió cada producto.':store.matched+meli.matched>0?`Si una campaña nombra un producto, su gasto va a ese producto. El resto (${money(store.general+meli.general)}) se reparte según cuánto vendió cada uno.`:'Ninguna campaña nombra un producto: la publicidad se reparte según cuánto vendió cada uno.'}</span>{' '}<span>{!sellsOnMeli?'':meli.total>0&&store.total>0?'La de Mercado Libre va solo a lo que vendés ahí, y el resto, a lo que vendés en tu tienda.':meli.total<=0?'Es toda publicidad que lleva a tu tienda, así que a lo que vendés en Mercado Libre no se le carga nada.':''}</span>{unassigned>=1&&<> <span>{`Quedan ${money(unassigned)} sin repartir porque no hubo ventas.`}</span></>}</p>
+            {active.some(item=>productState(item)==='sin-publicidad')&&<p>{`“Sin publicidad propia” quiere decir que le tocó menos del ${AD_FLOOR*100} % de lo que vendió.`}</p>}
+            <div className="p-seg"><button type="button" className={split==='campanas'?'p-on':''} aria-pressed={split==='campanas'} onClick={()=>setSplit('campanas')}>Según el nombre de la campaña</button><button type="button" className={split==='ventas'?'p-on':''} aria-pressed={split==='ventas'} onClick={()=>setSplit('ventas')}>Según lo que vende cada uno</button></div>
+          </>}
+          {totals.refunds>0&&<p>{`Las pérdidas por devoluciones (${money(totals.refunds)}) no se reparten por producto: se restan del total, igual que en Órdenes.`}</p>}
+        </div>
+      </div>
+      <ProductIdle products={idle.filter(matches)} lastSales={fetched?.lastSales||null} money={value=>money(value)} onInventory={onNavigate?()=>onNavigate('inventario'):undefined}/>
+      <CategorySummary rows={products.map(item=>({categories:JSON.stringify(item.categories),revenue:item.revenue,profit:item.final,units_sold:item.units}))} money={value=>money(value)} selected={category} onSelect={setCategory}/>
     </>:<EmptyData syncing={syncing} onSync={onSync}/>}
   </>;
 }
 
 // Inventario: vive en components/panel/inventory.tsx (estados, plata en stock y pedido sugerido).
 export { InventorySection } from '../../../components/panel/inventory';
-

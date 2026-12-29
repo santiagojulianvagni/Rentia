@@ -14,6 +14,7 @@ import '../../app/panel/area-celular.css';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Bell, CalendarDays, ChevronDown, Coins, FileSpreadsheet, Languages, LayoutDashboard, Megaphone, Menu, PackageSearch, PanelLeft, Plus, Search, X } from 'lucide-react';
 import { DashboardOverview } from '../../app/panel/sections/dashboard';
+import { productAds } from '../../lib/product-profit';
 import { ProductAnalyticsSection } from '../../app/panel/sections/products';
 import { AdvertisingSection } from '../../app/panel/sections/advertising';
 import { AccessContext, PreferencesContext, RpRing, configurationSections, defaultDashboardLayout, operationSections, overviewSections, useMoney, type DashboardLayoutConfig, type NavItem, type Preferences } from '../../app/panel/shared';
@@ -55,7 +56,8 @@ export default function PanelDemoApp({lang}:{lang:Lang}) {
 
 function DemoPanel({lang}:{lang:Lang}) {
   const money=useMoney();
-  const demo=useMemo(()=>buildPanelDemo(new Date()),[]);
+  const demo=useMemo(()=>buildPanelDemo(new Date()),[]);
+  const demoAds=useMemo(()=>productAds(demo.dashboard),[demo]),demoPrevious=useMemo(()=>({totals:demo.previousDashboard.metrics,period:demo.previousDashboard.period,ads:productAds(demo.previousDashboard)}),[demo]);
   // Ritmo de gasto de Meta, con las mismas cuentas que hace el servidor (app/api/ads).
   const metaAds=useMemo(()=>{
     const rows=demo.metaSpendRows,today=demo.today;
@@ -145,7 +147,7 @@ function DemoPanel({lang}:{lang:Lang}) {
         <main className="p-content appPage">
           <fieldset className="managementFields">
             {active==='resumen'?<DashboardOverview periodName="Últimos 30 días" watch={{items:watched,ready:true,onMark:noop}} connected={CONNECTED} dashboard={demo.dashboard} previousDashboard={demo.previousDashboard} syncing={false} days={30} storeName={store} periodLabel={periodLabel} layout={layout} savingLayout={false} onNavigate={open} onEdit={()=>showToast(ONLY_DEMO)} onLayoutReorder={setLayout} onChartChange={noop} onPeriodChange={()=>showToast('En la demo se ven los últimos 30 días.')}/>
-            :active==='productos'?<ProductAnalyticsSection rows={demo.products} period={periodLabel} syncing={false} onSync={noop}/>
+            :active==='productos'?<ProductAnalyticsSection rows={demo.products} period={periodLabel} syncing={false} onSync={noop} ads={demoAds} previous={demoPrevious} previousRows={demo.previousProducts}/>
             :active==='publicidad'?<><div style={{marginBottom:18}}><div className="p-tabs" role="tablist" aria-label="Plataforma publicitaria" style={{display:'inline-flex'}}><button type="button" role="tab" aria-selected={advertisingTab==='ganancia'} className={advertisingTab==='ganancia'?'p-on':''} onClick={()=>setAdvertisingTab('ganancia')}>Ganancia por campaña</button><button type="button" role="tab" aria-selected={advertisingTab==='meta'} className={advertisingTab==='meta'?'p-on':''} onClick={()=>setAdvertisingTab('meta')}>Meta Ads</button></div></div>
               {advertisingTab==='ganancia'?<CampaignProfit rows={campaignRows} money={money} metaMargin={metaMargins.meta} meliMargin={metaMargins.mercadolibre} metaComparable meliComparable metaConnected meliConnected tiktokConnected tiktokComparable googleConnected googleComparable period={periodLabel} onNavigate={open} brand={brand} products={productRoas}/>
               :<AdvertisingSection connected data={metaAds} dashboard={demo.dashboard} margin={metaMargins.meta} period={periodLabel} syncing={false} message="" onSync={noop} onConnect={noop} onAccountChange={noop}/>}</>
