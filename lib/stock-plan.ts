@@ -12,7 +12,7 @@ type ImportLike=Parameters<typeof importLeadDays>[0][number];
 
 export function buildStockPlan(settings:PlanSettings|null,suppliers:ProductSupplier[],imports:ImportLike[]):StockPlan {
   const leads:StockPlan['leads']={},boxes:StockPlan['boxes']={};
-  for(const id of new Set(imports.map(item=>item.variantId))) {
+  for(const id of new Set(imports.flatMap(item=>item.lines.map(line=>line.variantId)))) {
     const item=id===null?null:importLeadDays(imports,id);
     if(item)leads[String(id)]={days:item.days,from:'importacion',item};
   }

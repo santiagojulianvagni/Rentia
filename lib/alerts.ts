@@ -1,5 +1,5 @@
 import type { CampaignProfitRow } from './campaign-profit';
-import type { PaymentNotice } from './imports';
+import type { ArrivalNotice, PaymentNotice } from './imports';
 import type { InvoicingNotice } from './invoice-list';
 import type { LosingAd } from './launched-ads';
 import type { MetaAccountProblem } from './meta-account-status';
@@ -59,6 +59,8 @@ export type AlertInput={
   shippingRuleChange?:{threshold:number;previous:number;changedAt:string}|null;
   // Pagos de importaciones: los que vencen en los próximos días y los vencidos sin marcar como pagados.
   importPayments?:{soon:PaymentNotice[];overdue:PaymentNotice[]}|null;
+  // Importaciones que ya tendrían que haber llegado y nadie marcó.
+  importArrivals?:ArrivalNotice[]|null;
   // Reputación de Mercado Libre en rojo, naranja o por bajar. Sale de lib/meli-reputation-notice.
   reputation?:{kind:'danger'|'warning';title:string;detail:string;things:AlertThing[]}|null;
   // Carritos de las últimas 48 horas a los que todavía no se les escribió. Sale de server/carts-view.
@@ -124,6 +126,10 @@ export function buildAlerts(input:AlertInput):BusinessAlert[] {
   if(input.importPayments?.overdue.length){
     const list=input.importPayments.overdue,first=list[0];
     alerts.push({id:'import-payments-overdue',kind:'danger',icon:'$',title:list.length===1?`Venció un pago de ${first.importName}: ${paymentAmount(first)}`:`Vencieron ${list.length} pagos de tus importaciones`,detail:list.length===1?`${first.label}, del ${paymentDay(first.date)}. Si ya lo pagaste, marcalo como pagado para que no siga en tu calendario.`:list.slice(0,3).map(item=>`${item.importName} · ${item.label}: ${paymentAmount(item)} (${paymentDay(item.date)})`).join(' · '),action:'Ver importaciones',section:'importaciones',things:paymentThings(list)});
+  }
+  if(input.importArrivals?.length){
+    const list=input.importArrivals,first=list[0];
+    alerts.push({id:'import-late',kind:'warning',icon:'📦',title:list.length===1?`¿Ya llegó ${first.importName}?`:`${list.length} importaciones ya tendrían que haber llegado`,detail:list.length===1?`La esperabas el ${paymentDay(first.date)}. Si llegó, marcala; si se demoró, poné la fecha nueva.`:list.slice(0,3).map(item=>`${item.importName} (${paymentDay(item.date)})`).join(' · '),action:'Ver importaciones',section:'importaciones',things:list.slice(0,MAX_THINGS).map(item=>({name:item.ref,level:1}))});
   }
   if(input.importPayments?.soon.length){
     const list=input.importPayments.soon,first=list[0];

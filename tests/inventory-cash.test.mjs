@@ -23,17 +23,17 @@ const row=(variant_id,provider,product_name,sku,stock,units_sold,effective_cost=
 
 test('lead time from Importaciones: first dated payment to arrival, the latest received import wins',()=>{
   const imports=[
-    {name:'Vieja',variantId:7,arrivalDate:'2026-06-20',received:true,payments:[pay('2026-05-01'),pay('2026-06-01')]},
-    {name:'Última',variantId:7,arrivalDate:'2026-11-20',received:true,payments:[pay(null),pay('2026-10-10'),pay('2026-10-05')]},
-    {name:'En camino',variantId:7,arrivalDate:'2027-01-30',received:false,payments:[pay('2026-12-01',false)]},
-    {name:'Otro producto',variantId:8,arrivalDate:'2026-11-01',received:true,payments:[pay('2026-10-01')]},
+    {name:'Vieja',lines:[{variantId:7}],arrivalDate:'2026-06-20',received:true,payments:[pay('2026-05-01'),pay('2026-06-01')]},
+    {name:'Última',lines:[{variantId:7}],arrivalDate:'2026-11-20',received:true,payments:[pay(null),pay('2026-10-10'),pay('2026-10-05')]},
+    {name:'En camino',lines:[{variantId:7}],arrivalDate:'2027-01-30',received:false,payments:[pay('2026-12-01',false)]},
+    {name:'Otro producto',lines:[{variantId:8}],arrivalDate:'2026-11-01',received:true,payments:[pay('2026-10-01')]},
   ];
   assert.deepEqual(importLeadDays(imports,7),{days:46,name:'Última',from:'2026-10-05',to:'2026-11-20',received:true});
   // Sin ninguna que haya llegado, la estimada.
   assert.equal(importLeadDays(imports.filter(item=>item.received===false),7).days,60);
   // Sin fecha de llegada, sin pagos con fecha o con pagos después de la llegada: no hay dato.
-  assert.equal(importLeadDays([{name:'x',variantId:7,arrivalDate:null,received:false,payments:[pay('2026-10-01')]}],7),null);
-  assert.equal(importLeadDays([{name:'x',variantId:7,arrivalDate:'2026-10-01',received:true,payments:[pay(null),pay('2026-10-05')]}],7),null);
+  assert.equal(importLeadDays([{name:'x',lines:[{variantId:7}],arrivalDate:null,received:false,payments:[pay('2026-10-01')]}],7),null);
+  assert.equal(importLeadDays([{name:'x',lines:[{variantId:7}],arrivalDate:'2026-10-01',received:true,payments:[pay(null),pay('2026-10-05')]}],7),null);
   assert.equal(importLeadDays(imports,99),null);
   // El plan usa ese tiempo: con 46 días de llegada + 7 de colchón y 2 por día, el punto de pedido es 106.
   const plan=inventoryPlan({stock:100,unitsSold:60,unitCost:500},{...DEFAULT_PLAN,leadDays:46});

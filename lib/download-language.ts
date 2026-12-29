@@ -14,6 +14,7 @@ export async function sayIn(lang:UiLanguage):Promise<Say> {
 
 const FILE_NAMES:Record<string,[en:string,pt:string]>={
   'rentia-inventario':['rentia-inventory','rentia-estoque'],
+  'rentia-importaciones':['rentia-imports','rentia-importacoes'],
   'rentia-depositos':['rentia-warehouses','rentia-depositos'],
   'rentia-meta':['rentia-meta','rentia-meta'],
   'rentia-pedido':['rentia-purchase-order','rentia-pedido-de-compra'],

@@ -57,7 +57,7 @@ test('the positive product cost skips a zero cost loaded on the variant',async()
   await pg.query("UPDATE product_variants SET manual_cost=10000 WHERE user_id='refunds' AND provider='tiendanube'");
   await pg.query("UPDATE product_variants SET manual_cost=0 WHERE user_id='refunds' AND provider='mercadolibre'");
   await database.upsertOrders('refunds','mercadolibre',[{externalId:'2000019802234086',number:'2000019802234086',currency:'ARS',status:'cancelled',paymentStatus:'refunded',paymentMethod:null,paymentType:null,paymentInstallments:null,shippingStatus:null,shippingCost:null,total:55000,subtotal:55000,discount:0,createdAt:'2026-12-10T12:00:00Z',updatedAt:null,items:[{externalLineId:'l1',productId:'ml1',variantId:'ml1-v',name:'Pack X10',sku:'PACK10',quantity:2,unitPrice:27500,unitCost:0}]}]);
-  const row=(await pg.query(`SELECT SUM(oi.quantity*${ITEM_UNIT_COST_SQL}) AS cost,SUM(oi.quantity*${ITEM_POSITIVE_COST_SQL}) AS positive FROM order_items oi ${ITEM_COST_JOINS} WHERE oi.user_id='refunds'`)).rows[0];
+  const row=(await pg.query(`SELECT SUM(oi.quantity*${ITEM_UNIT_COST_SQL}) AS cost,SUM(oi.quantity*${ITEM_POSITIVE_COST_SQL}) AS positive FROM order_items oi JOIN orders o ON o.user_id=oi.user_id AND o.provider=oi.provider AND o.external_order_id=oi.external_order_id ${ITEM_COST_JOINS} WHERE oi.user_id='refunds'`)).rows[0];
   assert.deepEqual([Number(row.cost),Number(row.positive)],[0,20000]);
 });
 

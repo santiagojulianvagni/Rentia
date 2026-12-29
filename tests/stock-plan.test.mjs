@@ -20,7 +20,7 @@ const {xlsxBook}=await import('../lib/xlsx-file.ts');
 
 const row=(variant_id,product_name,stock,units_sold,effective_cost,extra={})=>({variant_id,provider:'tiendanube',product_name,stock,units_sold,effective_cost,sku:null,image_url:null,external_product_id:String(variant_id),external_variant_id:String(variant_id),price:10000,days_stock:null,sales_per_day:units_sold/30,revenue:units_sold*10000,shipping_cost:0,commission_cost:0,tax_cost:0,additional_cost:0,...extra});
 const link=(meliVariantId,storeVariantId,units=1,same=true)=>({meliVariantId,storeVariantId,units,same});
-const imported=(variantId,name,paid,arrivalDate)=>({variantId,name,arrivalDate,received:true,payments:[{date:paid}]});
+const imported=(variantId,name,paid,arrivalDate)=>({lines:[{variantId}],name,arrivalDate,received:true,payments:[{date:paid}]});
 const today='2026-12-29';
 
 test('one lead time per product: its own, then its last import, then the general one',()=>{

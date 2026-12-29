@@ -12,7 +12,7 @@ const read=path=>readFileSync(new URL(`../${path}`,import.meta.url),'utf8');
 const sayers=Object.fromEntries(['en','pt'].map(lang=>{const dictionary=buildDictionary(lang,JSON.parse(read(`lib/i18n/ui-${lang}.json`)));return [lang,text=>translateText(dictionary,text)];}));
 
 test('every title of the Excel downloads has its English and Portuguese version',()=>{
-  const files=['lib/stock-book.ts','components/panel/stock-depots.tsx','components/panel/stock-order.tsx','app/panel/sections/advertising.tsx','lib/product-book.ts','lib/report-book.ts','components/product-ads.tsx','components/panel/income-statement.tsx'];
+  const files=['lib/import-book.ts','lib/stock-book.ts','components/panel/stock-depots.tsx','components/panel/stock-order.tsx','app/panel/sections/advertising.tsx','lib/product-book.ts','lib/report-book.ts','components/product-ads.tsx','components/panel/income-statement.tsx'];
   let checked=0;
   for(const file of files) {
     const source=read(file);

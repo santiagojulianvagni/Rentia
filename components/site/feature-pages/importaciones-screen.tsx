@@ -1,13 +1,13 @@
 'use client';
 
 // Pantalla que se puede tocar de la página "Importaciones". Datos ilustrativos. Misma cuenta que el
-// panel: todos los pagos (pagados o no) pasados a pesos con una sola cotización, divididos por las unidades.
+// panel: lo pagado queda con el dólar de ese día y lo que falta usa la cotización de hoy; todo, dividido por las unidades.
 import './importaciones.css';
 import { useMemo, useState } from 'react';
 import { Check, PackageOpen } from 'lucide-react';
 
 type Concept = 'Seña' | 'Saldo' | 'Flete' | 'Impuestos' | 'Despachante';
-type Payment = { concept: Concept; amount: number; currency: 'USD' | 'ARS'; date: string; paid: boolean };
+type Payment = { concept: Concept; amount: number; currency: 'USD' | 'ARS'; date: string; paid: boolean; rate?: number };
 type Import = { name: string; short: string; unit: string; product: string; sku: string; units: number; arrival: string; received: boolean; currentCost: number; applied: number | null; payments: Payment[] };
 
 const TODAY = '2026-12-19';
@@ -39,14 +39,15 @@ const money = (value: number) => `$\u00a0${Math.round(value).toLocaleString('es-
 const usd = (value: number, decimals = 0) => `US$\u00a0${value.toLocaleString('es-AR', { minimumFractionDigits: decimals, maximumFractionDigits: decimals })}`;
 const amountOf = (payment: Payment) => payment.currency === 'USD' ? usd(payment.amount) : money(payment.amount);
 const day = (date: string) => new Intl.DateTimeFormat('es-AR', { day: 'numeric', month: 'short', timeZone: 'UTC' }).format(new Date(`${date}T12:00:00Z`)).replace('.', '');
-const toArs = (payment: Payment, rate: number) => payment.currency === 'USD' ? payment.amount * rate : payment.amount;
+const PAID_RATE = 1450;
+const toArs = (payment: Payment, rate: number) => payment.currency === 'USD' ? payment.amount * (payment.paid ? payment.rate ?? PAID_RATE : rate) : payment.amount;
 const stateOf = (payment: Payment): [string, string] => payment.paid ? ['Pagado', 'g'] : payment.date < TODAY ? [`Venció el ${day(payment.date)}`, 'r'] : [`Vence el ${day(payment.date)}`, 'a'];
 
 function totals(item: Import, rate: number) {
   const totalArs = item.payments.reduce((sum, payment) => sum + toArs(payment, rate), 0);
   const pendingArs = item.payments.filter(payment => !payment.paid).reduce((sum, payment) => sum + toArs(payment, rate), 0);
   const supplierUsd = item.payments.filter(payment => payment.concept === 'Seña' || payment.concept === 'Saldo').reduce((sum, payment) => sum + (payment.currency === 'USD' ? payment.amount : payment.amount / rate), 0);
-  return { totalArs, pendingArs, unitArs: totalArs / item.units, unitUsd: totalArs / rate / item.units, supplierUnitUsd: supplierUsd / item.units, paid: item.payments.filter(payment => payment.paid).length };
+  return { totalArs, pendingArs, unitArs: totalArs / item.units, unitUsd: item.payments.reduce((sum, payment) => sum + (payment.currency === 'USD' ? payment.amount : payment.amount / rate), 0) / item.units, supplierUnitUsd: supplierUsd / item.units, paid: item.payments.filter(payment => payment.paid).length };
 }
 
 export default function ImportsScreen() {
@@ -60,7 +61,7 @@ export default function ImportsScreen() {
     const pending = imports.flatMap(entry => entry.payments.filter(payment => !payment.paid).map(payment => ({ entry, payment }))).sort((a, b) => a.payment.date.localeCompare(b.payment.date));
     return { onTheWay: imports.filter(entry => !entry.received).length, pendingArs: imports.reduce((total, entry) => total + totals(entry, rate).pendingArs, 0), next: pending[0] ?? null };
   }, [imports, rate]);
-  const togglePaid = (paymentIndex: number) => setImports(list => list.map((entry, current) => current !== index ? entry : { ...entry, payments: entry.payments.map((payment, position) => position === paymentIndex ? { ...payment, paid: !payment.paid } : payment) }));
+  const togglePaid = (paymentIndex: number) => setImports(list => list.map((entry, current) => current !== index ? entry : { ...entry, payments: entry.payments.map((payment, position) => position === paymentIndex ? { ...payment, paid: !payment.paid, rate } : payment) }));
   const apply = () => setImports(list => list.map((entry, current) => current !== index ? entry : { ...entry, applied: unitRounded }));
   const applied = item.applied !== null && item.applied === unitRounded;
   const extra = (sum.unitUsd / sum.supplierUnitUsd - 1) * 100;
@@ -94,20 +95,20 @@ export default function ImportsScreen() {
 
       <div className="impBox">
         <div className="impRate">
-          <label htmlFor="imp-rate"><span>Tu cotización del dólar</span><b>{money(rate)}</b></label>
+          <label htmlFor="imp-rate"><span>El dólar de hoy</span><b>{money(rate)}</b></label>
           <input id="imp-rate" type="range" min={1200} max={1800} step={10} value={rate} onChange={event => setRate(Number(event.target.value))}/>
-          <small>Movela: los pagos en dólares se pasan a pesos con este valor.</small>
+          <small>Movelo: cambia lo que falta pagar. Lo que ya pagaste queda con el dólar de ese día.</small>
         </div>
         <div className="impUnit"><small>Costo final por unidad</small><b>{usd(sum.unitUsd, 2)}</b><span>≈ {money(sum.unitArs)}</span></div>
         <div className="impStack" aria-hidden="true">{PARTS.map(([name, concepts, color]) => { const part = item.payments.filter(payment => concepts.includes(payment.concept)).reduce((total, payment) => total + toArs(payment, rate), 0); return part ? <i key={name} className={color} style={{ width: `${part / sum.totalArs * 100}%` }}/> : null; })}</div>
         <ul className="impLegend">{PARTS.map(([name, concepts, color]) => { const part = item.payments.filter(payment => concepts.includes(payment.concept)).reduce((total, payment) => total + toArs(payment, rate), 0); return part ? <li key={name}><i className={color}/><span>{name}</span><b>{money(part / item.units)} c/u</b></li> : null; })}</ul>
         {applied ? <p className="impDone" role="status"><Check aria-hidden="true"/><span>Usado como costo del producto: {item.product} cuesta {money(unitRounded)} por unidad en Rentia.</span></p>
           : <>
-            <button type="button" className="impApply" onClick={apply}><PackageOpen aria-hidden="true"/>Usar como costo del producto</button>
-            <small className="impHint">{item.applied !== null ? `Con esta cotización el costo cambió: hoy figura ${money(item.applied)}.` : `El costo de ${item.product} pasa de ${money(item.currentCost)} a ${money(unitRounded)} por unidad.`} Se recalcula la ganancia de sus ventas.</small>
+            <button type="button" className="impApply" onClick={apply}><PackageOpen aria-hidden="true"/>Usar como costo</button>
+            <small className="impHint">{item.applied !== null ? `El costo cambió: hoy figura ${money(item.applied)}.` : `El costo de ${item.product} pasa de ${money(item.currentCost)} a ${money(unitRounded)} por unidad.`} Las ventas anteriores no cambian.</small>
           </>}
       </div>
     </div>
-    <small className="pnNote">Vista ilustrativa con datos de ejemplo. Tocá los casilleros para marcar pagos y mové la cotización: el costo por unidad cuenta todos los pagos, pagados o no.</small>
+    <small className="pnNote">Vista ilustrativa con datos de ejemplo. Tocá los casilleros para marcar pagos y mové el dólar: el costo por unidad cuenta todos los pagos, pagados o no.</small>
   </div>;
 }

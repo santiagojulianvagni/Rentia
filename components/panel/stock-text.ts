@@ -8,6 +8,6 @@ const today=()=>argentinaDay(new Date().toISOString());
 export const dayText=(date:string)=>(date.slice(0,4)===today().slice(0,4)?day:withYear).format(new Date(`${date}T12:00:00Z`));
 export const saleDay=(at:string)=>dayText(argentinaDay(at));
 export const rateText=(value:number)=>value.toFixed(2).replace('.',',');
-export const durText=(days:number)=>days<365?Math.round(days)===1?'1 día':`${Math.round(days)} días`:`${(days/365).toFixed(1).replace('.',',')} años`;
+export const durText=(days:number)=>days<365||Math.round(days/36.5)===10?Math.round(days)===1?'1 día':`${Math.round(days)} días`:`${(days/365).toFixed(1).replace('.0','').replace('.',',')} años`;
 // null: hay que pedir hoy.
 export const orderText=(plan:ReturnType<typeof inventoryPlan>,now:number)=>plan.daysToOrder!==null&&plan.daysToOrder<=0?null:dayText(dayFromToday(plan.daysToOrder||0,now));

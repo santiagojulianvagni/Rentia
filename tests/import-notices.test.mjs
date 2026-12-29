@@ -26,6 +26,8 @@ const lentes={id:7,name:'Anteojos Polarizados',payments:[
   {concept:'otro',label:'Depósito',amount:90_000,currency:'ARS',date:'2026-12-30',paid:false},
 ]};
 
+const bought=(extra={})=>({name:'',lines:[{variantId:null,name:'',units:10,price:null,lost:0}],split:'value',planned:false,arrivalDate:null,received:false,receivedOn:null,recoversIva:null,payments:[],...extra});
+
 test('qué pagos se avisan: los de los próximos 3 días y los vencidos',()=>{
   const {soon,overdue}=imports.importPaymentNotices([lentes],'2026-12-16');
   assert.deepEqual(soon.map(item=>[item.label,item.daysLeft]),[['Impuestos',0],['Saldo',2]]);
@@ -49,6 +51,8 @@ test('campanita del panel',()=>{
   const late=many.find(alert=>alert.id==='import-payments-overdue');
   assert.equal(late.kind,'danger');
   assert.equal(late.title,'Venció un pago de Anteojos Polarizados: US$ 1.150');
+  const waiting=buildAlerts({...base,importArrivals:imports.importArrivals([{id:7,...bought({name:'Anteojos',arrivalDate:'2026-12-10'})}],'2026-12-16')}).find(alert=>alert.id==='import-late');
+  assert.equal(waiting.title,'¿Ya llegó Anteojos?');
   assert.equal(buildAlerts({...base,importPayments:{soon:[],overdue:[]}}).some(alert=>alert.id.startsWith('import-payments')),false);
 });
 
@@ -67,8 +71,8 @@ test('mail del aviso',()=>{
 test('cada pago se avisa una sola vez por mail',async()=>{
   const {pg,driver}=await createTestDatabase();setDatabase(driver);
   for(const user of ['a','b'])await pg.query(`INSERT INTO accounts (user_id,email,owner_name,store_name,trial_started_at,created_at,updated_at) VALUES ('${user}','${user}@example.com','Ana','Tienda ${user}','2026-08-01','2026-08-01','2026-08-01')`);
-  await database.createImport('a',{name:'Anteojos Polarizados',variantId:null,units:1800,arrivalDate:null,received:false,payments:lentes.payments});
-  await database.createImport('b',{name:'Todo pago',variantId:null,units:10,arrivalDate:null,received:true,payments:[{concept:'saldo',amount:100,currency:'USD',date:'2026-12-17',paid:true}]});
+  await database.createImport('a',bought({name:'Anteojos Polarizados',payments:lentes.payments}));
+  await database.createImport('b',bought({name:'Todo pago',received:true,payments:[{concept:'saldo',amount:100,currency:'USD',date:'2026-12-17',paid:true}]}));
   const sent=[];
   const send=async(to,email)=>{sent.push({to,subject:email.subject});return {sent:true,id:`re_${sent.length}`};};
   const morning=new Date('2026-12-16T09:00:00Z');
@@ -84,4 +88,12 @@ test('cada pago se avisa una sola vez por mail',async()=>{
   await database.updateImport('a',saved.id,{...saved,payments:saved.payments.map(payment=>payment.concept==='saldo'?{...payment,paid:true}:payment)});
   assert.equal((await importPaymentNoticesFor('a',{now:new Date('2026-12-19T09:00:00Z'),send})).sent,false);
   assert.equal(sent.length,2);
+  // Pasó la fecha de llegada: se pregunta una vez. Lo que se está evaluando no avisa nada.
+  const [paid]=await database.listImports('b');
+  await database.updateImport('b',paid.id,{...paid,received:false,arrivalDate:'2026-12-20'});
+  await database.createImport('b',bought({name:'Idea',planned:true,arrivalDate:'2026-12-01',payments:lentes.payments}));
+  const later=new Date('2026-12-21T09:00:00Z');
+  assert.equal((await importPaymentNoticesFor('b',{now:later,send})).sent,true);
+  assert.equal(sent.at(-1).subject,'¿Ya llegó Todo pago? La esperabas el 20/12');
+  assert.equal((await importPaymentNoticesFor('b',{now:later,send})).sent,false);
 });

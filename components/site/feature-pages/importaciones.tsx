@@ -1,6 +1,6 @@
 // Página "Importaciones" con la plantilla nueva. Los números son ilustrativos; lo que dice de Rentia
-// está revisado contra el panel (components/panel/imports.tsx y lib/imports.ts): una importación por
-// producto, pagos en dólares o pesos con una sola cotización, costo por unidad y avisos 3 días antes.
+// está revisado contra el panel (components/panel/imports.tsx, lib/imports.ts, lib/import-cost.ts y lib/import-worth.ts):
+// varios productos por importación, lo pagado queda con el dólar de ese día, costo desde una fecha y avisos 3 días antes.
 import type { ReactNode } from 'react';
 import { ArrowRight, BellRing } from 'lucide-react';
 import ImportsScreen from './importaciones-screen';
@@ -12,34 +12,42 @@ export const importacionesPage: FeaturePageData = {
   description: 'Cargá cada importación con seña, saldo, flete, impuestos y despachante, en dólares o en pesos. Rentia calcula cuánto te sale cada unidad puesta acá y te avisa antes de cada pago.',
   tag: 'IMPORTACIONES',
   heading: ['Lo que te cobra el proveedor', 'no es lo que te cuesta.'],
-  lead: 'Sumá cada pago de una importación, en dólares o en pesos, y Rentia te dice cuánto te sale cada unidad puesta acá. Con un clic, ese número pasa a ser el costo del producto, y los pagos que faltan aparecen en tu flujo de caja.',
+  lead: 'Sumá cada pago de una importación, en dólares o en pesos, y Rentia te dice cuánto te sale cada unidad puesta acá. Antes de comprar te dice si te conviene; cuando llega, ese número pasa a ser el costo del producto sin tocar tus ganancias anteriores.',
   worksWith: ['tiendanube', 'shopify', 'mercadolibre'],
   screen: <ImportsScreen/>,
   vs: {
     title: 'Lo que cambia cuando cargás la importación entera',
     today: ['Usás el precio del proveedor como costo y el flete y la aduana quedan afuera.', 'Los pagos en dólares y en pesos están en planillas distintas.', 'Te acordás de un vencimiento cuando ya pasó.', 'Llega mercadería nueva y el costo del producto queda viejo.'],
-    rentia: ['Seña, saldo, flete, impuestos y despachante suman al costo de cada unidad.', 'Cada pago en su moneda, pasado a pesos con tu cotización.', 'Te avisamos 3 días antes de cada pago, en el panel y por mail.', 'Con un clic, el costo final pasa a ser el costo del producto.'],
+    rentia: ['Seña, saldo, flete, impuestos y despachante suman al costo de cada unidad.', 'Cada pago en su moneda: lo que ya pagaste queda con el dólar de ese día.', 'Te avisamos 3 días antes de cada pago, en el panel y por mail.', 'El costo final pasa a ser el del producto desde el día que elijas.'],
   },
   calc: {
     title: 'Cómo se calcula el costo por unidad',
-    lead: '1.500 sets de brochas, con el dólar a $\u00a01.450:',
+    lead: '1.500 sets de brochas, pagados con el dólar a $\u00a01.450:',
     items: [['Proveedor', '$\u00a05.220.000', 'US$\u00a03.600 × 1.450'], ['Flete', '$\u00a01.377.500', 'US$\u00a0950 × 1.450'], ['Impuestos', '$\u00a03.480.000', 'en pesos'], ['Despachante', '$\u00a0621.000', 'en pesos'], ['Cada unidad', '$\u00a07.132', '$\u00a010.698.500 ÷ 1.500']],
     note: <>El proveedor cobra <b>US$&nbsp;2,40 por set</b>, pero puesto acá cada uno sale <b>US$&nbsp;4,92</b>. Si usaras el precio del proveedor como costo, cada venta parecería dejarte $&nbsp;3.652 más de lo que te deja de verdad.</>,
   },
   features: [
     {
+      title: 'Antes de comprar, si te conviene.',
+      text: 'Cargá la compra como "La estoy evaluando": con tus comisiones, tu envío y tu ritmo de ventas, Rentia calcula cuánto te deja cada venta, cuánto te dura la mercadería y cuándo recuperás la plata. Mientras la evaluás no toca tu flujo de caja.',
+      visual: <div className="pnCard"><div className="pnCardHead"><b>Set de brochas x12</b><i className="pnState g">Conviene</i></div>
+        {([['Precio de venta', '$\u00a024.900'], ['Costo puesto acá', '-$\u00a07.132'], ['Comisiones, impuestos y envío', '-$\u00a05.730'], ['Te deja cada venta', '$\u00a012.038']] as const).map(([name, amount]) => <div key={name} className="impFeatPay"><span>{name}</span><b>{amount}</b></div>)}
+        <small style={{ color: 'var(--muted)', fontSize: 13.5 }}>Te alcanza para 150 días. Recuperás la plata en 56, a tu ritmo.</small>
+      </div>,
+    },
+    {
       title: 'Cada pago, en su moneda y con su fecha.',
-      text: 'Seña y saldo al proveedor, flete, impuestos de aduana, despachante u otro gasto: hasta 12 pagos por importación. Marcás los que ya pagaste y Rentia te muestra cuánto falta y cuál viene primero.',
+      text: 'Seña y saldo al proveedor, flete, impuestos de aduana, despachante u otro gasto: hasta 12 pagos por importación. Marcás los que ya pagaste con un toque y Rentia guarda el dólar de ese día, así el costo no se mueve después.',
       visual: <div className="pnCard"><div className="pnCardHead"><b>Set de brochas x12</b><span>2 de 5 pagados</span></div>
         {([['Seña', 'US$\u00a01.080', 'Pagado', 'g'], ['Saldo', 'US$\u00a02.520', 'Pagado', 'g'], ['Flete', 'US$\u00a0950', 'Vence el 22 dic', 'a'], ['Impuestos', '$\u00a03.480.000', 'Vence el 6 ene', 'a'], ['Despachante', '$\u00a0621.000', 'Vence el 8 ene', 'a']] as const).map(([name, amount, label, tone]) => <div key={name} className="impFeatPay"><span>{name}</span><b>{amount}</b><i className={`pnState ${tone}`}>{label}</i></div>)}
       </div>,
     },
     {
       title: 'Del costo de la importación al costo del producto.',
-      text: 'Vinculás la importación a un producto de tu tienda y tocás "Usar como costo del producto". Antes de cambiarlo te mostramos el costo de antes y el nuevo. Desde ahí, la ganancia de ese producto se calcula con lo que te costó de verdad.',
+      text: 'Tocás "Usar como costo" y elegís desde qué día vale. Las ventas de antes quedan como estaban. Si todavía te quedaban unidades de la compra anterior, podés promediar los dos costos.',
       visual: <div className="pnCard"><div className="pnCardHead"><b>¿Usar este costo en el producto?</b><span>SB-12</span></div>
         <div className="impSwap"><div><small>Costo de hoy</small><b>$&nbsp;5.200</b></div><ArrowRight aria-hidden="true"/><div className="new"><small>Costo final</small><b>$&nbsp;7.132</b></div></div>
-        <small style={{ color: 'var(--muted)', fontSize: 13.5 }}>Se recalcula la ganancia de las ventas que usan ese costo. En tu tienda no cambia nada.</small>
+        <small style={{ color: 'var(--muted)', fontSize: 13.5 }}>Vale desde el 8 de enero. Las ventas anteriores no cambian, y en tu tienda tampoco.</small>
       </div>,
     },
     {
@@ -50,11 +58,13 @@ export const importacionesPage: FeaturePageData = {
   ],
   faq: [
     ['¿Viene incluido en mi plan?', 'Sí. Importaciones está en todos los planes, también en el Gratis. Los planes cambian según la cantidad de órdenes y de personas del equipo, no por funciones.'],
-    ['¿Qué tengo que configurar?', 'Elegir una vez qué cotización del dólar usa Rentia y cargar cada importación: cuántas unidades trae, cuándo llega, sus pagos y, si querés usar el costo, a qué producto corresponde. Las carga el propietario, un administrador o alguien del equipo con permiso para editar.'],
-    ['¿Qué cotización usa?', 'La que elegiste en Configuración: oficial, blue, MEP o un valor manual. Rentia usa la de hoy para todos los pagos en dólares, no la del día en que pagaste cada uno. Si querés fijar lo que pagaste de verdad, cargá ese pago en pesos.'],
-    ['¿Y si un contenedor trae varios productos?', 'Cada importación se vincula a un solo producto. Si trae varios, cargá una importación por producto y repartí el flete, los impuestos y el despachante entre ellas.'],
-    ['¿Cambia el costo de mis ventas anteriores?', 'Sí: cuando usás el costo final, pasa a ser el costo del producto en Rentia y se recalcula la ganancia de todas sus ventas, también las anteriores, salvo las que tengan un costo cargado a mano en la orden. En tu tienda no cambia nada: Rentia no toca precios ni stock.'],
-    ['¿Me avisa los vencimientos?', 'Sí. Cada pago con fecha te llega como aviso en la campanita del panel y por mail cuando faltan 3 días o menos, y otra vez si vence sin marcarse como pagado.'],
+    ['¿Qué tengo que configurar?', 'Elegir una vez qué cotización del dólar usa Rentia y cargar cada importación: qué productos trae, cuántas unidades de cada uno, cuándo llega y sus pagos. Las carga el propietario, un administrador o alguien del equipo con permiso para editar.'],
+    ['¿Qué cotización usa?', 'La que elegiste en Configuración: oficial, blue, MEP o un valor manual. Lo que ya pagaste queda con la del día en que lo pagaste, y la podés corregir si pagaste a otro valor. Lo que falta pagar usa la de hoy.'],
+    ['¿Y si un contenedor trae varios productos?', 'Cargalos en la misma importación, hasta 20. Rentia reparte el flete, los impuestos y el despachante entre todos, según lo que vale cada uno o según las unidades: lo elegís vos.'],
+    ['¿Cambia el costo de mis ventas anteriores?', 'No, salvo que lo pidas. Elegís desde qué día vale el costo nuevo y las ventas de antes quedan con el que tenían. Si preferís cambiarlo en todas, también se puede. En tu tienda no cambia nada: Rentia no toca precios ni stock.'],
+    ['¿El IVA cuenta como costo?', 'Lo decidís vos. Si sos responsable inscripto, en general lo descontás después: se cuenta en lo que tenés que pagar, pero no en el costo del producto. Un monotributista no lo recupera. Ante la duda, consultalo con tu contador.'],
+    ['¿Y si faltan unidades o vienen falladas?', 'Cuando llega la mercadería ponés cuántas no podés vender y el costo se reparte entre las que sí.'],
+    ['¿Me avisa los vencimientos?', 'Sí. Cada pago con fecha te llega como aviso en la campanita del panel y por mail cuando faltan 3 días o menos, y otra vez si vence sin marcarse como pagado. Y si pasa la fecha de llegada, te preguntamos si la mercadería ya llegó.'],
   ],
   more: ['flujo-de-caja', 'productos', 'inventario'],
   close: { title: 'Sabé cuánto te cuesta de verdad lo que traés.', text: 'Cargá tu próxima importación y en minutos tenés el costo por unidad, con todos sus pagos.' },

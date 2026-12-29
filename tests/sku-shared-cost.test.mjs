@@ -32,7 +32,7 @@ test('the same SKU in two stores shares its cost: it is loaded once',async()=>{
 
   // La venta de Shopify usa ese costo; un costo propio de Shopify tiene prioridad.
   await database.upsertOrders('two-stores','shopify',[order('9001','sh1-v','REM-M')]);
-  const sale=async()=>(await pg.query(`SELECT ${ITEM_UNIT_COST_SQL} AS cost,${ITEM_COST_SOURCE_SQL} AS source FROM order_items oi ${ITEM_COST_JOINS} WHERE oi.user_id='two-stores' AND oi.external_order_id='9001'`)).rows[0];
+  const sale=async()=>(await pg.query(`SELECT ${ITEM_UNIT_COST_SQL} AS cost,${ITEM_COST_SOURCE_SQL} AS source FROM order_items oi JOIN orders o ON o.user_id=oi.user_id AND o.provider=oi.provider AND o.external_order_id=oi.external_order_id ${ITEM_COST_JOINS} WHERE oi.user_id='two-stores' AND oi.external_order_id='9001'`)).rows[0];
   assert.deepEqual(Object.values(await sale()).map(String),['8000','mismo_sku']);
   await pg.query("UPDATE product_variants SET manual_cost=7500 WHERE user_id='two-stores' AND provider='shopify' AND sku='REM-M'");
   assert.deepEqual(Object.values(await sale()).map(String),['7500','manual']);

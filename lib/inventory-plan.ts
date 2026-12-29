@@ -89,18 +89,19 @@ export function dayFromToday(days:number,now:number) {
 // Tiempo de llegada sacado de Importaciones: lo que tardó la importación del producto, desde el primer
 // pago con fecha (la seña, cuando se encarga) hasta la llegada. Se usa la última que ya llegó; si
 // ninguna llegó, la última con fecha de llegada estimada. Entre 1 y 365 días.
-type LeadImport={name:string;variantId:number|null;arrivalDate:string|null;received:boolean;payments:Array<{date:string|null}>};
+type LeadImport={name:string;lines:Array<{variantId:number|null}>;arrivalDate:string|null;received:boolean;receivedOn?:string|null;planned?:boolean;payments:Array<{date:string|null;paidOn?:string|null}>};
 export type ImportLead={days:number;name:string;from:string;to:string;received:boolean};
 const dayNumber=(date:string)=>Math.round(Date.parse(`${date}T00:00:00Z`)/86_400_000);
 export function importLeadDays(imports:LeadImport[],variantId:number):ImportLead|null {
   const found:ImportLead[]=[];
   for(const item of imports){
-    if(item.variantId!==variantId||!item.arrivalDate)continue;
-    const dates=item.payments.map(payment=>payment.date).filter((date):date is string=>Boolean(date)&&date!<=item.arrivalDate!).sort();
+    const to=item.received&&item.receivedOn||item.arrivalDate;
+    if(item.planned||!to||!item.lines.some(line=>line.variantId===variantId))continue;
+    const dates=item.payments.map(payment=>payment.paidOn||payment.date).filter((date):date is string=>Boolean(date)&&date!<=to).sort();
     if(!dates.length)continue;
-    const days=dayNumber(item.arrivalDate)-dayNumber(dates[0]);
+    const days=dayNumber(to)-dayNumber(dates[0]);
     if(!(days>=1))continue;
-    found.push({days:Math.min(365,days),name:item.name,from:dates[0],to:item.arrivalDate,received:item.received});
+    found.push({days:Math.min(365,days),name:item.name,from:dates[0],to,received:item.received});
   }
   return found.sort((a,b)=>Number(b.received)-Number(a.received)||b.to.localeCompare(a.to))[0]||null;
 }

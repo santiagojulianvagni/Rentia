@@ -39,8 +39,8 @@ test('what is on the way counts for when and how much to order, not for the stoc
 
 test('on the way: pending orders and imports, through packs, without stale imports',()=>{
   const orders=[order([line(1,10),line(2,5)]),order([line(1,7)],{receivedAt:'2026-12-20'})];
-  const item=(variantId,units,arrivalDate,extra={})=>({variantId,units,arrivalDate,received:false,payments:[],...extra});
-  const imports=[item(1,100,'2027-01-10'),item(3,50,'2026-12-10'),item(4,50,'2026-10-01'),item(5,50,null),item(6,50,null,{payments:[{paid:true}]}),item(7,50,'2027-01-10',{received:true}),item(null,50,'2027-01-10')];
+  const item=(variantId,units,arrivalDate,extra={})=>({lines:[{variantId,units}],arrivalDate,received:false,payments:[],...extra});
+  const imports=[item(1,100,'2027-01-10'),item(3,50,'2026-12-10'),item(4,50,'2026-10-01'),item(5,50,null),item(6,50,null,{payments:[{paid:true}]}),item(7,50,'2027-01-10',{received:true}),item(null,50,'2027-01-10'),item(8,50,'2027-01-10',{planned:true})];
   const incoming=incomingUnits(orders,imports,'2026-12-26');
   assert.deepEqual(incoming,[{variantId:1,units:110},{variantId:2,units:5},{variantId:3,units:50},{variantId:6,units:50}]);
   const rows=[1,2,3,6].map(variant_id=>({variant_id}));

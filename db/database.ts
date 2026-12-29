@@ -11,7 +11,7 @@ import type {AnalyticsOrder} from '../lib/order-calculations';
 import {atomicBatches} from '../lib/atomic-batches';
 import {ARGENTINA_DAY_SQL,ARGENTINA_MONTH_SQL,argentinaDay,argentinaDayStart,argentinaMonth} from '../lib/local-date';
 import {billingEnforced,monthKey,monthlyOrderLimit,QUOTA_ORDER_SQL} from '../lib/billing';
-import type {CashAccount,ImportInput,ImportPayment,ImportRecord} from '../lib/imports';
+import type {CashAccount} from '../lib/imports';
 import {applyDueScheduledChanges,applyScheduledPlanChange} from './billing';
 
 export type Account = {
@@ -744,7 +744,7 @@ async function withItems(userId:string,rows:AnalyticsOrder[]) {
   for (const row of rows) byProvider.set(row.provider,[...(byProvider.get(row.provider)||[]),row.external_order_id]);
   for (const [provider,ids] of byProvider) for (let index=0;index<ids.length;index+=75) {
     const part=ids.slice(index,index+75);
-    const items=await database().prepare(`SELECT oi.external_order_id,oi.external_line_id,oi.external_product_id,oi.external_variant_id,oi.name,oi.sku,oi.quantity,oi.unit_price,${ITEM_UNIT_COST_SQL} AS unit_cost,${ITEM_COST_SOURCE_SQL} AS cost_source FROM order_items oi ${ITEM_COST_JOINS} WHERE oi.user_id=? AND oi.provider=? AND oi.external_order_id IN (${part.map(()=>'?').join(',')}) ORDER BY oi.id`).bind(userId,provider,...part).all<Record<string,unknown>>();
+    const items=await database().prepare(`SELECT oi.external_order_id,oi.external_line_id,oi.external_product_id,oi.external_variant_id,oi.name,oi.sku,oi.quantity,oi.unit_price,${ITEM_UNIT_COST_SQL} AS unit_cost,${ITEM_COST_SOURCE_SQL} AS cost_source FROM order_items oi JOIN orders o ON o.user_id=oi.user_id AND o.provider=oi.provider AND o.external_order_id=oi.external_order_id ${ITEM_COST_JOINS} WHERE oi.user_id=? AND oi.provider=? AND oi.external_order_id IN (${part.map(()=>'?').join(',')}) ORDER BY oi.id`).bind(userId,provider,...part).all<Record<string,unknown>>();
     for (const item of items.results) {const key=`${provider}:${item.external_order_id}`;const list=itemsByOrder.get(key)||[];list.push(item);itemsByOrder.set(key,list);}
   }
   return rows.map(row=>({...row,items:itemsByOrder.get(`${row.provider}:${row.external_order_id}`)||[]}));
@@ -1073,7 +1073,7 @@ export type ProductCostUpdate = {variantId:number;manualCost:number|null};
 
 export async function getProductCostRows(userId:string) {
   await ensureSchema();
-  return database().prepare(`SELECT p.id AS product_id,p.rentia_archived,pv.id AS variant_id,pv.provider,pv.external_variant_id,pv.sku,pv.price,pv.cost AS store_cost,pv.manual_cost,pv.manual_cost_updated_at,COALESCE(pv.manual_cost,NULLIF(pv.cost,0),sk.manual_cost,NULLIF(sk.cost,0),0) AS effective_cost,pv.stock,p.name AS product_name,p.image_url,CASE WHEN pv.manual_cost IS NOT NULL THEN 'manual' WHEN pv.cost>0 THEN 'tiendanube' WHEN sk.manual_cost IS NOT NULL OR sk.cost>0 THEN 'mismo_sku' ELSE 'sin_costo' END AS cost_source FROM product_variants pv JOIN products p ON p.user_id=pv.user_id AND p.provider=pv.provider AND p.external_product_id=pv.external_product_id LEFT JOIN LATERAL (${SKU_COST_LOOKUP('pv.provider',"NULLIF(pv.sku,'')",'pv.user_id')}) sk ON TRUE WHERE pv.user_id=? ORDER BY p.name,pv.id`)
+  return database().prepare(`SELECT p.id AS product_id,p.rentia_archived,pv.id AS variant_id,pv.provider,pv.external_variant_id,pv.sku,pv.price,pv.cost AS store_cost,pv.manual_cost,pv.manual_cost_updated_at,COALESCE(pv.manual_cost,NULLIF(pv.cost,0),sk.manual_cost,NULLIF(sk.cost,0),0) AS effective_cost,pv.stock,p.name AS product_name,p.image_url,CASE WHEN pv.manual_cost IS NOT NULL THEN 'manual' WHEN pv.cost>0 THEN 'tiendanube' WHEN sk.manual_cost IS NOT NULL OR sk.cost>0 THEN 'mismo_sku' ELSE 'sin_costo' END AS cost_source,pc.until_at AS cost_since,pc.cost AS cost_before FROM product_variants pv JOIN products p ON p.user_id=pv.user_id AND p.provider=pv.provider AND p.external_product_id=pv.external_product_id LEFT JOIN LATERAL (${SKU_COST_LOOKUP('pv.provider',"NULLIF(pv.sku,'')",'pv.user_id')}) sk ON TRUE LEFT JOIN LATERAL (SELECT c.until_at,c.cost FROM product_cost_periods c WHERE c.user_id=pv.user_id AND c.variant_id=pv.id ORDER BY c.until_at DESC LIMIT 1) pc ON TRUE WHERE pv.user_id=? ORDER BY p.name,pv.id`)
     .bind(userId).all<Record<string,unknown>>();
 }
 
@@ -1861,44 +1861,8 @@ export async function getOrdersWithLandingUtm(userId:string,sinceDay:string,unti
   return rows.results.map(row=>({utm:row.landing_utm,total:Number(row.total||0)}));
 }
 
-// Importaciones: los pagos van en una lista (JSONB) dentro de cada importación.
-// El cliente de la base pasa los true/false como 1/0: por eso received se escribe con ?::int<>0.
-const IMPORT_COLUMNS='id,name,variant_id,units,arrival_date,received,payments,applied_cost,applied_at';
-const importRow=(row:Record<string,unknown>):ImportRecord=>({id:Number(row.id),name:String(row.name),variantId:row.variant_id==null?null:Number(row.variant_id),units:Number(row.units),arrivalDate:row.arrival_date==null?null:String(row.arrival_date),received:Boolean(row.received),payments:(typeof row.payments==='string'?JSON.parse(row.payments):row.payments||[]) as ImportPayment[],appliedCost:row.applied_cost==null?null:Number(row.applied_cost),appliedAt:row.applied_at==null?null:String(row.applied_at)});
-
-export async function listImports(userId:string) {
-  const rows=await database().prepare(`SELECT ${IMPORT_COLUMNS} FROM imports WHERE user_id=? ORDER BY received, COALESCE(arrival_date,'9999-12-31'), id DESC`).bind(userId).all<Record<string,unknown>>();
-  return rows.results.map(importRow);
-}
-
-export async function countImports(userId:string) {
-  const row=await database().prepare('SELECT COUNT(*) AS total FROM imports WHERE user_id=?').bind(userId).first<{total:number|string}>();
-  return Number(row?.total||0);
-}
-
-export async function createImport(userId:string,input:ImportInput) {
-  const now=new Date().toISOString();
-  const row=await database().prepare(`INSERT INTO imports (user_id,name,variant_id,units,arrival_date,received,payments,created_at,updated_at) VALUES (?,?,?,?,?,(?::int<>0),?::jsonb,?,?) RETURNING ${IMPORT_COLUMNS}`)
-    .bind(userId,input.name,input.variantId,input.units,input.arrivalDate,input.received,JSON.stringify(input.payments),now,now).first<Record<string,unknown>>();
-  return row?importRow(row):null;
-}
-
-export async function updateImport(userId:string,id:number,input:ImportInput) {
-  const row=await database().prepare(`UPDATE imports SET name=?,variant_id=?,units=?,arrival_date=?,received=(?::int<>0),payments=?::jsonb,updated_at=? WHERE id=? AND user_id=? RETURNING ${IMPORT_COLUMNS}`)
-    .bind(input.name,input.variantId,input.units,input.arrivalDate,input.received,JSON.stringify(input.payments),new Date().toISOString(),id,userId).first<Record<string,unknown>>();
-  return row?importRow(row):null;
-}
-
-export async function deleteImport(userId:string,id:number) {
-  return Boolean(await database().prepare('DELETE FROM imports WHERE id=? AND user_id=? RETURNING id').bind(id,userId).first<{id:number}>());
-}
-
-// Anota que el costo por unidad de la importación se usó como costo del producto (el costo se guarda aparte).
-export async function markImportApplied(userId:string,id:number,cost:number) {
-  const now=new Date().toISOString();
-  const row=await database().prepare(`UPDATE imports SET applied_cost=?,applied_at=?,updated_at=? WHERE id=? AND user_id=? RETURNING ${IMPORT_COLUMNS}`).bind(cost,now,now,id,userId).first<Record<string,unknown>>();
-  return row?importRow(row):null;
-}
+// Importaciones: db/imports.ts.
+export {countImports,createImport,deleteImport,listImports,updateImport} from './imports';
 
 export async function variantBelongsToUser(userId:string,variantId:number) {
   return Boolean(await database().prepare('SELECT id FROM product_variants WHERE id=? AND user_id=?').bind(variantId,userId).first<{id:number}>());
