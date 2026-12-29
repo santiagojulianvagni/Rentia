@@ -5,7 +5,8 @@ import { invoicePdf, voucherCode, voucherName } from '../lib/arca/pdf';
 import { invoiceEmail } from '../lib/email/invoice-email';
 import { sendEmail } from '../lib/email/send';
 import { accessTicket, arcaConfigured, arcaEnvironment, ArcaTimeout, lookupTaxpayer, type ArcaEnvironment, type TicketStore, wsfeClient } from '../lib/arca/client';
-import { LEGAL } from '../lib/legal';
+import { explainArca } from '../lib/arca/messages';
+import { argentinaDayStart } from '../lib/local-date';
 import type { TaxpayerInfo } from '../lib/arca/padron';
 import { ArcaFault, type ArcaMessage } from '../lib/arca/soap';
 import {
@@ -25,6 +26,8 @@ import {
 // - Una venta de Mercado Libre que ya tiene factura cargada no se vuelve a facturar.
 // - Arranca en modo manual: el automático se habilita después de AUTO_AFTER facturas aprobadas.
 // - Lo que no cierra queda "para revisar" y no se factura.
+// - Una venta anulada o devuelta antes de emitir no se factura; si ya salió, se ofrece la nota de crédito.
+// - Un borrador con un aviso (status_detail) es dudoso: nunca sale con "Aprobar todas", solo si se lo aprueba a él.
 
 export const AUTO_AFTER = 3;
 const PADRON_MAX_AGE_DAYS = 30;
@@ -34,13 +37,15 @@ export type SettingsStatus = 'pending' | 'verified' | 'delegation_missing' | 'po
 export type ArcaSettings = {
   cuit: string; businessName: string; ivaCondition: IssuerCondition; pointOfSale: number;
   address: string | null; grossIncomeId: string | null; activityStart: string | null; monotributoCategory: string | null; padronCheckedAt: string;
-  status: SettingsStatus; statusDetail: string | null; verifiedAt: string | null;
+  status: SettingsStatus; statusDetail: string | null; verifiedAt: string | null; problemSince: string | null;
   mode: 'manual' | 'auto'; channels: InvoicingChannel[]; defaultIvaRate: IvaRate; startDate: string; activatedAt: string | null;
 };
-export type InvoiceStatus = 'draft' | 'pending' | 'issuing' | 'authorized' | 'rejected' | 'needs_review' | 'external';
+// skipped: la tienda eligió no facturarla.
+export type InvoiceStatus = 'draft' | 'pending' | 'issuing' | 'authorized' | 'rejected' | 'needs_review' | 'external' | 'skipped';
 export type IssuerSnapshot = { name: string; cuit: string; address: string | null; condition: IssuerCondition; grossIncomeId: string | null; activityStart: string | null };
-// Cómo le llegó al comprador: por mail, o subida a la venta de Mercado Libre ("uploaded").
-export type EmailStatus = 'sent' | 'uploaded' | 'no_email' | 'not_applicable' | 'failed';
+// Cómo le llegó al comprador: por mail, o subida a la venta de Mercado Libre ("uploaded"). no_email: no dejó mail;
+// unavailable: el canal no nos lo da (Shopify).
+export type EmailStatus = 'sent' | 'uploaded' | 'no_email' | 'unavailable' | 'not_applicable' | 'failed';
 export type InvoiceRecord = {
   id: number; provider: string; externalOrderId: string; orderNumber: string | null; kind: VoucherKind; letter: 'B' | 'C';
   voucherType: number; pointOfSale: number; number: number | null; invoiceDate: string | null; saleDate: string;
@@ -64,13 +69,13 @@ function settingsRow(row: Record<string, unknown>): ArcaSettings {
     cuit: String(row.cuit), businessName: String(row.business_name), ivaCondition: row.iva_condition as IssuerCondition,
     pointOfSale: Number(row.point_of_sale), address: nullable(row.address), grossIncomeId: nullable(row.gross_income_id), activityStart: nullable(row.activity_start),
     monotributoCategory: nullable(row.monotributo_category), padronCheckedAt: String(row.padron_checked_at),
-    status: row.status as SettingsStatus, statusDetail: nullable(row.status_detail), verifiedAt: nullable(row.verified_at),
+    status: row.status as SettingsStatus, statusDetail: nullable(row.status_detail), verifiedAt: nullable(row.verified_at), problemSince: nullable(row.problem_since),
     mode: row.mode === 'auto' ? 'auto' : 'manual', channels: json<InvoicingChannel[]>(row.channels, []),
     defaultIvaRate: Number(row.default_iva_rate) as IvaRate, startDate: String(row.start_date), activatedAt: nullable(row.activated_at),
   };
 }
-const INVOICE_COLUMNS = 'id,provider,external_order_id,order_number,kind,letter,voucher_type,point_of_sale,number,invoice_date,sale_date,total_cents,net_cents,iva_cents,iva,lines,doc_type,doc_number,receiver_iva_condition,related_invoice_id,issuer,status,status_detail,cae,cae_due,observations,errors,attempts,next_attempt_at,environment,cuit,issued_at,created_at,email_status,email_sent_at,email_error';
-function invoiceRow(row: Record<string, unknown>): InvoiceRecord {
+export const INVOICE_COLUMNS = 'id,provider,external_order_id,order_number,kind,letter,voucher_type,point_of_sale,number,invoice_date,sale_date,total_cents,net_cents,iva_cents,iva,lines,doc_type,doc_number,receiver_iva_condition,related_invoice_id,issuer,status,status_detail,cae,cae_due,observations,errors,attempts,next_attempt_at,environment,cuit,issued_at,created_at,email_status,email_sent_at,email_error';
+export function invoiceRow(row: Record<string, unknown>): InvoiceRecord {
   return {
     id: Number(row.id), provider: String(row.provider), externalOrderId: String(row.external_order_id), orderNumber: nullable(row.order_number),
     kind: row.kind as VoucherKind, letter: row.letter as 'B' | 'C', voucherType: Number(row.voucher_type), pointOfSale: Number(row.point_of_sale),
@@ -148,7 +153,8 @@ export function setArcaServices(next: Partial<ArcaServices> | null) { services =
 
 // Error 600: el vendedor no le delegó la factura a Rentia (o todavía no se aceptó).
 const delegationMissing = (messages: ArcaMessage[]) => messages.some(message => message.code === 600 || /relaciones|representad/i.test(message.message));
-const describe = (messages: ArcaMessage[]) => messages.map(message => `${message.code}: ${message.message}`).join(' · ') || null;
+// Los motivos de ARCA, en palabras simples.
+const describe = explainArca;
 const CONDITION_LABEL: Record<IssuerCondition, string> = { monotributo: 'monotributista', responsable_inscripto: 'responsable inscripto', exento: 'exento en IVA' };
 
 // --- Datos fiscales del vendedor ---
@@ -157,7 +163,7 @@ export async function getArcaSettings(userId: string) {
   return row ? settingsRow(row) : null;
 }
 
-async function countAuthorized(userId: string) {
+export async function countAuthorized(userId: string) {
   const row = await database().prepare(`SELECT COUNT(*) AS total FROM invoices WHERE user_id=? AND kind='factura' AND status='authorized'`).bind(userId).first<{ total: number }>();
   return Number(row?.total ?? 0);
 }
@@ -168,25 +174,27 @@ export type ArcaSettingsInput = {
 };
 export type SaveResult =
   | { ok: true; settings: ArcaSettings; autoBlocked: boolean }
-  | { ok: false; code: 'invalid_cuit' | 'taxpayer_problem' | 'invalid_point_of_sale' | 'invalid_iva_rate'; problems: string[] };
+  | { ok: false; code: 'invalid_cuit' | 'taxpayer_problem' | 'arca_unavailable' | 'invalid_point_of_sale' | 'invalid_iva_rate'; problems: string[] };
 
 // Guarda la configuración. Los datos fiscales salen de ARCA, no de lo que se escribe.
 export async function saveArcaSettings(userId: string, input: ArcaSettingsInput, now = new Date()): Promise<SaveResult> {
   const cuit = cleanCuit(input.cuit);
   if (!validCuit(cuit)) return { ok: false, code: 'invalid_cuit', problems: ['El CUIT no es válido. Revisá que tenga los 11 números.'] };
-  if (!Number.isInteger(input.pointOfSale) || input.pointOfSale < 1 || input.pointOfSale > 99998) return { ok: false, code: 'invalid_point_of_sale', problems: ['El punto de venta tiene que ser un número entre 1 y 99998.'] };
-  if (!(IVA_RATES as readonly number[]).includes(input.defaultIvaRate)) return { ok: false, code: 'invalid_iva_rate', problems: ['La alícuota de IVA no es válida.'] };
+  // 0: todavía no lo eligió (primero se guarda el CUIT y se da el permiso). Con la facturación activa no puede faltar.
   const previous = await getArcaSettings(userId);
+  if (!Number.isInteger(input.pointOfSale) || input.pointOfSale < (previous?.activatedAt ? 1 : 0) || input.pointOfSale > 99998) return { ok: false, code: 'invalid_point_of_sale', problems: ['El punto de venta tiene que ser un número entre 1 y 99998.'] };
+  if (!(IVA_RATES as readonly number[]).includes(input.defaultIvaRate)) return { ok: false, code: 'invalid_iva_rate', problems: ['La alícuota de IVA no es válida.'] };
   let taxpayer: TaxpayerInfo | null = null;
-  if (!previous || previous.cuit !== cuit) {
-    taxpayer = await services.padron(cuit);
+  if (!previous || previous.cuit !== cuit || previous.status === 'taxpayer_problem') {
+    try { taxpayer = await services.padron(cuit); }
+    catch (error) { console.error('arca-padron', error instanceof Error ? error.message : error); return { ok: false, code: 'arca_unavailable', problems: ['ARCA no responde en este momento. No es algo tuyo: probá de nuevo en unos minutos.'] }; }
     if (taxpayer.problems.length || !taxpayer.condition) return { ok: false, code: 'taxpayer_problem', problems: taxpayer.problems.length ? taxpayer.problems : ['No pudimos saber cómo está inscripto este CUIT.'] };
   }
   // El modo automático se habilita recién después de algunas facturas aprobadas a mano.
   const autoBlocked = input.mode === 'auto' && await countAuthorized(userId) < AUTO_AFTER;
   const mode = autoBlocked ? 'manual' : input.mode;
   // Si cambia el CUIT o el punto de venta hay que volver a verificar todo con ARCA.
-  const keepStatus = previous && previous.cuit === cuit && previous.pointOfSale === input.pointOfSale;
+  const keepStatus = previous && !taxpayer && previous.pointOfSale === input.pointOfSale;
   const stamp = now.toISOString();
   const name = taxpayer?.name ?? previous!.businessName, condition = taxpayer?.condition ?? previous!.ivaCondition;
   const address = taxpayer ? taxpayer.address : previous!.address, category = taxpayer ? taxpayer.monotributoCategory : previous!.monotributoCategory;
@@ -195,9 +203,11 @@ export async function saveArcaSettings(userId: string, input: ArcaSettingsInput,
     ON CONFLICT(user_id) DO UPDATE SET cuit=excluded.cuit,business_name=excluded.business_name,iva_condition=excluded.iva_condition,point_of_sale=excluded.point_of_sale,
       address=excluded.address,gross_income_id=excluded.gross_income_id,activity_start=excluded.activity_start,monotributo_category=excluded.monotributo_category,
       padron_checked_at=excluded.padron_checked_at,mode=excluded.mode,channels=excluded.channels,default_iva_rate=excluded.default_iva_rate,start_date=excluded.start_date,updated_at=excluded.updated_at
-      ${keepStatus ? '' : ",status='pending',status_detail=NULL,verified_at=NULL"}`)
+      ${keepStatus ? '' : ",status='pending',status_detail=NULL,verified_at=NULL,problem_since=NULL"}`)
     .bind(userId, cuit, name, condition, input.pointOfSale, address, input.grossIncomeId, input.activityStart, category, taxpayer ? stamp : previous!.padronCheckedAt,
       mode, JSON.stringify(input.channels), input.defaultIvaRate, input.startDate, stamp, stamp).run();
+  // Lo que espera aprobación se arma de nuevo con lo que cambió (IVA, punto de venta, canales, datos del PDF).
+  if (previous?.activatedAt && (previous.pointOfSale !== input.pointOfSale || previous.defaultIvaRate !== input.defaultIvaRate || previous.grossIncomeId !== input.grossIncomeId || previous.activityStart !== input.activityStart || previous.cuit !== cuit || previous.startDate !== input.startDate || [...previous.channels].sort().join() !== [...input.channels].sort().join())) await dropDrafts(userId);
   // Activar: recién desde acá se arman facturas. Solo con todo verificado en ARCA.
   if (input.activate) {
     const current = await getArcaSettings(userId);
@@ -206,9 +216,18 @@ export async function saveArcaSettings(userId: string, input: ArcaSettingsInput,
   return { ok: true, settings: (await getArcaSettings(userId))!, autoBlocked };
 }
 
+// Borra lo que todavía espera aprobación: en la próxima pasada se arma de nuevo con los datos actuales.
+async function dropDrafts(userId: string) {
+  await database().prepare("DELETE FROM invoices WHERE user_id=? AND status='draft' AND number IS NULL").bind(userId).run();
+}
+
+// problem_since guarda desde cuándo está frenada, para avisar una sola vez por cada corte.
+const PROBLEM_SINCE = "problem_since=CASE WHEN ? IN ('verified','pending') THEN NULL WHEN status=? THEN COALESCE(problem_since,?) ELSE ? END";
+const problemSince = (status: SettingsStatus, stamp: string) => [status, status, stamp, stamp];
 async function setSettingsStatus(userId: string, status: SettingsStatus, detail: string | null, now = new Date()) {
-  await database().prepare('UPDATE arca_settings SET status=?,status_detail=?,verified_at=?,updated_at=? WHERE user_id=?')
-    .bind(status, detail, status === 'verified' ? now.toISOString() : null, now.toISOString(), userId).run();
+  const stamp = now.toISOString();
+  await database().prepare(`UPDATE arca_settings SET ${PROBLEM_SINCE},status=?,status_detail=?,verified_at=?,updated_at=? WHERE user_id=?`)
+    .bind(...problemSince(status, stamp), status, detail, status === 'verified' ? stamp : null, stamp, userId).run();
 }
 
 // Vuelve a leer la inscripción en ARCA si pasaron más de 30 días. Si la tienda cambió (por ejemplo,
@@ -221,10 +240,12 @@ export async function refreshTaxpayer(userId: string, now = new Date(), force = 
   const taxpayer = await services.padron(settings.cuit);
   const stamp = now.toISOString();
   if (taxpayer.problems.length || !taxpayer.condition) {
-    await database().prepare('UPDATE arca_settings SET status=?,status_detail=?,padron_checked_at=?,updated_at=? WHERE user_id=?')
-      .bind('taxpayer_problem', taxpayer.problems.join(' ') || 'ARCA no muestra cómo está inscripto este CUIT.', stamp, stamp, userId).run();
+    await database().prepare(`UPDATE arca_settings SET ${PROBLEM_SINCE},status=?,status_detail=?,padron_checked_at=?,updated_at=? WHERE user_id=?`)
+      .bind(...problemSince('taxpayer_problem', stamp), 'taxpayer_problem', taxpayer.problems.join(' ') || 'ARCA no muestra cómo está inscripto este CUIT.', stamp, stamp, userId).run();
     return getArcaSettings(userId);
   }
+  // Volvió a estar bien: hay que comprobar otra vez el permiso y el punto de venta.
+  if (settings.status === 'taxpayer_problem') await setSettingsStatus(userId, 'pending', null, now);
   const changed = taxpayer.condition !== settings.ivaCondition;
   await database().prepare(`UPDATE arca_settings SET business_name=?,iva_condition=?,address=?,monotributo_category=?,padron_checked_at=?,updated_at=?${changed ? ',status_detail=?' : ''} WHERE user_id=?`)
     .bind(taxpayer.name, taxpayer.condition, taxpayer.address, taxpayer.monotributoCategory, stamp, stamp,
@@ -248,16 +269,17 @@ const sharedDetail = (pointOfSale: number, number: number) =>
 
 // Comprueba con ARCA el permiso, el punto de venta y que nadie más lo use.
 export async function verifyArcaSettings(userId: string, now = new Date()) {
-  const settings = await refreshTaxpayer(userId, now);
+  const settings = await refreshTaxpayer(userId, now, (await getArcaSettings(userId))?.status === 'taxpayer_problem');
   if (!settings) return null;
   if (settings.status === 'taxpayer_problem') return settings;
   try {
     const client = await services.wsfe(settings.cuit);
     const { points, errors } = await client.pointsOfSale();
     if (delegationMissing(errors)) {
-      await setSettingsStatus(userId, 'delegation_missing', 'ARCA todavía no muestra el permiso para Rentia. Revisá la delegación o esperá unos minutos.', now);
+      await setSettingsStatus(userId, 'delegation_missing', 'ARCA todavía no muestra el permiso para Rentia.', now);
       return getArcaSettings(userId);
     }
+    if (!settings.pointOfSale) { await setSettingsStatus(userId, 'point_of_sale_missing', null, now); return getArcaSettings(userId); }
     const point = points.find(item => item.number === settings.pointOfSale);
     // En el servidor de pruebas de ARCA los puntos de venta no se registran: sirve cualquier número.
     const testing = arcaEnvironment() === 'homologacion' && !points.length;
@@ -279,6 +301,19 @@ export async function verifyArcaSettings(userId: string, now = new Date()) {
     else throw error;
   }
   return getArcaSettings(userId);
+}
+
+// Puntos de venta activos de la tienda en ARCA, y si están sin usar (el de Rentia tiene que ser uno nuevo).
+export async function arcaPoints(userId: string) {
+  const settings = await getArcaSettings(userId);
+  if (!settings) return [];
+  const client = await services.wsfe(settings.cuit), { points } = await client.pointsOfSale(), letter = letterFor(settings.ivaCondition);
+  const active = points.filter(item => !item.blocked && !item.closedAt).map(item => item.number).sort((a, b) => b - a).slice(0, 6), found: Array<{ number: number; free: boolean }> = [];
+  for (const number of active) {
+    const [invoices, notes] = await Promise.all([client.lastAuthorized(number, voucherType(letter, 'factura')), client.lastAuthorized(number, voucherType(letter, 'nota_credito'))]);
+    found.push({ number, free: invoices.number === 0 && notes.number === 0 });
+  }
+  return found;
 }
 
 // --- Alícuota de IVA por producto ---
@@ -317,6 +352,10 @@ export function invoiceFromOrder(settings: Pick<ArcaSettings, 'ivaCondition' | '
   return amounts;
 }
 
+// Venta que dejó de contar (anulada, cancelada o devuelta entera) y venta devuelta en parte.
+export const ORDER_OFF = "(lower(o.status) IN ('cancelled','canceled') OR lower(o.payment_status) IN ('refunded','charged_back','voided','cancelled','canceled','rejected','expired','abandoned'))";
+const ORDER_OF_INVOICE = 'o.user_id=i.user_id AND o.provider=i.provider AND o.external_order_id=i.external_order_id';
+
 const ELIGIBLE_ORDERS = (channels: number) => `FROM orders o
   WHERE o.user_id=? AND o.payment_status='paid' AND o.status<>'cancelled' AND o.provider IN (${Array(channels).fill('?').join(',')}) AND o.source_created_at>=?
     AND NOT EXISTS (SELECT 1 FROM invoices i WHERE i.user_id=o.user_id AND i.provider=o.provider AND i.external_order_id=o.external_order_id AND i.kind='factura')`;
@@ -325,7 +364,7 @@ const ELIGIBLE_ORDERS = (channels: number) => `FROM orders o
 export async function previewInvoicing(userId: string, input: { channels: InvoicingChannel[]; startDate: string }) {
   if (!input.channels.length) return { count: 0, totalCents: 0, byChannel: {} as Record<string, number>, oldest: null as string | null };
   const rows = await database().prepare(`SELECT o.provider,COUNT(*) AS count,SUM(o.total) AS total,MIN(o.source_created_at) AS oldest ${ELIGIBLE_ORDERS(input.channels.length)} GROUP BY o.provider`)
-    .bind(userId, ...input.channels, input.startDate).all<Record<string, unknown>>();
+    .bind(userId, ...input.channels, argentinaDayStart(input.startDate)).all<Record<string, unknown>>();
   let count = 0, totalCents = 0, oldest: string | null = null;
   const byChannel: Record<string, number> = {};
   for (const row of rows.results) {
@@ -342,7 +381,7 @@ export async function queueInvoices(userId: string, now = new Date(), limit = 10
   const settings = await refreshTaxpayer(userId, now);
   if (!settings || settings.status !== 'verified') return { created: 0, external: 0 };
   const orders = await database().prepare(`SELECT o.provider,o.external_order_id,o.order_number,o.total,o.discount,o.source_created_at ${ELIGIBLE_ORDERS(settings.channels.length)} ORDER BY o.source_created_at LIMIT ?`)
-    .bind(userId, ...settings.channels, settings.startDate, limit).all<OrderRow>();
+    .bind(userId, ...settings.channels, argentinaDayStart(settings.startDate.slice(0, 10)), limit).all<OrderRow>();
   const letter = letterFor(settings.ivaCondition);
   const environment = arcaEnvironment();
   const issuer: IssuerSnapshot = { name: settings.businessName, cuit: settings.cuit, address: settings.address, condition: settings.ivaCondition, grossIncomeId: settings.grossIncomeId, activityStart: settings.activityStart };
@@ -395,6 +434,19 @@ export async function listInvoices(userId: string, { status, limit = 50, before 
   return rows.results.map(invoiceRow);
 }
 
+// Antes de emitir: lo que se armó para ventas que después se anularon o se devolvieron ya no se factura. Si solo se
+// devolvió una parte, queda para revisar porque el total de la factura ya no es el que cobró.
+export async function dropCancelledSales(userId: string, now = new Date()) {
+  const dropped = await database().prepare(`DELETE FROM invoices i USING orders o WHERE i.user_id=? AND ${ORDER_OF_INVOICE} AND i.kind='factura' AND i.number IS NULL AND i.status IN ('draft','pending','rejected','needs_review') AND ${ORDER_OFF}`).bind(userId).run();
+  await database().prepare(`UPDATE invoices i SET status='needs_review',status_detail=?,updated_at=? FROM orders o WHERE i.user_id=? AND ${ORDER_OF_INVOICE} AND i.kind='factura' AND i.number IS NULL AND i.status IN ('draft','pending') AND lower(o.payment_status)='partially_refunded'`)
+    .bind('Devolviste una parte de esta venta. Facturala por otro medio por lo que quedó cobrado y marcala como hecha.', now.toISOString(), userId).run();
+  return dropped.meta.changes;
+}
+
+async function saleIsOff(userId: string, invoice: { provider: string; externalOrderId: string }) {
+  return Boolean(await database().prepare(`SELECT 1 AS off FROM orders o WHERE o.user_id=? AND o.provider=? AND o.external_order_id=? AND ${ORDER_OFF}`).bind(userId, invoice.provider, invoice.externalOrderId).first());
+}
+
 // El vendedor aprueba borradores (modo manual) o reintenta los rechazados.
 export async function approveInvoices(userId: string, ids: number[], now = new Date()) {
   if (!ids.length) return 0;
@@ -404,9 +456,9 @@ export async function approveInvoices(userId: string, ids: number[], now = new D
 }
 
 // Descarta un comprobante que nunca llegó a ARCA (sin número): la venta se vuelve a armar en la
-// próxima pasada con los datos actuales.
+// próxima pasada con los datos actuales. También sirve para volver a facturar una que se había dejado afuera.
 export async function discardInvoice(userId: string, id: number) {
-  const result = await database().prepare(`DELETE FROM invoices WHERE user_id=? AND id=? AND number IS NULL AND status IN ('draft','pending','rejected','needs_review')`).bind(userId, id).run();
+  const result = await database().prepare(`DELETE FROM invoices WHERE user_id=? AND id=? AND number IS NULL AND status IN ('draft','pending','rejected','needs_review','skipped','external')`).bind(userId, id).run();
   return result.meta.changes > 0;
 }
 
@@ -414,6 +466,18 @@ export async function discardInvoice(userId: string, id: number) {
 export async function markInvoiceExternal(userId: string, id: number, now = new Date()) {
   const result = await database().prepare(`UPDATE invoices SET status='external',status_detail='La tienda la facturó por otro medio.',updated_at=? WHERE user_id=? AND id=? AND number IS NULL AND status IN ('draft','pending','rejected','needs_review')`)
     .bind(now.toISOString(), userId, id).run();
+  return result.meta.changes > 0;
+}
+
+// La tienda no quiere facturar esta venta: queda afuera hasta que elija volver a facturarla.
+export async function skipInvoice(userId: string, id: number, now = new Date()) {
+  const result = await database().prepare("UPDATE invoices SET status='skipped',status_detail='Elegiste no facturarla.',updated_at=? WHERE user_id=? AND id=? AND number IS NULL AND status IN ('draft','pending','rejected','needs_review')").bind(now.toISOString(), userId, id).run();
+  return result.meta.changes > 0;
+}
+
+// La venta se anuló después de facturarla y la tienda decide dejar la factura como está.
+export async function keepInvoice(userId: string, id: number, now = new Date()) {
+  const result = await database().prepare("UPDATE invoices SET credit_dismissed_at=?,updated_at=? WHERE user_id=? AND id=? AND kind='factura' AND status='authorized'").bind(now.toISOString(), now.toISOString(), userId, id).run();
   return result.meta.changes > 0;
 }
 
@@ -472,6 +536,11 @@ export async function issueInvoice(userId: string, invoiceId: number, now = new 
       await update(userId, invoice.id, { status: 'needs_review', status_detail: 'Los datos fiscales de la tienda cambiaron después de armar este comprobante. Descartalo y se vuelve a armar.' }, now);
       return 'skipped';
     }
+    // La venta se pudo anular mientras esperaba su turno: se mira justo antes de emitir.
+    if (invoice.kind === 'factura' && !invoice.number) {
+      await dropCancelledSales(userId, now);
+      if ((await getInvoice(userId, invoiceId))?.status !== 'pending') return 'skipped';
+    }
     const client = await services.wsfe(settings.cuit);
 
     // Un intento anterior quedó sin respuesta: se pregunta a ARCA si ese número quedó autorizado.
@@ -484,6 +553,12 @@ export async function issueInvoice(userId: string, invoiceId: number, now = new 
         }
         await update(userId, invoice.id, { status: 'authorized', status_detail: null, cae: found.cae, cae_due: found.caeDue, invoice_date: found.date ?? invoice.invoiceDate, issued_at: now.toISOString(), next_attempt_at: null }, now);
         return 'authorized';
+      }
+      // ARCA no la tiene: si mientras tanto se anuló la venta, ya no se vuelve a pedir.
+      if (invoice.kind === 'factura' && await saleIsOff(userId, invoice)) {
+        await update(userId, invoice.id, { status: 'pending', number: null, invoice_date: null }, now);
+        await dropCancelledSales(userId, now);
+        return 'skipped';
       }
     }
 
@@ -522,7 +597,7 @@ export async function issueInvoice(userId: string, invoiceId: number, now = new 
     } catch (error) {
       // Sin respuesta: queda "emitiendo" con su número y en el próximo intento se consulta.
       if (error instanceof ArcaTimeout || (error instanceof ArcaFault && error.code === 'network')) {
-        await update(userId, invoice.id, { status_detail: 'ARCA no respondió. Se vuelve a consultar en unos minutos.', next_attempt_at: new Date(now.getTime() + 5 * 60_000).toISOString() }, now);
+        await update(userId, invoice.id, { status_detail: 'ARCA no respondió. Rentia lo vuelve a consultar sola.', next_attempt_at: new Date(now.getTime() + 5 * 60_000).toISOString() }, now);
         return 'retry';
       }
       throw error;
@@ -546,12 +621,14 @@ export async function issueInvoice(userId: string, invoiceId: number, now = new 
 }
 
 // Emite los pendientes del vendedor, en orden, hasta el límite.
-export async function processInvoiceQueue(userId: string, now = new Date(), limit = 20) {
+export async function processInvoiceQueue(userId: string, start = new Date(), limit = 20) {
+  // La hora avanza mientras emite: el turno de cada factura se cuenta desde que le toca.
+  const began = Date.now(), clock = () => new Date(start.getTime() + Date.now() - began), now = start;
   const rows = await database().prepare(`SELECT id FROM invoices WHERE user_id=? AND status IN ('pending','issuing') AND (next_attempt_at IS NULL OR next_attempt_at<=?) ORDER BY id LIMIT ?`)
     .bind(userId, now.toISOString(), limit).all<{ id: number }>();
   const outcomes: Record<IssueOutcome, number> = { authorized: 0, rejected: 0, retry: 0, busy: 0, skipped: 0, blocked: 0, unknown: 0 };
   for (const row of rows.results) {
-    const outcome = await issueInvoice(userId, Number(row.id), now);
+    const outcome = await issueInvoice(userId, Number(row.id), clock());
     outcomes[outcome] += 1;
     if (outcome === 'busy' || outcome === 'retry' || outcome === 'blocked') break;
   }
@@ -590,22 +667,33 @@ export async function sendInvoiceEmails(userId: string, now = new Date(), limit 
   return sendEmails(userId, now, limit);
 }
 
-// Reenvía el mail de un comprobante ya emitido (por ejemplo, si el comprador no lo encuentra).
-export async function resendInvoiceEmail(userId: string, id: number, now = new Date()) {
+// Reenvía el mail de un comprobante ya emitido (por ejemplo, si el comprador no lo encuentra). Con email, lo manda
+// a esa dirección: es la única forma en Shopify, que no nos da el mail del comprador. La dirección no se guarda.
+export async function resendInvoiceEmail(userId: string, id: number, now = new Date(), email?: string): Promise<'sent' | 'later' | 'no_email' | 'failed' | 'unavailable'> {
   const invoice = await getInvoice(userId, id);
-  if (!invoice || invoice.status !== 'authorized' || invoice.provider === 'mercadolibre') return false;
+  if (!invoice || invoice.status !== 'authorized' || invoice.provider === 'mercadolibre' && !email) return 'unavailable';
+  const before = { status: invoice.emailStatus, error: invoice.emailError, at: invoice.emailSentAt };
   await setEmailStatus(userId, id, null, null, now);
-  const outcome = await sendEmails(userId, now, 1, id, `${id}:${now.getTime()}`);
-  return outcome.sent > 0;
+  const outcome = await sendEmails(userId, now, 1, id, `${id}:${now.getTime()}`, email);
+  if (outcome.sent) return 'sent';
+  // No salió: queda como estaba, salvo que falte el mail o que esté por reintentarse solo.
+  const after = (await getInvoice(userId, id))?.emailStatus;
+  if (outcome.retry && !email && !before.status) return 'later';
+  if (outcome.retry || after === 'failed' || !after) await restoreEmailStatus(userId, id, before.status, before.error, before.at, now);
+  return after === 'no_email' || after === 'unavailable' ? after : 'failed';
 }
 
-async function sendEmails(userId: string, now: Date, limit: number, onlyId?: number, ref?: string) {
+async function restoreEmailStatus(userId: string, id: number, status: EmailStatus | null, error: string | null, at: string | null, now: Date) {
+  await database().prepare('UPDATE invoices SET email_status=?,email_error=?,email_sent_at=?,updated_at=? WHERE user_id=? AND id=?').bind(status, error, at, now.toISOString(), userId, id).run();
+}
+
+async function sendEmails(userId: string, now: Date, limit: number, onlyId?: number, ref?: string, toEmail?: string) {
   const rows = await database().prepare(`SELECT id,provider FROM invoices WHERE user_id=? AND status='authorized' AND email_status IS NULL${onlyId ? ' AND id=?' : ''} ORDER BY id LIMIT ?`).bind(userId, ...(onlyId ? [onlyId] : []), limit).all<{ id: number; provider: string }>();
   const store = await database().prepare('SELECT store_name FROM accounts WHERE user_id=?').bind(userId).first<{ store_name: string | null }>();
   const outcome = { sent: 0, skipped: 0, failed: 0, retry: 0 };
   for (const row of rows.results) {
     const id = Number(row.id);
-    if (row.provider === 'mercadolibre') {
+    if (row.provider === 'mercadolibre' && !toEmail) {
       const document = await invoicePdfFor(userId, id);
       if (!document) { outcome.skipped++; continue; }
       // Mercado Libre acepta un solo PDF por venta: la nota de crédito no se sube.
@@ -618,10 +706,10 @@ async function sendEmails(userId: string, now: Date, limit: number, onlyId?: num
       else { await setEmailStatus(userId, id, 'failed', upload.reason === 'forbidden' ? 'Mercado Libre no dio permiso para subir la factura.' : upload.reason, now); outcome.failed++; }
       continue;
     }
-    let contact;
-    try { contact = await services.buyerContact(userId, row.provider, (await getInvoice(userId, id))!.externalOrderId); }
+    let contact: Awaited<ReturnType<ArcaServices['buyerContact']>>;
+    try { contact = toEmail ? { email: toEmail, identification: null, businessName: null } : await services.buyerContact(userId, row.provider, (await getInvoice(userId, id))!.externalOrderId); }
     catch { outcome.retry++; continue; }
-    if (!contact?.email) { await setEmailStatus(userId, id, 'no_email', null, now); outcome.skipped++; continue; }
+    if (!contact?.email) { await setEmailStatus(userId, id, contact ? 'no_email' : 'unavailable', null, now); outcome.skipped++; continue; }
     const document = await invoicePdfFor(userId, id);
     if (!document) { outcome.skipped++; continue; }
     const claim = await claimEmail(userId, 'invoice', ref ?? String(id));
@@ -631,7 +719,7 @@ async function sendEmails(userId: string, now: Date, limit: number, onlyId?: num
     const result = await services.mail(contact.email, invoiceEmail({
       storeName, kind: document.invoice.kind, voucher: document.name, date: document.invoice.invoiceDate!, totalCents: document.invoice.totalCents,
       orderNumber: document.invoice.orderNumber, testing: document.invoice.environment !== 'produccion',
-    }), { idempotencyKey: `invoice-${userId}-${id}`, lang: 'es', attachments: [{ filename: document.filename, content: document.pdf }], fromName: storeName, replyTo: null });
+    }), { idempotencyKey: `invoice-${userId}-${ref ?? id}`, lang: 'es', attachments: [{ filename: document.filename, content: document.pdf }], fromName: storeName, replyTo: null });
     if (result.sent) {
       await finishEmail(claim, { status: 'sent', providerId: result.id });
       await setEmailStatus(userId, id, 'sent', null, now); outcome.sent++;
@@ -647,62 +735,44 @@ async function sendEmails(userId: string, now: Date, limit: number, onlyId?: num
 }
 
 // --- Tarea completa: armar, emitir y mandar los mails ---
-// Corre después de cada sincronización de ventas, al aprobar y una vez por día.
-export async function runInvoicing(userId: string, now = new Date()) {
+// Corre después de cada sincronización de ventas, al aprobar y una vez por día. Sigue de a tandas hasta terminar o
+// hasta budgetMs; lo que quede sale en la próxima pasada. El mail nunca espera a que terminen todas.
+const BATCH = 20, QUEUE_BATCH = 100;
+export async function runInvoicing(userId: string, now = new Date(), { budgetMs = 60_000, queue = true }: { budgetMs?: number; queue?: boolean } = {}) {
   const settings = await getArcaSettings(userId);
   if (!settings?.activatedAt) return null;
-  const queued = settings.status === 'verified' ? await queueInvoices(userId, now) : { created: 0, external: 0 };
-  const issued = await processInvoiceQueue(userId, now);
-  const emails = await sendInvoiceEmails(userId, now);
+  const began = Date.now(), clock = () => new Date(now.getTime() + Date.now() - began), hasTime = () => Date.now() - began < budgetMs;
+  await dropCancelledSales(userId, now);
+  const queued = { created: 0, external: 0 }, emails = { sent: 0, skipped: 0, failed: 0, retry: 0 };
+  while (queue && settings.status === 'verified') {
+    const step = await queueInvoices(userId, clock(), QUEUE_BATCH);
+    queued.created += step.created; queued.external += step.external;
+    if (step.created + step.external < QUEUE_BATCH || !hasTime()) break;
+  }
+  const issued: Record<IssueOutcome, number> = { authorized: 0, rejected: 0, retry: 0, busy: 0, skipped: 0, blocked: 0, unknown: 0 };
+  const waitingMails = async () => Number((await database().prepare("SELECT COUNT(*) AS total FROM invoices WHERE user_id=? AND status='authorized' AND email_status IS NULL").bind(userId).first<{ total: number }>())?.total ?? 0);
+  for (let waiting = Infinity; ;) {
+    const step = await processInvoiceQueue(userId, clock(), BATCH), sent = await sendInvoiceEmails(userId, clock(), BATCH);
+    for (const key of Object.keys(step) as IssueOutcome[]) issued[key] += step[key];
+    for (const key of Object.keys(sent) as Array<keyof typeof sent>) emails[key] += sent[key];
+    const stopped = step.busy || step.retry || step.blocked, more = !stopped && step.authorized + step.rejected + step.skipped + step.unknown === BATCH, left = await waitingMails(), moreMails = left > 0 && left < waiting && !sent.retry;
+    waiting = left;
+    if (!(more || moreMails) || !hasTime()) break;
+  }
   return { queued, issued, emails };
 }
 
 // Para los avisos de ventas nuevas: si la tienda activó la facturación, factura en segundo plano.
-export async function invoiceInBackground(userId: string) {
-  try { if ((await getArcaSettings(userId))?.activatedAt) await runInvoicing(userId); }
+export async function invoiceInBackground(userId: string, options: { budgetMs?: number; queue?: boolean } = {}) {
+  try { if ((await getArcaSettings(userId))?.activatedAt) await runInvoicing(userId, new Date(), options); }
   catch { /* la tarea diaria lo vuelve a intentar */ }
 }
 
+// Tiendas con la facturación activa; las que tienen algo por resolver se vuelven a comprobar en la tarea diaria.
 export async function activeInvoicingUsers() {
-  const rows = await database().prepare("SELECT user_id FROM arca_settings WHERE activated_at IS NOT NULL AND status='verified'").all<{ user_id: string }>();
-  return rows.results.map(row => row.user_id);
+  const rows = await database().prepare('SELECT user_id,status FROM arca_settings WHERE activated_at IS NOT NULL ORDER BY user_id').all<{ user_id: string; status: SettingsStatus }>();
+  return rows.results.map(row => ({ userId: row.user_id, verified: row.status === 'verified' }));
 }
-
-// --- Lo que muestra la pantalla de facturación ---
-export async function invoicingView(userId: string, now = new Date()) {
-  const settings = await getArcaSettings(userId);
-  const integrations = await database().prepare("SELECT DISTINCT provider FROM integrations WHERE user_id=? AND status='connected'").bind(userId).all<{ provider: string }>();
-  const connected = integrations.results.map(row => row.provider).filter((provider): provider is InvoicingChannel => ['tiendanube', 'shopify', 'mercadolibre'].includes(provider));
-  const invoices = await listInvoices(userId, { limit: 200 });
-  const credited = new Set(invoices.filter(item => item.kind === 'nota_credito' && item.relatedInvoiceId).map(item => item.relatedInvoiceId));
-  const month = arcaDateOf(now).slice(0, 6);
-  const monthRow = await database().prepare(`SELECT COALESCE(SUM(CASE WHEN kind='factura' THEN total_cents ELSE -total_cents END),0) AS total,COUNT(*) AS count FROM invoices WHERE user_id=? AND status='authorized' AND invoice_date LIKE ?`)
-    .bind(userId, `${month}%`).first<{ total: number; count: number }>();
-  const counts = await database().prepare(`SELECT SUM(CASE WHEN status='draft' THEN 1 ELSE 0 END) AS drafts,SUM(CASE WHEN status IN ('needs_review','rejected') THEN 1 ELSE 0 END) AS review FROM invoices WHERE user_id=?`)
-    .bind(userId).first<{ drafts: number | null; review: number | null }>();
-  return {
-    ready: arcaConfigured(),
-    environment: arcaEnvironment(),
-    // CUIT que la tienda pone como representante en ARCA: el de la empresa (lib/legal), fijo y separado
-    // de ARCA_CUIT (el del certificado, que en pruebas puede ser otro). Nunca se muestra vacío.
-    rentiaCuit: LEGAL.taxId.replace(/\D/g, ''),
-    rentiaName: LEGAL.company,
-    connected: connected.length ? connected : ['tiendanube'] as InvoicingChannel[],
-    // CUIT cargado en la configuración inicial: completa el campo mientras el facturador no está configurado.
-    suggestedCuit: settings ? null : (await database().prepare('SELECT cuit FROM accounts WHERE user_id=?').bind(userId).first<{ cuit: string | null }>())?.cuit ?? null,
-    settings: settings ? (({ padronCheckedAt: _checked, monotributoCategory: _category, ...rest }) => rest)(settings) : null,
-    active: Boolean(settings?.activatedAt),
-    autoAfter: AUTO_AFTER,
-    authorizedCount: await countAuthorized(userId),
-    summary: { monthCents: Number(monthRow?.total ?? 0), monthCount: Number(monthRow?.count ?? 0), drafts: Number(counts?.drafts ?? 0), review: Number(counts?.review ?? 0) },
-    invoices: invoices.map(item => ({
-      id: item.id, provider: item.provider, orderNumber: item.orderNumber, kind: item.kind, letter: item.letter, pointOfSale: item.pointOfSale, number: item.number,
-      saleDate: item.saleDate, invoiceDate: item.invoiceDate, totalCents: item.totalCents, ivaCents: item.ivaCents, lines: item.lines,
-      status: item.status, statusDetail: item.statusDetail, cae: item.cae, emailStatus: item.emailStatus, hasCreditNote: credited.has(item.id),
-    })),
-  };
-}
-const arcaDateOf = (date: Date) => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Argentina/Buenos_Aires', year: 'numeric', month: '2-digit', day: '2-digit' }).format(date).replaceAll('-', '');
 
 // Configuración inicial: con el CUIT que escribe la tienda se trae su nombre y cómo está inscripta,
 // para no pedirle la condición fiscal a mano. Solo con el certificado de producción: el servidor de

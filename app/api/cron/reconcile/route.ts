@@ -10,7 +10,7 @@ import {dailyMeliDispatchNotices} from '../../../../lib/meli-dispatch-notices';
 import {refreshMeliShippingRule} from '../../../../lib/meli-shipping-rule-sync';
 import {dailyMeliListingWatch} from '../../../../server/meli-listing-watch';
 import {dailyMercadoPagoRefresh} from '../../../../server/mercadopago-sync';
-import {activeInvoicingUsers,runInvoicing} from '../../../../server/arca-invoicing';
+import {dailyInvoicing} from '../../../../server/invoicing-daily';
 import {dailyImportPaymentNotices} from '../../../../lib/import-payment-notices';
 import {dailyMonotributoNotices} from '../../../../server/monotributo-notices';
 import {dailyLosingAds} from '../../../../server/launched-ads';
@@ -36,8 +36,8 @@ export async function POST(request:Request) {
   const cleanup=await Promise.all([pruneMeliWebhookEvents(),pruneRateLimits()]).then(([meliEvents])=>({meliEvents})).catch(()=>({error:'cleanup_failed'}));
   // Importaciones: aviso de los pagos que vencen en 3 días o menos y de los vencidos sin marcar.
   const importPayments=await dailyImportPaymentNotices().catch(()=>({error:'import_payment_notices_failed'}));
-  // Facturación ARCA: arma, emite y manda por mail lo que haya quedado pendiente.
-  const invoicing=await activeInvoicingUsers().then(async users=>{const out=[];for(const userId of users){try{out.push({userId,ok:true,...await runInvoicing(userId)});}catch{out.push({userId,ok:false});}}return out;}).catch(()=>({error:'invoicing_failed'}));
+  // Facturación ARCA: emite y manda lo que quedó pendiente, y avisa por mail si algo se cortó (tope de 90 s).
+  const invoicing=await dailyInvoicing().catch(()=>({error:'invoicing_failed'}));
   // Cupo de personas en Clerk de las tiendas que cambiaron de plan.
   const seats=await syncRecentSeatLimits().catch(()=>({error:'seat_sync_failed'}));
   // Tarifas de las publicaciones de Mercado Libre y aviso de "Avisame" (pasó a perder plata o cambió la tarifa).

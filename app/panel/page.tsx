@@ -36,6 +36,7 @@ import { AppUpdateNotice, useAppUpdate } from '../../components/panel/app-update
 import { reputationNotice } from '../../lib/meli-reputation-notice';
 import { cashflowView, useCashflowData } from '../../components/panel/use-cashflow';
 import { metaAccountProblem } from '../../lib/meta-account-status';
+import type { InvoicingNotice } from '../../lib/invoice-list';
 import { buildAlerts, defaultAlertSettings, reviewedAlerts, urgentAlerts, type AlertInput, type BusinessAlert, type AlertSettings } from '../../lib/alerts';
 import type { LosingAd } from '../../lib/launched-ads';
 import { importPaymentNotices, type ImportRecord } from '../../lib/imports';
@@ -283,6 +284,13 @@ function PanelApp() {
     fetch('/api/imports',{cache:'no-store',signal:controller.signal}).then(response=>response.ok?response.json():null).then((data:{imports?:ImportRecord[]}|null)=>{
       if(data?.imports)setImportNotices(importPaymentNotices(data.imports,new Date(Date.now()-3*3600000).toISOString().slice(0,10)));
     }).catch(()=>undefined);
+    return ()=>controller.abort();
+  },[active]);
+  // Facturación ARCA para la campanita: si está frenada, qué hay para revisar y el fin de mes.
+  const [invoicingNotice,setInvoicingNotice]=useState<InvoicingNotice|null>(null);
+  useEffect(()=>{
+    const controller=new AbortController();
+    fetch('/api/invoicing/notice',{cache:'no-store',signal:controller.signal}).then(response=>response.ok?response.json():null).then((data:{notice?:InvoicingNotice|null}|null)=>{if(data)setInvoicingNotice(data.notice??null);}).catch(()=>undefined);
     return ()=>controller.abort();
   },[active]);
   const [advertisingTab,setAdvertisingTab]=useState('ganancia');
@@ -755,7 +763,7 @@ function PanelApp() {
   const alertDashboard=alertBase.dashboard,alertMargins=campaignMargins(alertDashboard);
   const alertInput:AlertInput={metrics:alertMetrics(alertDashboard),previous:alertMetrics(alertBase.previous),quality:alertDashboard?.quality?{completeOrders:alertDashboard.quality.completeOrders,totalOrders:alertDashboard.quality.totalOrders}:null,adsConnected:Boolean(dashboard?.ads.connected),metaProblem:metaAccount?metaAccountProblem(metaAccount):undefined,syncError:dashboard?.sync?.status==='error',products:sharedStockRows((alertBase.products||[]).filter(row=>!row.rentia_archived),alertBase.stockLinks),missingCosts:costRows.filter(row=>!row.rentia_archived&&row.effective_cost<=0).length,
     campaigns:campaignProfits({meta:alertDashboard?.countedCampaigns?.meta||[],mercadolibre:alertDashboard?.metrics.meliAdsComparable?alertDashboard.meliAds?.campaigns||[]:[],tiktok:alertDashboard?.countedCampaigns?.tiktok||[],google:alertDashboard?.countedCampaigns?.google||[],metaMargin:alertMargins.meta,meliMargin:alertMargins.mercadolibre}),
-    settings:alertSettings,money,cashflow:cashflowAlert,dispatch:meliOps.alert,shippingRuleChange:meliOps.shippingRuleChange,importPayments:importNotices,losingAds,reputation:reputationNotice(meliOps.data?.reputation?.data,meliOps.data?.reputation?.site??null),today:meliOps.now?new Date(meliOps.now.getTime()-3*3600000).toISOString().slice(0,10):undefined};
+    settings:alertSettings,money,cashflow:cashflowAlert,dispatch:meliOps.alert,shippingRuleChange:meliOps.shippingRuleChange,importPayments:importNotices,invoicing:invoicingNotice,losingAds,reputation:reputationNotice(meliOps.data?.reputation?.data,meliOps.data?.reputation?.site??null),today:meliOps.now?new Date(meliOps.now.getTime()-3*3600000).toISOString().slice(0,10):undefined};
   const businessAlerts=buildAlerts(alertInput);
   // Recién con todo cargado se cuentan: mientras tanto la lista está a medio armar.
   const alertsLoaded=Boolean(alertDashboard&&alertBase.products&&costsLoaded);

@@ -109,3 +109,21 @@ test('an ad created from Rentia that loses money opens the ads list, and comes b
   assert.equal(alertState(losing(['1',9000]),reads),'new');
   assert.equal(alertState(losing(['1',5000],['2',100]),reads),'new');
 });
+
+test('invoicing: a stop, invoices to look at and the end of the month each have their own alert',()=>{
+  const invoicing=(extra={})=>input({invoicing:{problem:null,review:0,credits:0,monthEnd:null,...extra}});
+  for(const id of ['invoicing-problem','invoicing-review','invoicing-month-2026-12'])assert.equal(find(invoicing(),id),undefined);
+  const stopped=find(invoicing({problem:{title:'Tu punto de venta no está activo en ARCA',detail:'Revisalo.'}}),'invoicing-problem');
+  assert.deepEqual([stopped.kind,stopped.section,stopped.detail],['danger','facturas','Tu punto de venta no está activo en ARCA. Revisalo.']);
+  // Otro motivo es otro problema: vuelve a avisar aunque el anterior esté oculto.
+  const reads=mark({},stopped,'dismissed');
+  assert.equal(alertState(stopped,reads),'dismissed');
+  assert.equal(alertState(find(invoicing({problem:{title:'ARCA muestra un problema con tu CUIT',detail:'Revisá.'}}),'invoicing-problem'),reads),'new');
+  assert.equal(find(invoicing({review:1}),'invoicing-review').title,'1 factura necesita que la mires');
+  assert.match(find(invoicing({review:4,credits:2}),'invoicing-review').detail,/2 ventas anuladas/);
+  const month=(daysLeft,count=27)=>find(invoicing({monthEnd:{month:'2026-12',daysLeft,count,totalCents:234910800}}),'invoicing-month-2026-12');
+  assert.equal(month(2).title,'Te falta facturar 27 ventas de este mes');
+  assert.match(month(2).detail,/^Quedan 2 días\./);assert.match(month(1).detail,/^Queda 1 día\./);assert.match(month(0).detail,/^Hoy es el último día\./);
+  assert.deepEqual(month(2).amount,{value:2349108,label:'sin facturar'});
+  assert.equal(alertState(month(1,28),mark({},month(2),'dismissed')),'dismissed','una vez oculta, no vuelve cada día');
+});

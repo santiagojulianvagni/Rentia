@@ -14,6 +14,8 @@ const {setDatabase,database}=await import('../db/client.ts');
 // Activar la facturación (en la pantalla es el botón "Activar facturación").
 const activate=()=>database().prepare("UPDATE arca_settings SET activated_at='2026-12-16T00:00:00Z' WHERE user_id='a'").run();
 const invoicing=await import('../server/arca-invoicing.ts');
+const screen=await import('../server/arca-view.ts');
+const daily=await import('../server/invoicing-daily.ts');
 const {ArcaTimeout}=await import('../lib/arca/client.ts');
 
 // ARCA simulado: lleva la numeración por punto de venta y tipo, y permite forzar fallas.
@@ -374,7 +376,7 @@ test('pantalla: resumen, tarea completa y reenvío del mail',async()=>{
   await pg.query("INSERT INTO integrations (user_id,provider,external_store_id,encrypted_access_token,token_iv,scopes,status,connected_at,updated_at) VALUES ('a','tiendanube','1','x','y','','connected','2026-08-01','2026-08-01')").catch(()=>pg.query("INSERT INTO integrations (user_id,provider,external_store_id,encrypted_access_token,token_iv,scopes,status,connected_at) VALUES ('a','tiendanube','1','x','y','','connected','2026-08-01')"));
   const arca=fakeArca(),mails=[];
   services(arca,{mails,contacts:{'1001':{email:'ana@example.com',identification:null,businessName:null}}});
-  let view=await invoicing.invoicingView('a',now);
+  let view=await screen.invoicingView('a',now);
   assert.equal(view.settings,null);
   assert.equal(view.active,false);
   assert.deepEqual(view.connected,['tiendanube']);
@@ -385,26 +387,31 @@ test('pantalla: resumen, tarea completa y reenvío del mail',async()=>{
   await invoicing.saveArcaSettings('a',{...SETTINGS,activate:true},now);
   const first=await invoicing.runInvoicing('a',now);
   assert.equal(first.queued.created,3);
-  view=await invoicing.invoicingView('a',now);
+  view=await screen.invoicingView('a',now);
   assert.equal(view.active,true);
-  assert.deepEqual(view.summary,{monthCents:0,monthCount:0,drafts:2,review:1});
-  await invoicing.approveInvoices('a',view.invoices.filter(item=>item.status==='draft').map(item=>item.id),now);
+  assert.equal(view.tab,'approve');
+  assert.deepEqual(view.summary,{monthCents:0,monthIvaCents:0,monthCount:0,drafts:2,draftCents:(86500+23500)*100,review:1,sending:0});
+  await invoicing.approveInvoices('a',view.list.invoices.filter(item=>item.status==='draft').map(item=>item.id),now);
   const second=await invoicing.runInvoicing('a',now);
   assert.equal(second.issued.authorized,2);
+  const issued=()=>screen.invoicingView('a',now,{tab:'issued'});
   assert.equal(second.emails.sent,1);
-  view=await invoicing.invoicingView('a',now);
+  view=await issued();
   assert.equal(view.summary.monthCount,2);
+  assert.ok(view.summary.monthIvaCents>0);
   assert.equal(view.summary.monthCents,(86500+23500)*100);
   assert.equal(view.authorizedCount,2);
-  const sent=view.invoices.find(item=>item.emailStatus==='sent');
+  const sent=view.list.invoices.find(item=>item.emailStatus==='sent');
   // Reenviar manda otro mail del mismo comprobante.
-  assert.equal(await invoicing.resendInvoiceEmail('a',sent.id,new Date(now.getTime()+60_000)),true);
+  assert.equal(await invoicing.resendInvoiceEmail('a',sent.id,new Date(now.getTime()+60_000)),'sent');
   assert.equal(mails.length,2);
+  // Con otra clave: si no, el servicio de mails lo toma como repetido y no sale.
+  assert.notEqual(mails[0].options.idempotencyKey,mails[1].options.idempotencyKey);
   // Nota de crédito: la factura queda marcada y el mes descuenta el importe.
   await invoicing.createCreditNote('a',sent.id,now);
   await invoicing.runInvoicing('a',now);
-  view=await invoicing.invoicingView('a',now);
-  assert.equal(view.invoices.find(item=>item.id===sent.id).hasCreditNote,true);
+  view=await issued();
+  assert.equal(view.list.invoices.find(item=>item.id===sent.id).hasCreditNote,true);
   assert.equal(view.summary.monthCents,(86500+23500)*100-sent.totalCents);
   invoicing.setArcaServices(null);
 });
@@ -436,5 +443,262 @@ test('Mercado Libre: compras de carrito, ventas sin confirmar y subida rechazada
   const note=(await invoicing.listInvoices('a')).find(item=>item.kind==='nota_credito');
   assert.equal(note.emailStatus,'not_applicable');
   assert.equal(uploads.length,2);
+  invoicing.setArcaServices(null);
+});
+
+// Tienda activa con 1001 y 1002 armadas (1005 queda para revisar).
+async function active(options={},settings={}) {
+  const pg=await setup(),arca=fakeArca();
+  const info=services(arca,options);
+  await invoicing.saveArcaSettings('a',{...SETTINGS,...settings},now);
+  await invoicing.verifyArcaSettings('a',now);
+  await activate();
+  await invoicing.queueInvoices('a',now);
+  const find=async id=>(await invoicing.listInvoices('a',{limit:500})).find(item=>item.externalOrderId===id&&item.kind==='factura');
+  return {pg,arca,info,find};
+}
+const orderState=(pg,id,status,payment)=>pg.query('UPDATE orders SET status=$2,payment_status=$3 WHERE external_order_id=$1 AND user_id=\'a\'',[id,status,payment]);
+
+test('una venta anulada antes de emitir no se factura; si ya salió, se ofrece la nota de crédito',async()=>{
+  const {pg,arca,find}=await active();
+  const ids=[(await find('1001')).id,(await find('1002')).id];
+  await invoicing.approveInvoices('a',ids,now);
+  // Se anula mientras espera su turno.
+  await orderState(pg,'1002','cancelled','paid');
+  const result=await invoicing.processInvoiceQueue('a',now);
+  assert.equal(result.authorized,1);
+  assert.equal(arca.calls.length,1);
+  assert.equal(await find('1002'),undefined);
+  // La otra se devuelve después de facturarla.
+  await orderState(pg,'1001','paid','refunded');
+  let view=await screen.invoicingView('a',now,{tab:'review'});
+  const due=view.list.invoices.find(item=>item.id===ids[0]);
+  assert.equal(due.creditDue,true);
+  assert.equal(view.credits,1);
+  assert.equal(view.summary.review,2);
+  // Dejarla así la saca de la lista; la nota de crédito se puede hacer igual.
+  assert.equal(await invoicing.keepInvoice('b',ids[0],now),false);
+  assert.equal(await invoicing.keepInvoice('a',ids[0],now),true);
+  view=await screen.invoicingView('a',now,{tab:'review'});
+  assert.equal(view.credits,0);
+  await invoicing.createCreditNote('a',ids[0],now);
+  assert.equal((await invoicing.processInvoiceQueue('a',now)).authorized,1);
+  // Una nota de crédito sí sale aunque la venta esté anulada.
+  assert.equal(arca.calls.at(-1).voucherType,8);
+});
+
+test('una venta devuelta en parte queda para revisar y no se puede aprobar',async()=>{
+  const {pg,find}=await active();
+  await orderState(pg,'1001','paid','partially_refunded');
+  await invoicing.runInvoicing('a',now);
+  const partial=await find('1001');
+  assert.equal(partial.status,'needs_review');
+  assert.match(partial.statusDetail,/una parte/);
+  assert.equal(await invoicing.approveInvoices('a',[partial.id],now),0);
+});
+
+test('si la venta se anuló y ARCA no llegó a autorizarla, no se vuelve a pedir',async()=>{
+  const {pg,arca,find}=await active();
+  const invoice=await find('1001');
+  await invoicing.approveInvoices('a',[invoice.id],now);
+  // Quedó "emitiendo" con su número, pero ARCA nunca la recibió.
+  await pg.query("UPDATE invoices SET status='issuing',number=1,invoice_date='20261214' WHERE id=$1",[invoice.id]);
+  await orderState(pg,'1001','cancelled','refunded');
+  assert.equal(await invoicing.issueInvoice('a',invoice.id,now),'skipped');
+  assert.equal(arca.calls.length,0);
+  assert.equal(await find('1001'),undefined);
+});
+
+test('las dudosas no salen con «emitir todas» y se pueden dejar afuera y volver atrás',async()=>{
+  const {find}=await active({unknown:new Set(['2003'])},{channels:['tiendanube','mercadolibre']});
+  const doubt=await find('2003');
+  const all=await screen.approvableIds('a',{});
+  assert.equal(all.length,4);
+  assert.ok(!all.includes(doubt.id));
+  assert.deepEqual(await screen.approvableIds('a',{channel:'mercadolibre',query:'2001'}),[(await find('2001')).id]);
+  let view=await screen.invoicingView('a',now);
+  assert.equal(view.summary.drafts,4);
+  assert.equal(view.list.counts.review,2);
+  assert.equal(await invoicing.skipInvoice('a',doubt.id,now),true);
+  await invoicing.queueInvoices('a',now);
+  assert.equal((await find('2003')).status,'skipped');
+  // Volver a facturarla la arma de nuevo.
+  assert.equal(await invoicing.discardInvoice('a',doubt.id),true);
+  await invoicing.queueInvoices('a',now);
+  assert.equal((await find('2003')).status,'draft');
+  // Un borrador también se puede marcar como ya facturado.
+  assert.equal(await invoicing.markInvoiceExternal('a',(await find('2001')).id,now),true);
+  view=await screen.invoicingView('a',now);
+  assert.equal(view.summary.drafts,3);
+});
+
+test('salen todas aunque sean más de una tanda',async()=>{
+  const {pg}=await active({condition:'monotributo'});
+  for(let index=0;index<130;index++) {
+    await pg.query("INSERT INTO orders (user_id,provider,external_order_id,order_number,status,payment_status,total,subtotal,discount,source_created_at,synced_at) VALUES ('a','tiendanube',$1,$1,'paid','paid',1000,1000,0,'2026-12-15T15:00:00Z','2026-12-15')",[`5${String(index).padStart(3,'0')}`]);
+    await pg.query("INSERT INTO order_items (user_id,provider,external_order_id,external_line_id,name,quantity,unit_price) VALUES ('a','tiendanube',$1,'1','Estuche',1,1000)",[`5${String(index).padStart(3,'0')}`]);
+  }
+  const queued=await invoicing.runInvoicing('a',now);
+  assert.equal(queued.queued.created,130);
+  const view=await screen.invoicingView('a',now);
+  assert.equal(view.list.counts.approve,132);
+  assert.equal(view.list.invoices.length,50);
+  assert.equal((await screen.invoicingView('a',now,{tab:'approve',page:3})).list.invoices.length,32);
+  await invoicing.approveInvoices('a',await screen.approvableIds('a',{}),now);
+  const done=await invoicing.runInvoicing('a',now);
+  assert.equal(done.issued.authorized,132);
+  // Ninguno dejó mail: quedan resueltas todas, sin dar vueltas.
+  assert.equal(done.emails.skipped,132);
+  assert.equal((await screen.invoicingView('a',now)).summary.sending,0);
+});
+
+test('Shopify no da el mail: se dice la verdad y se puede mandar a uno escrito a mano',async()=>{
+  const {pg}=await active();
+  await pg.query("INSERT INTO orders (user_id,provider,external_order_id,order_number,status,payment_status,total,subtotal,discount,source_created_at,synced_at) VALUES ('a','shopify','7001','7001','paid','paid',1000,1000,0,'2026-12-15T15:00:00Z','2026-12-15')");
+  await pg.query("INSERT INTO order_items (user_id,provider,external_order_id,external_line_id,name,quantity,unit_price) VALUES ('a','shopify','7001','1','Estuche',1,1000)");
+  const mails=[];let result={sent:true,id:'re'};
+  services(fakeArca(),{mails,mailResult:()=>result});
+  await invoicing.saveArcaSettings('a',{...SETTINGS,channels:['tiendanube','shopify']},now);
+  await invoicing.queueInvoices('a',now);
+  const invoice=(await invoicing.listInvoices('a')).find(item=>item.externalOrderId==='7001');
+  await invoicing.approveInvoices('a',[invoice.id],now);
+  await invoicing.runInvoicing('a',now);
+  assert.equal((await invoicing.getInvoice('a',invoice.id)).emailStatus,'unavailable');
+  assert.equal(await invoicing.resendInvoiceEmail('a',invoice.id,now),'unavailable');
+  assert.equal(mails.length,0);
+  // Si no sale, queda como estaba.
+  result={sent:false,reason:'invalid_recipient'};
+  assert.equal(await invoicing.resendInvoiceEmail('a',invoice.id,new Date(now.getTime()+1000),'mal@example.com'),'failed');
+  assert.equal((await invoicing.getInvoice('a',invoice.id)).emailStatus,'unavailable');
+  result={sent:true,id:'re'};
+  assert.equal(await invoicing.resendInvoiceEmail('a',invoice.id,new Date(now.getTime()+2000),'ana@example.com'),'sent');
+  assert.equal(mails.at(-1).to,'ana@example.com');
+  assert.equal((await invoicing.getInvoice('a',invoice.id)).emailStatus,'sent');
+});
+
+test('la configuración va de a un paso: primero el permiso, después el punto de venta',async()=>{
+  await setup();
+  services(fakeArca({delegated:false}));
+  const saved=await invoicing.saveArcaSettings('a',{...SETTINGS,pointOfSale:0},now);
+  assert.equal(saved.ok,true);
+  assert.equal((await invoicing.verifyArcaSettings('a',now)).status,'delegation_missing');
+  const arca=fakeArca({points:[{number:2,blocked:false,closedAt:null},{number:5,blocked:false,closedAt:null},{number:6,blocked:true,closedAt:null}]});
+  arca.client.foreign(2,6);
+  services(arca);
+  // Con el permiso dado y sin punto de venta elegido, sigue el paso 3 y se ofrecen los que hay.
+  assert.equal((await invoicing.verifyArcaSettings('a',now)).status,'point_of_sale_missing');
+  assert.deepEqual(await invoicing.arcaPoints('a'),[{number:5,free:true},{number:2,free:false}]);
+  await invoicing.saveArcaSettings('a',SETTINGS,now);
+  assert.equal((await invoicing.verifyArcaSettings('a',now)).status,'verified');
+  await activate();
+  // Ya activa, no puede quedar sin punto de venta.
+  assert.equal((await invoicing.saveArcaSettings('a',{...SETTINGS,pointOfSale:0},now)).code,'invalid_point_of_sale');
+  // ARCA caída al buscar un CUIT: lo dice y no cambia nada.
+  invoicing.setArcaServices({padron:async()=>{throw new Error('caído');}});
+  const down=await invoicing.saveArcaSettings('a',{...SETTINGS,cuit:'20-12345678-6'},now);
+  assert.equal(down.code,'arca_unavailable');
+  assert.match(down.problems[0],/No es algo tuyo/);
+  assert.equal((await invoicing.getArcaSettings('a')).cuit,'30719669081');
+});
+
+test('IVA por producto: rearma lo que espera y separa el IVA en el Excel',async()=>{
+  const {pg,find}=await active();
+  await pg.query("INSERT INTO products (user_id,provider,external_product_id,name,synced_at) VALUES ('a','tiendanube','p-crema','Crema hidratante','2026-12-01'),('b','tiendanube','p-otro','Crema ajena','2026-12-01')");
+  const before=await find('1002'),other=await find('1001');
+  assert.equal(await screen.changeProductIva('a','tiendanube','p-otro',10.5,now),false);
+  assert.equal(await screen.changeProductIva('a','tiendanube','p-crema',10.5,now),true);
+  assert.equal(await find('1002'),undefined);
+  assert.equal((await find('1001')).id,other.id);
+  await invoicing.queueInvoices('a',now);
+  assert.notEqual((await find('1002')).id,before.id);
+  assert.deepEqual((await screen.productIvaList('a')).map(item=>[item.name,item.rate]),[['Crema hidratante',10.5]]);
+  assert.deepEqual((await screen.productIvaList('a','CREMA')).map(item=>item.name),['Crema hidratante']);
+  await invoicing.approveInvoices('a',await screen.approvableIds('a',{}),now);
+  await invoicing.runInvoicing('a',now);
+  await invoicing.createCreditNote('a',(await find('1002')).id,now);
+  await invoicing.runInvoicing('a',now);
+  const items=[];for await(const item of screen.invoiceExport('a',{month:'2026-12'}))items.push(item);
+  assert.equal(items.length,3);
+  const {invoiceBook}=await import('../lib/invoice-book.ts');
+  const [sheet,summary]=invoiceBook(items,{store:'Tienda',cuit:'30-71966908-1',period:'diciembre de 2026',channel:''},text=>text);
+  assert.deepEqual(sheet.headers.slice(7,11),['Neto sin IVA','IVA 21 %','IVA 10,5 %','IVA total']);
+  const note=sheet.rows.find(row=>row[1]==='Nota de crédito B');
+  assert.equal(note[11].value,-23500);
+  assert.match(note[14],/^00005-0000000\d$/);
+  assert.deepEqual(summary.rows[2],['Total facturado',3,{value:86500,format:'cents'}]);
+  assert.equal(Math.round((summary.rows[4][2].value+summary.rows[7][2].value)*100),8650000);
+  for await(const item of screen.invoiceExport('b',{}))assert.fail(item);
+});
+
+test('búsqueda por venta, factura, CAE y producto',async()=>{
+  const {find}=await active();
+  await invoicing.approveInvoices('a',await screen.approvableIds('a',{}),now);
+  await invoicing.runInvoicing('a',now);
+  const first=await find('1001'),ids=async query=>(await screen.invoiceList('a',{tab:'all',query})).invoices.map(item=>item.id);
+  assert.deepEqual(await ids('#1001'),[first.id]);
+  assert.deepEqual(await ids(`00005-0000000${first.number}`),[first.id]);
+  assert.deepEqual(await ids(first.cae),[first.id]);
+  assert.deepEqual(await ids('anteojos'),[first.id]);
+  assert.deepEqual(await ids('100%'),[]);
+  assert.equal((await screen.invoiceList('a',{tab:'all',month:'2026-11'})).invoices.length,0);
+  assert.equal((await screen.invoiceList('a',{tab:'issued',month:'2026-12'})).totalCents,(86500+23500)*100);
+});
+
+test('fin de mes: avisa lo que falta facturar solo los últimos 5 días',async()=>{
+  const {find}=await active();
+  assert.equal((await screen.invoicingNotice('a',now)).monthEnd,null);
+  const end=new Date('2026-12-31T02:00:00Z');// todavía es 30/12 en Argentina
+  assert.deepEqual((await screen.invoicingNotice('a',end)).monthEnd,{month:'2026-12',daysLeft:1,count:3,totalCents:(86500+23500+5000)*100});
+  await invoicing.approveInvoices('a',[(await find('1001')).id],now);
+  await invoicing.skipInvoice('a',(await find('1005')).id,now);
+  assert.equal((await screen.invoicingNotice('a',end)).monthEnd.count,1);
+  assert.equal(await screen.invoicingNotice('b',end),null);
+});
+
+test('avisos por mail: uno por corte, uno por factura y uno por mes',async()=>{
+  const {pg,info}=await active();
+  await pg.query("UPDATE accounts SET email='dueno@example.com' WHERE user_id='a'");
+  const mails=[],send=async(to,email,options)=>{mails.push({to,subject:email.subject,text:email.text,options});return {sent:true,id:'re'};};
+  // Una para revisar (1005).
+  assert.equal(await daily.invoicingMails('a',{now,send}),1);
+  assert.match(mails[0].subject,/#1005 necesita que la mires/);
+  assert.equal(await daily.invoicingMails('a',{now,send}),0);
+  // Se corta el permiso: un solo mail aunque pasen los días.
+  services(fakeArca({delegated:false}));
+  const day=index=>new Date(now.getTime()+index*86_400_000);
+  assert.equal((await daily.dailyInvoicing(day(1),send)).mails,0);
+  await invoicing.verifyArcaSettings('a',day(1));
+  await daily.dailyInvoicing(day(1),send);await daily.dailyInvoicing(day(2),send);
+  assert.equal(mails.length,2);
+  assert.match(mails[1].subject,/está frenada/);
+  // Se arregla sola y, si se vuelve a cortar, es otro aviso.
+  services(fakeArca());
+  await daily.dailyInvoicing(day(3),send);
+  assert.equal((await invoicing.getArcaSettings('a')).status,'verified');
+  services(fakeArca({delegated:false}));
+  await invoicing.verifyArcaSettings('a',day(4));
+  await daily.dailyInvoicing(day(4),send);
+  assert.equal(mails.length,3);
+  // Fin de mes.
+  services(fakeArca());
+  await daily.dailyInvoicing(new Date('2026-12-29T12:00:00Z'),send);await daily.dailyInvoicing(new Date('2026-12-30T12:00:00Z'),send);
+  assert.equal(mails.length,4);
+  assert.match(mails[3].subject,/Te falta facturar 3 ventas de diciembre/);
+  assert.match(mails[3].text,/fecha de enero/);
+  assert.ok(info);
+});
+
+test('aviso interno cuando una tienda dio el permiso y ARCA no lo muestra: uno por tienda',async()=>{
+  await setup();
+  services(fakeArca({delegated:false}));
+  const mails=[],send=async(to,email,options)=>{mails.push({to,email,options});return {sent:true,id:'re'};};
+  await invoicing.saveArcaSettings('a',{...SETTINGS,pointOfSale:0},now);
+  assert.equal(await daily.warnPermissionWaiting('a',send),false);
+  await invoicing.verifyArcaSettings('a',now);
+  assert.equal(await daily.warnPermissionWaiting('a',send),true);
+  assert.equal(await daily.warnPermissionWaiting('a',send),false);
+  assert.equal(mails.length,1);
+  assert.equal(mails[0].to,'hola@rentiaapp.com');
+  assert.match(mails[0].email.text,/30719669081/);
   invoicing.setArcaServices(null);
 });

@@ -19,6 +19,7 @@ const FILE_NAMES:Record<string,[en:string,pt:string]>={
   'rentia-pedido':['rentia-purchase-order','rentia-pedido-de-compra'],
   'rentia-productos':['rentia-products','rentia-produtos'],
   'rentia-informe':['rentia-report','rentia-relatorio'],
+  'rentia-facturas':['rentia-invoices','rentia-faturas'],
   'rentia-ordenes':['rentia-orders','rentia-pedidos'],
   'rentia-estado-de-resultados':['rentia-income-statement','rentia-demonstrativo-de-resultados'],
   'rentia-medios-de-pago':['rentia-payment-methods','rentia-meios-de-pagamento'],

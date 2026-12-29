@@ -1,4 +1,6 @@
-import { NextResponse } from 'next/server';
+import { after, NextResponse } from 'next/server';
+import { getIntegrationUser } from '../../../../db/database';
+import { invoiceInBackground } from '../../../../server/arca-invoicing';
 import { handleShopifyWebhook, shopifyRuntime } from '../../../../lib/shopify';
 import { normalizeShopDomain, SHOPIFY_PRIVACY_TOPICS, verifyShopifyWebhook } from '../../../../lib/shopify-core';
 import { handleTiendanubePrivacy } from '../../../../lib/tiendanube-privacy';
@@ -20,7 +22,13 @@ export async function POST(request:Request) {
       return NextResponse.json({ok:true,...await handleTiendanubePrivacy(privacyTopic,{...(payload as Record<string,unknown>),shop_domain:shop},undefined,'shopify')});
     }
     const deliveryId=request.headers.get('x-shopify-webhook-id')||request.headers.get('x-shopify-event-id');
-    return NextResponse.json({ok:true,...await handleShopifyWebhook(rawBody,shop,topic,deliveryId)});
+    const result=await handleShopifyWebhook(rawBody,shop,topic,deliveryId);
+    // Facturación ARCA: una venta cobrada se factura sola (si la tienda lo activó).
+    if (topic.startsWith('orders/')||topic.startsWith('refunds/')) {
+      const owner=await getIntegrationUser('shopify',shop).catch(()=>null);
+      if (owner?.user_id) after(()=>invoiceInBackground(owner.user_id));
+    }
+    return NextResponse.json({ok:true,...result});
   } catch {
     // Shopify reintenta si no recibe 2XX.
     return NextResponse.json({error:'webhook_failed'},{status:500});

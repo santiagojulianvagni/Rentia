@@ -1,11 +1,12 @@
 /* Facturación electrónica (ARCA). Todo bajo .p-root, con los colores del panel. */
-.p-root .p-fx{display:grid;gap:14px}
+.p-root .p-fx{display:grid;grid-template-columns:minmax(0,1fr);gap:14px}
 .p-root .p-fx .p-head{margin-bottom:6px}
 .p-root .p-fxSpin{animation:rot 1s linear infinite}
 .p-root .p-fxEmpty{display:flex;align-items:center;gap:8px;color:var(--muted)}
 .p-root .p-fxTest{display:flex;align-items:center;gap:10px;padding:10px 14px;border:1px solid rgba(245,196,81,.32);border-radius:12px;background:rgba(245,196,81,.08);color:#f3d48a;font-size:13px}
 .p-root .p-fxMessage{margin:0}
 .p-root .p-fxRed{color:var(--coral)}
+.p-root .p-fxOk{margin:10px 0 0;color:#6ee7a8;font-size:13px}
 .p-root .p-fxError{margin:8px 0 0;padding:9px 12px;border-radius:10px;background:rgba(255,102,120,.09);border:1px solid rgba(255,102,120,.28);color:#ffb3bd;font-size:12.5px}
 
 .p-root .p-fxPill{display:inline-flex;align-items:center;height:24px;padding:0 10px;border-radius:999px;font-size:11.5px;font-weight:700;white-space:nowrap}
@@ -15,13 +16,28 @@
 .p-root .p-fxPill.p-bad{background:rgba(255,102,120,.12);color:#ff8f9c}
 .p-root .p-fxPill.p-off{background:rgba(155,176,193,.1);color:var(--muted)}
 
-/* Resumen cuando ya está activo */
-.p-root .p-fxSummary{display:flex;align-items:center;gap:14px;padding:14px 18px}
-.p-root .p-fxSummary>div{flex:1;min-width:0}
-.p-root .p-fxSummary b{display:block;font-size:14.5px}
-.p-root .p-fxSummary small{color:var(--dim);font-size:12.5px}
-.p-root .p-fxBadge{display:grid;place-items:center;width:40px;height:40px;border-radius:12px;background:rgba(33,212,194,.12);color:var(--cyan)}
-.p-root .p-fxBadge svg{width:20px;height:20px}
+/* Avisos: frenada (rojo) y fin de mes (amarillo) */
+.p-root .p-fxAlert,.p-root .p-fxMonth{display:flex;align-items:center;gap:14px;padding:14px 16px;border-radius:14px}
+.p-root .p-fxAlert{border:1px solid rgba(255,102,120,.38);background:rgba(255,102,120,.09)}
+.p-root .p-fxMonth{border:1px solid rgba(245,196,81,.32);background:rgba(245,196,81,.07)}
+.p-root .p-fxAlert>svg,.p-root .p-fxMonth>svg{flex:0 0 22px;width:22px;height:22px;color:var(--coral)}
+.p-root .p-fxMonth>svg{color:var(--amber)}
+.p-root .p-fxAlert>div:not(.p-fxAlertActions),.p-root .p-fxMonth>div{flex:1;min-width:0}
+.p-root .p-fxAlert b,.p-root .p-fxMonth b{display:block;color:var(--text);font-size:14.5px}
+.p-root .p-fxAlert span,.p-root .p-fxMonth span{display:block;margin-top:2px;color:#c8d6e2;font-size:13px;line-height:1.5}
+.p-root .p-fxAlertActions{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+
+/* Con qué datos factura, en un renglón */
+.p-root .p-fxWho{display:flex;gap:4px 14px;flex-wrap:wrap;margin:0;color:var(--muted);font-size:13px}
+.p-root .p-fxWho b{color:var(--text)}
+
+/* Avance de la emisión */
+.p-root .p-fxProgress{display:grid;gap:10px;padding:14px 18px}
+.p-root .p-fxProgress>div:first-child{display:flex;align-items:baseline;justify-content:space-between;gap:4px 14px;flex-wrap:wrap}
+.p-root .p-fxProgress b{font-size:14.5px}
+.p-root .p-fxProgress span{color:var(--muted);font-size:13px}
+.p-root .p-fxBar{height:8px;border-radius:99px;background:var(--surface2);overflow:hidden}
+.p-root .p-fxBar i{display:block;height:100%;border-radius:99px;background:var(--cyan);transition:width .5s}
 
 /* Configuración en pasos */
 .p-root .p-fxSetup{padding:22px 24px 10px}
@@ -33,22 +49,30 @@
 .p-root .p-fxNum svg{width:17px;height:17px}
 .p-root .p-fxStep.p-done .p-fxNum{border-color:transparent;background:var(--cyan);color:var(--cyanInk)}
 .p-root .p-fxStep.p-now .p-fxNum{border-color:var(--cyan);color:var(--cyan);box-shadow:0 0 0 5px rgba(33,212,194,.1)}
-.p-root .p-fxStep.p-next{opacity:.55}
-.p-root .p-fxBody h4{margin:6px 0 2px;font-size:14.5px}
+.p-root .p-fxStep.p-next{opacity:.6}
+.p-root .p-fxBody{min-width:0}
+.p-root .p-fxStepHead{display:flex;align-items:baseline;gap:4px 12px;flex-wrap:wrap;min-height:34px;padding-top:6px;color:var(--muted);font-size:13px}
+.p-root .p-fxStepHead h4{margin:0;color:var(--text);font-size:14.5px}
+.p-root .p-fxChange{margin-left:auto;padding:0;border:0;background:none;color:var(--cyan);font-size:13px;font-weight:700}
+.p-root .p-fxLabel{display:block;margin:4px 0 7px;color:var(--muted);font-size:12.5px;font-weight:650}
+.p-root .p-fxHint{margin:10px 0 0;color:var(--muted);font-size:12.5px;line-height:1.5}
+.p-root .p-fxHint+.p-fxGuideBtn{margin-top:12px}
+.p-root .p-fxWait{display:grid;gap:3px;margin:0 0 12px;padding:11px 14px;max-width:620px;border:1px solid rgba(245,196,81,.32);border-radius:12px;background:rgba(245,196,81,.07);font-size:13px;line-height:1.5}
+.p-root .p-fxWait span{color:#c8d6e2}
 .p-root .p-fxBody>.p-sub{margin:0 0 10px;max-width:620px;line-height:1.55}
 .p-root .p-fxRow{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 .p-root .p-fxInput{height:38px;width:220px;padding:0 12px;border:1px solid var(--line2);border-radius:10px;background:var(--surface2);font-size:13.5px;outline:none;transition:border-color .2s}
 .p-root .p-fxInput:focus{border-color:var(--cyan)}
 .p-root .p-fxShort{width:96px}
-.p-root .p-fxTaxpayer{display:grid;gap:3px;margin-top:12px;padding:12px 14px;border:1px solid rgba(33,212,194,.22);border-radius:12px;background:rgba(33,212,194,.05);max-width:620px}
-.p-root .p-fxTaxpayer>div{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}
-.p-root .p-fxTaxpayer small{color:var(--muted);font-size:12.5px}
-.p-root .p-fxFrom{display:flex;align-items:center;gap:6px;color:var(--cyan)!important}
+.p-root .p-fxFrom{display:flex;align-items:center;gap:6px;margin:0 0 8px;color:var(--cyan);font-size:13px}
 .p-root .p-fxFrom svg{width:14px;height:14px}
 .p-root .p-fxGuideBtn{display:inline-flex;align-items:center;gap:6px;margin:0 0 10px;padding:0;border:0;background:none;color:var(--cyan);font-size:13px;font-weight:700}
 .p-root .p-fxGuideBtn svg{width:15px;height:15px;transition:transform .2s}
 .p-root .p-fxGuideBtn[aria-expanded="true"] svg{transform:rotate(180deg)}
-.p-root .p-fxGuide{margin:0 0 12px;padding:12px 14px 12px 32px;border:1px solid var(--line);border-radius:12px;background:var(--surface2);color:#c7d6e2;font-size:13px;line-height:1.7;max-width:620px}
+.p-root .p-fxGuide{margin:0 0 12px;padding:12px 14px 12px 32px;border:1px solid var(--line);border-radius:12px;background:var(--surface2);color:#c7d6e2;font-size:13px;line-height:1.7;max-width:620px;list-style:decimal}
+.p-root .p-fxGuide li{padding-left:4px}
+.p-root .p-fxGuide li+li{margin-top:4px}
+.p-root .p-fxGuide li::marker{color:var(--cyan);font-weight:700}
 .p-root .p-fxChannels{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}
 .p-root .p-fxChannel{display:inline-flex;align-items:center;gap:8px;height:38px;padding:0 12px;border:1px solid var(--line2);border-radius:10px;background:var(--surface2);font-size:13px;font-weight:700;color:var(--muted);transition:.2s}
 .p-root .p-fxChannel img{width:18px;height:18px;object-fit:contain}
@@ -63,6 +87,18 @@
 .p-root .p-fxMode{display:grid;gap:8px;margin-top:16px;max-width:720px}
 .p-root .p-fxMode .p-tabs{width:fit-content}
 
+/* IVA por producto */
+.p-root .p-fxIva{margin-top:18px;padding-top:16px;border-top:1px solid var(--line);max-width:720px}
+.p-root .p-fxIva>b{font-size:13.5px}
+.p-root .p-fxIva>.p-sub{margin:2px 0 10px}
+.p-root .p-fxIva .p-search{position:relative;max-width:360px}
+.p-root .p-fxIva .p-search input{width:100%;padding-right:30px}
+.p-root .p-fxIvaList{display:grid;gap:0;margin:10px 0 0;padding:0;list-style:none}
+.p-root .p-fxIvaList li{display:grid;grid-template-columns:36px minmax(0,1fr) 140px;gap:12px;align-items:center;padding:8px 0;border-top:1px solid var(--line)}
+.p-root .p-fxIvaList img,.p-root .p-fxNoImage{width:36px;height:36px;border-radius:8px;object-fit:cover;background:var(--surface2)}
+.p-root .p-fxIvaList b{display:block;overflow:hidden;font-size:13.5px;text-overflow:ellipsis;white-space:nowrap}
+.p-root .p-fxIvaList small{color:var(--dim);font-size:12px}
+
 /* Indicadores */
 .p-root .p-fxKpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
 .p-root .p-fxKpis .p-kpi{display:grid;gap:2px}
@@ -72,7 +108,7 @@
 .p-root .p-fxList{padding:16px 18px}
 .p-root .p-fxListHead{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:8px}
 .p-root .p-fxEmptyList{margin:18px 0 8px;color:var(--muted);text-align:center}
-.p-root .p-fxTr{display:grid;grid-template-columns:22px minmax(110px,.9fr) minmax(0,2fr) 110px 150px 34px;gap:12px;align-items:center;padding:11px 4px}
+.p-root .p-fxTr{display:grid;grid-template-columns:22px minmax(110px,.9fr) minmax(0,2fr) 110px 160px 34px;gap:12px;align-items:center;padding:11px 4px}
 .p-root .p-fxTh{padding-top:4px;padding-bottom:6px;color:var(--dim);font-size:11px;font-weight:800;letter-spacing:.08em;text-transform:uppercase}
 .p-root .p-fxItem{border-top:1px solid var(--line)}
 .p-root .p-fxItem.p-open{background:rgba(19,35,58,.45);border-radius:12px;border-top-color:transparent}
@@ -92,22 +128,37 @@
 .p-root .p-fxDetail{display:grid;gap:10px;padding:0 14px 14px 38px}
 .p-root .p-fxLines{display:grid;gap:4px;max-width:520px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--surface2);font-size:13px}
 .p-root .p-fxLines>div{display:flex;justify-content:space-between;gap:16px}
-.p-root .p-fxDetail>.p-sub{margin:0}
+.p-root .p-fxLines .p-mono{white-space:nowrap}
+.p-root .p-fxNoPick .p-fxTr{grid-template-columns:minmax(110px,.9fr) minmax(0,2fr) 110px 160px 34px}
+.p-root .p-fxNoPick .p-fxTr>:first-child{display:none}
+.p-root .p-fxNoPick .p-fxDetail{padding-left:4px}
+.p-root .p-fxDetail>.p-sub{margin:0;line-height:1.6}
+.p-root .p-fxReason{margin:0;max-width:640px;color:#d5e1ea;font-size:13px;line-height:1.55}
 .p-root .p-fxActions{display:flex;gap:8px;flex-wrap:wrap}
 
 @media (max-width:760px){
   .p-root .p-fxKpis{grid-template-columns:1fr 1fr}
   .p-root .p-fxKpis .p-kpi:first-child{grid-column:1/-1}
   .p-root .p-fxTh{display:none}
-  .p-root .p-fxTr{grid-template-columns:22px minmax(0,1fr) auto 34px;grid-template-areas:"check sale total more" "check voucher state more";row-gap:4px}
+  .p-root .p-fxTr{grid-template-columns:22px minmax(0,1fr) auto 34px;grid-template-areas:"check sale sale more" "check voucher voucher more" "check state total more";row-gap:6px}
+  .p-root .p-fxNoPick .p-fxTr{grid-template-columns:minmax(0,1fr) auto 34px;grid-template-areas:"sale sale more" "voucher voucher more" "state total more"}
   .p-root .p-fxTr>:nth-child(1){grid-area:check}
   .p-root .p-fxTr>:nth-child(2){grid-area:sale}
   .p-root .p-fxTr>:nth-child(3){grid-area:voucher}
   .p-root .p-fxTr>:nth-child(4){grid-area:total}
-  .p-root .p-fxTr>:nth-child(5){grid-area:state;justify-self:end}
+  .p-root .p-fxTr>:nth-child(5){grid-area:state}
   .p-root .p-fxTr>:nth-child(6){grid-area:more}
-  .p-root .p-fxDetail{padding-left:14px}
+  .p-root .p-fxDetail{padding:0 4px 14px}
   .p-root .p-fxSetup{padding:18px 16px 6px}
+  .p-root .p-fxStep{grid-template-columns:minmax(0,1fr);gap:0}
+  .p-root .p-fxStep::before{display:none}
+  .p-root .p-fxNum{position:absolute;left:0;top:18px;width:28px;height:28px}
+  .p-root .p-fxStepHead{padding:3px 0 6px 40px}
+  .p-root .p-fxAlert,.p-root .p-fxMonth{flex-wrap:wrap;align-items:flex-start}
+  .p-root .p-fxMonth>div{flex-basis:calc(100% - 36px)}
+  .p-root .p-fxAlertActions{width:100%;justify-content:flex-start}
+  .p-root .p-fxList .p-od-pick{flex:1 1 120px;width:auto;min-width:0}
+  .p-root .p-fxIvaList li{grid-template-columns:36px minmax(0,1fr) 112px}
   .p-root .p-fxInput{width:100%}
   .p-root .p-fxShort{width:96px}
 }

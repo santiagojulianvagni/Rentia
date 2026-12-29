@@ -138,7 +138,7 @@ test('the store setup keeps the typed category and a valid CUIT, which the invoi
   assert.equal(created.status,200);
   const row=(await pg.query('SELECT user_id,business_category,business_category_detail,monthly_orders,tax_condition,cuit FROM accounts')).rows[0];
   assert.deepEqual({...row,user_id:undefined},{user_id:undefined,business_category:'otro',business_category_detail:'Mascotas',monthly_orders:'1000-5000',tax_condition:'responsable_inscripto',cuit:'30719669081'});
-  const {invoicingView}=await import('../server/arca-invoicing.ts');
+  const {invoicingView}=await import('../server/arca-view.ts');
   assert.equal((await invoicingView(row.user_id)).suggestedCuit,'30719669081');
 
   // Un CUIT con el dígito verificador mal no se guarda.

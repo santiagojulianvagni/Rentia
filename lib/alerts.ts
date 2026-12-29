@@ -1,5 +1,6 @@
 import type { CampaignProfitRow } from './campaign-profit';
 import type { PaymentNotice } from './imports';
+import type { InvoicingNotice } from './invoice-list';
 import type { LosingAd } from './launched-ads';
 import type { MetaAccountProblem } from './meta-account-status';
 
@@ -58,6 +59,8 @@ export type AlertInput={
   reputation?:{kind:'danger'|'warning';title:string;detail:string;things:AlertThing[]}|null;
   // Anuncios creados desde Rentia que están perdiendo plata, del peor al mejor. Sale de server/launched-ads.
   losingAds?:LosingAd[]|null;
+  // Facturación ARCA: frenada, facturas para revisar y ventas del mes sin facturar. Sale de server/arca-view.
+  invoicing?:InvoicingNotice|null;
   // Día de hoy en Argentina (AAAA-MM-DD): cada día con despachos que vencen es un aviso nuevo.
   today?:string;
 };
@@ -76,6 +79,7 @@ export function reviewedAlerts(input:AlertInput,loaded:{products:boolean;costs:b
   if(input.adsConnected&&input.metaProblem!==undefined)ids.push('meta-account');
   if(input.dispatch)ids.push('meli-dispatch-overdue');
   if(loaded.reputation)ids.push('meli-reputation');
+  if(input.invoicing)ids.push('invoicing-problem','invoicing-review');
   if(loaded.costs)ids.push('costs');
   if(loaded.products)ids.push('products','stock');
   if(metrics&&metrics.revenue>0&&completeCosts(input)){ids.push('margin-low');if(comparablePeriod(previous))ids.push('margin-drop');}
@@ -111,6 +115,15 @@ export function buildAlerts(input:AlertInput):BusinessAlert[] {
   if(input.importPayments?.soon.length){
     const list=input.importPayments.soon,first=list[0];
     alerts.push({id:'import-payments-soon',kind:'warning',icon:'$',title:list.length===1?`${paymentWhen(first).replace(/^./,char=>char.toUpperCase())} vence ${first.label.toLowerCase()} de ${first.importName}: ${paymentAmount(first)}`:`Se acercan ${list.length} pagos de tus importaciones`,detail:list.length===1?'Tenelo en cuenta en tu plata disponible. Cuando lo pagues, marcalo como pagado.':list.slice(0,3).map(item=>`${paymentWhen(item)}: ${item.importName} · ${item.label}, ${paymentAmount(item)}`).join(' · '),action:'Ver importaciones',section:'importaciones',things:paymentThings(list)});
+  }
+  if(input.invoicing?.problem)alerts.push({id:'invoicing-problem',kind:'danger',icon:'!',title:'La facturación está frenada',detail:`${input.invoicing.problem.title}. ${input.invoicing.problem.detail}`,action:'Ver cómo arreglarlo',section:'facturas',things:one(1,input.invoicing.problem.title)});
+  if(input.invoicing?.review){
+    const {review,credits}=input.invoicing;
+    alerts.push({id:'invoicing-review',kind:'warning',icon:'≡',title:review===1?'1 factura necesita que la mires':`${review} facturas necesitan que las mires`,detail:credits===1?'Hay una venta anulada que ya tenía factura: podés hacerle la nota de crédito.':credits?`Hay ${credits} ventas anuladas que ya tenían factura: podés hacerles la nota de crédito.`:'Estas no salen solas: entrá y elegí qué hacer con cada una.',action:'Ver facturas',section:'facturas',things:one(review)});
+  }
+  if(input.invoicing?.monthEnd){
+    const {month,count,totalCents,daysLeft}=input.invoicing.monthEnd;
+    alerts.push({id:`invoicing-month-${month}`,kind:'warning',icon:'≡',title:count===1?'Te falta facturar 1 venta de este mes':`Te falta facturar ${count} ventas de este mes`,detail:daysLeft<=0?'Hoy es el último día. Las que emitas mañana salen con fecha del mes que viene.':daysLeft===1?'Queda 1 día. Las que emitas el mes que viene salen con fecha del mes que viene.':`Quedan ${daysLeft} días. Las que emitas el mes que viene salen con fecha del mes que viene.`,action:'Ver facturas',section:'facturas',amount:{value:totalCents/100,label:'sin facturar'},things:one(1)});
   }
   if(input.missingCosts>0)alerts.push({id:'costs',kind:'danger',icon:'$',title:`${input.missingCosts} SKU sin costo`,detail:'La ganancia de las órdenes con estos productos puede estar sobreestimada.',action:'Completar costos',section:'costos:sincosto',things:one(input.missingCosts)});
 

@@ -1,6 +1,6 @@
 // Arma un archivo de Excel (.xlsx) de una o varias hojas, sin librerías. A diferencia de un .csv, se abre bien con
 // cualquier configuración regional: las fechas y los números llegan como tales y cada dato en su columna.
-export type XlsxCell=string|number|Date|{value:number;format:'money'|'percent'}|null|undefined;
+export type XlsxCell=string|number|Date|{value:number;format:'money'|'percent'|'cents'}|null|undefined;
 // bold: filas (0 = la primera debajo del encabezado) que van en negrita.
 export type XlsxSheet={name:string;headers:string[];rows:XlsxCell[][];bold?:number[]};
 
@@ -14,7 +14,7 @@ function cell(value:XlsxCell,ref:string,strong:boolean) {
   if (value===null||value===undefined||value==='') return '';
   if (value instanceof Date) return Number.isNaN(value.getTime())?'':`<c r="${ref}" s="1"><v>${serial(value)}</v></c>`;
   if (typeof value==='number') return Number.isFinite(value)?`<c r="${ref}"><v>${value}</v></c>`:'';
-  if (typeof value==='object') return Number.isFinite(value.value)?`<c r="${ref}" s="${(value.format==='money'?3:4)+(strong?2:0)}"><v>${value.value}</v></c>`:'';
+  if (typeof value==='object') return Number.isFinite(value.value)?`<c r="${ref}" s="${value.format==='cents'?(strong?8:7):(value.format==='money'?3:4)+(strong?2:0)}"><v>${value.value}</v></c>`:'';
   return `<c r="${ref}" t="inlineStr"${strong?' s="2"':''}><is><t xml:space="preserve">${escape(value)}</t></is></c>`;
 }
 
@@ -57,7 +57,7 @@ export function xlsxBook(sheets:XlsxSheet[]) {
     ['_rels/.rels',`${HEAD}<Relationships xmlns="${PACKAGE}/relationships"><Relationship Id="rId1" Type="${DOC}/officeDocument" Target="xl/workbook.xml"/></Relationships>`],
     ['xl/workbook.xml',`${HEAD}<workbook xmlns="${MAIN}" xmlns:r="${DOC}"><sheets>${each((number,sheet)=>`<sheet name="${escape(sheet.name.replace(/[\\/?*[\]:]/g,' ').slice(0,31))}" sheetId="${number}" r:id="rId${number}"/>`)}</sheets></workbook>`],
     ['xl/_rels/workbook.xml.rels',`${HEAD}<Relationships xmlns="${PACKAGE}/relationships">${each(number=>`<Relationship Id="rId${number}" Type="${DOC}/worksheet" Target="worksheets/sheet${number}.xml"/>`)}<Relationship Id="rId${sheets.length+1}" Type="${DOC}/styles" Target="styles.xml"/></Relationships>`],
-    ['xl/styles.xml',`${HEAD}<styleSheet xmlns="${MAIN}"><numFmts count="1"><numFmt numFmtId="164" formatCode="0.0%"/></numFmts><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="7"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="14" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/><xf numFmtId="3" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="3" fontId="1" fillId="0" borderId="0" xfId="0" applyNumberFormat="1" applyFont="1"/><xf numFmtId="164" fontId="1" fillId="0" borderId="0" xfId="0" applyNumberFormat="1" applyFont="1"/></cellXfs></styleSheet>`],
+    ['xl/styles.xml',`${HEAD}<styleSheet xmlns="${MAIN}"><numFmts count="1"><numFmt numFmtId="164" formatCode="0.0%"/></numFmts><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="9"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="14" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/><xf numFmtId="3" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="3" fontId="1" fillId="0" borderId="0" xfId="0" applyNumberFormat="1" applyFont="1"/><xf numFmtId="164" fontId="1" fillId="0" borderId="0" xfId="0" applyNumberFormat="1" applyFont="1"/><xf numFmtId="4" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="4" fontId="1" fillId="0" borderId="0" xfId="0" applyNumberFormat="1" applyFont="1"/></cellXfs></styleSheet>`],
     ...sheets.map((sheet,index):[string,string]=>[`xl/worksheets/sheet${index+1}.xml`,sheetXml(sheet)]),
   ]);
 }
