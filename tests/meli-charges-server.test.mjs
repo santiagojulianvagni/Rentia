@@ -20,7 +20,8 @@ const {setDatabase}=await import('../db/client.ts');
 const {encryptToken}=await import('../lib/token-crypto.ts');
 const {syncMeliCharges}=await import('../lib/meli-billing-sync.ts');
 const {meliChargesExport,meliChargesView}=await import('../server/meli-charges-view.ts');
-const {meliChargesUsers}=await import('../db/meli-billing.ts');
+const {billingCategory,normalizeBillingEntry}=await import('../lib/meli-billing-data.ts');
+const {chargesControl,meliChargesUsers}=await import('../db/meli-billing.ts');
 
 const DAY=86400000,now=Date.now(),iso=value=>new Date(value).toISOString(),day=value=>iso(value).slice(0,10);
 const month=offset=>{const date=new Date(now-3*3600000);return new Date(Date.UTC(date.getUTCFullYear(),date.getUTCMonth()+offset,1)).toISOString().slice(0,10);};
@@ -99,5 +100,23 @@ test('without the billing permission it says so and tries again after reconnecti
   mode.denied=false;await pg.query("UPDATE integrations SET connected_at=$1",[iso(Date.now()+1000)]);
   assert.equal((await meliChargesView('a')).sync.due,true);assert.deepEqual(await meliChargesUsers(iso(Date.now()+1000),10),['a']);
   assert.equal((await syncMeliCharges('a')).error,null);assert.equal((await meliChargesView('a')).sync.permission,null);
+  await pg.close();
+});
+
+test('the check leaves out what the buyer paid for shipping, and never accuses without knowing it',async()=>{
+  const {pg,order}=await setup(),ready=[{g:'ML',p:CLOSED,v:'g'}];
+  let id=0;
+  const bill=(orderId,name,cents,buyer)=>pg.query("INSERT INTO meli_billing_entries (user_id,seller_id,period,billing_group,detail_id,generation,name,code,direction,amount_cents,currency,created_at,order_ids,entry_json,imported_at) VALUES ('a','999',$1,'ML',$2,'g',$3,'X','charge',$4,'ARS',$5,$6,$7,$5)",[CLOSED,String(++id),name,cents,iso(now),JSON.stringify([orderId]),JSON.stringify(buyer===undefined?{}:{buyerShippingCents:buyer})]);
+  // 21: el comprador pagó $ 4.460 del envío. 22: igual, pero no lo sabemos. 23: cobro de más real. 24: comisión de más y envío sin saber.
+  for(const [name,buyer] of [['21',446000],['22',undefined],['23',0],['24',undefined]]) {
+    await order(name,51000,name==='24'?7000:12393,7470);
+    await bill(name,'Cargo por vender',790500,buyer);await bill(name,'Costo por ofrecer cuotas',448800,buyer);await bill(name,'Cargo por envíos de Mercado Libre',1193000,buyer);
+  }
+  await order('25',29930,7519.5,0);await bill('25','Cargo por vender',448950);await bill('25','Costo por unidad vendida',303000);
+  const names=['Cargo por vender','Costo por ofrecer cuotas','Cargo por envíos de Mercado Libre','Costo por unidad vendida'];
+  assert.equal(normalizeBillingEntry({charge_info:{detail_id:1,detail_type:'CHARGE',detail_amount:10},currency_info:{currency_id:'ARS'},shipping_info:{shipping_id:5,receiver_shipping_cost:4.5}},'BILL').buyerShippingCents,450);
+  assert.deepEqual(names.map(billingCategory),['sales','financing','shipping','sales']);
+  const control=await chargesControl('a','999',ready,{fees:[names[0],names[1],names[3]],shipping:[names[2]]});
+  assert.equal(control.orders,4);assert.deepEqual(control.rows.map(row=>[row.orderId,row.ours,row.billed]),[['24',7000,12393],['23',19863,24323]]);
   await pg.close();
 });

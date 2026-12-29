@@ -3,7 +3,7 @@ import {meliId,meliList,meliRecord} from './mercadolibre-data';
 export type BillingGroup='ML'|'MP';
 export type BillingEntry={
   id:string;name:string;code:string;type:string;direction:'charge'|'credit'|'unknown';amountCents:number;
-  currency:string;createdAt:string|null;orderIds:string[];shippingId?:string|null;operationIds:string[];documentId:string|null;
+  currency:string;createdAt:string|null;orderIds:string[];shippingId?:string|null;buyerShippingCents?:number|null;operationIds:string[];documentId:string|null;
   documentNumber:string|null;documentType:string;documentStatus:string|null;status:string|null;
   debited:string|null;originalChargeId:string|null;discountCents:number|null;discountReason:string|null;
 };
@@ -17,7 +17,7 @@ export function billingCategory(name:string):BillingCategory {
   if(/envio|shipping|flex|flete/.test(text))return 'shipping';
   if(/fulfillment|almacen|storage|logistica|deposito|\bfull\b|stock/.test(text))return 'logistics';
   if(/publicidad|advertising|product ads/.test(text))return 'advertising';
-  if(/venta|vender|comision|procesamiento/.test(text))return 'sales';
+  if(/venta|vender|vendid|comision|procesamiento/.test(text))return 'sales';
   return 'other';
 }
 function text(value:unknown,max=500):string|null {return typeof value==='string'&&value.trim()?value.trim().slice(0,max):null;}
@@ -53,6 +53,8 @@ export function normalizeBillingEntry(value:unknown,documentType:string):Billing
     amountCents:cents(charge.detail_amount),currency,
     createdAt:createdAt&&Number.isFinite(Date.parse(createdAt))?createdAt:null,
     orderIds:ids(sales.map(s=>meliRecord(s).order_id)),shippingId:text(meliRecord(row.shipping_info).shipping_id===null||meliRecord(row.shipping_info).shipping_id===undefined?null:String(meliRecord(row.shipping_info).shipping_id),40),
+    // Flete a cargo del comprador: viene adentro del cargo por envío, pero no lo paga la tienda.
+    buyerShippingCents:(value=>typeof value==='number'&&Number.isFinite(value)&&value>=0?Math.round(value*100):null)(meliRecord(row.shipping_info).receiver_shipping_cost),
     operationIds:ids([...sales.map(s=>meliRecord(s).operation_id),operation.reference_id]),
     documentId:optionalId(meliRecord(row.document_info).document_id),documentNumber:text(charge.legal_document_number,150),
     documentType,documentStatus:text(charge.legal_document_status_description)||text(charge.legal_document_status,80),

@@ -86,21 +86,31 @@ export async function chargesControl(userId:string,sellerId:string,ready:ReadyPe
   const cte=`WITH billed AS (
       SELECT e.order_ids::jsonb->>0 AS order_id,
         SUM(CASE WHEN f.name IS NOT NULL THEN CASE WHEN e.direction='credit' THEN -e.amount_cents ELSE e.amount_cents END END)/100.0 AS fees,
-        SUM(CASE WHEN s.name IS NOT NULL THEN CASE WHEN e.direction='credit' THEN -e.amount_cents ELSE e.amount_cents END END)/100.0 AS shipping
+        SUM(CASE WHEN s.name IS NOT NULL THEN CASE WHEN e.direction='credit' THEN -e.amount_cents ELSE e.amount_cents END END)/100.0 AS shipping,
+        -- Lo que pagó el comprador por el envío (solo en lecturas nuevas).
+        MAX(CASE WHEN s.name IS NOT NULL AND e.direction='charge' THEN (e.entry_json::jsonb->>'buyerShippingCents')::numeric END)/100.0 AS buyer
       FROM meli_billing_entries e
         -- Una devolución cuenta en el tipo del cargo que devuelve.
         LEFT JOIN meli_billing_entries c ON c.user_id=e.user_id AND c.seller_id=e.seller_id AND c.billing_group=e.billing_group AND c.period=e.period AND c.detail_id=e.entry_json::jsonb->>'originalChargeId'
         LEFT JOIN (SELECT jsonb_array_elements_text(?::jsonb) AS name) f ON f.name=COALESCE(c.name,e.name)
         LEFT JOIN (SELECT jsonb_array_elements_text(?::jsonb) AS name) s ON s.name=COALESCE(c.name,e.name)
       WHERE e.user_id=? AND e.seller_id=? AND e.currency='ARS' AND e.direction IN ('charge','credit') AND e.order_ids<>'[]' AND strpos(e.order_ids,',')=0 AND ${READY} GROUP BY 1
-    ),compared AS (
-      SELECT o.external_order_id,o.order_number,o.source_created_at,
-        CASE WHEN b.fees IS NULL THEN 0 ELSE COALESCE(o.source_commission_cost,0) END+CASE WHEN b.shipping IS NULL THEN 0 ELSE COALESCE(o.source_shipping_cost,0) END AS ours,
-        COALESCE(b.fees,0)+COALESCE(b.shipping,0) AS billed
+    ),matched AS (
+      SELECT o.external_order_id,o.order_number,o.source_created_at,b.fees,COALESCE(o.source_commission_cost,0) AS our_fees,COALESCE(o.source_shipping_cost,0) AS our_shipping,
+        -- El envío se compara sin la parte del comprador. Si no cierra y no se sabe cuánto puso, no se acusa: queda sin comparar.
+        CASE WHEN b.shipping IS NULL OR ABS(b.shipping-COALESCE(o.source_shipping_cost,0))<?::numeric THEN b.shipping
+          WHEN b.buyer=0 THEN b.shipping
+          WHEN ABS(b.shipping-b.buyer-COALESCE(o.source_shipping_cost,0))<?::numeric THEN b.shipping-b.buyer END AS shipping,
+        b.shipping IS NOT NULL AS shipped
       FROM billed b JOIN orders o ON o.user_id=? AND o.provider='mercadolibre' AND o.external_order_id=b.order_id
       WHERE o.payment_status='paid' AND o.status<>'cancelled' AND (b.fees IS NOT NULL OR b.shipping IS NOT NULL)
+    ),compared AS (
+      SELECT external_order_id,order_number,source_created_at,
+        CASE WHEN fees IS NULL THEN 0 ELSE our_fees END+CASE WHEN shipping IS NULL THEN 0 ELSE our_shipping END AS ours,
+        COALESCE(fees,0)+COALESCE(shipping,0) AS billed
+      FROM matched WHERE NOT shipped OR shipping IS NOT NULL OR ABS(COALESCE(fees,our_fees)-our_fees)>=?::numeric
     )`;
-  const binds=[JSON.stringify(names.fees),JSON.stringify(names.shipping),userId,sellerId,JSON.stringify(ready),userId];
+  const binds=[JSON.stringify(names.fees),JSON.stringify(names.shipping),userId,sellerId,JSON.stringify(ready),CONTROL_TOLERANCE,CONTROL_TOLERANCE,userId,CONTROL_TOLERANCE];
   const [total,rows]=await Promise.all([
     database().prepare(`${cte} SELECT COUNT(*) AS orders,COUNT(*) FILTER (WHERE ABS(billed-ours)>=?) AS different,COALESCE(SUM(billed-ours) FILTER (WHERE ABS(billed-ours)>=?),0) AS extra FROM compared`).bind(...binds,CONTROL_TOLERANCE,CONTROL_TOLERANCE).first<{orders:number;different:number;extra:number}>(),
     database().prepare(`${cte} SELECT external_order_id,order_number,source_created_at,ours,billed FROM compared WHERE ABS(billed-ours)>=? ORDER BY ABS(billed-ours) DESC,external_order_id LIMIT 100`).bind(...binds,CONTROL_TOLERANCE).all<{external_order_id:string;order_number:string|null;source_created_at:string;ours:number;billed:number}>(),

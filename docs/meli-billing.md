@@ -4,7 +4,7 @@ La sección `Cargos de Mercado Libre` junta tres cosas:
 
 1. **Lo que se queda de cada venta**, por mes argentino: tarifa de venta y envío de las órdenes cobradas (`orders`) más Product Ads (`meli_ads_daily`). No depende de la factura. Un mes sin Product Ads leído se muestra como «—», nunca como $ 0.
 2. **La factura** de cada período (`meli_invoices`: total, días, vencimiento, lo que falta pagar, percepciones) y sus cargos uno por uno (`meli_billing_entries`).
-3. **El control**: lo facturado por cada venta contra lo que Rentia restó en ella. Solo avisa, no cambia la ganancia. Tolera $ 50 y compara únicamente lo que ya vino en una factura, con cargos de una sola venta.
+3. **El control**: lo facturado por cada venta contra lo que Rentia restó en ella. Solo avisa, no cambia la ganancia. El cargo por envío incluye el flete que pagó el comprador (`receiver_shipping_cost`): se descuenta antes de comparar y, si no se conoce y no cierra, esa venta queda afuera. Tolera $ 50 y compara únicamente lo que ya vino en una factura, con cargos de una sola venta.
 
 Cuentas en `lib/meli-charges.ts` y `lib/meli-invoices.ts`; lectura en `lib/meli-billing-sync.ts` (`syncMeliCharges`); vista en `server/meli-charges-view.ts`.
 
