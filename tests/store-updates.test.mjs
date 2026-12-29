@@ -16,6 +16,7 @@ registerHooks({resolve(specifier,context,next){
     if(specifier==='../lib/shopify')return stub("export const shopifyConfigured=()=>true;export const reconcileShopify=user=>globalThis.__read('shopify',user);");
     if(specifier==='../lib/mercadolibre')return stub('export const mercadoLibreConfigured=()=>true;');
     if(specifier==='../lib/mercadolibre-sync')return stub("export const reconcileMercadoLibre=(user,force,options)=>globalThis.__read('mercadolibre',user,options);");
+    if(specifier==='../lib/meli-billing-sync')return stub("export const syncMeliCharges=async user=>{(globalThis.__charges??=[]).push(user);return {connected:true,pending:false,error:null,retryAt:0};};");
     if(specifier==='../lib/meta')return stub("export const syncMetaAds=user=>globalThis.__read('meta',user);");
     if(specifier==='../lib/tiktok')return stub("export const tiktokConfigured=()=>true;export const syncTiktokAds=user=>globalThis.__read('tiktok',user);");
     if(specifier==='../lib/google-ads')return stub("export const googleAdsConfigured=()=>true;export const syncGoogleAds=user=>globalThis.__read('google_ads',user);");

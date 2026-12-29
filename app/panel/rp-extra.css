@@ -95,7 +95,6 @@
 @media (max-width:640px){.p-root .p-g6{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .p-root .p-eyebrow .p-mini{width:16px;height:16px;vertical-align:-3px;margin-right:4px}
 .p-root .p-insight.p-warnInsight{border-color:rgba(245,196,81,.35);background:linear-gradient(160deg,rgba(245,196,81,.07),var(--surface2))}
-.p-root .p-billDetail td{white-space:normal;background:#0b1828}
 /* Selector de cuenta de Meta con el estilo nuevo */
 .p-root .metaAccountPicker{position:relative;display:grid;gap:6px;min-width:240px}
 .p-root .metaAccountLabel{color:var(--muted);font-size:12px;font-weight:600}

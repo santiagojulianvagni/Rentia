@@ -517,7 +517,6 @@ to{transform:scale(1.9);opacity:0}
 .p-root table.p-cmp th[scope],.p-root table.p-cmp tbody th{text-align:left;color:var(--muted);font-size:12px;text-transform:none;letter-spacing:0;background:none;position:static}
 .p-root table.p-cmp .p-sel{background:rgba(33,212,194,.08);color:var(--text)}
 .p-root table.p-cmp thead th.p-sel{color:var(--cyan)}
-.p-root .p-billDetail td{background:#0b1828;white-space:normal}
 .p-root tr.p-openRow td:last-child svg{transform:rotate(180deg)}
 @media (max-width:1180px){
 .p-root .p-recent{grid-template-columns:repeat(2,1fr)}

@@ -52,7 +52,7 @@ import { campaignMargins, campaignProfits, brandBreakEven, productBreakEvens } f
 import dynamic from 'next/dynamic';
 import TermsGate from '../../components/panel/terms-gate';
 import type { TermsStatus } from '../../lib/terms-acceptance';
-import { sectionSlug, sectionFromSlug, sectionLoading, RpRing, ProductCosts, MeliBilling, ShippingCommissionSettings, Cashflow, Imports, Invoicing, WeeklySummary, UtmTools, AbandonedCarts, LifetimeValue, Customers, SalesEvents, CampaignProfit, NavItem, overviewSections, operationSections, configurationSections, accountSections, sections, periodOptions, Integration, ProductAnalyticsRow, MetaAdsData, Dashboard, CostRule, SubscriptionData, OrderQuota, DisplayCurrency, DisplayLanguage, CustomDateRange, DashboardLayoutConfig, defaultDashboardLayout, ExchangeRates, PreferencesContext, locales, AccessContext, usePreferences, useT, useMoney, analyticsQuery, inclusiveRangeDays, previousDateRange, useToday, parseCost, ComingSoonSection } from './shared';
+import { sectionSlug, sectionFromSlug, sectionLoading, RpRing, ProductCosts, MeliCharges, ShippingCommissionSettings, Cashflow, Imports, Invoicing, WeeklySummary, UtmTools, AbandonedCarts, LifetimeValue, Customers, SalesEvents, CampaignProfit, NavItem, overviewSections, operationSections, configurationSections, accountSections, sections, periodOptions, Integration, ProductAnalyticsRow, MetaAdsData, Dashboard, CostRule, SubscriptionData, OrderQuota, DisplayCurrency, DisplayLanguage, CustomDateRange, DashboardLayoutConfig, defaultDashboardLayout, ExchangeRates, PreferencesContext, locales, AccessContext, usePreferences, useT, useMoney, analyticsQuery, inclusiveRangeDays, previousDateRange, useToday, parseCost, ComingSoonSection } from './shared';
 import '../report-details.css';
 import '../order-review.css';
 import './panel-v2.css';
@@ -837,7 +837,7 @@ function PanelApp() {
         tiktok:{accounts:tiktokState.status?.accounts||[],value:tiktokState.status?.selected?.external_account_id||'',change:tiktokState.changeAccount},
         google_ads:{accounts:googleAdsState.status?.accounts||[],value:googleAdsState.status?.selected?.external_account_id||'',change:googleAdsState.changeAccount},
       }}/>
-      :active==='cargos-meli'?<MeliBilling canManage={canManage} onBack={()=>selectSection('integraciones')}/>
+      :active==='cargos-meli'?<MeliCharges canManage={canManage} money={money} onNavigate={selectSection}/>
       :active==='plan'?<SubscriptionSection/>
       :active==='configuracion'?<section className="p-delivery">
         <div className="p-head"><div><div className="p-eyebrow">CÁLCULO DE RENTABILIDAD</div><h1>Envíos y <em>comisiones</em></h1><p>Todos tus costos, en un solo lugar. Elegí cómo calcularlos y separá los importados de los personalizados.</p></div></div>

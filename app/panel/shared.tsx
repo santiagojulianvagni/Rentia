@@ -23,7 +23,7 @@ export const ConfirmPlanDialog=dynamic(()=>import('../../components/panel/subscr
 export const CancelSubscriptionDialog=dynamic(()=>import('../../components/panel/subscription-dialogs').then(module=>module.CancelSubscriptionDialog));
 export const ProductCosts=dynamic(()=>import('../../components/product-costs'),{loading:sectionLoading});
 export const PhysicalStores=dynamic(()=>import('../../components/panel/physical-stores'),{loading:sectionLoading});
-export const MeliBilling=dynamic(()=>import('../../components/meli-billing'),{loading:sectionLoading});
+export const MeliCharges=dynamic(()=>import('../../components/panel/meli-charges'),{loading:sectionLoading});
 export const ShippingCommissionSettings=dynamic(()=>import('../../components/shipping-commission-settings'),{loading:sectionLoading});
 export const ExchangeRateSettings=dynamic(()=>import('../../components/exchange-rate-settings'),{loading:sectionLoading});
 export const Imports=dynamic(()=>import('../../components/panel/imports'),{loading:sectionLoading});

@@ -44,9 +44,9 @@ export async function pruneMeliWebhookEvents(now=Date.now(),days=30) {
   return Number(result.meta.changes||0);
 }
 
-export type MeliCredentials={id:number;user_id:string;external_store_id:string;encrypted_access_token:string;token_iv:string;status:string};
+export type MeliCredentials={id:number;user_id:string;external_store_id:string;encrypted_access_token:string;token_iv:string;status:string;connected_at:string};
 export async function getMeliCredentials(userId:string) {
-  return database().prepare("SELECT id,user_id,external_store_id,encrypted_access_token,token_iv,status FROM integrations WHERE user_id=? AND provider='mercadolibre' AND status IN ('authorized','connected') LIMIT 1").bind(userId).first<MeliCredentials>();
+  return database().prepare("SELECT id,user_id,external_store_id,encrypted_access_token,token_iv,status,connected_at FROM integrations WHERE user_id=? AND provider='mercadolibre' AND status IN ('authorized','connected') LIMIT 1").bind(userId).first<MeliCredentials>();
 }
 export async function replaceMeliCredentials(previous:MeliCredentials,encryptedToken:string,iv:string) {
   const result=await database().prepare("UPDATE integrations SET encrypted_access_token=?,token_iv=?,updated_at=? WHERE id=? AND user_id=? AND provider='mercadolibre' AND external_store_id=? AND encrypted_access_token=? AND token_iv=? AND status IN ('authorized','connected')")

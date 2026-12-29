@@ -3,20 +3,19 @@ import {meliId,meliList,meliRecord} from './mercadolibre-data';
 export type BillingGroup='ML'|'MP';
 export type BillingEntry={
   id:string;name:string;code:string;type:string;direction:'charge'|'credit'|'unknown';amountCents:number;
-  currency:string;createdAt:string|null;orderIds:string[];operationIds:string[];documentId:string|null;
+  currency:string;createdAt:string|null;orderIds:string[];shippingId?:string|null;operationIds:string[];documentId:string|null;
   documentNumber:string|null;documentType:string;documentStatus:string|null;status:string|null;
   debited:string|null;originalChargeId:string|null;discountCents:number|null;discountReason:string|null;
 };
-export const billingCategories={sales:'Venta y comisiones',financing:'Financiación',shipping:'Envíos',logistics:'Logística y almacenamiento',taxes:'Impuestos y percepciones',advertising:'Publicidad',other:'Otros conceptos'};
-export type BillingCategory=keyof typeof billingCategories;
+export type BillingCategory='sales'|'financing'|'shipping'|'logistics'|'advertising'|'taxes'|'other';
 // Presentation only: never use this heuristic to debit profit or classify a
 // withholding as an expense. Unknown/new provider codes remain visible.
 export function billingCategory(name:string):BillingCategory {
   const text=name.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
   if(/impuesto|percepcion|retencion|tribut|tax/.test(text))return 'taxes';
   if(/financia|cuotas/.test(text))return 'financing';
-  if(/fulfillment|almacen|storage|logistica/.test(text))return 'logistics';
   if(/envio|shipping|flex|flete/.test(text))return 'shipping';
+  if(/fulfillment|almacen|storage|logistica|deposito|\bfull\b|stock/.test(text))return 'logistics';
   if(/publicidad|advertising|product ads/.test(text))return 'advertising';
   if(/venta|vender|comision|procesamiento/.test(text))return 'sales';
   return 'other';
@@ -29,10 +28,11 @@ function cents(value:unknown):number {
   if(!Number.isSafeInteger(amount)||amount<0)throw new Error('mercadolibre_invalid_billing_response');
   return amount;
 }
+// El período abierto puede llevar el nombre del mes que viene: arranca a mitad de este.
 export function billingPeriod(value:string) {
   if(!/^20\d{2}-(0[1-9]|1[0-2])-01$/.test(value))throw new Error('invalid_billing_period');
   const date=Date.parse(`${value}T00:00:00Z`),now=new Date();
-  const first=Date.UTC(now.getUTCFullYear(),now.getUTCMonth()-12,1),last=Date.UTC(now.getUTCFullYear(),now.getUTCMonth(),1);
+  const first=Date.UTC(now.getUTCFullYear(),now.getUTCMonth()-12,1),last=Date.UTC(now.getUTCFullYear(),now.getUTCMonth()+1,1);
   if(!Number.isFinite(date)||date<first||date>last)throw new Error('invalid_billing_period');
   return value;
 }
@@ -52,7 +52,7 @@ export function normalizeBillingEntry(value:unknown,documentType:string):Billing
     direction:normalized==='CHARGE'?'charge':normalized==='BONUS'?'credit':'unknown',
     amountCents:cents(charge.detail_amount),currency,
     createdAt:createdAt&&Number.isFinite(Date.parse(createdAt))?createdAt:null,
-    orderIds:ids(sales.map(s=>meliRecord(s).order_id)),
+    orderIds:ids(sales.map(s=>meliRecord(s).order_id)),shippingId:text(meliRecord(row.shipping_info).shipping_id===null||meliRecord(row.shipping_info).shipping_id===undefined?null:String(meliRecord(row.shipping_info).shipping_id),40),
     operationIds:ids([...sales.map(s=>meliRecord(s).operation_id),operation.reference_id]),
     documentId:optionalId(meliRecord(row.document_info).document_id),documentNumber:text(charge.legal_document_number,150),
     documentType,documentStatus:text(charge.legal_document_status_description)||text(charge.legal_document_status,80),
@@ -61,9 +61,10 @@ export function normalizeBillingEntry(value:unknown,documentType:string):Billing
     discountCents:discount.discount_amount===null||discount.discount_amount===undefined?null:cents(discount.discount_amount),discountReason:text(discount.discount_reason),
   };
 }
-export type BillingProgress={version:1;sellerId:string;generation:string;document:number;cursor:string;retryAt:number;error:string|null;startedAt:string;completedAt:string|null};
-export function newBillingProgress(sellerId:string):BillingProgress {
-  return {version:1,sellerId,generation:crypto.randomUUID(),document:0,cursor:'0',retryAt:0,error:null,startedAt:new Date().toISOString(),completedAt:null};
+export type BillingProgress={version:1;sellerId:string;generation:string;document:number;cursor:string;retryAt:number;error:string|null;startedAt:string;completedAt:string|null;previousAt?:string|null};
+// previousAt: cuándo se completó la lectura anterior. Mientras se relee, sus cargos se siguen mostrando.
+export function newBillingProgress(sellerId:string,previousAt:string|null=null):BillingProgress {
+  return {version:1,previousAt,sellerId,generation:crypto.randomUUID(),document:0,cursor:'0',retryAt:0,error:null,startedAt:new Date().toISOString(),completedAt:null};
 }
 export function readBillingProgress(value:string|null,sellerId:string):BillingProgress|null {
   try {
@@ -72,11 +73,16 @@ export function readBillingProgress(value:string|null,sellerId:string):BillingPr
     return data;
   }catch{return null;}
 }
-export function billingErrorMessage(error:string|null) {
-  if(error==='mercadolibre_permission_missing')return 'Mercado Libre todavía no nos da acceso a tu facturación. Mientras tanto, Rentia usa los cargos que vienen en cada venta; esta sección se completa sola cuando Mercado Libre lo habilite.';
-  if(error==='mercadolibre_reauthorize')return 'Hace falta volver a autorizar Mercado Libre en Integraciones.';
-  if(error==='mercadolibre_partial_report')return 'Mercado Libre mandó el reporte incompleto. Lo volvemos a pedir solos.';
-  if(error==='mercadolibre_rate_limit')return 'Mercado Libre nos pidió esperar un rato. Seguimos solos desde donde quedamos.';
-  if(error)return 'No pudimos terminar de traer el reporte. Lo reintentamos solos; mientras tanto los importes pueden estar incompletos.';
-  return null;
+// Volver a conectar pide el permiso de nuevo: una conexión anterior a esta fecha no incluye la facturación.
+const BILLING_PERMISSION_FROM='2026-12-26T00:00:00.000Z';
+const DENIED_PAUSE_MS=12*3600_000;
+/** Cómo seguir cuando Mercado Libre no deja leer la factura: volver a conectar, o ya se hizo y sigue igual. */
+export const billingPermission=(error:string|null,connectedAt:string):'reconnect'|'denied'|null=>error==='mercadolibre_reauthorize'?'reconnect':error!=='mercadolibre_permission_missing'?null:connectedAt<BILLING_PERMISSION_FROM?'reconnect':'denied';
+/** ¿Sigue la pausa después de un error? Volver a conectar la corta, y pedirlo a mano también (con un minuto entre pedidos). */
+export function billingPaused(state:{retryAt:number;error:string|null}|null,connectedAt:string,force:boolean,now=Date.now()) {
+  if(!state?.retryAt||state.retryAt<=now)return false;
+  if(state.error!=='mercadolibre_permission_missing')return true;
+  const failedAt=state.retryAt-DENIED_PAUSE_MS;
+  return !(Date.parse(connectedAt)>failedAt||force&&now-failedAt>60_000);
 }
+export const billingRetrySeconds=(code:string,seconds:number)=>code==='mercadolibre_permission_missing'||code==='mercadolibre_resource_unavailable'?DENIED_PAUSE_MS/1000:Math.max(30,seconds);

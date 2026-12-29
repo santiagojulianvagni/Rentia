@@ -65,7 +65,7 @@ export default function OrderDetail({order,ads,split,taxPending,onClose,onRefres
         <h4 className="p-od-title">La compra</h4>
         <div className="p-kv"><span>Pagó con</span><b className="p-od-right">{payment.length?payment.map((label,index)=><span key={label}>{index>0&&' · '}<span>{label}</span></span>):<span>No informado</span>}{installments>1&&<small>{`${installments} cuotas`}</small>}</b></div>
         {order.arrival&&<div className="p-kv"><span>Llegó por</span><b className="p-od-right"><span>{order.arrival.label}</span>{(order.arrival.campaign||order.arrival.ad)&&<small translate="no">{[order.arrival.ad,order.arrival.campaign].filter(Boolean).join(' · ')}</small>}</b></div>}
-        {order.provider==='mercadolibre'&&<a className="p-linkBtn p-od-link" href={`/panel?section=cargos-meli&billing-order=${encodeURIComponent(order.external_order_id)}&billing-period=${encodeURIComponent(order.source_created_at.slice(0,7)+'-01')}`}><Receipt className="p-i" aria-hidden="true"/><span>Ver los cargos de Mercado Libre por esta venta</span></a>}
+        {order.provider==='mercadolibre'&&<a className="p-linkBtn p-od-link" href={`/panel?section=cargos-meli&billing-order=${encodeURIComponent(order.external_order_id)}`}><Receipt className="p-i" aria-hidden="true"/><span>Ver los cargos de Mercado Libre por esta venta</span></a>}
         {order.provider==='mercadolibre'&&counting!=='unpaid'&&<MeliOrderReview orderId={order.external_order_id} currency={order.currency} postSale={order.post_sale} canManage={canManage} onRefresh={onRefresh}/>}
         {counted&&order.provider==='tiendanube'&&canManage&&(feeMissing||feeEstimated)&&<MissingFee order={order} onRefresh={onRefresh}/>}
       </div>

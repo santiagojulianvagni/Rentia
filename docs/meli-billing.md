@@ -1,28 +1,31 @@
-# Mercado Libre: detalle de cargos
+# Mercado Libre: cargos y factura
 
-La sección `Cargos de Mercado Libre` consulta el detalle oficial de facturación por mes, separando ML y MP. Conserva cada descripción y código original, importe, moneda, documento, estado y referencias a órdenes/operaciones. No conserva nombres ni datos fiscales de compradores.
+La sección `Cargos de Mercado Libre` junta tres cosas:
 
-## Importación
+1. **Lo que se queda de cada venta**, por mes argentino: tarifa de venta y envío de las órdenes cobradas (`orders`) más Product Ads (`meli_ads_daily`). No depende de la factura. Un mes sin Product Ads leído se muestra como «—», nunca como $ 0.
+2. **La factura** de cada período (`meli_invoices`: total, días, vencimiento, lo que falta pagar, percepciones) y sus cargos uno por uno (`meli_billing_entries`).
+3. **El control**: lo facturado por cada venta contra lo que Rentia restó en ella. Solo avisa, no cambia la ganancia. Tolera $ 50 y compara únicamente lo que ya vino en una factura, con cargos de una sola venta.
 
-- Dos páginas de hasta 50 conceptos por petición, secuenciales, con `from_id=last_id`, orden ID ascendente. Nunca se usa un límite de órdenes o de códigos como límite de historial.
-- Una página corta no termina el reporte: hay que llegar a una página vacía para BILL y otra para CREDIT_NOTE.
-- Una clave de concepto por tienda, vendedor, grupo y período evita duplicados entre páginas/documentos. Los importes se guardan en centavos.
-- La generación visible durante un nuevo recorrido se marca parcial. Los totales excluyen conceptos no vistos en esa generación; las filas anteriores se conservan en la base para recuperación, sin borrado del historial guardado.
-- Lease de D1 y guardas de vendedor/conexión protegen las escrituras. El cursor se guarda después de persistir el lote. Si se interrumpe antes de guardar el cursor, repetir la página es idempotente.
-- 206 o errores del cuerpo no avanzan el cursor. 429 respeta la pausa. 403 no se interpreta como cargos $0; se pausa 12 horas y muestra falta de acceso.
-- Caché de 12 horas para reportes completos. Actualización manual con mínimo de 5 minutos. La sección retoma mientras está visible; `after` conserva el lote ya iniciado al navegar. No se afirma que exista un scheduler de facturación permanente.
+Cuentas en `lib/meli-charges.ts` y `lib/meli-invoices.ts`; lectura en `lib/meli-billing-sync.ts` (`syncMeliCharges`); vista en `server/meli-charges-view.ts`.
 
-## Interpretación financiera
+## Lectura
 
-CHARGE suma cargos; BONUS suma bonificaciones. El estado BONIFICADO del cargo original no cambia su signo: la bonificación es un movimiento separado. Tipos futuros/desconocidos siguen visibles y quedan fuera del neto conocido. No se mezclan monedas. Los filtros de búsqueda no cambian los totales del período.
+- Se relee cada 12 horas como mínimo (Mercado Libre la recalcula una vez por día): todas las noches (`server/store-updates.ts`) y al abrir la sección si está vieja. A mano, con 5 minutos entre pedidos.
+- Solo se releen los períodos abiertos, nuevos, que cambiaron o que cerraron hace menos de 45 días.
+- Páginas de hasta 150 cargos, secuenciales, con `from_id=last_id`, orden ID ascendente. Una página corta no termina el reporte: hay que llegar a una vacía para BILL y otra para CREDIT_NOTE.
+- Una clave por tienda, vendedor, grupo, período y cargo evita duplicados. Los importes se guardan en centavos. Mientras se relee un período, se sigue mostrando lo anterior.
+- El período abierto puede llevar el nombre del mes que viene. Los días que abarca cambian según la cuenta.
+- 206 no avanza. 429 respeta la pausa. 403 (falta el permiso de facturación) nunca se interpreta como $ 0: pausa 12 horas, y volver a conectar la corta.
 
-El neto de conceptos no equivale a ganancia, saldo bancario ni saldo a pagar. Esta vista no modifica el motor de rentabilidad ni descuenta de nuevo la tarifa de venta/envío importada en una orden. Las percepciones/retenciones fiscales y reembolsos de ventas necesitan conciliación independiente. La categoría por nombre es sólo orientativa.
+## Interpretación
 
-Las consultas son del período de facturación, no necesariamente del mes de la venta. Un concepto puede afectar varias órdenes o ninguna. Las fechas del selector global de ventas no filtran este reporte; usa su selector propio.
+CHARGE suma y BONUS resta. Tipos desconocidos no se suman (están en el Excel). No se mezclan monedas. Las percepciones no se restan de la ganancia. Nunca restar la factura de la ganancia: la tarifa y el envío ya están en cada orden y la publicidad en Product Ads.
+
+No se guardan nombres ni datos fiscales de compradores.
 
 ## Fuentes oficiales
 
-- https://developers.mercadolibre.com.ar/es_ar/descripcion-de-articulos/provisiones
-- https://developers.mercadolibre.com.ar/en_us/tools/best-practices-for-consuming-billing-reports-apis
+- https://developers.mercadolibre.com.ar/es_ar/provisiones
+- https://developers.mercadolibre.com.ar/en_us/services-sync-listings/best-practices-for-consuming-billing-reports-apis
 
-Verificación offline: `node scripts/test-meli-billing.cjs`. La validación con la cuenta real requiere una sesión autorizada de Rentia y que Mercado Libre habilite acceso a los reportes de facturación para la aplicación.
+Pruebas: `tests/meli-charges.test.mjs` y `tests/meli-charges-server.test.mjs`.

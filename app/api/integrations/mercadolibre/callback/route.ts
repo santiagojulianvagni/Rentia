@@ -6,6 +6,7 @@ import {canEditArea} from '../../../../../server/team-permissions';
 import {encryptToken} from '../../../../../lib/token-crypto';
 import {MELI_OAUTH_COOKIE,MercadoLibreExchangeError,exchangeMercadoLibreCode,mercadoLibreConfigured,mercadoLibreOrigin,mercadoLibreRuntime,readMercadoLibreAttempt} from '../../../../../lib/mercadolibre';
 import {runMeliBackground} from '../../../../../lib/mercadolibre-sync';
+import {syncMeliCharges} from '../../../../../lib/meli-billing-sync';
 
 export const dynamic='force-dynamic';
 
@@ -56,7 +57,8 @@ export async function GET(request:NextRequest) {
     stage='connection_save';
     const saved=await saveMercadoLibreConnection({userId:user.id,sellerId:tokens.user_id,encryptedToken:encrypted.encryptedToken,iv:encrypted.iv,scopes:tokens.scope});
     stage='import_schedule';
-    if(saved)after(()=>runMeliBackground(user.id));
+    // Con el permiso nuevo se prueba enseguida si ya se puede leer la factura.
+    if(saved)after(()=>Promise.allSettled([runMeliBackground(user.id),syncMeliCharges(user.id)]));
     return finish(origin,saved?'setup=mercadolibre_import':'error=mercadolibre_account_conflict');
   } catch(error) {
     if(error instanceof MercadoLibreExchangeError) {

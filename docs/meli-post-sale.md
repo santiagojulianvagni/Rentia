@@ -12,6 +12,6 @@ Los reembolsos/contracargos se excluyen de ventas cobradas. Sus cargos retenidos
 
 Dashboard e Informes permiten elegir total, Mercado Libre o Tiendanube. Las curvas por canal muestran ventas cobradas y ganancia de órdenes completas antes de Ads. Meta sólo se descuenta del combinado cuando la moneda es comparable; no se atribuye a un canal sin datos. Los costos conocidos y la cobertura se explican junto al informe y en CSV. Los cargos oficiales de facturación siguen separados para evitar descuentos duplicados.
 
-Verificación: `node scripts/test-mercadolibre.cjs`, `node scripts/test-meli-billing.cjs`, `node scripts/test-connection-health.cjs` y TypeScript. Fixtures sintéticos, base SQLite en memoria y migraciones reales. La comprobación de reclamos/reembolsos de Naturae requiere consulta autenticada a Mercado Libre, no sólo estados previamente importados en la base.
+Verificación: `node scripts/test-mercadolibre.cjs`, `node scripts/test-connection-health.cjs` y TypeScript. Fixtures sintéticos, base SQLite en memoria y migraciones reales. La comprobación de reclamos/reembolsos de Naturae requiere consulta autenticada a Mercado Libre, no sólo estados previamente importados en la base.
 
 Fuentes oficiales: [reclamos](https://developers.mercadolibre.com.ar/es_ar/que-es-un-reclamo), [notificaciones](https://developers.mercadolibre.com.ar/es_ar/productos-recibe-notificaciones), [órdenes](https://developers.mercadolibre.com.ar/es_ar/metricas/gestiona-ventas).
