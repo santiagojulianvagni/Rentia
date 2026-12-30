@@ -116,3 +116,13 @@ test('the schedule fits the daily limit of the plan and never mixes stores with 
   assert.doesNotMatch(read('app/api/cron/reconcile/route.ts'),/reconcile(?:Tiendanube|Shopify|MercadoLibre)|syncMeliAds/);
   assert.match(read('app/api/cron/stores/route.ts'),/rejectUnauthorizedCron/);
 });
+
+test('a channel with few requests per minute goes back to the queue and never holds the other stores',async()=>{
+  const ran=[];let turns=0;
+  const slow={channel:'cargos',userId:'a',run:async()=>{ran.push('a');return ++turns<3?Date.now()+60:'done';}},other={channel:'cargos',userId:'b',run:async()=>{ran.push('b');return 'done';}};
+  const result=await runStoreQueue([[slow,other]],{budgetMs:5000,parallel:1});
+  assert.deepEqual(ran,['a','b','a','a']);assert.equal(result.updated,2);assert.equal(result.left,0);
+  // Si el turno siguiente cae después del tope, queda para la otra tanda.
+  const late=await runStoreQueue([[{channel:'cargos',userId:'a',run:async()=>Date.now()+60_000}]],{budgetMs:1000,parallel:2});
+  assert.equal(late.left,1);assert.equal(late.updated,0);
+});

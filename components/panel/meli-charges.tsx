@@ -137,13 +137,13 @@ export default function MeliCharges({canManage,money,onNavigate}:{canManage:bool
     setRunning(true);setTried('');let result:{pending?:boolean;error?:string|null;retryAt?:number}|null=null;
     try {
       // Una factura grande se lee por tandas.
-      for(let round=0;round<12&&alive.current;round++) {
+      for(let round=0;round<40&&alive.current;round++) {
         const response=await fetch(`${API}${force&&!round?'?force=1':''}`,{method:'POST'});if(!response.ok)throw new Error();
         result=await response.json();
         if(!result?.pending)break;
-        // Mercado Libre pidió ir más despacio: se espera y se sigue donde quedó.
-        const wait=(result.retryAt||0)-Date.now(),slow=result.error==='mercadolibre_rate_limit'&&wait<=90_000;
-        if(!slow&&(result.error||wait>0))break;
+        // Mercado Libre acepta pocos pedidos por minuto: se espera y se sigue donde quedó.
+        const wait=(result.retryAt||0)-Date.now(),slow=!result.error&&wait>0&&wait<=90_000;
+        if(result.error||wait>90_000)break;
         await load();
         if(slow)await new Promise(resolve=>window.setTimeout(resolve,Math.max(1000,wait+500)));
       }

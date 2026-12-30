@@ -6,7 +6,7 @@ import {MeliClient,MeliError} from './mercadolibre-sync';
 import {meliId,meliRecord} from './mercadolibre-data';
 import {billingJob,billingPaused,billingPeriod,billingRetrySeconds,newBillingProgress,normalizeBillingEntry,readBillingProgress,type BillingGroup} from './meli-billing-data';
 
-const PAGE=150;
+const PAGE=500;
 const codeOf=(error:unknown)=>error instanceof MeliError?error.code:error instanceof Error&&/^mercadolibre_[a-z_]+$/.test(error.message)?error.message:'mercadolibre_billing_unavailable';
 const retryAt=(code:string,error:unknown)=>Date.now()+billingRetrySeconds(code,error instanceof MeliError?error.retrySeconds:60)*1000;
 
@@ -37,7 +37,10 @@ export async function reconcileMeliBilling(userId:string,group:BillingGroup,peri
         const cursor=meliId(response.last_id);
         if(BigInt(cursor)<=BigInt(state.cursor)||entries.some(entry=>BigInt(entry.id)>BigInt(cursor)))throw new MeliError('mercadolibre_invalid_billing_response',300);
         await saveBillingPage(userId,seller,group,period,lease.token,state.generation,entries);
+        // Si ya vinieron todos, se ahorra el pedido que solo confirma que no hay más: Mercado Libre acepta 5 por minuto.
+        const all=state.cursor==='0'&&Number(response.total)===entries.length;
         state.cursor=cursor;
+        if(all){state.document++;state.cursor='0';}
       }else{state.document++;state.cursor='0';}
       state.error=null;state.retryAt=0;
       if(state.document===2) {
@@ -59,7 +62,8 @@ const INVOICES_JOB='mercadolibre_invoices';
 const FRESH_MS=12*3600_000;
 // Mercado Libre puede no dar el resumen de un período y sí los cargos, o los de otro período: lo que falla queda para el
 // final y no frena al resto. Tras unas vueltas se da por leído, y lo que falte se vuelve a pedir en la próxima lectura.
-const SKIPPABLE=new Set(['mercadolibre_rate_limit','mercadolibre_api_unavailable','mercadolibre_invalid_api_request','mercadolibre_invalid_api_response','mercadolibre_invalid_billing_response','mercadolibre_partial_report','mercadolibre_resource_unavailable']);
+const LIMIT='mercadolibre_rate_limit';
+const SKIPPABLE=new Set(['mercadolibre_api_unavailable','mercadolibre_invalid_api_request','mercadolibre_invalid_api_response','mercadolibre_invalid_billing_response','mercadolibre_partial_report','mercadolibre_resource_unavailable']);
 const PASS_RETRY_SECONDS=15*60,MAX_PASSES=4,STOP_AFTER=2;
 type QueuedInvoice={group:BillingGroup;period:string;charges?:boolean;summary?:boolean;tried?:boolean};
 type InvoicesState={version:1;sellerId:string;queue:QueuedInvoice[]|null;passes?:number;failed?:{charges:number;summary:number};completedAt:string|null;previousAt:string|null;error:string|null;retryAt:number};
@@ -70,11 +74,11 @@ export function readInvoicesState(value:string|null|undefined,sellerId:string):I
 export type ChargesSync={connected:boolean;pending:boolean;error:string|null;retryAt:number};
 
 // Sin paginar llegan los últimos 6 períodos, como en la guía. Se pagina solo para los 6 anteriores: si esa parte falla,
-// alcanza con los recientes.
-async function listInvoicePeriods(client:MeliClient,group:BillingGroup):Promise<InvoicePeriod[]> {
+// alcanza con los recientes. Una vez guardados no se vuelven a pedir.
+async function listInvoicePeriods(client:MeliClient,group:BillingGroup,older:boolean):Promise<InvoicePeriod[]> {
   const read=async(paging:Record<string,string>={})=>readInvoicePeriods(await client.get(`/billing/integration/monthly/periods?${new URLSearchParams({group,document_type:'BILL',...paging})}`),group);
   const recent=await read();
-  if(recent.length<6)return recent;
+  if(!older||recent.length<6)return recent;
   try{
     const known=new Set(recent.map(row=>row.period));
     return [...recent,...(await read({offset:'6',limit:'6'})).filter(row=>!known.has(row.period))];
@@ -98,14 +102,13 @@ export async function syncMeliCharges(userId:string,force=false,budgetMs=30_000)
     const deadline=Date.now()+budgetMs,client=new MeliClient(userId,seller,deadline);
     try {
       if(!state.queue) {
-        const listed:InvoicePeriod[]=[];
+        const listed:InvoicePeriod[]=[],saved=await savedInvoices(userId,seller);
         for(const group of ['ML','MP'] as const) {
-          try{listed.push(...await listInvoicePeriods(client,group));}
+          try{listed.push(...await listInvoicePeriods(client,group,saved.filter(row=>row.group===group).length<=6));}
           // La de Mercado Pago solo existe si cobra por fuera de Mercado Libre.
           catch(error){if(group==='ML'||!(error instanceof MeliError)||!['mercadolibre_resource_unavailable','mercadolibre_permission_missing','mercadolibre_invalid_api_request'].includes(error.code))throw error;}
         }
         const valid=listed.filter(row=>{try{billingPeriod(row.period);return true;}catch{return false;}});
-        const saved=await savedInvoices(userId,seller);
         state.queue=invoicesToRead(valid,saved,Date.now()).map(({group,period})=>({group,period}));
         await saveInvoicePeriods(userId,seller,lease.token,valid);await save();
       }
@@ -130,9 +133,13 @@ export async function syncMeliCharges(userId:string,force=false,budgetMs=30_000)
           try{summary=await client.get(`/billing/integration/periods/key/${period}/summary/details?${new URLSearchParams({group,document_type:'BILL'})}`);}
           // Un período sin factura no tiene resumen que esperar.
           catch(error){if(error instanceof MeliError&&error.code==='mercadolibre_resource_unavailable')return;throw error;}
+          const detail=readInvoiceSummary(summary,perceptions);
+          await saveInvoiceDetail(userId,seller,lease.token,group,period,detail);
+          // El detalle de las percepciones solo se pide si hubo: el total ya quedó guardado.
+          if(!detail.perceptionsTotal)return;
           try{perceptions=readPerceptions(await client.get(`/billing/integration/periods/key/${period}/perceptions/summary?${new URLSearchParams({group})}`));}
-          // Sin percepciones en el período, o en otro país, la consulta no existe.
-          catch(error){if(!(error instanceof MeliError)||!['mercadolibre_resource_unavailable','mercadolibre_invalid_api_request'].includes(error.code))throw error;}
+          // En otro país la consulta no existe.
+          catch(error){if(error instanceof MeliError&&['mercadolibre_resource_unavailable','mercadolibre_invalid_api_request'].includes(error.code))return;throw error;}
           await saveInvoiceDetail(userId,seller,lease.token,group,period,readInvoiceSummary(summary,perceptions));
         });
         if(item.charges&&item.summary)state.queue=state.queue.filter((row:QueuedInvoice)=>row!==item);else item.tried=true;
@@ -144,8 +151,9 @@ export async function syncMeliCharges(userId:string,force=false,budgetMs=30_000)
         for(const row of state.queue)row.tried=false;
       }else{state.error=null;state.retryAt=0;}
     }catch(error) {
+      // El límite por minuto no es una falla: se sigue donde quedó cuando pasa.
       const code=codeOf(error),yielded=code==='mercadolibre_batch_yield';
-      state.error=yielded?null:code;state.retryAt=yielded?0:retryAt(code,error);
+      state.error=yielded||code===LIMIT?null:code;state.retryAt=yielded?0:code===LIMIT?Math.max(Date.now()+61_000,retryAt(code,error)):retryAt(code,error);
     }
     await save();
     return {connected:true,pending:!state.completedAt,error:state.error,retryAt:state.retryAt};

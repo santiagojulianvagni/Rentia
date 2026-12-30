@@ -24,8 +24,7 @@ const {billingCategory,normalizeBillingEntry}=await import('../lib/meli-billing-
 const {chargesControl,meliChargesUsers}=await import('../db/meli-billing.ts');
 const {saveMercadoLibreConnection}=await import('../db/mercadolibre.ts');
 const {connectionsView}=await import('../server/connections-view.ts');
-const {billingPace,rejectionReason}=await import('../lib/mercadolibre-sync.ts');
-billingPace.gapMs=0;billingPace.waitsMs=[0,0];
+const {rejectionReason}=await import('../lib/mercadolibre-sync.ts');
 
 const DAY=86400000,now=Date.now(),iso=value=>new Date(value).toISOString(),day=value=>iso(value).slice(0,10);
 const month=offset=>{const date=new Date(now-3*3600000);return new Date(Date.UTC(date.getUTCFullYear(),date.getUTCMonth()+offset,1)).toISOString().slice(0,10);};
@@ -117,22 +116,21 @@ test('the period list is asked without paging and older periods are optional',as
   assert.equal(rejectionReason('{"message":"user 672505876 ana@example.invalid bad limit 12"}'),'{"message":"user [n] [mail] bad limit 12"}');
 });
 
-test('a limit disguised as a bad request is waited out, never read as an answer',async()=>{
-  const {pg}=await setup();let limits=2,calls=0;
-  const limited=()=>Response.json({status:400,type:'BAD_REQUEST_ERROR',message:'Http status error with code 429'},{status:400});
+test('five requests per minute: it stops, keeps its place and goes on a minute later',async()=>{
+  const {pg}=await setup();let tokens=5,calls=[];
   globalThis.fetch=async input=>{
-    const url=new URL(String(input));calls++;
-    if(limits-->0)return limited();
-    if(url.pathname.endsWith('/monthly/periods'))return url.searchParams.get('group')==='MP'?Response.json({},{status:404}):Response.json({results:[{amount:10,unpaid_amount:10,period:{date_from:day(now-9*DAY),date_to:day(now+20*DAY)},key:OPEN,expiration_date:'9999-12-31T00:00:00',period_status:'OPEN'}]});
+    const url=new URL(String(input));
+    if(tokens--<=0)return Response.json({message:'Rate limit exceeded: 5 requests per minute. Available tokens: 0'},{status:429});
+    calls.push(url.pathname+url.search);
+    if(url.pathname.endsWith('/monthly/periods'))return url.searchParams.get('group')==='MP'?Response.json({},{status:404}):Response.json({results:[-1,20,50].map((ago,index)=>({amount:10,unpaid_amount:0,period:{date_from:day(now-(ago+30)*DAY),date_to:day(now-ago*DAY)},key:index?`${day(now-ago*DAY).slice(0,8)}01`:OPEN,expiration_date:'9999-12-31T00:00:00',period_status:index?'CLOSED':'OPEN'}))});
     if(url.pathname.endsWith('/summary/details'))return Response.json({bill_includes:{total_amount:10,total_perceptions:0,charges:[],bonuses:[]},payment_collected:{}});
-    if(url.pathname.endsWith('/perceptions/summary'))return Response.json({summary:[]});
     return Response.json({results:[],errors:[]});
   };
-  assert.equal((await syncMeliCharges('a')).error,null,'dos cortes seguidos: espera y sigue');
+  let result=await syncMeliCharges('a'),turns=1;
+  assert.equal(result.error,null,'no es una falla');assert.equal(result.pending,true);assert.ok(result.retryAt>Date.now()+55_000&&result.retryAt<=Date.now()+90_000);
   assert.equal((await meliChargesView('a')).invoice.expiresAt,null,'una factura abierta no tiene vencimiento');
-  await pg.query("UPDATE sync_jobs SET state_json=replace(state_json,(state_json::jsonb->>'completedAt'),$1) WHERE provider LIKE 'mercadolibre_%'",[iso(now-20*3600000)]);
-  limits=99;calls=0;const stopped=await syncMeliCharges('a');
-  assert.equal(stopped.error,'mercadolibre_rate_limit');assert.equal(calls,3);assert.ok(stopped.retryAt-Date.now()<=61_000);
+  while(result.pending&&turns<6){tokens=5;turns++;await pg.query("UPDATE sync_jobs SET state_json=jsonb_set(state_json::jsonb,'{retryAt}','0')::text WHERE provider LIKE 'mercadolibre_%'");result=await syncMeliCharges('a');}
+  assert.equal(result.pending,false);assert.equal(turns,3);assert.equal(new Set(calls).size,calls.length,'no repite pedidos');assert.equal(calls.some(path=>path.includes('perceptions')),false);
   await pg.close();
 });
 
@@ -148,7 +146,7 @@ test('a period without its summary never holds back its charges nor the other pe
     return Response.json({results:[],errors:[]});
   };
   const first=await syncMeliCharges('a');
-  assert.equal(first.pending,true);assert.equal(first.error,'mercadolibre_rate_limit');assert.ok(first.retryAt>Date.now()+10*60_000,'se vuelve a pedir más tarde, sin insistir');
+  assert.equal(first.pending,true);assert.equal(first.error,'mercadolibre_api_unavailable');assert.ok(first.retryAt>Date.now()+10*60_000,'se vuelve a pedir más tarde, sin insistir');
   assert.ok(read.includes(CLOSED),'el otro período se lee igual');
   const rows=(await pg.query('SELECT period,detail_at FROM meli_invoices ORDER BY period')).rows;
   assert.equal(rows.find(row=>row.period===CLOSED).detail_at!==null,true);assert.equal(rows.find(row=>row.period===OPEN).detail_at,null);

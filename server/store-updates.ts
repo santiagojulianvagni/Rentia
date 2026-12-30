@@ -46,7 +46,7 @@ async function pendingStores(requestUrl:string,now:number) {
     jobs('mercadolibre',mercadolibre,async userId=>{const result=await reconcileMercadoLibre(userId,false,{notices:false});return outcome(Boolean(result.pending),result.busy||Boolean('retryAt' in result&&result.retryAt));}),
     jobs('mercadolibre_ads',ads,async userId=>{const result=await syncMeliAds(userId);return outcome(!result.done,Boolean('retryAfter' in result&&result.retryAfter));}),
     // La factura de Mercado Libre: la recalcula una vez por día.
-    jobs('mercadolibre_charges',charges,async userId=>{const result=await syncMeliCharges(userId);return outcome(result.pending,result.retryAt>Date.now());}),
+    jobs('mercadolibre_charges',charges,async userId=>{const result=await syncMeliCharges(userId),wait=result.retryAt-Date.now();return result.pending&&!result.error&&wait>0&&wait<=90_000?result.retryAt:outcome(result.pending,wait>0);}),
     // El gasto en anuncios también se lee de noche: si no, quien no abre Rentia vería su ganancia de más.
     jobs('meta',meta,async userId=>{await syncMetaAds(userId);return 'done';}),
     jobs('tiktok',tiktok,async userId=>{await syncTiktokAds(userId);return 'done';}),

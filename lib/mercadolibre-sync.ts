@@ -81,18 +81,11 @@ function retryAfter(response:Response) {
   return Math.max(5,Math.min(3600,Number.isFinite(seconds)&&seconds>0?seconds:Number.isFinite(time)?Math.ceil((time-Date.now())/1000):60));
 }
 export const rejectionReason=(body:string)=>body.replace(/[^\s"']+@[^\s"']+/g,'[mail]').replace(/\d{5,}/g,'[n]').slice(0,300);
-// Facturación a veces corta con un 400 que por dentro es un límite («Http status error with code 429»), y a veces tarda
-// más de 6 segundos: se deja un respiro entre pedidos, se repite una vez y se espera más la respuesta. Los tests lo ponen en cero.
-export const billingPace={gapMs:1200,waitsMs:[5000],timeoutMs:15_000};
-export const billingLimited=(status:number,body:string)=>status===429||status===400&&/\bcode 429\b/.test(body);
-let billingAt=0;
+// Facturación acepta 5 pedidos por minuto (429 «5 requests per minute», visto el 30/12/2026) y a veces tarda más de 6 segundos.
+// Un 400 «Http status error with code 429» es otra cosa: el servicio de atrás está saturado, y esperar un minuto no lo arregla.
+const BILLING_TIMEOUT_MS=15_000;
 export class MeliClient {
   constructor(public userId:string,public sellerId:string,public deadline:number){}
-  private async rest(ms:number,late:MeliError) {
-    if(ms<=0)return;
-    if(Date.now()+ms>this.deadline-1200)throw late;
-    await new Promise(resolve=>setTimeout(resolve,ms));
-  }
   async get(path:string,extra:Record<string,string>={}):Promise<unknown> {
     // Notification payloads never supply hosts, arbitrary URLs or credentials.
     const url=new URL(path,'https://api.mercadolibre.com');
@@ -105,27 +98,24 @@ export class MeliClient {
     if(url.origin!=='https://api.mercadolibre.com'||!path.startsWith('/')||path.startsWith('//')||url.username||url.password||url.hash||!(allowed||adsAllowed||pricingAllowed||fiscalAllowed))throw new MeliError('mercadolibre_invalid_resource');
     let credentials=await accessToken(this.userId,this.deadline);
     if(credentials.row.external_store_id!==this.sellerId)throw new MeliError('mercadolibre_connection_changed');
-    const billing=url.pathname.startsWith('/billing/');let waits=0;
+    const billing=url.pathname.startsWith('/billing/');
     for(let attempt=0;attempt<2;attempt++) {
       let response:Response;
-      if(billing){await this.rest(billingAt+billingPace.gapMs-Date.now(),new MeliError('mercadolibre_batch_yield',0));billingAt=Date.now();}
-      const signal=timeout(this.deadline,billing?billingPace.timeoutMs:undefined);
+      const askedAt=Date.now();
+      const signal=timeout(this.deadline,billing?BILLING_TIMEOUT_MS:undefined);
       // Workerd supports manual/follow, not error. Manual preserves the no-
       // redirect policy; !ok below rejects 3xx without sending tokens elsewhere.
       try {response=await fetch(url,{headers:{...extra,accept:'application/json',authorization:`Bearer ${credentials.value.accessToken}`},signal,redirect:'manual'});}
       catch{
-        if(billing)console.warn('[mercadolibre-billing] no answer',{path:url.pathname,ms:Date.now()-billingAt});
+        if(billing)console.warn('[mercadolibre-billing] no answer',{path:url.pathname,ms:Date.now()-askedAt});
         throw new MeliError(Date.now()>=this.deadline-100?'mercadolibre_batch_yield':'mercadolibre_api_unavailable',30);
       }
       if(response.status===401&&attempt===0) {credentials=await accessToken(this.userId,this.deadline,credentials.value.accessToken);continue;}
-      if(billing&&([400,429].includes(response.status)||response.status>=500)) {
+      if(billing&&(response.status===400||response.status>=500)) {
         const body=await response.text().catch(()=>'');
         // El motivo solo lo da el mensaje: se anota sin números largos ni mails.
         console.warn('[mercadolibre-billing] rejected',{path:url.pathname,status:response.status,reason:rejectionReason(body)});
-        if(!billingLimited(response.status,body))throw new MeliError(response.status===400?'mercadolibre_invalid_api_request':'mercadolibre_api_unavailable',60);
-        const limited=new MeliError('mercadolibre_rate_limit',retryAfter(response));
-        if(waits>=billingPace.waitsMs.length)throw limited;
-        await this.rest(billingPace.waitsMs[waits++],limited);attempt--;continue;
+        throw new MeliError(response.status===400&&!/\bcode 429\b/.test(body)?'mercadolibre_invalid_api_request':'mercadolibre_api_unavailable',60);
       }
       if(response.status===429)throw new MeliError('mercadolibre_rate_limit',retryAfter(response));
       if(response.status===403)throw new MeliError('mercadolibre_permission_missing',300);
