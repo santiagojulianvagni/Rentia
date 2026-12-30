@@ -37,7 +37,7 @@ export function taxPercentAt(current:number,history:TaxPeriod[]|null|undefined,d
 export function taxHistoryAfterChange(history:TaxPeriod[],current:number,next:number,until:string):TaxPeriod[] {
   const cut=Date.parse(until),kept=history.filter(period=>Date.parse(period.until)<=cut);
   if(kept.some(period=>Date.parse(period.until)===cut))return kept;
-  const before=taxPercentAt(current,kept,new Date(cut-1));
+  const before=taxPercentAt(current,history,new Date(cut-1));
   if(before===next)return kept;
   return [...kept,{until,percent:before}].slice(-60);
 }

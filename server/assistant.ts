@@ -50,14 +50,14 @@ const REFUSED:Record<string,string>={
   pt:'Essa eu não consigo responder. Pergunte sobre as vendas, o lucro, os produtos ou a publicidade da sua loja.',
 };
 
-export type AssistantStatus={available:boolean;visible:boolean;limit:number;remaining:number;disabled?:true};
+export type AssistantStatus={available:boolean;visible:boolean;limit:number;remaining:number;disabled?:true;canSwitch?:true};
 export type Env=Record<string,string|undefined>;
 
 export const assistantConfigured=(env:Env=process.env)=>Boolean(env.ANTHROPIC_API_KEY);
 // Mientras RENTIA_AI_PUBLIC no esté en 1, Renti con IA solo funciona para los dueños de Rentia (para probarlo).
 export const openFor=(user:RentiaUser,env:Env)=>env.RENTIA_AI_PUBLIC==='1'||isRentiaOwnerEmail(user.email);
 
-// Interruptor por tienda (Configuración): apagado, no se manda nada a Anthropic.
+// Interruptor por tienda (en el chat de Renti): apagado, no se manda nada a Anthropic.
 export const assistantEnabled=(storeUserId:string)=>getAiEnabled(storeUserId);
 
 // Lo prende o apaga solo el propietario o un administrador (aunque otro tenga "editar configuración"):
@@ -105,10 +105,11 @@ export async function assistantStatus(user:RentiaUser,env:Env=process.env,now=ne
   const enabled=await assistantEnabled(user.id);
   const available=allowed&&assistantConfigured(env)&&openFor(user,env)&&enabled;
   const limit=DAILY_QUESTIONS[await planKey(user.id,now.getTime())];
-  // Apagado en la tienda: el chat no aparece para nadie (ni el "próximamente").
-  if (!enabled) return {available:false,visible:false,limit,remaining:0,disabled:true};
+  // Se prende y se apaga desde el chat: apagado, el botón solo lo ve quien lo puede volver a prender.
+  const canSwitch=allowed&&assistantConfigured(env)&&openFor(user,env)&&(user.role==='owner'||user.role==='admin');
+  if (!enabled) return {available:false,visible:canSwitch,limit,remaining:0,disabled:true,...canSwitch&&{canSwitch}};
   const remaining=available?Math.max(0,limit-await usedToday(user.id,today(now))):0;
-  return {available,visible:available||(allowed&&owner),limit,remaining};
+  return {available,visible:available||(allowed&&owner),limit,remaining,...canSwitch&&{canSwitch}};
 }
 
 // Reserva una pregunta del cupo del día. Devuelve cuántas quedan, o null si ya no hay.

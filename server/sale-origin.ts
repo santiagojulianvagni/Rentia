@@ -1,8 +1,8 @@
 import { analyticsWindow, getAccount, getCostRules, getIntegrationCredentials, getSettings, type AnalyticsDateRange } from '../db/database';
-import { countPendingOrigins, getOriginSettings, getPaidTotals, iterateOriginOrders } from '../db/customer-origin';
+import { countPendingOrigins, getOriginSettings, iterateOriginOrders } from '../db/customer-origin';
 import { firstCustomerOrderAt, getCustomerItems, getProductStates } from '../db/customers';
-import { calculateVariableAdditionalCosts, type CostRule } from '../lib/cost-engine';
-import { allocateOrderCosts, costSettings, orderCosts } from '../lib/order-calculations';
+import type { CostRule } from '../lib/cost-engine';
+import { costSettings, orderCosts, withProfit } from '../lib/order-calculations';
 import { argentinaDay, argentinaDayStart } from '../lib/local-date';
 import type { AnalyticsWindow } from '../lib/analytics-range';
 import type { AdChannel, OriginInput, SourceMap } from '../lib/customer-origin';
@@ -23,13 +23,12 @@ function firstOrder(raw:string|null):(OriginInput&{at:string})|null {
 }
 
 // Las ventas pagas con la marca de su link y la misma ganancia por venta que muestra Órdenes (antes de publicidad y gastos fijos).
-async function arrivalOrders(userId:string,since:string,until:string,days:number,items?:Map<string,ArrivalItem[]>):Promise<ArrivalOrder[]> {
-  const [store,rulesData,totals]=await Promise.all([getSettings(userId),getCostRules(userId),getPaidTotals(userId,since,until)]);
+async function arrivalOrders(userId:string,since:string,until:string,items?:Map<string,ArrivalItem[]>):Promise<ArrivalOrder[]> {
+  const [store,rulesData]=await Promise.all([getSettings(userId),getCostRules(userId)]);
   const cost=costSettings(store as Record<string,unknown>|null),rules=rulesData.results as unknown as CostRule[];
-  const additional=calculateVariableAdditionalCosts(totals.revenue,days,rules,new Date(Math.min(Date.now(),Date.parse(until))));
   const orders:ArrivalOrder[]=[];
   for await(const raw of iterateOriginOrders(userId,since,until)){
-    const order=allocateOrderCosts(orderCosts(raw,cost,rules),totals.revenue,totals.orders,additional),first=firstOrder(raw.first_order);
+    const order=withProfit(orderCosts(raw,cost,rules)),first=firstOrder(raw.first_order);
     orders.push({provider:raw.provider,storefront:raw.storefront,landingUtm:raw.landing_utm,syncedAt:raw.synced_at,subscription:text(raw.subscription),id:raw.external_order_id,number:raw.order_number?String(raw.order_number):null,createdAt:raw.source_created_at,total:Number(raw.total||0),profit:order.profit,costsMissing:!(Number(raw.item_count)>0&&Number(raw.missing_product_costs)===0),
       customerKey:raw.customer_key,firstOrderAt:first?.at??null,first,items:items?.get(`${raw.provider}:${raw.external_order_id}`)});
   }
@@ -37,7 +36,7 @@ async function arrivalOrders(userId:string,since:string,until:string,days:number
 }
 
 async function report(userId:string,input:{since:string;until:string;firstDay:string;lastDay:string;days:number;currency:string;sourceMap:SourceMap;items?:Map<string,ArrivalItem[]>;maxSales?:number}) {
-  const [orders,ads]=await Promise.all([arrivalOrders(userId,input.since,input.until,input.days,input.items),adSpendDetail(userId,input.firstDay,input.lastDay,input.currency)]);
+  const [orders,ads]=await Promise.all([arrivalOrders(userId,input.since,input.until,input.items),adSpendDetail(userId,input.firstDay,input.lastDay,input.currency)]);
   return arrivalReport({orders,sourceMap:input.sourceMap,spend:ads.spend,campaigns:ads.campaigns,metaPurchases:ads.metaPurchases,daily:ads.daily,maxSales:input.maxSales});
 }
 
@@ -71,7 +70,7 @@ export type SaleOriginView=Awaited<ReturnType<typeof saleOriginPayload>>;
 export async function originWorthPayload(userId:string,now=Date.now()) {
   const today=argentinaDay(new Date(now).toISOString()),start=lifetimeStart(today,await visibleHistoryFrom(userId)),since=argentinaDayStart(start),until=new Date(now).toISOString();
   const [currency,{sourceMap}]=await Promise.all([currencyOf(userId),getOriginSettings(userId)]);
-  const [orders,ads]=await Promise.all([arrivalOrders(userId,since,until,Math.max(1,Math.round((now-Date.parse(since))/DAY))),adSpendDetail(userId,start,today,currency)]);
+  const [orders,ads]=await Promise.all([arrivalOrders(userId,since,until),adSpendDetail(userId,start,today,currency)]);
   const spend=Object.fromEntries(Object.entries(ads.spend).map(([channel,value])=>[channel,value.spend])) as Record<AdChannel,number>;
   return {...originWorth({orders,sourceMap,spend,start}),start,sourceMap};
 }

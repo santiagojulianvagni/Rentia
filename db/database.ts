@@ -1,4 +1,7 @@
 import { learnedFees } from '../lib/pago-nube-learned';
+import { ruleSegments } from '../lib/cost-rules';
+import type { LearnedCosts } from '../lib/cost-engine';
+import { listCostRules } from './store-costs';
 import {followStoreCosts,keepStoreCosts} from './product-costs';
 import { nextCommissionCheck } from '../lib/commission-retries';
 import type { StockPlace } from '../lib/stock-places';
@@ -269,9 +272,9 @@ export async function ensureTiendanubeAccount(userId:string, storeId:string) {
 
 export async function getSettings(userId:string) {
   await ensureSchema();
-  const [settings,learned]=await Promise.all([database().prepare("SELECT primary_channel, shipping_cost_ars, shipping_mode, commission_percent, tax_percent, tiendanube_plan_name, pago_nube_plan_override, pago_nube_payout_days, onboarding_complete, tax_zero_confirmed_at, tax_history, tax_notice_snoozed_until FROM store_settings WHERE user_id = ?")
-    .bind(userId).first<{primary_channel:string|null;shipping_cost_ars:number;shipping_mode:string;commission_percent:number;tax_percent:number;tiendanube_plan_name:string|null;pago_nube_plan_override:string|null;pago_nube_payout_days:number|null;onboarding_complete:number;tax_zero_confirmed_at:string|null;tax_history:string|null;tax_notice_snoozed_until:string|null}>(),getLearnedPagoNubeFees(userId)]);
-  return settings?{...settings,pago_nube_learned:learned}:settings;
+  const [settings,learned,recent]=await Promise.all([database().prepare("SELECT primary_channel, shipping_cost_ars, shipping_mode, commission_percent, tax_percent, tiendanube_plan_name, pago_nube_plan_override, pago_nube_payout_days, onboarding_complete, tax_zero_confirmed_at, tax_history, tax_notice_snoozed_until, channel_costs FROM store_settings WHERE user_id = ?")
+    .bind(userId).first<{primary_channel:string|null;shipping_cost_ars:number;shipping_mode:string;commission_percent:number;tax_percent:number;tiendanube_plan_name:string|null;pago_nube_plan_override:string|null;pago_nube_payout_days:number|null;onboarding_complete:number;tax_zero_confirmed_at:string|null;tax_history:string|null;tax_notice_snoozed_until:string|null;channel_costs:string|null}>(),getLearnedPagoNubeFees(userId),getLearnedCosts(userId)]);
+  return settings?{...settings,pago_nube_learned:learned,learned:recent}:settings;
 }
 
 // Lo que Pago Nube cobró en las últimas 10 ventas de cada medio y plan de cuotas (de los últimos 6 meses).
@@ -283,6 +286,24 @@ export async function getLearnedPagoNubeFees(userId:string,now=Date.now()) {
     WHERE position<=10 GROUP BY payment_type,payment_installments`)
     .bind(userId,new Date(now-180*24*60*60*1000).toISOString()).all<{payment_type:string|null;payment_installments:number|null;cost:number;sales:number;orders:number}>();
   return learnedFees(rows.results);
+}
+
+// Lo que costaron de verdad las últimas 30 ventas de cada tienda (envío) y las últimas 10 de cada medio de pago
+// (comisión), de los últimos 6 meses: con eso se calcula una venta a la que todavía le falta el dato.
+export async function getLearnedCosts(userId:string,now=Date.now()):Promise<LearnedCosts> {
+  const since=new Date(now-180*24*60*60*1000).toISOString();
+  const paid="user_id=? AND provider IN ('tiendanube','shopify') AND payment_status='paid' AND status<>'cancelled' AND COALESCE(currency,'ARS')='ARS' AND source_created_at>=?";
+  const [shipping,commissions]=await Promise.all([
+    database().prepare(`SELECT provider,AVG(source_shipping_cost) AS cost FROM (
+      SELECT provider,source_shipping_cost,ROW_NUMBER() OVER (PARTITION BY provider ORDER BY source_created_at DESC) AS position FROM orders WHERE ${paid} AND source_shipping_cost IS NOT NULL) recent
+      WHERE position<=30 GROUP BY provider`).bind(userId,since).all<{provider:string;cost:number}>(),
+    database().prepare(`SELECT method,SUM(cost) AS cost,SUM(total) AS sales FROM (
+      SELECT lower(trim(payment_method)) AS method,COALESCE(mp_commission_cost,source_commission_cost) AS cost,total,ROW_NUMBER() OVER (PARTITION BY lower(trim(payment_method)) ORDER BY source_created_at DESC) AS position
+      FROM orders WHERE ${paid} AND total>0 AND COALESCE(payment_method,'')<>'' AND COALESCE(mp_commission_cost,source_commission_cost) IS NOT NULL) recent
+      WHERE position<=10 GROUP BY method`).bind(userId,since).all<{method:string;cost:number;sales:number}>(),
+  ]);
+  const rates=commissions.results.map(row=>[String(row.method),Number(row.cost)/Number(row.sales)] as const).filter(([,rate])=>rate>0&&rate<.8);
+  return {shipping:Object.fromEntries(shipping.results.map(row=>[row.provider,Math.round(Number(row.cost)*100)/100])),commissions:Object.fromEntries(rates)};
 }
 
 export async function saveTiendanubePlan(userId:string,planName:string|null) {
@@ -297,14 +318,6 @@ export async function saveChannels(userId:string, channels:string[]) {
   const now = new Date().toISOString();
   await database().prepare("INSERT INTO store_settings (user_id,primary_channel,updated_at) VALUES (?,?,?) ON CONFLICT(user_id) DO UPDATE SET primary_channel=excluded.primary_channel,updated_at=excluded.updated_at")
     .bind(userId,channels.join(','),now).run();
-}
-
-// One statement, so costs and Pago Nube options are saved together or not at all.
-export async function saveCostSettings(userId:string,input:{shipping:number;shippingMode:'actual'|'average_only';fees:number;taxes:number;pagoNubePayoutDays:number|null;pagoNubePlan:string|null}) {
-  await ensureSchema();
-  const now = new Date().toISOString();
-  await database().prepare("INSERT INTO store_settings (user_id,shipping_cost_ars,shipping_mode,commission_percent,tax_percent,pago_nube_payout_days,pago_nube_plan_override,onboarding_complete,updated_at) VALUES (?,?,?,?,?,?,?,1,?) ON CONFLICT(user_id) DO UPDATE SET shipping_cost_ars=excluded.shipping_cost_ars,shipping_mode=excluded.shipping_mode,commission_percent=excluded.commission_percent,tax_percent=excluded.tax_percent,pago_nube_payout_days=excluded.pago_nube_payout_days,pago_nube_plan_override=excluded.pago_nube_plan_override,onboarding_complete=1,updated_at=excluded.updated_at")
-    .bind(userId,input.shipping,input.shippingMode,input.fees,input.taxes,input.pagoNubePayoutDays,input.pagoNubePlan,now).run();
 }
 
 // Cuánto espera Rentia a que la persona acepte en la otra plataforma (elegir negocio, cuentas, código al celular).
@@ -712,7 +725,7 @@ export function analyticsWindow(days:number,offsetDays=0,range?:AnalyticsDateRan
 export async function getDashboardData(userId:string,days:number,offsetDays=0,range?:AnalyticsDateRange) {
   await ensureSchema();
   const {since,until,sinceDate,untilDate}=analyticsWindow(days,offsetDays,range);
-  const [products,sync,reliability,settings,costRules,externalRevenue,exchangeRate,paidTotals,methods]=await Promise.all([
+  const [products,sync,reliability,settings,costRules,externalRevenue,exchangeRate,methods]=await Promise.all([
     database().prepare("SELECT p.external_product_id,p.name,p.image_url,p.published,COUNT(pv.id) AS variants,COALESCE(SUM(CASE WHEN pv.stock IS NULL THEN 0 ELSE pv.stock END),0) AS stock,COALESCE(MIN(CASE WHEN COALESCE(pv.manual_cost,pv.cost)>0 THEN COALESCE(pv.manual_cost,pv.cost) END),0) AS min_cost,COALESCE(MIN(pv.price),0) AS min_price FROM products p LEFT JOIN product_variants pv ON pv.user_id=p.user_id AND pv.provider=p.provider AND pv.external_product_id=p.external_product_id WHERE p.user_id=? GROUP BY p.id ORDER BY p.name").bind(userId).all<Record<string,unknown>>(),
     database().prepare("SELECT status,last_started_at,last_completed_at,last_error,orders_synced,products_synced,webhook_status,last_webhook_at,webhooks_registered_at,webhook_error FROM sync_status WHERE user_id=? AND provider='tiendanube'").bind(userId).first<Record<string,unknown>>(),
     getSyncReliability(userId,'tiendanube'),
@@ -720,10 +733,9 @@ export async function getDashboardData(userId:string,days:number,offsetDays=0,ra
     getCostRules(userId),
     database().prepare("SELECT revenue_date,order_count,revenue,currency,store_id,product_cost FROM external_revenue WHERE user_id=? AND revenue_date>=? AND revenue_date<? ORDER BY revenue_date").bind(userId,sinceDate,untilDate).all<Record<string,unknown>>(),
     getExchangeRateSettings(userId),
-    database().prepare(PAID_TOTAL_SQL).bind(userId,since,until).first<{orders:number;revenue:number}>(),
     database().prepare("SELECT DISTINCT payment_method FROM orders WHERE user_id=? AND source_created_at>=? AND source_created_at<? AND payment_method IS NOT NULL ORDER BY payment_method").bind(userId,since,until).all<{payment_method:string}>(),
   ]);
-  return {orders:iterateAnalyticsOrders(userId,days,offsetDays,range),products:products.results,sync:sync?{...sync,reliability}:sync,settings,costRules:costRules.results,externalRevenue:externalRevenue.results,exchangeRate,paidTotals:{orders:Number(paidTotals?.orders||0),revenue:Number(paidTotals?.revenue||0)},paymentMethods:methods.results.map(row=>row.payment_method)};
+  return {orders:iterateAnalyticsOrders(userId,days,offsetDays,range),products:products.results,sync:sync?{...sync,reliability}:sync,settings,costRules:costRules.results,externalRevenue:externalRevenue.results,exchangeRate,paymentMethods:methods.results.map(row=>row.payment_method)};
 }
 
 // detail: 'list' suma por dónde llegó cada venta; 'export', además qué se vendió (para el Excel).
@@ -1092,13 +1104,12 @@ export async function setProductArchived(userId:string,productId:number,archived
 export async function getProductAnalyticsData(userId:string,days:number,range?:AnalyticsDateRange,offset=0) {
   await ensureSchema();
   const {since,until}=analyticsWindow(days,offset,range);
-  const [catalog,totals,settings,costRules]=await Promise.all([
+  const [catalog,settings,costRules]=await Promise.all([
     database().prepare(`SELECT p.id AS product_id,p.rentia_archived,pv.id AS variant_id,pv.provider,pv.external_product_id,pv.external_variant_id,pv.sku,pv.price,COALESCE(pv.manual_cost,NULLIF(pv.cost,0),sk.manual_cost,NULLIF(sk.cost,0),0) AS effective_cost,pv.stock,pv.stock_places,p.name AS product_name,p.image_url,p.categories,CASE WHEN pv.manual_cost IS NOT NULL THEN 'manual' WHEN pv.cost>0 THEN 'tiendanube' WHEN sk.manual_cost IS NOT NULL OR sk.cost>0 THEN 'mismo_sku' ELSE 'sin_costo' END AS cost_source FROM product_variants pv JOIN products p ON p.user_id=pv.user_id AND p.provider=pv.provider AND p.external_product_id=pv.external_product_id LEFT JOIN LATERAL (${SKU_COST_LOOKUP('pv.provider',"NULLIF(pv.sku,'')",'pv.user_id')}) sk ON TRUE WHERE pv.user_id=? ORDER BY p.name,pv.id`).bind(userId).all<Record<string,unknown>>(),
-    database().prepare(PAID_TOTAL_SQL).bind(userId,since,until).first<{orders:number;revenue:number}>(),
     getSettings(userId),
     getCostRules(userId),
   ]);
-  return {catalog:catalog.results,sales:iterateProductSales(userId,since,until),totalRevenue:Number(totals?.revenue||0),settings,costRules:costRules.results};
+  return {catalog:catalog.results,sales:iterateProductSales(userId,since,until),settings,costRules:costRules.results};
 }
 
 async function* iterateProductSales(userId:string,since:string,until:string) {
@@ -1112,24 +1123,9 @@ async function* iterateProductSales(userId:string,since:string,until:string) {
   }
 }
 
-export type CostRuleInput={category:'commission'|'additional';name:string;matchValue:string|null;calculation:'hybrid'|'fixed_monthly'|'percentage_revenue';amount:number;percentage:number;startsAt:string|null;endsAt:string|null;dueDay?:number|null};
-
+// Los costos cargados por la tienda, listos para calcular: uno que cambió de monto viene en tramos con sus fechas.
 export async function getCostRules(userId:string) {
-  await ensureSchema();
-  return database().prepare("SELECT id,category,name,match_value,calculation,amount,percentage,starts_at,ends_at,enabled,due_day,created_at,updated_at FROM cost_rules WHERE user_id=? ORDER BY category,name,id")
-    .bind(userId).all<Record<string,unknown>>();
-}
-
-export async function createCostRule(userId:string,input:CostRuleInput) {
-  await ensureSchema();
-  const now=new Date().toISOString();
-  await database().prepare("INSERT INTO cost_rules (user_id,category,name,match_value,calculation,amount,percentage,starts_at,ends_at,enabled,due_day,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,1,?,?,?)")
-    .bind(userId,input.category,input.name,input.matchValue,input.calculation,input.amount,input.percentage,input.startsAt,input.endsAt,input.dueDay??null,now,now).run();
-}
-
-export async function deleteCostRule(userId:string,id:number) {
-  await ensureSchema();
-  await database().prepare("DELETE FROM cost_rules WHERE user_id=? AND id=?").bind(userId,id).run();
+  return {results:(await listCostRules(userId)).flatMap(ruleSegments)};
 }
 
 export async function createAppSession(userId:string, tokenHash:string, expiresAt:string) {

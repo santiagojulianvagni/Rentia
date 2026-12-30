@@ -22,7 +22,6 @@ import { useUiTranslation } from '../../components/ui-language';
 import { preferredLanguage } from '../../lib/ui-translate';
 import type { ProductCostRow } from '../../components/product-costs';
 import ManualAdSpend, { AdCurrencyNote, convertedSources } from '../../components/panel/manual-ad-spend';
-import type { CostSettings } from '../../lib/cost-engine';
 import { formatDisplayRange, rollingDisplayRange } from '../../lib/display-dates';
 import type { LiveRates } from '../../lib/exchange-rates';
 import { accountAppearance } from '../../lib/account-appearance';
@@ -55,7 +54,7 @@ import { campaignMargins, campaignProfits, brandBreakEven, productBreakEvens } f
 import dynamic from 'next/dynamic';
 import TermsGate from '../../components/panel/terms-gate';
 import type { TermsStatus } from '../../lib/terms-acceptance';
-import { sectionSlug, sectionFromSlug, sectionLoading, RpRing, ProductCosts, MeliCharges, ShippingCommissionSettings, Cashflow, Imports, Invoicing, WeeklySummary, UtmTools, AbandonedCarts, LifetimeValue, Customers, SalesEvents, CampaignProfit, NavItem, overviewSections, operationSections, configurationSections, accountSections, sections, periodOptions, Integration, ProductAnalyticsRow, MetaAdsData, Dashboard, CostRule, SubscriptionData, OrderQuota, DisplayCurrency, DisplayLanguage, CustomDateRange, DashboardLayoutConfig, defaultDashboardLayout, ExchangeRates, PreferencesContext, locales, AccessContext, ProfitContext, usePreferences, useT, useMoney, analyticsQuery, inclusiveRangeDays, previousDateRange, useToday, parseCost, ComingSoonSection } from './shared';
+import { sectionSlug, sectionFromSlug, sectionLoading, RpRing, ProductCosts, MeliCharges, StoreCosts, Cashflow, Imports, Invoicing, WeeklySummary, UtmTools, AbandonedCarts, LifetimeValue, Customers, SalesEvents, CampaignProfit, NavItem, overviewSections, operationSections, configurationSections, accountSections, sections, periodOptions, Integration, ProductAnalyticsRow, MetaAdsData, Dashboard, CostRule, SubscriptionData, OrderQuota, DisplayCurrency, DisplayLanguage, CustomDateRange, DashboardLayoutConfig, defaultDashboardLayout, ExchangeRates, PreferencesContext, locales, AccessContext, ProfitContext, usePreferences, useT, useMoney, analyticsQuery, inclusiveRangeDays, previousDateRange, useToday, ComingSoonSection } from './shared';
 import '../report-details.css';
 import '../order-review.css';
 import './panel-v2.css';
@@ -72,12 +71,10 @@ const PriceSimulator=dynamic(()=>import('../../components/panel/price-simulator'
 const AdLauncher=dynamic(()=>import('../../components/panel/ad-launcher'),{loading:sectionLoading});
 const MetaCreatives=dynamic(()=>import('../../components/panel/meta-creatives'),{loading:sectionLoading});
 const AskRentia=dynamic(()=>import('../../components/panel/ask-rentia'));
-const RentiSettings=dynamic(()=>import('../../components/panel/renti-settings'));
 const IncomeStatement=dynamic(()=>import('../../components/panel/income-statement'),{loading:sectionLoading});
 const PlatformAds=dynamic(()=>import('../../components/panel/platform-ads'),{loading:sectionLoading});
 const SaleOrigin=dynamic(()=>import('../../components/panel/sale-origin'),{loading:sectionLoading});
 const PaymentCosts=dynamic(()=>import('../../components/panel/payment-costs'),{loading:sectionLoading});
-const TaxSetup=dynamic(()=>import('../../components/panel/tax-setup'),{loading:sectionLoading});
 const MercadoPagoSection=dynamic(()=>import('../../components/panel/mercado-pago'),{loading:sectionLoading});
 const Integrations=dynamic(()=>import('../../components/panel/integrations'),{loading:sectionLoading});
 const AchievementsPage=dynamic(()=>import('../../components/panel/achievements-page'),{loading:sectionLoading});
@@ -92,7 +89,6 @@ const AdvertisingSection=dynamic(()=>import('./sections/advertising').then(modul
 const OrdersSection=dynamic(()=>import('./sections/orders').then(module=>module.OrdersSection),{loading:sectionLoading});
 const ExternalRevenueSection=dynamic(()=>import('./sections/costs').then(module=>module.ExternalRevenueSection),{loading:sectionLoading});
 const ExchangeRateSection=dynamic(()=>import('./sections/costs').then(module=>module.ExchangeRateSection),{loading:sectionLoading});
-const AdvancedCostRules=dynamic(()=>import('./sections/costs').then(module=>module.AdvancedCostRules),{loading:sectionLoading});
 const ProductAnalyticsSection=dynamic(()=>import('./sections/products').then(module=>module.ProductAnalyticsSection),{loading:sectionLoading});
 const InventorySection=dynamic(()=>import('./sections/products').then(module=>module.InventorySection),{loading:sectionLoading});
 const Monotributo=dynamic(()=>import('../../components/panel/monotributo'),{loading:sectionLoading});
@@ -245,20 +241,11 @@ function PanelApp() {
   const [incomingStock,setIncomingStock]=useState<Incoming[]>([]);
   const [syncing,setSyncing]=useState(false);
   const [syncMessage,setSyncMessage]=useState('');
-  const [shipping,setShipping]=useState('');
-  const [shippingMode,setShippingMode]=useState<'average_only'|'actual'>('actual');
-  const [fees,setFees]=useState('');
-  const [taxes,setTaxes]=useState('');
-  const [pagoNubePayoutDays,setPagoNubePayoutDays]=useState('');
-  const [pagoNubePlan,setPagoNubePlan]=useState('');
-  const [detectedPlan,setDetectedPlan]=useState<string|null>(null);
-  const [settingsState,setSettingsState]=useState('');
   const [settingsLoaded,setSettingsLoaded]=useState(false);
   const [costsLoaded,setCostsLoaded]=useState(false);
-  const [savingSettings,setSavingSettings]=useState(false);
-  // Impuestos cargados o confirmados desde cualquier pantalla: se recalcula el panel y se actualiza el % de Configuración.
+  // Impuestos cargados o confirmados desde cualquier pantalla: se recalcula el panel.
   useEffect(()=>{
-    const changed=(event:Event)=>{const percent=(event as CustomEvent<{percent?:number}>).detail?.percent;if(typeof percent==='number')setTaxes(percent?String(percent).replace('.',','):'');void refreshCostConfiguration();};
+    const changed=()=>{void refreshCostConfiguration();};
     window.addEventListener('rentia:taxes-changed',changed);
     return ()=>window.removeEventListener('rentia:taxes-changed',changed);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -501,7 +488,7 @@ function PanelApp() {
           const automaticNotice=result.automatic===false?' La conexión en tiempo real quedó pendiente y volveremos a intentarlo.':'';
           setSyncMessage(`Listo: ${result.orders||0} órdenes y ${result.products||0} productos actualizados.${commissionNotice}${automaticNotice}`);
         }
-        await Promise.all([loadDashboard(periodDaysRef.current),loadProductCosts(),loadProductAnalytics(periodDaysRef.current),fetch('/api/settings').then(r=>r.ok?r.json() as Promise<{settings?:CostSettings}>:null).then(data=>{setPagoNubePlan(String(data?.settings?.pago_nube_plan_override||''));setDetectedPlan(data?.settings?.tiendanube_plan_name||null);})]);
+        await Promise.all([loadDashboard(periodDaysRef.current),loadProductCosts(),loadProductAnalytics(periodDaysRef.current)]);
       } else setSyncMessage(result.error||'No pudimos sincronizar Tiendanube.');
     } catch {
       setSyncMessage('La importación quedó pendiente. El avance está guardado; volvé a actualizar para continuar sin empezar de cero.');
@@ -572,7 +559,7 @@ function PanelApp() {
       // Sincronizar y guardar el dashboard pide editar Ventas; el servidor igual lo vuelve a revisar.
       managementRef.current=granted.ventas==='edit'&&!data.viewAs;
     }).catch(()=>window.location.href='/onboarding');
-    fetch('/api/settings').then(response=>{if(!response.ok)throw new Error('settings');return response.json() as Promise<{settings?:CostSettings;monotributo?:boolean|null}>;}).then(data=>{setMonotributo(data?.monotributo??null);const settings=data?.settings;if(!settings)throw new Error('settings');setShipping(String(settings.shipping_cost_ars||''));setShippingMode(settings.shipping_mode==='average_only'?'average_only':'actual');setFees(String(settings.commission_percent||''));setTaxes(String(settings.tax_percent||''));setPagoNubePayoutDays(settings.pago_nube_payout_days?String(settings.pago_nube_payout_days):'');setPagoNubePlan(String(settings.pago_nube_plan_override||''));setDetectedPlan(settings.tiendanube_plan_name||null);setSettingsLoaded(true);}).catch(()=>setSettingsState('No pudimos cargar los valores guardados. Recargá la página antes de editarlos.'));
+    fetch('/api/settings').then(response=>{if(!response.ok)throw new Error('settings');return response.json() as Promise<{monotributo?:boolean|null}>;}).then(data=>{setMonotributo(data?.monotributo??null);setSettingsLoaded(true);}).catch(()=>{});
     fetch('/api/integrations').then(r=>r.ok?r.json() as Promise<{integrations?:Integration[];mercadopago?:ConnectionHealthInput['mercadopago']}>:null).then(async data=>{
       if(!data?.integrations)return;
       const connected:Integration[]=data.integrations; setIntegrations(connected);setMercadoPago(data.mercadopago||null);setIntegrationsLoaded(true);
@@ -621,21 +608,6 @@ function PanelApp() {
       window.localStorage.setItem('rentia-sidebar-collapsed',next?'1':'0');
       return next;
     });
-  }
-
-  async function saveSettings(event:FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if(!managementRef.current||!settingsLoaded||savingSettings)return;
-    const shippingValue=parseCost(shipping||'0'),feeValue=parseCost(fees||'0'),taxValue=parseCost(taxes||'0');
-    if(!Number.isFinite(shippingValue)||shippingValue<0||!Number.isFinite(feeValue)||feeValue<0||feeValue>100||!Number.isFinite(taxValue)||taxValue<0||taxValue>100){setSettingsState('Revisá los montos. Los porcentajes deben estar entre 0 y 100.');return;}
-    setSavingSettings(true);setSettingsState('Guardando…');
-    try {
-      const response=await fetch('/api/settings',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({type:'costs',shipping:shippingValue,shippingMode,fees:feeValue,taxes:taxValue,pagoNubePayoutDays,pagoNubePlan})});
-      if(!response.ok){setSettingsState('No se guardaron los cambios. Revisá los valores y tus permisos.');return;}
-      setSettingsState('Configuración guardada. La rentabilidad histórica fue recalculada.');
-      await Promise.all([loadDashboard(periodDaysRef.current),loadProductAnalytics(periodDaysRef.current)]);
-    } catch {setSettingsState('No pudimos confirmar el guardado. Revisá tu conexión y recargá para verificar los valores.');}
-    finally {setSavingSettings(false);}
   }
 
   async function refreshCostConfiguration() {
@@ -838,14 +810,7 @@ function PanelApp() {
       }}/>
       :active==='cargos-meli'?<MeliCharges canManage={canManage} money={money} onNavigate={selectSection}/>
       :active==='plan'?<SubscriptionSection/>
-      :active==='configuracion'?<section className="p-delivery">
-        <div className="p-head"><div><div className="p-eyebrow">CÁLCULO DE RENTABILIDAD</div><h1>Envíos y <em>comisiones</em></h1><p>Todos tus costos, en un solo lugar. Elegí cómo calcularlos y separá los importados de los personalizados.</p></div></div>
-        <ShippingCommissionSettings shopify={Boolean(connectedSet?.has('shopify'))} shipping={shipping} shippingMode={shippingMode} fees={fees} taxes={taxes} pagoNubePlan={pagoNubePlan} detectedPlan={detectedPlan} pagoNubePayoutDays={pagoNubePayoutDays} connected={integrations.some(item=>item.provider==='tiendanube'&&item.status==='connected')} loaded={settingsLoaded} saving={savingSettings} message={settingsState}
-          onShipping={value=>{setShipping(value);setSettingsState('')}} onShippingMode={value=>{setShippingMode(value);setSettingsState('')}} onFees={value=>{setFees(value);setSettingsState('')}} onTaxes={value=>{setTaxes(value);setSettingsState('')}} onPlan={value=>{setPagoNubePlan(value);setSettingsState('')}} onPayout={value=>{setPagoNubePayoutDays(value);setSettingsState('')}} onSubmit={saveSettings}/>
-        <div id="impuestos" data-focus="impuestos" style={{margin:'18px 0'}}><div className="p-cardHead"><div><span className="p-eyebrowS">IMPUESTOS DE LA TIENDA</span><h3>Carga guiada, según tu provincia</h3></div></div><TaxSetup money={money}/></div>
-        <AdvancedCostRules rules={costRules} paymentMethods={dashboard?.paymentMethods||[]} onChanged={refreshCostConfiguration}/>
-        <RentiSettings/>
-      </section>
+      :active==='configuracion'?<StoreCosts query={analyticsQuery(periodOptions.find(option=>option.label===period)?.days||30,customRange)} period={displayPeriod} money={money} canManage={canManage} connected={[...connectedSet||[]]} usdRate={rates.USD||null} onChanged={refreshCostConfiguration}/>
       :<ComingSoonSection eyebrow="PRÓXIMAMENTE" title="Esta sección está en desarrollo" description="Seguimos construyendo el análisis multicanal de Rentia." action="Volver al resumen" onAction={()=>selectSection('resumen')}/>}
       </fieldset>
       {arrival.focus&&<FocusFlash key={arrival.at} target={arrival.focus}/>}

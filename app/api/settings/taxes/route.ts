@@ -42,7 +42,5 @@ export const POST=route({access:'manager',body:z.object({action:z.enum(['confirm
     if(typeof saved==='string')throw new HttpError(409,saved);
     return {ok:true,...saved};
   }
-  const saved=await saveGuidedTaxes(user.id,validate(SetupBody,body,'invalid_taxes'));
-  if(!saved)throw new HttpError(409,'settings_required');
-  return {ok:true,...saved};
+  return {ok:true,...await saveGuidedTaxes(user.id,validate(SetupBody,body,'invalid_taxes'))};
 });

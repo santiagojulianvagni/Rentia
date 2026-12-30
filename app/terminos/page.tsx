@@ -163,7 +163,7 @@ export default function TermsPage() {
       </> },
       { id: 'renti', title: 'Renti, el asistente con inteligencia artificial', body: <>
         <p>Renti responde preguntas sobre los números de tu tienda y arma avisos diarios («Renti te avisa»). Preguntarle es opcional. Los avisos diarios se arman solos en la prueba y en los planes pagos.</p>
-        <p><b>Lo podés apagar.</b> Renti viene prendido. El propietario o un administrador de la tienda lo puede apagar, y volver a prender, desde <b>Configuración → Renti con IA</b>; también podés escribirnos y lo apagamos nosotros. El cambio rige en el momento para todo el equipo: desde ahí no mandamos nada más de tu tienda a Anthropic, el chat se oculta, «Renti te avisa» deja de armarse y borramos los avisos que teníamos guardados. Los chats guardados dejan de verse y se borran solos a los 90 días sin usarse. Guardamos cuándo y quién hizo el cambio. El resto de Rentia funciona igual.</p>
+        <p><b>Lo podés apagar.</b> Renti viene prendido. El propietario o un administrador de la tienda lo puede apagar, y volver a prender, desde <b>el chat de Renti</b>; también podés escribirnos y lo apagamos nosotros. El cambio rige en el momento para todo el equipo: desde ahí no mandamos nada más de tu tienda a Anthropic, el chat se oculta, «Renti te avisa» deja de armarse y borramos los avisos que teníamos guardados. Los chats guardados dejan de verse y se borran solos a los 90 días sin usarse. Guardamos cuándo y quién hizo el cambio. El resto de Rentia funciona igual.</p>
         <p><b>Renti está en lanzamiento gradual.</b> Si tu cuenta todavía no lo tiene, te avisamos cuando se active. Mientras tanto, no forma parte de lo que pagás.</p>
         <p><b>Cómo funciona</b></p>
         <ul>

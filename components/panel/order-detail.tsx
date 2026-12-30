@@ -5,6 +5,7 @@ import { Receipt, RefreshCw, X } from 'lucide-react';
 import { MeliOrderReview, OrderItemCost, RefundAdjustmentEditor } from '../order-review';
 import { AccessContext, parseCost, useMoney, useMoneyUnit, useSeesProfit, type OrderRow } from '../../app/panel/shared';
 import { orderCounting, orderReturnNeedsReview, salesChannelLabel } from '../../lib/sales-channels';
+import { RECENT_AVERAGE } from '../../lib/cost-engine';
 import { orderPaymentLabel } from '../../lib/order-status';
 import { orderAccount, orderDataFlag } from '../../lib/order-row-view';
 import { roundAccount, roundInto } from '../../lib/rounding';
@@ -15,7 +16,7 @@ import type { OrderSplit } from '../../lib/order-list';
 export const paymentTone=(order:OrderRow)=>orderReturnNeedsReview(order)?'p-n':order.payment_status==='paid'&&order.status!=='cancelled'?'p-g':orderCounting(order)==='unpaid'?'p-a':'p-n';
 const closable=(order:OrderRow)=>['mercadolibre','tiendanube','shopify'].includes(order.provider)&&['refunded','charged_back'].includes(order.payment_status);
 // De dónde sale la comisión, en dos palabras. La real no lleva aclaración.
-const feeNote=(source:string)=>source.startsWith('Pago Nube · calculada')?'estimada: falta que Tiendanube informe la real':source.startsWith('Costo exacto')?'la cargaste vos':'';
+const feeNote=(source:string)=>source===RECENT_AVERAGE?'estimada: el promedio de tus últimas ventas con este medio':source.startsWith('Pago Nube · calculada')?'estimada: falta que Tiendanube informe la real':source.startsWith('Costo exacto')?'la cargaste vos':'';
 const AD_NOTES:Record<OrderSplit,string>={igual:'Lo mismo para cada venta del período',proporcional:'Según lo que vale la venta',anuncio:'Según por dónde llegó'};
 
 // El detalle de una venta: primero cuánto dejó y la cuenta; después los productos y los datos de la compra.
@@ -46,7 +47,7 @@ export default function OrderDetail({order,ads,split,taxPending,onClose,onRefres
           <h4 className="p-od-title">La cuenta</h4>
           <div className="p-kv"><span>Venta</span><b className="p-mono">{pay(order.total)}</b></div>
           <div className="p-kv"><span>Productos</span><b className="p-mono">{productsMissing&&!account.product?<span className="p-od-miss">Falta</span>:minus(account.product)}</b></div>
-          <div className="p-kv"><span>Envío{order.shipping_source==='promedio'?<small>tu costo promedio</small>:order.shipping_source==='pendiente'?<small>Mercado Libre todavía no lo informó</small>:null}</span><b className="p-mono">{minus(account.shipping)}</b></div>
+          <div className="p-kv"><span>Envío{order.shipping_source==='promedio'?<small>tu costo promedio</small>:order.shipping_source==='falta'?<small>la tienda no informó el costo</small>:order.shipping_source==='sin_envio'?<small>marcaste que no lo pagás vos</small>:order.shipping_source==='pendiente'?<small>Mercado Libre todavía no lo informó</small>:null}</span><b className="p-mono">{minus(account.shipping)}</b></div>
           <div className="p-kv"><span><span>{processor?`Comisión de ${processor}`:'Comisión'}</span>{feeNote(order.commission_source)&&<small>{feeNote(order.commission_source)}</small>}</span><b className="p-mono">{feeMissing?<span className="p-od-miss">Falta</span>:minus(account.commission)}</b></div>
           {(account.tax>0||taxPending)&&<div className="p-kv"><span>Impuestos</span><b className="p-mono">{account.tax>0?minus(account.tax):<span className="p-od-miss">Sin confirmar</span>}</b></div>}
           {account.additional>0&&<div className="p-kv"><span>Gastos adicionales</span><b className="p-mono">{minus(account.additional)}</b></div>}

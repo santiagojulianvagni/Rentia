@@ -20,6 +20,7 @@ const {summarizeOrders}=await import('../lib/order-summary.ts');
 const {weeklySummaryEmail}=await import('../lib/email/templates.ts');
 const {setDatabase}=await import('../db/client.ts');
 const database=await import('../db/database.ts');
+const {saveCostRule}=await import('../db/store-costs.ts');
 const taxDb=await import('../db/tax-setup.ts');
 const endpoint=await import('../app/api/settings/taxes/route.ts');
 
@@ -101,7 +102,7 @@ test('the cost engine charges each sale the % that applied on its date',()=>{
 test('data quality: confirming «No pago impuestos por venta» releases the 89 cap and says how many points it took',async()=>{
   async function* source(orders){for(const order of orders)yield order;}
   const order={provider:'tiendanube',external_order_id:'1',source_created_at:'2026-12-10T12:00:00Z',payment_status:'paid',status:'open',total:1000,product_cost:400,item_count:1,missing_product_costs:0,payment_method:'transferencia',source_shipping_cost:100,currency:'ARS'};
-  const run=async extra=>(await summarizeOrders(source([order]),costSettings({commission_percent:3,...extra}),[],30,{orders:1,revenue:1000},true,new Date('2026-12-15T03:00:00Z'))).quality;
+  const run=async extra=>(await summarizeOrders(source([order]),costSettings({commission_percent:3,...extra}),[],30,true,new Date('2026-12-15T03:00:00Z'))).quality;
   const pending=await run({tax_percent:0});
   assert.equal(pending.taxesUnconfirmed,true);assert.equal(pending.score,89);assert.equal(pending.taxPenalty,11);
   const confirmed=await run({tax_percent:0,tax_zero_confirmed_at:'2026-12-20T10:00:00Z'});
@@ -154,7 +155,7 @@ test('settings API: confirm, reset, snooze and the guided setup save into the st
     assert.equal((await endpoint.POST(request('POST',{action:'confirm_zero'}))).status,409);
     await pg.query("INSERT INTO store_settings (user_id,tax_percent,onboarding_complete,updated_at) VALUES ('store-tax',0,1,'2026-10-01')");
     // Un gasto fijo cargado a mano nunca lo toca la carga guiada.
-    await database.createCostRule('store-tax',{category:'additional',name:'Cuota del monotributo',matchValue:null,calculation:'fixed_monthly',amount:1,percentage:0,startsAt:null,endsAt:null});
+    await saveCostRule('store-tax',{id:0,category:'additional',name:'Cuota del monotributo',match_value:null,calculation:'fixed_monthly',amount:1,percentage:0,starts_at:null,ends_at:null,enabled:1,due_day:null,history:[]});
 
     let view=(await (await endpoint.GET(request('GET'))).json()).taxes;
     assert.equal(view.status,'pending');assert.equal(view.profileCondition,'monotributo');assert.equal(view.cuit,'20123456786');assert.deepEqual(view.fixedNow,{cuota:0,iibbMonthly:0});
@@ -192,7 +193,7 @@ test('guided setup «Solo desde hoy» keeps past sales and past fixed costs as t
   try {
     await pg.query("INSERT INTO accounts (user_id,email,owner_name,store_name,trial_started_at,created_at,updated_at) VALUES ('store-tax','t@example.invalid','Owner','Store','2026-10-01','2026-10-01','2026-10-01')");
     await pg.query("INSERT INTO store_settings (user_id,tax_percent,onboarding_complete,updated_at) VALUES ('store-tax',3,1,'2026-10-01')");
-    await database.createCostRule('store-tax',{category:'additional',name:'Alquiler',matchValue:null,calculation:'fixed_monthly',amount:100000,percentage:0,startsAt:null,endsAt:null});
+    await saveCostRule('store-tax',{id:0,category:'additional',name:'Alquiler',match_value:null,calculation:'fixed_monthly',amount:100000,percentage:0,starts_at:null,ends_at:null,enabled:1,due_day:null,history:[]});
     const mono={regime:'mono',province:'tuc',iibbRate:0,convenio:false,bank:false,iibbIncluded:false,cuota:45000,iibbMonthly:8000};
     const day1=new Date('2026-11-10T15:00:00Z');
     await taxDb.saveGuidedTaxes('store-tax',{...mono,since:'hoy'},day1);

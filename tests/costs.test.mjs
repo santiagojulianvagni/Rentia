@@ -14,19 +14,13 @@ registerHooks({resolve(specifier,context,next){
 }});
 const {setDatabase}=await import('../db/client.ts');
 const database=await import('../db/database.ts');
-const settingsEndpoint=await import('../app/api/settings/route.ts');
 const costsEndpoint=await import('../app/api/costs/products/route.ts');
 const archiveEndpoint=await import('../app/api/products/archive/route.ts');
 const request=(method,body,headers={})=>new Request('https://rentia.example.invalid/api',{method,headers:{'content-type':'application/json',...headers},body:JSON.stringify(body)});
 
-test('costs for a 1,500-variant catalog, the fallback commission and archiving are saved',async()=>{
+test('costs for a 1,500-variant catalog, and archiving are saved',async()=>{
   const {pg,driver}=await createTestDatabase();setDatabase(driver);
   await pg.query("INSERT INTO accounts (user_id,email,owner_name,store_name,trial_started_at,created_at,updated_at) VALUES ('store-costs','c@example.invalid','Owner','Store','2026-10-01','2026-10-01','2026-10-01')");
-
-  const saved=await settingsEndpoint.POST(request('POST',{type:'costs',shipping:0,shippingMode:'actual',fees:3,taxes:5,pagoNubePayoutDays:'1',pagoNubePlan:'impulso'}));
-  assert.equal(saved.status,200);
-  const settings=await database.getSettings('store-costs');
-  assert.equal(settings.commission_percent,3);assert.equal(settings.tax_percent,5);assert.equal(settings.pago_nube_payout_days,1);assert.equal(settings.pago_nube_plan_override,'impulso');
 
   await database.upsertProducts('store-costs','tiendanube',Array.from({length:1500},(_,index)=>({externalId:`p${index}`,name:`Producto ${index}`,imageUrl:null,published:true,createdAt:null,updatedAt:null,variants:[{externalId:`v${index}`,sku:null,price:100,cost:0,stock:1,stockManagement:true}]})));
   const rows=(await database.getProductCostRows('store-costs')).results;

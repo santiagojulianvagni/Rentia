@@ -6,8 +6,8 @@
 // - Punto de equilibrio: facturación necesaria para que el margen cubra los costos fijos.
 // Solo se usa la facturación de la tienda: la facturación externa no tiene costos conocidos.
 
-export type CashflowRule={category:string;calculation:string;amount:number;percentage:number;starts_at:string|null;ends_at:string|null;enabled:number|boolean;name:string};
-export type CashflowMetrics={revenue:number;productCost:number;shipping:number;commissions:number;taxes:number;refundLoss?:number;totalAdSpend?:number;adSpend?:number;orders:number};
+export type CashflowRule={id?:number;category:string;calculation:string;amount:number;percentage:number;starts_at:string|null;ends_at:string|null;enabled:number|boolean;name:string};
+export type CashflowMetrics={revenue:number;productCost:number;shipping:number;commissions:number;taxes:number;additional?:number;refundLoss?:number;totalAdSpend?:number;adSpend?:number;orders:number};
 export type CashflowInput={month:string;today:string;metrics:CashflowMetrics;rules:CashflowRule[];recentDaily:number[];recentAdsDaily?:number|null;reference?:CashflowMetrics|null};
 export type CashflowStatus='cubierto'|'en-camino'|'en-riesgo'|'sin-datos';
 // Debajo de este margen de contribución (del mes completo) avisamos que el margen es finito.
@@ -29,16 +29,23 @@ export function daysInMonth(month:string) {
 // Costos fijos del mes: un gasto que empieza o termina a mitad de mes cuenta por los días activos.
 export function monthlyFixedCosts(rules:CashflowRule[],month:string) {
   const start=time(`${month}-01`),days=daysInMonth(month),end=start+days*DAY;
-  return rules.filter(rule=>rule.category==='additional'&&rule.calculation==='fixed_monthly'&&Number(rule.enabled)).map(rule=>{
+  const rows=new Map<number|string,{name:string;amount:number}>();
+  // Un gasto que cambió de monto viene en tramos con el mismo id: es un solo renglón.
+  rules.filter(rule=>rule.category==='additional'&&rule.calculation==='fixed_monthly'&&Number(rule.enabled)).forEach((rule,index)=>{
     const from=Math.max(start,rule.starts_at?Date.parse(rule.starts_at):start);
     const to=Math.min(end,rule.ends_at?Date.parse(rule.ends_at)+(rule.ends_at.length<=10?DAY:0):end);
     const share=to>from?(to-from)/(days*DAY):0;
-    return {name:rule.name,amount:Number(rule.amount||0)*share};
-  }).filter(item=>item.amount>0);
+    const key=rule.id??`r${index}`;
+    rows.set(key,{name:rule.name,amount:(rows.get(key)?.amount||0)+Number(rule.amount||0)*share});
+  });
+  return [...rows.values()].filter(item=>item.amount>0);
 }
 
-export function percentageCostRate(rules:CashflowRule[]) {
-  return rules.filter(rule=>rule.category==='additional'&&rule.calculation==='percentage_revenue'&&Number(rule.enabled)).reduce((sum,rule)=>sum+Number(rule.percentage||0)/100,0);
+// Lo que se suma a cada venta (la caja, un % para la agencia), como parte de lo vendido: lo que ya descontó el
+// panel en ese período; sin ese dato, los % que valen hoy.
+export function extraCostRate(metrics:CashflowMetrics,rules:CashflowRule[],today:string) {
+  if(metrics.additional!==undefined&&metrics.revenue>0)return metrics.additional/metrics.revenue;
+  return rules.filter(rule=>rule.category==='additional'&&rule.calculation==='percentage_revenue'&&Number(rule.enabled)&&(!rule.starts_at||rule.starts_at<=today)&&(!rule.ends_at||rule.ends_at>=today)).reduce((sum,rule)=>sum+Number(rule.percentage||0)/100,0);
 }
 
 export function cashflow(input:CashflowInput) {
@@ -51,11 +58,11 @@ export function cashflow(input:CashflowInput) {
   const ads=metrics.totalAdSpend??metrics.adSpend??0;
   const variable=metrics.productCost+metrics.shipping+metrics.commissions+metrics.taxes+(metrics.refundLoss||0)+ads;
   // Margen de lo que va del mes (después de publicidad) y margen antes de publicidad.
-  const marginSoFar=metrics.revenue>0?1-variable/metrics.revenue-percentageCostRate(input.rules):null;
+  const marginSoFar=metrics.revenue>0?1-variable/metrics.revenue-extraCostRate(metrics,input.rules,input.today):null;
   const monthMarginBeforeAds=marginSoFar!==null?marginSoFar+ads/metrics.revenue:null;
   const reference=input.reference&&metrics.orders<MIN_MONTH_ORDERS&&input.reference.revenue>0&&input.reference.orders>metrics.orders?input.reference:null;
   // Lo que deja cada peso de ventas nuevas antes de publicidad: el del mes o, con pocas ventas, el de referencia.
-  const marginBeforeAds=reference?1-(reference.productCost+reference.shipping+reference.commissions+reference.taxes+(reference.refundLoss||0))/reference.revenue-percentageCostRate(input.rules):monthMarginBeforeAds;
+  const marginBeforeAds=reference?1-(reference.productCost+reference.shipping+reference.commissions+reference.taxes+(reference.refundLoss||0))/reference.revenue-extraCostRate(reference,input.rules,input.today):monthMarginBeforeAds;
   // Ritmo diario: promedio de los últimos días con datos (incluye días sin ventas como cero).
   const recent=input.recentDaily.length?input.recentDaily:[metrics.revenue/elapsed];
   const pace=recent.reduce((sum,value)=>sum+value,0)/recent.length;

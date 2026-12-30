@@ -146,7 +146,7 @@ test('the route tells the first month, who charged, each fixed cost and what was
     assert.equal(body.withheld,150);
     // El detalle suma lo mismo que el panel.
     const data=await getDashboardData('s',15,0,{start:'2026-11-01',end:'2026-11-15'});
-    const {totals}=await summarizeOrders(data.orders,costSettings(data.settings),data.costRules,15,data.paidTotals,true,new Date('2026-11-16T03:00:00.000Z'));
+    const {totals}=await summarizeOrders(data.orders,costSettings(data.settings),data.costRules,15,true,new Date('2026-11-16T03:00:00.000Z'));
     assert.equal(totals.commissions,1900);assert.ok(Math.abs(totals.fixed-15000)<.01);
     globalThis.__stUser={...globalThis.__stUser,id:'new'};
     assert.equal((await (await endpoint.GET(new Request(url))).json()).firstMonth,null);

@@ -20,7 +20,7 @@ const RULES:Rule[]=[
   {path:'/api/products/orders',number:/^(total|amount)$/i},
   // De una importación solo queda qué viene, cuántas unidades y cuándo.
   {path:'/api/imports',keep:/(^|_)id$|Id$|units|lost|days/i},
-  {path:'/api/settings',secret:/shipping|percent|cost|commission|fee|tax|payout/i},
+  {path:'/api/settings',secret:/shipping|percent|cost|commission|fee|tax|payout|learned/i},
 ];
 const ruleFor=(pathname:string)=>RULES.filter(rule=>pathname===rule.path||pathname.startsWith(`${rule.path}/`)).sort((a,b)=>b.path.length-a.path.length)[0]??{path:''};
 const numeric=(value:unknown)=>typeof value==='number'||typeof value==='string'&&/^-?\d+(\.\d+)?$/.test(value);

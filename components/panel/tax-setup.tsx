@@ -3,13 +3,14 @@
 import { useCallback, useEffect, useState } from 'react';
 import { prorateMonthly } from '../../lib/cost-engine';
 import { BANK_TAX_PERCENT, guidedTaxPlan, guidedTaxPreview, taxProvince, TAX_PROVINCES, type SavedTaxSetup, type TaxRegime, type TaxSetupView } from '../../lib/tax-setup';
+import RpSelect from './rp-select';
 import { announceTaxChange, parsePercent, pctShort, useTaxChange } from './tax-notice';
 import '../../app/panel/area-impuestos.css';
 
 // Carga guiada de impuestos: cómo estás inscripto, en qué provincia y qué otros impuestos pagás.
 // Muestra al instante cómo cambia la ganancia de los últimos 30 días y guarda el % por venta en la
 // configuración de la tienda (el mismo que usa todo el panel). Las tasas son sugerencias editables.
-type TaxSettings={ready:boolean;percent:number;status:string;setup:SavedTaxSetup|null;arcaCondition:string|null;profileCondition:string|null;cuit:string|null;fixedNow:{cuota:number;iibbMonthly:number}};
+type TaxSettings={percent:number;status:string;setup:SavedTaxSetup|null;arcaCondition:string|null;profileCondition:string|null;cuit:string|null;fixedNow:{cuota:number;iibbMonthly:number}};
 type Period={profit:number;revenue:number;base:number;currentTaxes:number;orders:number;end:number};
 type Regime=TaxRegime|'nose';
 
@@ -70,7 +71,7 @@ export default function TaxSetup({money,onSaved}:{money:(value:number)=>string;o
   // Los gastos fijos del mes, llevados a los mismos 30 días que la ganancia.
   const monthShare=(amount:number)=>period?prorateMonthly(amount,period.end-30*DAY,period.end):amount;
   const preview=plan&&period?guidedTaxPreview(plan,period,settings?.fixedNow||{cuota:0,iibbMonthly:0},monthShare):null;
-  const canSave=Boolean(input&&settings?.ready&&!saving&&(regime!=='ri'||riValid));
+  const canSave=Boolean(input&&settings&&!saving&&(regime!=='ri'||riValid));
 
   async function searchArca() {
     if(settings?.arcaCondition&&conditionRegime(settings.arcaCondition)){chooseRegime(conditionRegime(settings.arcaCondition)!,true);return;}
@@ -90,7 +91,7 @@ export default function TaxSetup({money,onSaved}:{money:(value:number)=>string;o
     try {
       const response=await fetch('/api/settings/taxes',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({action:'setup',...input,since})});
       const data=await response.json().catch(()=>null) as {percent?:number}|null;
-      if(!response.ok){setResult({ok:false,message:response.status===403?'No tenés permiso para cambiar los impuestos. Pedíselo a quien administra la tienda.':response.status===409?'Primero terminá de configurar tu tienda en Configuración.':'No pudimos guardarlo. Revisá los valores y probá de nuevo.'});return;}
+      if(!response.ok){setResult({ok:false,message:response.status===403?'No tenés permiso para cambiar los impuestos. Pedíselo a quien administra la tienda.':'No pudimos guardarlo. Revisá los valores y probá de nuevo.'});return;}
       setResult({ok:true,message:`Listo. Ya recalculamos ${since==='todo'?'todo tu historial':'tus números desde hoy'}${data?.percent?` con ${pctShort(data.percent)} por venta`:''}.`});
       announceTaxChange(data?.percent??0);
       onSaved?.();
@@ -119,7 +120,7 @@ export default function TaxSetup({money,onSaved}:{money:(value:number)=>string;o
       <div className="p-tax-step">
         <div className="p-tax-stepHead"><span>2</span><b>¿En qué provincia está tu negocio?</b></div>
         <div className="p-tax-fields">
-          <label className="p-field"><span className="p-fieldLabel">Provincia</span><span className="p-input"><select value={prov.key} onChange={event=>chooseProvince(event.target.value)} aria-label="Provincia">{TAX_PROVINCES.map(item=><option key={item.key} value={item.key}>{item.name}</option>)}</select></span></label>
+          <label className="p-field"><span className="p-fieldLabel">Provincia</span><span className="p-input"><RpSelect value={prov.key} onChange={event=>chooseProvince(event.target.value)} aria-label="Provincia">{TAX_PROVINCES.map(item=><option key={item.key} value={item.key}>{item.name}</option>)}</RpSelect></span></label>
           {regime==='ri'?<label className="p-field"><span className="p-fieldLabel">Ingresos Brutos (te sugerimos {pctShort(prov.iibb)})</span><span className="p-input"><input value={riText} inputMode="decimal" aria-label="Porcentaje de Ingresos Brutos" onChange={event=>{setRiText(event.target.value);touch();}}/><b className="p-simAffix">%</b></span>{!riValid&&<small className="p-tax-error">Poné un porcentaje entre 0 y 20.</small>}</label>
           :regime==='mono'?<div className="p-field"><span className="p-fieldLabel">¿Ingresos Brutos viene en tu cuota?</span><span className="p-simToggle"><button type="button" className={included?'p-on':''} onClick={()=>{setIncluded(true);touch();}}>Sí, viene incluido</button><button type="button" className={included?'':'p-on'} onClick={()=>{setIncluded(false);touch();}}>No, lo pago aparte</button></span><small className="p-sub">En {prov.key==='otra'?'tu provincia':prov.name} {prov.monoIncluded?'suele venir incluido':'suele pagarse aparte, por mes'}. Fijate en tu boleta.</small></div>:null}
         </div>
@@ -167,7 +168,6 @@ export default function TaxSetup({money,onSaved}:{money:(value:number)=>string;o
           {regime==='mono'&&plan.cuota+plan.iibbMonthly>0?' La cuota se suma a tus gastos fijos del mes.':''}
         </div>
         <button type="button" className="p-btn p-primary" style={{width:'100%'}} disabled={!canSave} onClick={()=>void save()}>{saving?'Guardando…':`Guardar y recalcular ${since==='todo'?'todo el historial':'desde hoy'}`}</button>
-        {!settings.ready&&<p className="p-tax-error">Primero terminá de configurar tu tienda en Configuración.</p>}
         {result&&<div className={result.ok?'p-tax-ok':'p-tax-error'} role="status" style={{marginTop:12}}>{result.ok&&<span aria-hidden="true">✓</span>}<span>{result.message}</span></div>}
       </>}
       <p className="p-tax-foot">Las tasas de cada provincia son valores de referencia para comercio: pueden ser otras según tu actividad y lo que facturás. Revisalas con tu contador: Rentia no reemplaza a tu contador.</p>

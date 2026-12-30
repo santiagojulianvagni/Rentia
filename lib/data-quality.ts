@@ -14,12 +14,12 @@ const REAL_COMMISSION=new Set(['Mercado Libre · tarifa de venta informada','Mer
 type RawOrder={provider:string;item_count?:unknown;missing_product_costs?:unknown;source_shipping_cost?:unknown};
 export function orderGaps(raw:RawOrder,costs:{shipping_source:string;commission_source:string},configurationSaved:boolean) {
   const productsKnown=Number(raw.item_count)>0&&Number(raw.missing_product_costs)===0;
-  const shippingKnown=raw.source_shipping_cost!==null&&raw.source_shipping_cost!==undefined&&Number.isFinite(Number(raw.source_shipping_cost))||(raw.provider!=='mercadolibre'&&configurationSaved);
+  const shippingKnown=raw.source_shipping_cost!==null&&raw.source_shipping_cost!==undefined&&Number.isFinite(Number(raw.source_shipping_cost))||(raw.provider!=='mercadolibre'&&configurationSaved&&costs.shipping_source!=='falta');
   const source=costs.commission_source;
   const commissionKnown=source!=='Sin costo de pago informado'&&source!=='Mercado Libre · cargo pendiente'&&!source.startsWith('Pago Nube · calculada')&&(configurationSaved||source!=='Promedio general');
   const missing:GapKind[]=[];
   for(const [key,known] of [['products',productsKnown],['shipping',shippingKnown],['commissions',commissionKnown],['taxes',configurationSaved]] as const)if(!known)missing.push(key);
-  return {missing,estimated:{products:false,shipping:shippingKnown&&costs.shipping_source!=='real',commissions:commissionKnown&&!REAL_COMMISSION.has(source)}};
+  return {missing,estimated:{products:false,shipping:shippingKnown&&costs.shipping_source==='promedio',commissions:commissionKnown&&!REAL_COMMISSION.has(source)}};
 }
 
 // Cuánto podría bajar la ganancia por un costo que falta: lo que pesa ese costo en las ventas que sí lo tienen,

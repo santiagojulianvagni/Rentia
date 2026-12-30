@@ -143,7 +143,7 @@ test('chart axes use round numbers and never repeat a value',()=>{
 test('data quality is not 100 % "excellent" while taxes are $ 0 in every sale',async()=>{
   async function* source(orders){for(const order of orders)yield order;}
   const order={provider:'tiendanube',external_order_id:'1',source_created_at:'2026-12-10T12:00:00Z',payment_status:'paid',status:'open',total:1000,product_cost:400,item_count:1,missing_product_costs:0,payment_method:'transferencia',source_shipping_cost:100,currency:'ARS'};
-  const run=async taxPercent=>(await summarizeOrders(source([order]),costSettings({commission_percent:3,tax_percent:taxPercent}),[],30,{orders:1,revenue:1000},true,new Date('2026-12-15T03:00:00Z'))).quality;
+  const run=async taxPercent=>(await summarizeOrders(source([order]),costSettings({commission_percent:3,tax_percent:taxPercent}),[],30,true,new Date('2026-12-15T03:00:00Z'))).quality;
   const withTaxes=await run(3);
   const zero=await run(0);
   assert.ok(zero.score<=89&&zero.status!=='excellent',`score ${zero.score}`);
@@ -167,7 +167,7 @@ test('the daily timeline carries the fixed costs it subtracts, so the main chart
   const order=(id,day,total)=>({provider:'tiendanube',external_order_id:id,source_created_at:`2026-12-${day}T15:00:00Z`,payment_status:'paid',status:'open',total,product_cost:total*.4,item_count:1,missing_product_costs:0,payment_method:'transferencia',source_shipping_cost:100,currency:'ARS'});
   const orders=[order('1','10',1000),order('2','10',2500),order('3','12',4000)];
   const rules=[{id:1,category:'additional',name:'Alquiler',match_value:null,calculation:'fixed_monthly',amount:31000,percentage:0,starts_at:null,ends_at:null,enabled:1}];
-  const summary=await summarizeOrders(source(orders),costSettings({commission_percent:3,tax_percent:3}),rules,30,{orders:3,revenue:7500},true,new Date('2026-12-15T03:00:00Z'));
+  const summary=await summarizeOrders(source(orders),costSettings({commission_percent:3,tax_percent:3}),rules,30,true,new Date('2026-12-15T03:00:00Z'));
   assert.equal(summary.quality.completeOrders,3);
   const beforeAds=new Map();
   for(const point of Object.values(summary.channelTimelines).flat())beforeAds.set(point.date,(beforeAds.get(point.date)||0)+point.profit);

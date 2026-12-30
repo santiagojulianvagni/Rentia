@@ -42,7 +42,7 @@ test('el resumen separa lo real de lo estimado y dice cuánto pesa lo que falta'
   const base={provider:'tiendanube',source_created_at:'2026-12-10T12:00:00Z',payment_status:'paid',status:'open',total:1000,item_count:1,missing_product_costs:0,payment_method:'transferencia',currency:'ARS'};
   const orders=[{...base,external_order_id:'1',product_cost:400,source_shipping_cost:100,source_commission_cost:50,source_commission_source:'Mercado Pago'},{...base,external_order_id:'2',product_cost:400,source_shipping_cost:null},{...base,external_order_id:'3',product_cost:0,missing_product_costs:1,source_shipping_cost:100}];
   const {costSettings}=await import('../lib/order-calculations.ts');
-  const {quality}=await summarizeOrders(source(orders),costSettings({commission_percent:3,tax_percent:3,average_shipping_cost:120}),[],30,{orders:3,revenue:3000},true,new Date('2026-12-15T03:00:00Z'));
+  const {quality}=await summarizeOrders(source(orders),costSettings({commission_percent:3,tax_percent:3,shipping_cost_ars:120}),[],30,true,new Date('2026-12-15T03:00:00Z'));
   const {products,shipping,commissions}=quality.dimensions;
   assert.deepEqual([products.missing,products.impact],[1,400]);
   assert.deepEqual([shipping.missing,shipping.estimated],[0,1]);

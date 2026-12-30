@@ -60,7 +60,7 @@ export function InstallmentCard({cost,money}:{cost:InstallmentCost;money:Money})
 }
 
 function releaseText(processor:string,days:number|null) {
-  if(days===null)return processor==='Pago Nube'?'Cargá en Envíos y comisiones en cuántos días te paga.':'No sabemos en cuántos días te da la plata.';
+  if(days===null)return processor==='Pago Nube'?'Cargá en Envíos, impuestos y gastos en cuántos días te paga.':'No sabemos en cuántos días te da la plata.';
   return days<0.5?'Te da la plata en el momento.':Math.round(days)===1?'Te da la plata al día siguiente.':`Te da la plata en ${Math.round(days)} días.`;
 }
 

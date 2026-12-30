@@ -41,11 +41,6 @@ export async function* iterateOriginOrders(userId:string,since:string,until:stri
   }
 }
 
-export async function getPaidTotals(userId:string,since:string,until:string) {
-  const row=await database().prepare("SELECT COUNT(*) AS orders,COALESCE(SUM(total),0) AS revenue FROM orders WHERE user_id=? AND source_created_at>=? AND source_created_at<? AND payment_status='paid' AND status!='cancelled'").bind(userId,since,until).first<{orders:number;revenue:number}>();
-  return {orders:Number(row?.orders||0),revenue:Number(row?.revenue||0)};
-}
-
 // Ventas pagas de Tiendanube sin marca que se leyeron (y se consultaron, si se consultaron) antes de que Rentia guardara todas
 // las marcas. checkedAt nunca queda antes de esa fecha: así cada venta se vuelve a preguntar una sola vez.
 const checkedAt=(now:Date)=>{const at=now.toISOString();return at>CLICK_CAPTURE_SINCE?at:CLICK_CAPTURE_SINCE;};

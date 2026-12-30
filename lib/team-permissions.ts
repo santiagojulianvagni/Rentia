@@ -93,7 +93,7 @@ const API_AREAS: Array<[string, AreaId]> = [
   ['/api/team', 'equipo'],
 ];
 // Pedidos que solo tienen sentido viendo la ganancia o los costos: sin Finanzas no se pueden leer ni cambiar.
-const PROFIT_PATHS = ['/api/events', '/api/data-quality', '/api/insights/lifetime', '/api/insights/records', '/api/insights/origin', '/api/insights/arrivals/ads', '/api/simulations', '/api/mercadolibre/price', '/api/account/goal', '/api/orders/export'];
+const PROFIT_PATHS = ['/api/events', '/api/data-quality', '/api/settings/costs', '/api/insights/lifetime', '/api/insights/records', '/api/insights/origin', '/api/insights/arrivals/ads', '/api/simulations', '/api/mercadolibre/price', '/api/account/goal', '/api/orders/export'];
 // Estos se leen sin la ganancia (se tapa en la respuesta), pero cambiarlos es cambiar costos.
 const PROFIT_WRITES = ['/api/imports', '/api/settings', '/api/orders/commission', '/api/orders/item-cost', '/api/orders/refund-adjustment'];
 const under = (paths: string[], pathname: string) => paths.some(path => pathname === path || pathname.startsWith(`${path}/`));

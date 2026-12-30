@@ -53,7 +53,7 @@ test('questions use the daily quota of the plan, failures do not count and usage
   const claude=async input=>{calls.push(input);return {text:'Ganaste **$ 10**.',usage,refused:false};};
   const deps={env:ENV,now:NOW,claude,snapshot:async()=>'# Tienda: Casa Norte'};
   const status=await assistant.assistantStatus(owner,ENV,NOW);
-  assert.deepEqual(status,{available:true,visible:true,limit:10,remaining:10});
+  assert.deepEqual(status,{available:true,visible:true,limit:10,remaining:10,canSwitch:true});
 
   const first=await assistant.askAssistant(owner,{question:'¿Cuánto gané?',history:[{role:'user',text:'hola'},{role:'assistant',text:'¡Hola!'}],lang:'en'},deps);
   assert.deepEqual({...first,chatId:typeof first.chatId},{ok:true,answer:'Ganaste **$ 10**.',remaining:9,limit:10,chatId:'string',title:'¿Cuánto gané?',saved:true});
@@ -215,7 +215,7 @@ test('with Renti turned off in the store nothing is built or sent, and stored al
   let called=0,built=0;
   const deps={env:ENV,now:NOW,snapshot:async()=>{built++;return 'x';},claude:async()=>{called++;return {text:'ok',alerts:[],usage,refused:false};}};
   assert.deepEqual(await assistant.askAssistant(owner,{question:'hola'},deps),{ok:false,error:'disabled'});
-  assert.deepEqual(await assistant.assistantStatus(owner,ENV,NOW),{available:false,visible:false,limit:50,remaining:0,disabled:true});
+  assert.deepEqual(await assistant.assistantStatus(owner,ENV,NOW),{available:false,visible:true,limit:50,remaining:0,disabled:true,canSwitch:true},'whoever can turn it back on still sees the button');
   assert.deepEqual(await alertsModule.dailyAlerts(owner,{lang:'es'},deps),{visible:false});
   assert.equal(called,0);assert.equal(built,0);
   // No se reservó cupo.

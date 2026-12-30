@@ -71,7 +71,7 @@ function Insight({item,money,onNavigate}:{item:PaymentInsight;money:(value:numbe
   if(item.kind==='missing'){title=`Falta la comisión de ${count(item.orders!,'orden','órdenes')}`;text=`Son ${money(item.amount!)} de venta que no entran en los porcentajes. Cargá la comisión de ese medio de pago y se completa sola.`;}
   return <div className={`p-mdp-alert ${tone}`}><div>
     <b>{title}</b><p>{text}</p>
-    {item.kind==='missing'&&onNavigate&&<button type="button" className="p-mdp-link" onClick={()=>onNavigate('configuracion')}>Ir a Envíos y comisiones</button>}
+    {item.kind==='missing'&&onNavigate&&<button type="button" className="p-mdp-link" onClick={()=>onNavigate('configuracion')}>Ir a Envíos, impuestos y gastos</button>}
   </div></div>;
 }
 

@@ -122,7 +122,7 @@ const ERRORS:Record<string,string>={
   video_processing:'Meta todavía está preparando el video. Esperá un minuto y probá de nuevo.',
   video_failed:'Meta no pudo procesar ese video. Probá con otro archivo.',
   not_confirmed:'Le pedimos el anuncio a Meta, pero no nos confirmó si lo creó. Fijate en el Administrador de anuncios antes de volver a intentar, así no queda repetido.',
-  renti_off:'Renti no está disponible para escribir. Fijate en Configuración si está prendido, o escribí vos el texto.',
+  renti_off:'Renti no está disponible para escribir. Fijate en su chat si está prendido, o escribí vos el texto.',
   renti_fast:'Esperá unos segundos y volvé a pedirle a Renti.',
   renti_limit:'Ya usaste todas las preguntas a Renti de hoy. Mañana se renuevan.',
   renti_paused:'Renti está en pausa hasta el mes que viene. Mientras tanto, escribí vos el texto.',

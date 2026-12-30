@@ -1,12 +1,11 @@
 import {analyticsWindow, getAccount, getCostRules, getLifetimeOrders, getSettings, type AnalyticsDateRange} from '../db/database';
 import {firstCustomerOrderAt, getContactMarks, getCustomerItems, getCustomerMessage, getProductStates, iterateCustomerOrders} from '../db/customers';
-import {getPaidTotals} from '../db/customer-origin';
 import {dispatchConnections} from '../db/dispatch';
 import {customerCounts, customerInsights} from '../lib/customer-insights';
 import {buyingRhythm, customerPeople, customerProducts, type Person, type PersonOrder} from '../lib/customer-people';
-import {calculateVariableAdditionalCosts, type CostRule} from '../lib/cost-engine';
+import type {CostRule} from '../lib/cost-engine';
 import {argentinaDay, argentinaDayStart} from '../lib/local-date';
-import {allocateOrderCosts, costSettings, orderCosts} from '../lib/order-calculations';
+import {costSettings, orderCosts, withProfit} from '../lib/order-calculations';
 import {findPlace} from '../lib/place-lookup';
 import {saleLink} from '../lib/store-dispatch';
 import {adSpendBetween} from './customer-origin';
@@ -18,13 +17,12 @@ const text=(value:unknown)=>value===null||value===undefined||value===''?null:Str
 // Las ventas pagas con comprador, lugar y lo que dejó cada una antes de publicidad (las mismas cuentas que el Dashboard:
 // producto, envío, comisiones, impuestos y gastos variables; los gastos fijos no). Sin todos sus costos, queda en null.
 export async function customerOrders(userId:string,since:string,until:string):Promise<PersonOrder[]> {
-  const [store,rules,paid]=await Promise.all([getSettings(userId),getCostRules(userId),getPaidTotals(userId,since,until)]);
-  const cost=costSettings(store as Record<string,unknown>|null),ruleList=rules.results as unknown as CostRule[],end=new Date(Math.min(Date.now(),Date.parse(until)));
-  const days=Math.max(1,Math.round((end.getTime()-Date.parse(since))/DAY)),additional=calculateVariableAdditionalCosts(paid.revenue,days,ruleList,end);
+  const [store,rules]=await Promise.all([getSettings(userId),getCostRules(userId)]);
+  const cost=costSettings(store as Record<string,unknown>|null),ruleList=rules.results as unknown as CostRule[];
   const orders:PersonOrder[]=[];
   for await(const row of iterateCustomerOrders(userId,since,until)) {
     const complete=Number(row.item_count)>0&&Number(row.missing_product_costs)===0;
-    orders.push({provider:String(row.provider),orderId:String(row.external_order_id),number:text(row.order_number),customerKey:text(row.customer_key),firstOrderAt:text(row.first_order_at),province:text(row.ship_province),city:text(row.ship_city),shippingMethod:text(row.shipping_method),paymentMethod:text(row.payment_method),paymentType:text(row.payment_type),installments:row.payment_installments===null||row.payment_installments===undefined?null:Number(row.payment_installments),createdAt:String(row.source_created_at),total:Number(row.total||0),storefront:text(row.storefront),profit:complete?allocateOrderCosts(orderCosts(row,cost,ruleList),paid.revenue,paid.orders,additional).profit:null});
+    orders.push({provider:String(row.provider),orderId:String(row.external_order_id),number:text(row.order_number),customerKey:text(row.customer_key),firstOrderAt:text(row.first_order_at),province:text(row.ship_province),city:text(row.ship_city),shippingMethod:text(row.shipping_method),paymentMethod:text(row.payment_method),paymentType:text(row.payment_type),installments:row.payment_installments===null||row.payment_installments===undefined?null:Number(row.payment_installments),createdAt:String(row.source_created_at),total:Number(row.total||0),storefront:text(row.storefront),profit:complete?withProfit(orderCosts(row,cost,ruleList)).profit:null});
   }
   return orders;
 }

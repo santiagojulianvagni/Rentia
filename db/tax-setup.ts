@@ -33,7 +33,7 @@ export async function getTaxSettings(userId:string,now=new Date()) {
   const percent=Math.max(0,Number(settings?.tax_percent||0)),confirmedAt=settings?.tax_zero_confirmed_at?String(settings.tax_zero_confirmed_at):null;
   const fixed=(key:RuleKey)=>rules.filter(rule=>rule.managed_by===TAX_RULES[key].managedBy).reduce((sum,rule)=>sum+rule.amount,0);
   return {
-    ready:Boolean(settings),percent,status:taxStatus(percent,confirmedAt),confirmedAt,
+    percent,status:taxStatus(percent,confirmedAt),confirmedAt,
     snoozedUntil:settings?.tax_notice_snoozed_until?String(settings.tax_notice_snoozed_until):null,
     history:parseTaxHistory(settings?.tax_history),setup:parseSavedTaxSetup(settings?.tax_setup),
     // Para «No sé»: lo que ya dijo ARCA (facturador) o lo que la tienda eligió al registrarse.
@@ -73,15 +73,29 @@ export async function saveQuickTaxPercent(userId:string,percent:number,now=new D
   return exists?'taxes_not_zero':'settings_required';
 }
 
+// «Ya sé mi porcentaje»: el % por venta que escribió la tienda, desde un día o desde siempre. 0 es «no pago impuestos por
+// venta». Los gastos fijos de la carga guiada (la cuota del monotributo) no cambian.
+export async function savePercentTaxes(userId:string,percent:number,from:string|null,now=new Date()) {
+  const stamp=now.toISOString(),value=Math.round(percent*10000)/10000;
+  await ensureSettings(userId,stamp);
+  const current=await database().prepare('SELECT tax_percent,tax_history FROM store_settings WHERE user_id=?').bind(userId).first<{tax_percent:number;tax_history:string|null}>();
+  const history=from?taxHistoryAfterChange(parseTaxHistory(current?.tax_history),Number(current?.tax_percent||0),value,argentinaDayStart(from)):[];
+  await database().prepare('UPDATE store_settings SET tax_percent=?,tax_history=?,tax_zero_confirmed_at=?,tax_notice_snoozed_until=NULL,updated_at=? WHERE user_id=?').bind(value,history.length?JSON.stringify(history):null,stamp,stamp,userId).run();
+  return {percent:value,history};
+}
+
+// Una tienda nueva todavía no tiene su renglón de configuración: guardar los impuestos lo crea.
+const ensureSettings=(userId:string,stamp:string)=>database().prepare('INSERT INTO store_settings (user_id,updated_at) VALUES (?,?) ON CONFLICT(user_id) DO NOTHING').bind(userId,stamp).run();
+
 // Carga guiada. «A todo mi historial»: el % vale para todas las ventas y los gastos fijos desde siempre.
 // «Solo desde hoy»: las ventas anteriores a hoy (hora de Argentina) mantienen su % y los gastos fijos
 // anteriores terminan ayer. Todo se guarda junto o nada.
 export async function saveGuidedTaxes(userId:string,input:GuidedTaxInput&{since:'todo'|'hoy'},now=new Date()) {
+  await ensureSettings(userId,now.toISOString());
   const current=await database().prepare('SELECT tax_percent,tax_history FROM store_settings WHERE user_id=?').bind(userId).first<{tax_percent:number;tax_history:string|null}>();
-  if(!current)return null;
   const stamp=now.toISOString(),today=argentinaDay(stamp),yesterday=yesterdayOf(today);
   const plan=guidedTaxPlan(input);
-  const history=input.since==='todo'?[]:taxHistoryAfterChange(parseTaxHistory(current.tax_history),Number(current.tax_percent||0),plan.perSalePercent,argentinaDayStart(today));
+  const history=input.since==='todo'?[]:taxHistoryAfterChange(parseTaxHistory(current?.tax_history),Number(current?.tax_percent||0),plan.perSalePercent,argentinaDayStart(today));
   const setup=JSON.stringify({regime:input.regime,province:input.province,iibbRate:input.iibbRate,convenio:input.convenio,bank:input.bank,iibbIncluded:input.iibbIncluded,cuota:plan.cuota||input.cuota,iibbMonthly:plan.iibbMonthly||input.iibbMonthly,since:input.since,savedAt:stamp});
   const db=database(),statements:Statement[]=[
     db.prepare('UPDATE store_settings SET tax_percent=?,tax_history=?,tax_setup=?,tax_zero_confirmed_at=?,tax_notice_snoozed_until=NULL,updated_at=? WHERE user_id=?')

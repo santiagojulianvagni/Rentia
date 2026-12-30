@@ -17,8 +17,7 @@ registerHooks({resolve(specifier,context,next){
 const {setDatabase,toPositional}=await import('../db/client.ts');
 const commerce=await import('../db/database.ts');
 const {summarizeOrders}=await import('../lib/order-summary.ts');
-const {allocateOrderCosts,orderCosts}=await import('../lib/order-calculations.ts');
-const {calculateVariableAdditionalCosts}=await import('../lib/cost-engine.ts');
+const {withProfit,orderCosts}=await import('../lib/order-calculations.ts');
 const {newImportProgress,parseImportProgress,advanceImportWindow,splitImportWindow,importOrdersPath,IMPORT_PAGE_SIZE,IMPORT_VERSION}=await import('../lib/ingestion-progress.ts');
 const {atomicBatches}=await import('../lib/atomic-batches.ts');
 const {analyticsRangeFromUrl}=await import('../lib/analytics-range.ts');
@@ -63,7 +62,7 @@ test('12,050 paid orders, >1,000/day: totals, all 121 pages, exports and 24,100 
   const adapter=await fixture();await seedLarge(adapter);
   const paid=await commerce.getPaidOrderTotals('store-a',30,range);
   assert.deepEqual(paid,{orders:12050,revenue:1205000000,renewals:{orders:0,revenue:0}});
-  const summary=await summarizeOrders(commerce.iterateAnalyticsOrders('store-a',30,0,range),settings,rules,30,paid,true,new Date('2026-10-01T03:00:00.000Z')); // fin de septiembre en hora de Argentina
+  const summary=await summarizeOrders(commerce.iterateAnalyticsOrders('store-a',30,0,range),settings,rules,30,true,new Date('2026-10-01T03:00:00.000Z')); // fin de septiembre en hora de Argentina
   assert.equal(summary.totals.orders,12050);assert.equal(summary.totals.revenue,paid.revenue);
   assert.equal(summary.totals.productCost,12050*40000);assert.equal(summary.totals.shipping,12050*5000);
   assert.equal(summary.totals.commissions,12050*7000);assert.equal(summary.totals.taxes,12050*5000);
@@ -83,10 +82,9 @@ test('12,050 paid orders, >1,000/day: totals, all 121 pages, exports and 24,100 
   const searched=await commerce.getOrdersPage('store-a',30,range,1,'historic-transfer');
   assert.equal(searched.pagination.total,1);assert.equal(searched.orders[0].external_order_id,'0');
   assert.equal((await commerce.getOrdersPage('store-a',30,range,999999)).pagination.page,121);
-  const additional=calculateVariableAdditionalCosts(paid.revenue,30,rules,new Date('2026-10-01T00:00:00.000Z'));
   let exported=0,exportedProfit=0;
   for await(const raw of commerce.iterateAnalyticsOrders('store-a',30,0,range)){
-    const order=allocateOrderCosts(orderCosts(raw,settings,rules),paid.revenue,paid.orders,additional);
+    const order=withProfit(orderCosts(raw,settings,rules));
     exported++;exportedProfit+=order.profit;
   }
   assert.equal(exported,12052);assert.ok(Math.abs(exportedProfit-12050*43000)<0.01);
@@ -94,7 +92,7 @@ test('12,050 paid orders, >1,000/day: totals, all 121 pages, exports and 24,100 
   let lines=0,units=0;const distinct=new Map(),lastOrder=new Map();
   for await(const sale of products.sales){lines++;units+=sale.quantity;assert.equal(sale.order_gross,100000);if(lastOrder.get(sale.variant_id)!==sale.order_cursor){distinct.set(sale.variant_id,(distinct.get(sale.variant_id)||0)+1);lastOrder.set(sale.variant_id,sale.order_cursor);}}
   assert.equal(lines,24100);assert.equal(units,36150);assert.deepEqual([...distinct.values()],[12050,12050]);
-  assert.equal(products.totalRevenue,paid.revenue);assert.equal(products.catalog.length,2);
+  assert.equal(products.catalog.length,2);
   // With 12k rows Postgres may prefer a sequential scan; disabling it checks the query can use the index.
   await adapter.pg.exec('SET enable_seqscan=off');
   const plan=await adapter.pg.query(`EXPLAIN ${toPositional(ORDER_ANALYTICS_BATCH_SQL)}`,['store-a','2026-09-01','2026-10-01','','',0,5000]);

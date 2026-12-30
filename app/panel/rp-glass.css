@@ -109,6 +109,7 @@
 .p-root.p-glass .p-crumbs small:first-child{color:#8ea4b5}
 .p-root.p-glass .p-crumbs b{color:#fff}
 .p-root.p-glass .p-crumbs{flex:none}
+@media (max-width:1400px){.p-root.p-glass .p-crumbs small{display:none}}
 .p-root.p-glass .p-topRight{flex:1 1 auto;min-width:0;justify-content:flex-end;gap:8px}
 .p-root.p-glass .p-paletteBtn{flex:1 1 160px;min-width:44px;overflow:hidden;max-width:380px;margin-right:auto;margin-left:12px;justify-content:flex-start;background:rgba(0,0,0,.3);border:1px solid rgba(255,255,255,.1);color:#9db0c0}
 .p-root.p-glass .p-paletteBtn .p-paletteText{flex:1;text-align:left;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -342,11 +343,6 @@
 @media (max-width:1500px){.p-root.p-glass .p-liveChip .p-liveText{display:none}.p-root.p-glass .p-liveChip{padding:0 12px}}
 
 /* Encabezados de bloques en el celular: el texto ocupa todo el ancho y la etiqueta baja. */
-@media (max-width:560px){
-  .p-root.p-glass .p-blockHead{flex-wrap:wrap;gap:10px 12px}
-  .p-root.p-glass .p-blockHead>div{flex:1 1 calc(100% - 56px);min-width:0}
-  .p-root.p-glass .p-blockHead .p-chip{margin-left:52px}
-}
 .p-root.p-glass .p-menu .p-accStore .p-avatarSq{flex:none;display:grid;place-items:center;width:36px;height:36px;border-radius:10px}
 .p-root.p-glass .p-menu .p-accStore>span:nth-child(2){flex:1;min-width:0}
 /* Grillas de 4 con 6 tarjetas: 3 + 3 en vez de 4 + 2. */

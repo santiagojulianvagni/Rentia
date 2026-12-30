@@ -13,10 +13,11 @@ registerHooks({resolve(specifier,context,next){
 }});
 const {setDatabase}=await import('../db/client.ts');
 const database=await import('../db/database.ts');
+const {saveCostRule,deleteCostRule}=await import('../db/store-costs.ts');
 
 const now=new Date('2026-10-11T15:20:00Z');
 const order=(id,createdAt)=>({externalId:id,number:id,currency:'ARS',status:'open',paymentStatus:'paid',paymentMethod:'pago-nube',paymentType:null,paymentInstallments:null,shippingStatus:null,shippingCost:0,total:1000,subtotal:1000,discount:0,createdAt,updatedAt:createdAt,items:[]});
-const rule={category:'additional',name:'Alquiler',matchValue:null,calculation:'fixed_monthly',amount:1000,percentage:0,startsAt:null,endsAt:null};
+const rule={id:0,category:'additional',name:'Alquiler',match_value:null,calculation:'fixed_monthly',amount:1000,percentage:0,starts_at:null,ends_at:null,enabled:1,due_day:null,history:[]};
 const pause=()=>new Promise(resolve=>setTimeout(resolve,5));
 
 test('the dashboard version changes only when profit inputs change',async()=>{
@@ -37,11 +38,11 @@ test('the dashboard version changes only when profit inputs change',async()=>{
   assert.notEqual(withMeta,withOrder,'new Meta spend');
 
   await pause();
-  await database.createCostRule('s',rule);
+  await saveCostRule('s',rule);
   const withRule=await version();
   assert.notEqual(withRule,withMeta,'a new cost');
   const id=Number((await pg.query("SELECT id FROM cost_rules WHERE user_id='s'")).rows[0].id);
-  await database.deleteCostRule('s',id);
+  await deleteCostRule('s',id);
   assert.notEqual(await version(),withRule,'a deleted cost');
 
   assert.notEqual(await database.getDashboardVersion('s',new Date('2026-10-11T16:00:00Z')),await version(),'the rolling window moves every hour');

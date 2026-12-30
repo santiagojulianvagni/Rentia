@@ -218,12 +218,9 @@ to{transform:scale(1.9);opacity:0}
 .p-root .p-opt.p-on .p-radio{border:5px solid var(--cyan)}
 .p-root .p-opt b{display:block;font-size:13.5px}
 .p-root .p-opt small{color:var(--dim);font-size:12px}
-.p-root .p-block{padding:22px;border:1px solid var(--line);border-radius:18px;background:linear-gradient(170deg,var(--surface),var(--surface2));margin-bottom:14px}
-.p-root .p-blockHead{display:flex;gap:14px;align-items:flex-start;margin-bottom:16px}
-.p-root .p-blockHead .p-num{color:var(--cyan);font-size:11px;font-weight:800;letter-spacing:.12em}
-.p-root .p-blockHead h3{margin:3px 0 4px;font-size:17px}
-.p-root .p-blockHead p{margin:0;color:var(--muted);font-size:13px}
-.p-root .p-blockHead .p-chip{margin-left:auto}
+
+
+
 .p-root .p-saveBar{position:sticky;bottom:16px;z-index:10;display:flex;align-items:center;justify-content:space-between;gap:16px;padding:14px 18px;border:1px solid var(--line2);border-radius:16px;background:rgba(10,22,36,.94);backdrop-filter:blur(10px);box-shadow:var(--shadow);transition:transform .35s var(--ease),opacity .35s}
 .p-root .p-saveBar.p-hidden{transform:translateY(20px);opacity:.0;pointer-events:none}
 .p-root .p-saveBar b{display:block}
@@ -484,20 +481,14 @@ to{transform:scale(1.9);opacity:0}
 .p-root .p-costCell{display:inline-flex;align-items:center;gap:6px}
 .p-root .p-iconBtn.p-sm{width:28px;height:28px;border-radius:8px}
 .p-root .p-iconBtn.p-sm svg{width:13px;height:13px}
-.p-root fieldset.p-cfg{border:0;margin:0;padding:0;min-width:0}
-.p-root .p-bIcon{display:grid;place-items:center;width:44px;height:44px;flex:0 0 44px;border-radius:13px;background:rgba(33,212,194,.1);color:var(--cyan)}
-.p-root .p-bIcon svg{width:22px;height:22px}
-.p-root .p-blockHead>div{flex:1}
-.p-root .p-detected{color:var(--green);font-size:12px;font-weight:700}
-.p-root .p-detectedRow{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:10px 0}
+
+
+
 .p-root .p-chipBtn{padding:5px 10px;border:1px solid var(--line2);border-radius:99px;background:var(--surface2);color:var(--muted);font-size:12px;font-weight:600;transition:.2s}
 .p-root .p-chipBtn:hover,.p-root .p-chipBtn.p-on{border-color:var(--cyan);color:var(--cyan)}
-.p-root .p-commRow{display:grid;grid-template-columns:1fr auto 1fr auto;gap:12px;align-items:end;margin-bottom:8px}
-.p-root .p-commRow .p-plus{padding-bottom:12px;color:var(--dim);font-weight:800}
-.p-root .p-rulesHead{display:flex;align-items:center;gap:8px;margin:18px 0 8px}
-.p-root .p-ruleRow{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 14px;margin-bottom:8px;border:1px solid var(--line);border-radius:13px;background:rgba(7,17,31,.4)}
-.p-root .p-ruleRow span{display:grid}
-.p-root .p-ruleRow small{color:var(--dim);font-size:12px}
+
+
+
 .p-root details.p-subcard summary{display:flex;align-items:center;justify-content:space-between;cursor:pointer;list-style:none}
 .p-root details.p-subcard summary::-webkit-details-marker{display:none}
 .p-root details[open].p-subcard summary svg{transform:rotate(45deg)}
@@ -529,8 +520,7 @@ to{transform:scale(1.9);opacity:0}
 .p-root .p-planGrid{grid-template-columns:1fr}
 .p-root .p-readOnly{margin:14px 16px 0}
 .p-root .p-grid[style*="repeat(4"]{grid-template-columns:repeat(2,1fr)!important}
-.p-root .p-commRow{grid-template-columns:1fr 1fr}
-.p-root .p-commRow .p-plus{display:none}
+
 .p-root .p-mHead{flex-wrap:wrap}
 }
 @media (max-width:560px){.p-root .p-recent{grid-template-columns:1fr}
@@ -539,7 +529,7 @@ to{transform:scale(1.9);opacity:0}
 .p-root .p-metric small{padding-right:0}
 .p-root .p-edRow{flex-wrap:wrap}
 .p-root .p-mSection{padding:12px}
-.p-root .p-commRow{grid-template-columns:1fr}
+
 }
 .p-root .p-ctrlBtn{white-space:nowrap}
 .p-root .p-crumbs{overflow:hidden}
@@ -586,6 +576,5 @@ to{transform:scale(1.9);opacity:0}
 .p-root input[type=range]:active::-webkit-slider-thumb{transform:scale(1.12)}
 @media (prefers-reduced-motion:reduce){.p-root .p-planPick.p-swap>*{animation:none}
 }
-
 
 /* Celular: en la tarjeta de Meta con cuentas, el logo va en su renglón y el texto usa todo el ancho. */

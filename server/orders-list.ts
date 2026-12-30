@@ -1,8 +1,8 @@
-import {analyticsWindow,getSettings,getCostRules,getPaidOrderTotals,getOrderArrivals} from '../db/database';
+import {getSettings,getCostRules,getPaidOrderTotals,getOrderArrivals} from '../db/database';
 import {getOriginSettings} from '../db/customer-origin';
 import {planAnalyticsRange} from './analytics-window';
-import {allocateOrderCosts,costSettings,orderCosts,type AnalyticsOrder} from '../lib/order-calculations';
-import {calculateVariableAdditionalCosts,type CostRule} from '../lib/cost-engine';
+import {costSettings,orderCosts,withProfit,type AnalyticsOrder} from '../lib/order-calculations';
+import type {CostRule} from '../lib/cost-engine';
 import {saleArrival} from '../lib/sale-origin';
 import {adBucket,isSort,isSplit,isView,type AdContext,type AdSpendByChannel} from '../lib/order-list';
 
@@ -18,7 +18,6 @@ export async function ordersContext(userId:string,url:URL,hidden=false) {
   const filter={view:isView(view)&&!(hidden&&moneyView)?view:'todas' as const,sort:isSort(sort)&&!(hidden&&moneySort)?sort:'recientes' as const,channel:param('channel').slice(0,64)};
   const [settings,rulesData,totals,origin,arrived]=await Promise.all([getSettings(userId),getCostRules(userId),getPaidOrderTotals(userId,days,range),getOriginSettings(userId),getOrderArrivals(userId,days,range)]);
   const rules=rulesData.results as unknown as CostRule[],config=costSettings(settings as Record<string,unknown>|null);
-  const additional=calculateVariableAdditionalCosts(totals.revenue,days,rules,new Date(analyticsWindow(days,0,range).periodEnd));
   const arrivals:AdSpendByChannel={meta:0,google:0,tiktok:0,mercadolibre:0};
   for(const row of arrived){
     const bucket=adBucket({provider:row.provider,arrival:saleArrival({provider:row.provider,storefront:row.storefront,landingUtm:row.landing_utm,syncedAt:null},origin.sourceMap)});
@@ -31,7 +30,7 @@ export async function ordersContext(userId:string,url:URL,hidden=false) {
     const {landing_utm,storefront,synced_at,...order}=row;
     // Por dónde llegó, ya resuelto: el link de entrada no sale del servidor.
     const arrival=saleArrival({provider:order.provider,storefront:text(storefront),landingUtm:text(landing_utm),syncedAt:text(synced_at),subscription:text(order.subscription)},origin.sourceMap);
-    const priced=allocateOrderCosts(orderCosts(order as AnalyticsOrder,config,rules),totals.revenue,totals.orders,additional);
+    const priced=withProfit(orderCosts(order as AnalyticsOrder,config,rules));
     return {...priced,arrival,payment_status:String(priced.payment_status||''),status:text(priced.status),total:Number(priced.total||0)};
   };
   return {days,range,query,filter,ads,arrivals,renewals:totals.renewals,price};

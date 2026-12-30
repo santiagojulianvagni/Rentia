@@ -1,4 +1,4 @@
-import { analyticsWindow, getProductAnalyticsData, listImports } from '../db/database';
+import { getProductAnalyticsData, listImports } from '../db/database';
 import { listStockLinks } from '../db/inventory-cash';
 import { getInventorySettings } from '../db/inventory-state';
 import { listStockOrders, listSuppliers } from '../db/stock-orders';
@@ -6,9 +6,9 @@ import { listStockLocations } from '../db/stock-places';
 import { argentinaDay } from '../lib/local-date';
 import { incomingUnits } from '../lib/stock-orders';
 import { DEFAULT_STOCK_PLAN, buildStockPlan } from '../lib/stock-plan';
-import { calculateVariableAdditionalCosts, calculateOrderCosts, type CostRule } from '../lib/cost-engine';
+import { calculateOrderCosts, type CostRule } from '../lib/cost-engine';
 import {planAnalyticsRange} from './analytics-window';
-import {parseTaxHistory} from '../lib/tax-setup';
+import { costSettings } from '../lib/order-calculations';
 
 // Ventas, costos y ganancia por variante en el período (antes de publicidad y gastos fijos).
 // La usan la sección Productos del panel y Renti con IA.
@@ -29,13 +29,11 @@ export async function productAnalytics(userId:string,url:URL) {
   const locations=listStockLocations(userId).catch(()=>[]);
   const data=await getProductAnalyticsData(userId,days,range,offset);
   const catalog=data.catalog as unknown as CatalogRow[];
-  const settings={shipping_cost_ars:Number(data.settings?.shipping_cost_ars||0),shipping_mode:data.settings?.shipping_mode||'average',commission_percent:Number(data.settings?.commission_percent||0),tax_percent:Number(data.settings?.tax_percent||0),tiendanube_plan_name:data.settings?.tiendanube_plan_name||null,pago_nube_plan_override:data.settings?.pago_nube_plan_override||null,pago_nube_payout_days:data.settings?.pago_nube_payout_days||null,tax_history:parseTaxHistory(data.settings?.tax_history),pago_nube_learned:data.settings?.pago_nube_learned||null};
+  const settings=costSettings(data.settings as Record<string,unknown>|null);
   const rules=data.costRules as unknown as CostRule[];
-  const totalRevenue=data.totalRevenue;
-  const additionalTotal=calculateVariableAdditionalCosts(totalRevenue,days,rules,new Date(analyticsWindow(days,offset,range).periodEnd));
   const lastOrderByVariant=new Map<number,number>();
   let costOrder=-1;
-  let orderCosts:ReturnType<typeof calculateOrderCosts>&{additional:number}={shipping:0,commissions:0,taxes:0,shippingSource:'',commissionSource:'',additional:0};
+  let orderCosts:ReturnType<typeof calculateOrderCosts>={shipping:0,commissions:0,taxes:0,shippingSource:'',commissionSource:'',additional:0};
   const rows=catalog.map(item=>({...item,units_sold:0,orders:0,revenue:0,product_cost:0,shipping_cost:0,commission_cost:0,commission_pending:false,commission_estimated:false,tax_cost:0,additional_cost:0,total_costs:0,profit:0,margin:0,sales_per_day:0,days_stock:null as number|null,currency:'ARS'}));
   const byVariant=new Map(rows.map(row=>[Number(row.variant_id),row]));
   for await (const raw of data.sales) {
@@ -49,7 +47,7 @@ export async function productAnalytics(userId:string,url:URL) {
     const share=gross>0?lineGross/gross:0;
     const actualRevenue=Number(sale.order_total||0)*share;
     const productCost=quantity*Number(sale.unit_cost||0);
-    if(costOrder!==sale.order_cursor){costOrder=sale.order_cursor;orderCosts={...calculateOrderCosts({provider:sale.provider,total:Number(sale.order_total||0),currency:sale.currency,payment_method:sale.payment_method,payment_type:sale.payment_type,payment_installments:sale.payment_installments,source_shipping_cost:sale.source_shipping_cost,source_commission_cost:sale.source_commission_cost,mp_commission_cost:sale.mp_commission_cost,manual_commission_cost:sale.manual_commission_cost,source_created_at:sale.source_created_at},settings,rules),additional:totalRevenue?additionalTotal*Number(sale.order_total||0)/totalRevenue:0};}
+    if(costOrder!==sale.order_cursor){costOrder=sale.order_cursor;orderCosts=calculateOrderCosts({provider:sale.provider,total:Number(sale.order_total||0),currency:sale.currency,payment_method:sale.payment_method,payment_type:sale.payment_type,payment_installments:sale.payment_installments,source_shipping_cost:sale.source_shipping_cost,source_commission_cost:sale.source_commission_cost,mp_commission_cost:sale.mp_commission_cost,manual_commission_cost:sale.manual_commission_cost,source_created_at:sale.source_created_at},settings,rules);}
     const shippingCost=Number(orderCosts?.shipping||0)*share;
     const commissionCost=Number(orderCosts?.commissions||0)*share;
     const taxCost=Number(orderCosts?.taxes||0)*share;
@@ -59,7 +57,7 @@ export async function productAnalytics(userId:string,url:URL) {
     row.product_cost+=productCost;
     row.shipping_cost+=shippingCost;
     row.commission_cost+=commissionCost;
-    if (orderCosts?.commissionSource==='Sin costo de pago informado'||orderCosts?.commissionSource==='Mercado Libre · cargo pendiente'||orderCosts?.shippingSource==='pendiente') row.commission_pending=true;
+    if (orderCosts?.commissionSource==='Sin costo de pago informado'||orderCosts?.commissionSource==='Mercado Libre · cargo pendiente'||orderCosts?.shippingSource==='pendiente'||orderCosts?.shippingSource==='falta') row.commission_pending=true;
     if (orderCosts?.commissionSource.startsWith('Pago Nube · calculada')) row.commission_estimated=true;
     row.tax_cost+=taxCost;
     row.additional_cost+=additionalCost;

@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { createDirectSale, deleteDirectSale, getSettings, listDirectSales } from '../../../../db/database';
+import { channelCostEntry, OWN_CHANNELS, parseChannelCosts } from '../../../../lib/channel-costs';
 import { HttpError, route } from '../../../../server/http/route';
 import { DIRECT_CHANNELS, DIRECT_PAYMENTS, DIRECT_PAYMENT_LABELS, directProvider, paymentHasFee } from '../../../../lib/direct-sales';
 
@@ -20,7 +21,7 @@ const DeleteBody=z.object({id:z.string().regex(/^d-[0-9a-f-]{36}$/)});
 // Últimas ventas directas, más los porcentajes que usa el formulario para mostrar la ganancia.
 export const GET=route({},async({user})=>{
   const [sales,settings]=await Promise.all([listDirectSales(user.id),getSettings(user.id)]);
-  return {sales,taxPercent:Number(settings?.tax_percent||0),commissionPercent:Number(settings?.commission_percent||0)};
+  return {sales,taxPercent:Number(settings?.tax_percent||0),commissionPercent:settings?Math.max(...OWN_CHANNELS.map(provider=>channelCostEntry({...settings,channel_costs:parseChannelCosts(settings.channel_costs)},provider).percent)):0};
 });
 
 export const POST=route({access:'manager',origin:'same',body:SaleBody,invalidBody:'invalid_sale'},async({user,body})=>{

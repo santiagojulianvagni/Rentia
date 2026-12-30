@@ -9,7 +9,7 @@ export default function SetupChecklist(props:Props) {
   const steps=[
     {id:'integraciones',title:'Conectá tu tienda',description:'Importá tus ventas y productos de tu tienda.',done:props.connected,icon:PlugZap,action:'Ver conexión'},
     {id:'costos',title:'Revisá tus productos',description:props.productCount?`${props.missingProductCosts} de ${props.productCount} variantes sin costo identificado.`:'Primero sincronizá para traer tus productos.',done:props.productCount>0&&props.missingProductCosts===0,icon:PackageCheck,action:'Ver costos'},
-    {id:'configuracion',title:'Definí tus costos',description:'Revisá envío, comisiones e impuestos y guardá la configuración.',done:props.costsConfigured,icon:SlidersHorizontal,action:'Revisar configuración'},
+    {id:'configuracion',title:'Definí tus costos',description:'Mirá de dónde sale el envío, la comisión y los impuestos, y cargá lo que falte.',done:props.costsConfigured,icon:SlidersHorizontal,action:'Revisar mis costos'},
     {id:'publicidad',title:'Sumá tu publicidad',description:'Conectá Meta y elegí la cuenta que corresponde a esta tienda.',done:props.adsConnected,icon:Megaphone,action:'Ver publicidad',optional:true},
   ];
   const complete=steps.filter(step=>step.done).length;

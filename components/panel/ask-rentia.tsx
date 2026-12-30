@@ -5,6 +5,7 @@ import { ArrowUp, ChevronLeft, Lock, Megaphone, MessageSquare, Package, Plus, Tr
 import { argentinaDay } from '../../lib/local-date';
 import { loadDictionary, translateText } from '../../lib/ui-translate';
 import { Mascot } from './mascot';
+import RentiSwitch from './renti-switch';
 import '../../app/panel/area-cuenta.css';
 
 // "Preguntale a Renti": el chat con IA sobre los números de la tienda. Responde con los mismos
@@ -24,7 +25,7 @@ const TOPICS:{id:Topic;name:string;icon:typeof TrendingUp;questions:string[]}[]=
 const topicName=(topic:Topic|null|undefined)=>TOPICS.find(item=>item.id===topic)?.name||null;
 
 type Message={from:'you'|'rentia';text:string;error?:boolean};
-type Status={available:boolean;visible:boolean;limit:number;remaining:number};
+type Status={available:boolean;visible:boolean;limit:number;remaining:number;disabled?:true;canSwitch?:true};
 type ChatSummary={id:string;title:string;topic:Topic|null;updatedAt:string};
 
 const ERRORS:Record<string,string>={
@@ -33,7 +34,7 @@ const ERRORS:Record<string,string>={
   paused:'Estoy descansando un rato. Probá de nuevo más tarde.',
   question_too_long:'La pregunta es muy larga: acortala un poco.',
   forbidden:'No tenés permiso para ver todos los números de la tienda. Pedile acceso a quien la administra.',
-  disabled:'Renti está apagado en esta tienda. Lo puede prender quien la administra, desde Configuración.',
+  disabled:'Renti está apagado en esta tienda. Lo puede prender el propietario o un administrador.',
   chat_full:'Este chat ya está lleno. Empezá un chat nuevo para seguir preguntando.',
   chat_not_found:'No encontramos este chat. Empezá uno nuevo.',
 };
@@ -155,7 +156,7 @@ export default function AskRentia({hidden=false}:{hidden?:boolean}) {
   useEffect(()=>{
     const load=()=>fetch('/api/assistant',{cache:'no-store'}).then(response=>response.ok?response.json():null).then(data=>{ if(data&&typeof data.visible==='boolean') setStatus(data as Status); }).catch(()=>{});
     void load();
-    // Si lo prenden o apagan desde Configuración, el botón aparece o se va sin recargar.
+    // Si lo prenden o lo apagan, el chat cambia sin recargar.
     window.addEventListener('rentia:ai-switch',load);
     return ()=>window.removeEventListener('rentia:ai-switch',load);
   },[]);
@@ -272,6 +273,7 @@ export default function AskRentia({hidden=false}:{hidden?:boolean}) {
     <button type="submit" aria-label="Enviar" disabled={blocked||!draft.trim()}><ArrowUp size={18} aria-hidden="true"/></button>
   </form>;
   const foot=<p className="p-askFoot">{live?(outOfQuestions?'Ya usaste las preguntas de hoy. Mañana seguimos.':`Te quedan ${status.remaining} de ${status.limit} preguntas hoy.`):'Disponible muy pronto en todos los planes.'}</p>;
+  const footer=live&&status.canSwitch?<div className="p-askFootRow">{foot}<RentiSwitch enabled/></div>:foot;
   const close=<button type="button" className="p-askClose" onClick={closeDialog} aria-label="Cerrar"><X size={18} aria-hidden="true"/></button>;
 
   // Con la IA conectada: la lista de chats a la izquierda y la conversación a la derecha. En el
@@ -322,7 +324,7 @@ export default function AskRentia({hidden=false}:{hidden?:boolean}) {
         {chatState==='ready'&&thread}
       </div>
       {form}
-      {foot}
+      {footer}
     </div>
   </section>;
 
@@ -332,7 +334,10 @@ export default function AskRentia({hidden=false}:{hidden?:boolean}) {
     </button>}
     {open&&<>
       <button type="button" className="p-askScrim" onClick={closeDialog} aria-label="Cerrar el chat"/>
-      {live?liveDialog:<section className="p-ask" role="dialog" aria-label="Preguntale a Renti">
+      {live?liveDialog:status.disabled?<section className="p-ask p-askShort" role="dialog" aria-label="Preguntale a Renti">
+        <header className="p-askHead"><span className="p-askAvatar"><Mascot pose="saluda" size={30}/></span><div><b>Renti</b><small>Responde con tus números reales</small></div>{close}</header>
+        <RentiSwitch enabled={false}/>
+      </section>:<section className="p-ask" role="dialog" aria-label="Preguntale a Renti">
         <header className="p-askHead">
           <span className="p-askAvatar"><Mascot pose="saluda" size={30}/></span>
           <div><b>Preguntale a Renti</b><small>Responde con tus números reales</small></div>

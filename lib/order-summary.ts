@@ -1,15 +1,14 @@
-import {calculateFixedAdditionalCosts,calculateVariableAdditionalCosts,type CostRule,type CostSettings} from './cost-engine';
-import {allocateOrderCosts,orderCosts,type AnalyticsOrder} from './order-calculations';
+import {calculateFixedCosts,type CostRule,type CostSettings} from './cost-engine';
+import {orderCosts,withProfit,type AnalyticsOrder} from './order-calculations';
 import {emptySalesChannel,type SalesChannelTotals} from './sales-channels';
 import {orderReturnNeedsReview} from './sales-channels';
 import {argentinaDay} from './local-date';
 import {refundView} from './refund-display';
 import {missingImpact,orderGaps} from './data-quality';
 
-export async function summarizeOrders(source:AsyncIterable<AnalyticsOrder>,settings:CostSettings,rules:CostRule[],days:number,paidTotals:{orders:number;revenue:number},configurationSaved:boolean,periodEnd:Date) {
-  // A cada orden solo se le cargan los gastos variables; los fijos van una vez al total.
-  const additionalTotal=calculateVariableAdditionalCosts(paidTotals.revenue,days,rules,periodEnd);
-  const fixedTotal=calculateFixedAdditionalCosts(paidTotals.revenue,days,rules,periodEnd);
+export async function summarizeOrders(source:AsyncIterable<AnalyticsOrder>,settings:CostSettings,rules:CostRule[],days:number,configurationSaved:boolean,periodEnd:Date) {
+  // Cada orden ya trae los costos que se suman por venta; los fijos van una vez al total.
+  const fixedTotal=calculateFixedCosts(days,rules,periodEnd);
   const totals={orders:0,revenue:0,productCost:0,shipping:0,commissions:0,taxes:0,additional:0,refundLoss:0,fixed:fixedTotal};
   const channels=new Map<string,SalesChannelTotals>();
   // adsDeducted y fixedCosts: la publicidad y los gastos fijos que ya se restaron de profit ese día (el gráfico principal
@@ -22,10 +21,10 @@ export async function summarizeOrders(source:AsyncIterable<AnalyticsOrder>,setti
   const empty=()=>({complete:0,estimated:0,known:{revenue:0,cost:0},lacking:{revenue:0,cost:0}});
   const dimensions={products:empty(),shipping:empty(),commissions:empty(),taxes:empty()};
   let completeOrders=0,coveredRevenue=0,coveredProfit=0;
-  const latest:Array<ReturnType<typeof allocateOrderCosts>>=[];
+  const latest:Array<ReturnType<typeof withProfit>>=[];
   const incompleteOrders:Array<{provider:string;externalOrderId:string;orderNumber:string|null;date:string;total:number;currency:string;missing:string[]}>=[];
   for await (const raw of source) {
-    const order=allocateOrderCosts(orderCosts(raw,settings,rules),paidTotals.revenue,paidTotals.orders,additionalTotal);
+    const order=withProfit(orderCosts(raw,settings,rules));
     latest.push(order);if(latest.length>6)latest.shift();
     const claimOpen=order.post_sale?.claims.some(claim=>claim.status==='opened')||false;
     const refund=orderReturnNeedsReview({payment_status:String(order.payment_status)});

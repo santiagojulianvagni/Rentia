@@ -1,7 +1,9 @@
 import {adsUsersForReconciliation} from '../db/connections';
 import {getExchangeRateSettings,getStoreUsersForReconciliation} from '../db/database';
 import {refreshDollarCosts,usersWithDollarCosts} from '../db/product-costs';
+import {refreshDollarExpenses,usersWithDollarExpenses} from '../db/store-costs';
 import {getLiveRates} from '../lib/exchange-rate-provider';
+import {argentinaDay} from '../lib/local-date';
 import {meliChargesUsers} from '../db/meli-billing';
 import {meliUsersForReconciliation} from '../db/mercadolibre';
 import {mercadoLibreConfigured} from '../lib/mercadolibre';
@@ -32,7 +34,7 @@ async function pendingStores(requestUrl:string,now:number) {
     adsUsersForReconciliation('meta',stale,PER_CHANNEL),
     tiktokConfigured()?adsUsersForReconciliation('tiktok',stale,PER_CHANNEL):[],
     googleAdsConfigured()?adsUsersForReconciliation('google_ads',stale,PER_CHANNEL):[],
-    usersWithDollarCosts(),
+    Promise.all([usersWithDollarCosts(),usersWithDollarExpenses()]).then(lists=>[...new Set(lists.flat())]),
   ]);
   const jobs=(channel:string,users:string[],run:(userId:string)=>Promise<StoreOutcome>):StoreJob[]=>users.map(userId=>({channel,userId,run:()=>run(userId)}));
   const outcome=(pending:boolean,wait:boolean):StoreOutcome=>!pending?'done':wait?'later':'more';
@@ -49,7 +51,7 @@ async function pendingStores(requestUrl:string,now:number) {
     jobs('tiktok',tiktok,async userId=>{await syncTiktokAds(userId);return 'done';}),
     jobs('google_ads',google,async userId=>{await syncGoogleAds(userId);return 'done';}),
     // Los costos cargados en dólares siguen al dólar de la tienda.
-    jobs('dollar_costs',dollar,async userId=>{await refreshDollarCosts(userId,(await getLiveRates(await getExchangeRateSettings(userId))).effectiveRate);return 'done';}),
+    jobs('dollar_costs',dollar,async userId=>{const rate=(await getLiveRates(await getExchangeRateSettings(userId))).effectiveRate;await refreshDollarCosts(userId,rate);await refreshDollarExpenses(userId,rate,argentinaDay(new Date(now).toISOString()));return 'done';}),
   ];
 }
 

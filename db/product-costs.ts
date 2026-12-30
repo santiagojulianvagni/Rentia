@@ -50,9 +50,6 @@ export async function refreshDollarCosts(userId:string,rate:number|null) {
   if(edits.length)await saveProductCosts(userId,edits,{from:today(),reviewed:false,rows});
   return edits.length;
 }
-export async function hasDollarCosts(userId:string) {
-  return Boolean(await database().prepare('SELECT 1 AS found FROM product_variants WHERE user_id=? AND cost_usd IS NOT NULL LIMIT 1').bind(userId).first<{found:number}>());
-}
 export async function usersWithDollarCosts() {
   const rows=await database().prepare("SELECT DISTINCT user_id FROM product_variants WHERE cost_usd IS NOT NULL").all<{user_id:string}>();
   return rows.results.map(row=>row.user_id);

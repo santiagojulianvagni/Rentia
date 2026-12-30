@@ -148,7 +148,7 @@ export default function PrivacyPage() {
         </ul>
         <p><b>Quién puede usarlo:</b> solo las personas del equipo con permiso para ver ventas, finanzas, productos y publicidad. Cada plan tiene un cupo de preguntas por día, que figura en los <Link href="/terminos">Términos</Link>. Renti puede quedar pausado un tiempo, por ejemplo si se alcanza el límite de uso del servicio.</p>
         <p><b>Importante:</b> las respuestas de Renti las genera una IA. Pueden tener errores y son orientativas: no reemplazan el consejo de tu contador, abogado o asesor. Renti no toma decisiones por vos ni hace cambios en tu tienda.</p>
-        <p><b>Si no querés que tus datos vayan a Anthropic:</b> Renti viene prendido. El propietario o un administrador de la tienda lo puede apagar desde <b>Configuración → Renti con IA</b>, con la opción «Usar Renti en esta tienda». También podés escribirnos a {mail} y lo apagamos nosotros. El cambio rige en el momento para todo el equipo:</p>
+        <p><b>Si no querés que tus datos vayan a Anthropic:</b> Renti viene prendido. El propietario o un administrador de la tienda lo puede apagar desde <b>el chat de Renti</b>, con el botón «Apagar a Renti». También podés escribirnos a {mail} y lo apagamos nosotros. El cambio rige en el momento para todo el equipo:</p>
         <ul>
           <li>no mandamos nada más de tu tienda a Anthropic: el chat se oculta y «Renti te avisa» deja de armarse;</li>
           <li>borramos los avisos de «Renti te avisa» que teníamos guardados y el resumen de tu tienda que estaba en la memoria del servidor;</li>
@@ -298,7 +298,7 @@ export default function PrivacyPage() {
           <li><b>Acceder:</b> saber qué datos tuyos tenemos. Te respondemos dentro de los 10 días corridos.</li>
           <li><b>Rectificar y actualizar:</b> corregir datos inexactos o completar los desactualizados. Muchos los podés cambiar vos desde el panel.</li>
           <li><b>Suprimir:</b> pedir que los borremos, salvo los que la ley nos obligue a conservar. Para corregir o borrar te respondemos dentro de los 5 días hábiles. Tus chats con Renti los podés borrar vos mismo, uno por uno, desde la lista de chats; si ya no ves a Renti, escribinos y los borramos.</li>
-          <li><b>Retirar tu consentimiento:</b> por ejemplo, apagando Renti desde Configuración (si sos propietario o administrador) o pidiéndonos que lo apaguemos, o desconectando una plataforma.</li>
+          <li><b>Retirar tu consentimiento:</b> por ejemplo, apagando Renti desde su chat (si sos propietario o administrador) o pidiéndonos que lo apaguemos, o desconectando una plataforma.</li>
         </ul>
         <p>Escribinos a {mail} desde el email de tu cuenta. Si nos escribís desde otro, podemos pedirte que confirmes tu identidad. Es gratis.</p>
         <p>Si sos comprador de una tienda que usa Rentia, te conviene escribirle primero a esa tienda, que es la responsable de tus datos. También podés escribirnos a nosotros y le pasamos tu pedido.</p>

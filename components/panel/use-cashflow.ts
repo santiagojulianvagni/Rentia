@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { cashflow, dailyProfitPath, MIN_MONTH_ORDERS, nextMonth, percentageCostRate, recentSlowdown, type CashflowRule } from '../../lib/cashflow';
+import { cashflow, dailyProfitPath, MIN_MONTH_ORDERS, extraCostRate, nextMonth, recentSlowdown, type CashflowRule } from '../../lib/cashflow';
 import type { Receivables } from '../../lib/receivables';
 
 // Datos del cashflow: el mes en curso, los últimos 14 días completos y la plata por cobrar.
@@ -73,7 +73,7 @@ export function cashflowView(data:CashflowData,rules:CashflowRule[]) {
   // contribución reales) y los cambios cuentan sobre un día de ventas nuevas al ritmo de los últimos 14
   // días (costos que acompañan a la venta en la proporción del mes y la publicidad por día), por los días que faltan.
   const scale=c.revenue>0?result.pace/c.revenue:0;
-  const simulation=c.revenue>0&&result.contributionSoFar!==null?{revenue:result.pace,productCost:c.productCost*scale,shipping:c.shipping*scale,commissions:c.commissions*scale,taxes:c.taxes*scale,refundLoss:(c.refundLoss||0)*scale,goodsRatio:(c.productCost+c.shipping)/c.revenue,feeRatio:(c.commissions+c.taxes+(c.refundLoss||0))/c.revenue,ads:result.dailyAds,fixed:result.fixed,percentageRate:percentageCostRate(rules),roas:sourceAds>0?attributed/sourceAds:0,days:result.daysLeft,soldRevenue:m.revenue,soldContribution:result.contributionSoFar}:null;
+  const simulation=c.revenue>0&&result.contributionSoFar!==null?{revenue:result.pace,productCost:c.productCost*scale,shipping:c.shipping*scale,commissions:c.commissions*scale,taxes:c.taxes*scale,refundLoss:(c.refundLoss||0)*scale,goodsRatio:(c.productCost+c.shipping)/c.revenue,feeRatio:(c.commissions+c.taxes+(c.refundLoss||0))/c.revenue,ads:result.dailyAds,fixed:result.fixed,percentageRate:extraCostRate(c,rules,today),roas:sourceAds>0?attributed/sourceAds:0,days:result.daysLeft,soldRevenue:m.revenue,soldContribution:result.contributionSoFar}:null;
   // Costo de productos sobre la facturación del mes: lo que el calendario descuenta por reponer mercadería.
   const goodsRate=c.revenue>0?c.productCost/c.revenue:null;
   // Si la tienda se frenó en los últimos días: cómo cerraría si sigue así.
