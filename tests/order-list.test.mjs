@@ -12,7 +12,7 @@ registerHooks({resolve(specifier,context,next){
   }
 }});
 const {setDatabase}=await import('../db/client.ts');
-const {adShare,canSplitByAd,inView,listTotals,rangeAround,sortOrders,viewCounts}=await import('../lib/order-list.ts');
+const {adShare,adsAside,canSplitByAd,dayAdsNote,packAdDays,unpackAdDays,inView,listTotals,rangeAround,sortOrders,viewCounts}=await import('../lib/order-list.ts');
 const {orderSearch}=await import('../lib/order-search.ts');
 const {orderBook}=await import('../lib/order-book.ts');
 const {connectionHealth}=await import('../lib/connection-health.ts');
@@ -31,6 +31,29 @@ test('reparto por anuncio: cada plataforma a sus ventas y el total siempre es lo
   assert.equal(canSplitByAd(ads),true);
   assert.equal(canSplitByAd({spend:{...none,mercadolibre:50},arrivals:{...none,mercadolibre:3}}),false);
   assert.equal(adShare(context(),orders[0]),0);
+});
+
+test('reparto por día: carga solo lo que pudo venir de un anuncio y lo que sobra queda aparte',()=>{
+  const at=(day,key,extra={})=>sale(day,{arrival:{key},...extra}),meli=day=>sale(day,{provider:'mercadolibre',arrival:null});
+  const orders=[at(20,'meta_ads'),at(20,'none'),at(20,'known'),at(20,'renewal'),at(20,'email'),at(21,'known'),at(29,'known'),at(29,'none'),meli(20),meli(20),sale(20,{provider:'local',arrival:null})];
+  // Día 20: 100 entre 2; día 21: 40 sin nadie que los cargue; día 22: 60 sin ventas; Mercado Ads: 30 el 20 y 10 el 25.
+  const spend={stores:{'2026-12-20':100,'2026-12-21':40,'2026-12-22':60},meli:{'2026-12-20':30,'2026-12-25':10}};
+  const ads=context({mode:'dia',total:240,orders:10,revenue:1000,days:{spend,carriers:{stores:{'2026-12-20':2,'2026-12-29':1},meli:{'2026-12-20':2}}}});
+  assert.deepEqual(orders.map(order=>adShare(ads,order)),[50,50,0,0,0,0,0,0,15,15,0]);
+  assert.deepEqual(adsAside(ads),{spend:110,days:3});
+  assert.equal(listTotals(orders,ads).ads+adsAside(ads).spend,240,'nada se pierde ni se cuenta dos veces');
+  // Quien ya había comprado pero entró por un anuncio sí carga; y no depende del período: con un solo día da lo mismo.
+  const short=context({mode:'dia',total:130,orders:5,days:{spend:{stores:{'2026-12-20':100},meli:{'2026-12-20':30}},carriers:ads.days.carriers}});
+  assert.equal(adShare(short,orders[0]),50);assert.deepEqual(adsAside(short),{spend:0,days:0});
+  assert.deepEqual(adsAside({...ads,mode:'igual'}),{spend:0,days:0});assert.equal(adShare({...ads,days:undefined},orders[0]),null);
+  // De noche en Argentina todavía es el día anterior.
+  assert.equal(adShare(ads,{...orders[0],source_created_at:'2026-12-21T01:00:00.000Z'}),50);
+  assert.match(dayAdsNote(ads,orders[0]),/entre las 2 ventas/);assert.match(dayAdsNote(ads,orders[2]),/Ya te había comprado/);
+  assert.match(dayAdsNote(ads,orders[4]),/No llegó por un anuncio/);assert.match(dayAdsNote(ads,orders[7]),/no gastaste/);assert.match(dayAdsNote(ads,orders[8]),/Mercado Ads/);assert.equal(dayAdsNote(ads,orders[3]),'');
+  assert.deepEqual(unpackAdDays(packAdDays(spend)),spend);assert.equal(packAdDays({stores:{},meli:{}}),'');
+  assert.deepEqual(unpackAdDays('cualquiera_1_2'),{stores:{},meli:{}});assert.deepEqual(unpackAdDays(''),{stores:{},meli:{}});
+  const years=Object.fromEntries(Array.from({length:731},(_,index)=>[new Date(Date.UTC(2025,0,1+index)).toISOString().slice(0,10),123456.78]));
+  assert.ok(packAdDays({stores:years,meli:years}).length<12000,'dos años entran en la dirección');
 });
 
 test('filtros, totales y orden por ganancia',()=>{
@@ -68,6 +91,8 @@ test('el Excel: un dato por celda y el resumen cierra',()=>{
   const value=name=>summary.rows.find(line=>line[0]===name)[1].value;
   assert.equal(value('Antes de publicidad'),50);assert.equal(value('Te quedó, antes de gastos fijos'),20);
   assert.deepEqual(summary.bold.map(index=>summary.rows[index][0]),['Facturación','Antes de publicidad','Te quedó, antes de gastos fijos']);
+  const withAside=orderBook([row()],{store:'T',period:'P',filter:'Todas',query:'',split:'Según el día',aside:40},text=>text)[1],line=name=>withAside.rows.find(item=>item[0]===name)[1].value;
+  assert.equal(line('Te quedó, antes de gastos fijos'),line('Antes de publicidad')+line('Publicidad')-40);assert.equal(withAside.rows[withAside.bold[2]][0],'Te quedó, antes de gastos fijos');
   assert.equal(orderBook([row(),row({currency:'USD'})],{store:'',period:'',filter:'Todas',query:'',split:''},text=>text).length,1,'dos monedas no se suman');
 });
 
@@ -111,11 +136,20 @@ test('la lista: buscar por producto, en otras fechas, filtrar, ordenar, exportar
   assert.equal((await read('q=nada-de-esto')).elsewhere,null);
   assert.deepEqual(numbers(await read('channel=mercadolibre')),['2000019']);
   // 501 deja 6.500 y 502, 500. Con 6.000 de publicidad (2.000 cada una) pierde solo 502; por anuncio, toda va a 501.
-  const losing=await read('view=pierden&ads=6000,6000,0,0,0');
+  const losing=await read('view=pierden&split=igual&ads=6000,6000,0,0,0');
   assert.deepEqual(numbers(losing),['502']);assert.equal(losing.totals.before,500);assert.equal(losing.totals.ads,2000);
   assert.deepEqual(numbers(await read('view=pierden&split=anuncio&ads=6000,6000,0,0,0')),[]);
   assert.deepEqual(numbers(await read('view=pierden&split=anuncio&ads=7000,7000,0,0,0')),['501']);
   assert.equal(numbers(await read('sort=ganancia-menor&view=cobradas'))[0],'502');
+  // Por día (sin pedir otra cosa): 502 es de alguien que ya había comprado y no carga nada; 501 carga todo lo del 10.
+  await pg.query("UPDATE orders SET customer_key='k1' WHERE user_id='a' AND external_order_id IN ('1540040','1540082')");
+  await pg.query("UPDATE orders SET customer_key='k1' WHERE user_id='b'");
+  const adays=packAdDays({stores:{'2026-12-10':7000,'2026-12-11':900},meli:{'2026-12-13':8000}}),byDay=await read(`view=pierden&ads=15900,7900,0,0,8000&adays=${adays}`);
+  assert.deepEqual(numbers(byDay),['2000019','501']);assert.equal(byDay.totals.ads,15000);
+  assert.deepEqual(byDay.carriers,{stores:{'2026-12-10':1},meli:{'2026-12-13':1}});
+  const known=(await read('')).orders.find(order=>order.order_number==='502');
+  assert.equal(known.arrival.key,'known');assert.equal('bought_before' in known,false);
+  assert.equal((await read('')).orders.find(order=>order.order_number==='501').arrival.key,'meta_ads');
   assert.deepEqual(numbers(await read('view=falta')),['503']);
   assert.equal((await read('page=0')).error,'invalid_page');
   const lines=(await (await exportRoute.GET(new Request(`https://example.invalid/api/orders/export?${period}&q=deos&split=anuncio&ads=7000,7000,0,0,0`))).text()).split('\n').filter(Boolean).map(line=>JSON.parse(line));

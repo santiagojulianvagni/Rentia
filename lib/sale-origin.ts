@@ -6,7 +6,7 @@
 import { classifyOrigin, type AdChannel, type OriginInput, type OriginKey, type SourceMap } from './customer-origin';
 import { argentinaDay } from './local-date';
 
-// known: no trae marca, pero el comprador ya había comprado antes. Solo lo decide el informe (arrivalReport), que conoce sus compras.
+// known: no trae marca, pero el comprador ya había comprado antes. Lo decide quien conoce sus compras (orKnown).
 export type ArrivalKey='meta_ads'|'google_ads'|'tiktok_ads'|'social'|'email'|'other_utm'|'renewal'|'known'|'none';
 export const ARRIVAL_INFO:Record<ArrivalKey,{label:string;sale:string;color:string;ad:AdChannel|null}>={
   meta_ads:{label:'Anuncios de Meta',sale:'Anuncio de Meta',color:'#3b8cff',ad:'meta'},
@@ -44,6 +44,8 @@ export function saleArrival(order:OriginInput,sourceMap?:SourceMap):Arrival|null
   const label=origin.key==='social'?freeName(origin.source||(params.has('srsltid')?'google':null))||ARRIVAL_INFO.social.sale:ARRIVAL_INFO[origin.key].sale;
   return {key:origin.key,label,source:origin.source,campaign:linkName(params.get('utm_campaign')),campaignId:linkName(params.get('utm_id')),adset:linkName(params.get('utm_term')),ad:linkName(params.get('utm_content'))};
 }
+// Sin marca, pero de alguien que ya había comprado: no la trajo un anuncio que sepamos.
+export const orKnown=<T extends Arrival|null>(arrival:T,boughtBefore:unknown):T=>arrival&&arrival.key==='none'&&boughtBefore===true?{...arrival,key:'known' as const,label:ARRIVAL_INFO.known.sale}:arrival;
 
 // first: por dónde entró en su primera compra, si esta no es la primera. items: lo que llevó.
 export type ArrivalItem={name:string;image:string|null;quantity:number;revenue:number};
@@ -122,7 +124,7 @@ export function arrivalReport(input:ReportInput) {
     if(order.costsMissing)costsMissing++;
     const returning=order.customerKey&&order.firstOrderAt?Date.parse(order.firstOrderAt)<Date.parse(order.createdAt):null;
     const start=returning&&order.first?saleArrival(order.first,input.sourceMap):null;
-    if(arrival.key==='none'&&returning)arrival={...arrival,key:'known',label:ARRIVAL_INFO.known.sale};
+    arrival=orKnown(arrival,returning);
     const row=rowOf(arrival.key);add(row,order);
     if(returning)row.back++;else if(returning===false)row.fresh++;
     if(row.ad){

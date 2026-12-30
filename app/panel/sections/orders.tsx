@@ -6,12 +6,12 @@ import { fileNameIn, panelLanguage, sayIn } from '../../../lib/download-language
 import { xlsxBook } from '../../../lib/xlsx-file';
 import { orderBook, type ExportOrder } from '../../../lib/order-book';
 import { useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { RefreshCw, Search, Download, TriangleAlert, X } from 'lucide-react';
+import { RefreshCw, Search, Download, Info, TriangleAlert, X } from 'lucide-react';
 import OrderPagination, { orderPageWindow } from '../../../components/order-pagination';
 import OrderDetail, { paymentTone } from '../../../components/panel/order-detail';
 import RpSelect from '../../../components/panel/rp-select';
 import { OrderRow, Dashboard, CustomDateRange, AccessContext, ProfitContext, useMoney, useMoneyUnit, analyticsQuery, date, EmptyData } from '../shared';
-import { ORDER_SORTS, ORDER_SORT_LABELS, ORDER_VIEW_LABELS, adShare, adsForAll, canSplitByAd, rangeAround, type AdContext, type AdSpendByChannel, type ListTotals, type OrderSort, type OrderSplit, type OrderView, type ViewCounts } from '../../../lib/order-list';
+import { ORDER_SORTS, ORDER_SORT_LABELS, ORDER_VIEW_LABELS, adShare, adsAside, adsForAll, canSplitByAd, dayAdsNote, packAdDays, rangeAround, type AdContext, type AdDays, type AdSpendByChannel, type ListTotals, type OrderSort, type OrderSplit, type OrderView, type ViewCounts } from '../../../lib/order-list';
 import { refundView } from '../../../lib/refund-display';
 import { PgTip } from '../../../components/panel/ad-breakeven';
 import '../area-publicidad.css';
@@ -23,10 +23,10 @@ import { roundMinus, roundTotals } from '../../../lib/rounding';
 import { argentinaDay } from '../../../lib/local-date';
 import '../area-aj-ordenes.css';
 
-type Reply={orders:OrderRow[];pagination:{total:number;page:number};counts:ViewCounts;channels:string[];arrivals:AdSpendByChannel;renewals?:{orders:number;revenue:number};totals:ListTotals|null;elsewhere:{total:number;first:string;last:string}|null};
+type Reply={orders:OrderRow[];pagination:{total:number;page:number};counts:ViewCounts;channels:string[];arrivals:AdSpendByChannel;carriers:AdDays;renewals?:{orders:number;revenue:number};totals:ListTotals|null;elsewhere:{total:number;first:string;last:string}|null};
 type Loaded=Omit<Reply,'orders'|'pagination'>;
-const NOTHING:Loaded={counts:{todas:0,cobradas:0,pendientes:0,anuladas:0,devueltas:0},channels:[],arrivals:{meta:0,google:0,tiktok:0,mercadolibre:0},totals:null,elsewhere:null};
-const SPLITS:Array<[OrderSplit,string]>=[['igual','Igual para todas'],['proporcional','Según el precio'],['anuncio','Solo a las que llegaron por un anuncio']];
+const NOTHING:Loaded={counts:{todas:0,cobradas:0,pendientes:0,anuladas:0,devueltas:0},channels:[],arrivals:{meta:0,google:0,tiktok:0,mercadolibre:0},carriers:{stores:{},meli:{}},totals:null,elsewhere:null};
+const SPLITS:Array<[OrderSplit,string]>=[['dia','Según el día'],['igual','Igual para todas'],['proporcional','Según el precio'],['anuncio','Solo a las que llegaron por un anuncio']];
 const LOGOS:Record<string,string>={mercadolibre:'/brands/mercado-libre-icon.png',shopify:'/brands/shopify.svg',tiendanube:'/brands/tiendanube-icon.png'};
 const orderKey=(order:OrderRow)=>`${order.provider}:${order.external_order_id}`;
 const dayName=(iso:string)=>new Intl.DateTimeFormat('es-AR',{day:'numeric',month:'long',year:'numeric',timeZone:'America/Argentina/Buenos_Aires'}).format(new Date(iso));
@@ -34,7 +34,7 @@ const dayName=(iso:string)=>new Intl.DateTimeFormat('es-AR',{day:'numeric',month
 export function OrdersSection({orders:recentOrders,days,range,refreshKey,period,storeName='',syncing,onSync,onRefresh,onRange,expandedOrder,setExpandedOrder}:{orders:OrderRow[];days:number;range:CustomDateRange|null;refreshKey:Dashboard|null;period:string;storeName?:string;syncing:boolean;onSync:()=>void;onRefresh:()=>Promise<unknown>;onRange:(range:CustomDateRange)=>void;expandedOrder:string|null;setExpandedOrder:(value:string|null)=>void}) {
   const canManage=useContext(AccessContext),profit=useContext(ProfitContext),money=useMoney(),moneyUnit=useMoneyUnit();
   const [query,setQuery]=useState(''),[page,setPage]=useState(1);
-  const [view,setView]=useState<OrderView>('todas'),[channel,setChannel]=useState(''),[sort,setSort]=useState<OrderSort>('recientes'),[split,setSplit]=useState<OrderSplit>('igual');
+  const [view,setView]=useState<OrderView>('todas'),[channel,setChannel]=useState(''),[sort,setSort]=useState<OrderSort>('recientes'),[split,setSplit]=useState<OrderSplit>('dia');
   const [orders,setOrders]=useState<OrderRow[]>([]),[info,setInfo]=useState<Loaded>(NOTHING),[total,setTotal]=useState(0);
   const [loading,setLoading]=useState(true),[updating,setUpdating]=useState(false),[loadError,setLoadError]=useState(''),[reload,setReload]=useState(0);
   const [exporting,setExporting]=useState(false),[exportError,setExportError]=useState('');
@@ -52,10 +52,17 @@ export function OrdersSection({orders:recentOrders,days,range,refreshKey,period,
   // La publicidad del período es la misma de las tarjetas del Dashboard: total y lo que se gastó en cada plataforma.
   const metrics=refreshKey?.metrics,adTotal=metrics?.totalAdSpend??0;
   const spend=useMemo<AdSpendByChannel>(()=>({meta:metrics?.metaAdSpend||0,google:metrics?.googleAdSpendStore||0,tiktok:metrics?.tiktokAdSpendStore||0,mercadolibre:metrics?.meliAdsComparable?metrics.meliAdSpend||0:0}),[metrics]);
-  const byAd=canSplitByAd({spend,arrivals:info.arrivals}),mode:OrderSplit=split==='anuncio'&&!byAd?'igual':split;
-  const ads:AdContext={mode,total:adTotal,orders:Math.max(0,(metrics?.orders??0)-(info.renewals?.orders??0)),revenue:Math.max(0,(metrics?.revenue??0)-(info.renewals?.revenue??0)),spend,arrivals:info.arrivals};
-  const filtered=Boolean(query.trim()||channel||view!=='todas');
-  const filterParams=new URLSearchParams({q:query.trim(),view,channel,sort,split:mode,ads:[adTotal,spend.meta,spend.google,spend.tiktok,spend.mercadolibre].map(value=>value.toFixed(2)).join(',')}).toString();
+  const byAd=canSplitByAd({spend,arrivals:info.arrivals}),mode:OrderSplit=split==='anuncio'&&!byAd?'dia':split;
+  // Lo gastado cada día es lo mismo que resta el gráfico del Dashboard; lo de Mercado Ads va aparte.
+  const daySpend=useMemo<AdDays>(()=>{
+    const days:AdDays={stores:{},meli:{}};
+    if(metrics?.meliAdsComparable)for(const row of refreshKey?.meliAds?.daily||[])if(row.spend>0)days.meli[row.date]=(days.meli[row.date]||0)+row.spend;
+    for(const point of refreshKey?.timeline||[]){const rest=(point.adsDeducted||0)-(days.meli[point.date]||0);if(rest>0.005)days.stores[point.date]=rest;}
+    return days;
+  },[refreshKey,metrics]);
+  const ads:AdContext={mode,total:adTotal,orders:Math.max(0,(metrics?.orders??0)-(info.renewals?.orders??0)),revenue:Math.max(0,(metrics?.revenue??0)-(info.renewals?.revenue??0)),spend,arrivals:info.arrivals,days:{spend:daySpend,carriers:info.carriers}};
+  const aside=adsAside(ads),filtered=Boolean(query.trim()||channel||view!=='todas');
+  const filterParams=new URLSearchParams({q:query.trim(),view,channel,sort,split:mode,ads:[adTotal,spend.meta,spend.google,spend.tiktok,spend.mercadolibre].map(value=>value.toFixed(2)).join(','),...(mode==='dia'?{adays:packAdDays(daySpend)}:{})}).toString();
   // El reparto solo cambia qué ventas vienen si se filtra o se ordena por ganancia.
   const listKey=filtered||sort.startsWith('ganancia')?filterParams:sort;
   const base=analyticsQuery(days,range);
@@ -104,7 +111,7 @@ export function OrdersSection({orders:recentOrders,days,range,refreshKey,period,
       const response=await fetch(`/api/orders/export?${latest.current}`);
       if(!response.ok)throw new Error('export_unavailable');
       const rows=(await response.text()).split('\n').filter(Boolean).map(line=>JSON.parse(line) as ExportOrder),language=panelLanguage(),say=await sayIn(language);
-      const book=orderBook(rows,{store:storeName,period,filter:[say(ORDER_VIEW_LABELS[view]),channel?say(salesChannelLabel(channel)):''].filter(Boolean).join(' · '),query:query.trim(),split:SPLITS.find(([value])=>value===mode)![1]},say);
+      const book=orderBook(rows,{store:storeName,period,filter:[say(ORDER_VIEW_LABELS[view]),channel?say(salesChannelLabel(channel)):''].filter(Boolean).join(' · '),query:query.trim(),split:SPLITS.find(([value])=>value===mode)![1],aside:filtered?0:aside.spend},say);
       const url=URL.createObjectURL(new Blob([xlsxBook(book)],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'})),link=document.createElement('a');
       link.href=url;link.download=fileNameIn('rentia-ordenes.xlsx',language,say);document.body.appendChild(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
     }catch{setExportError('No pudimos armar el Excel. Probá de nuevo.');}
@@ -119,6 +126,7 @@ export function OrdersSection({orders:recentOrders,days,range,refreshKey,period,
   const summary=filtered?totals&&orderSummary({profitBeforeAds:totals.before,adSpend:totals.ads,orders:totals.sales}):metrics?orderSummary({profitBeforeAds:metrics.profitBeforeAds,adSpend:adTotal,orders:metrics.orders}):null;
   const tiles=summary&&roundTotals(summary.before,summary.ads,moneyUnit()),tilesEach=summary&&roundMinus(summary.beforeEach,summary.adsEach,moneyUnit());
   const [splitHelp,setSplitHelp]=useState(false);
+  const meliAdsOn=spend.mercadolibre>0;
   const splitHelpRef=useRef<HTMLSpanElement>(null);
   useEffect(()=>{
     if(!splitHelp)return;
@@ -163,12 +171,14 @@ export function OrdersSection({orders:recentOrders,days,range,refreshKey,period,
         <div className="p-ajord-seg" role="group" aria-label="Publicidad de cada venta">{SPLITS.filter(([value])=>value!=='anuncio'||byAd).map(([value,label])=><button type="button" key={value} aria-pressed={mode===value} className={mode===value?'p-on':''} onClick={()=>setSplit(value)}>{label}</button>)}</div>
         <span className="p-ajord-help" ref={splitHelpRef}><button type="button" className={`p-ajord-q ${splitHelp?'p-on':''}`} onClick={()=>setSplitHelp(open=>!open)} aria-label="Qué es esto" aria-expanded={splitHelp}>?</button>{splitHelp&&<span className="p-ajord-pop" role="tooltip">
           <span>Es cómo repartimos lo que gastaste en publicidad entre tus ventas. El total no cambia.</span>
+          <span><b>Según el día:</b> <span>lo que gastaste cada día se reparte entre las ventas de ese día que pudieron venir de un anuncio.</span> <span>Quien ya te había comprado no carga nada, salvo que haya vuelto por un anuncio. Tampoco las que llegaron por mail, WhatsApp o redes sin pagar.</span>{meliAdsOn&&<> <span>Lo de Mercado Ads va solo a las ventas de Mercado Libre.</span></>}</span>
           <span><b>Igual para todas:</b>{` cada venta carga ${money(ads.orders?adTotal/ads.orders:0)}.`}</span>
           <span><b>Según el precio:</b> una venta más cara carga más que una barata.</span>
           {byAd&&<span><b>Solo a las que llegaron por un anuncio:</b> {adsForAll({...ads,mode:'anuncio'})>0?'lo de Meta, Google o TikTok va a las ventas que trajo cada uno. Las que no sabemos de dónde vinieron cargan solo lo que no se pudo repartir.':'lo de Meta, Google o TikTok va a las ventas que trajo cada uno. Las que no sabemos de dónde vinieron no cargan nada.'}</span>}
           {Boolean(info.renewals?.orders)&&<span><b>Renovaciones de suscripción:</b> <span>nunca cargan publicidad, porque a ese cliente ya lo habías ganado.</span></span>}
         </span>}</span>
       </div>}
+      {profit&&summary&&aside.spend>0&&<p className="p-ajord-aside"><Info className="p-i" aria-hidden="true"/><span><span>{`${filtered?'Además, hubo':'De esa publicidad,'} ${money(aside.spend)} ${filtered?'':'fue '}en ${aside.days===1?'1 día':`${aside.days} días`} sin ventas que pudieran venir de un anuncio.`}</span> <span>{filtered?'Se resta del total del período, no de estas ventas.':'No la carga ninguna venta, pero sí se resta del total.'}</span></span></p>}
       <div ref={tableStart}>{pages>1&&<OrderPagination total={total} page={current} onChange={next=>changePage(next)} position="top"/>}</div>
       {loading?<div className="p-empty" role="status">Cargando órdenes…</div>:loadError?<div className="p-empty" role="alert"><span>{loadError}</span> <button type="button" className="p-btn p-small" onClick={()=>setReload(value=>value+1)}>Reintentar</button></div>:!orders.length?<div className={`p-empty p-od-empty ${updating?'p-updating':''}`} role="status">{empty()}</div>:<div className={`p-tableWrap p-fit p-reveal ${updating?'p-updating':''}`} aria-busy={updating}><table className="p-ajord-table">
         {/* La publicidad ya no tiene columna propia: va como línea gris debajo de la ganancia final. En el celular cada
@@ -194,6 +204,6 @@ export function OrdersSection({orders:recentOrders,days,range,refreshKey,period,
       </table></div>}
       {pages>1&&<OrderPagination total={total} page={current} onChange={next=>changePage(next,true)} position="bottom"/>}
     </>:<EmptyData syncing={syncing} onSync={onSync}/>}
-    {openOrder&&<OrderDetail key={orderKey(openOrder)} order={openOrder} ads={adsFor(openOrder)} split={mode} taxPending={Boolean(refreshKey?.quality?.taxesUnconfirmed)} onClose={()=>setExpandedOrder(null)} onRefresh={refreshOrders}/>}
+    {openOrder&&<OrderDetail key={orderKey(openOrder)} order={openOrder} ads={adsFor(openOrder)} split={mode} adsNote={mode==='dia'&&adTotal>0?dayAdsNote(ads,openOrder):''} taxPending={Boolean(refreshKey?.quality?.taxesUnconfirmed)} onClose={()=>setExpandedOrder(null)} onRefresh={refreshOrders}/>}
   </>;
 }

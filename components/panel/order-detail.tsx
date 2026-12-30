@@ -17,10 +17,10 @@ export const paymentTone=(order:OrderRow)=>orderReturnNeedsReview(order)?'p-n':o
 const closable=(order:OrderRow)=>['mercadolibre','tiendanube','shopify'].includes(order.provider)&&['refunded','charged_back'].includes(order.payment_status);
 // De dónde sale la comisión, en dos palabras. La real no lleva aclaración.
 const feeNote=(source:string)=>source===RECENT_AVERAGE?'estimada: el promedio de tus últimas ventas con este medio':source.startsWith('Pago Nube · calculada')?'estimada: falta que Tiendanube informe la real':source.startsWith('Costo exacto')?'la cargaste vos':'';
-const AD_NOTES:Record<OrderSplit,string>={igual:'Lo mismo para cada venta del período',proporcional:'Según lo que vale la venta',anuncio:'Según por dónde llegó'};
+const AD_NOTES:Record<OrderSplit,string>={dia:'',igual:'Lo mismo para cada venta del período',proporcional:'Según lo que vale la venta',anuncio:'Según por dónde llegó'};
 
 // El detalle de una venta: primero cuánto dejó y la cuenta; después los productos y los datos de la compra.
-export default function OrderDetail({order,ads,split,taxPending,onClose,onRefresh}:{order:OrderRow;ads:number|null;split:OrderSplit;taxPending:boolean;onClose:()=>void;onRefresh:()=>Promise<unknown>}) {
+export default function OrderDetail({order,ads,split,adsNote='',taxPending,onClose,onRefresh}:{order:OrderRow;ads:number|null;split:OrderSplit;adsNote?:string;taxPending:boolean;onClose:()=>void;onRefresh:()=>Promise<unknown>}) {
   const canManage=useContext(AccessContext),profit=useSeesProfit(),money=useMoney(),unit=useMoneyUnit()(order.currency);
   const pay=(value:number)=>money(value,order.currency),minus=(value:number)=>value>0?`− ${pay(value)}`:pay(0);
   const counting=orderCounting(order),returned=counting==='refund',counted=counting==='counted';
@@ -52,7 +52,8 @@ export default function OrderDetail({order,ads,split,taxPending,onClose,onRefres
           {(account.tax>0||taxPending)&&<div className="p-kv"><span>Impuestos</span><b className="p-mono">{account.tax>0?minus(account.tax):<span className="p-od-miss">Sin confirmar</span>}</b></div>}
           {account.additional>0&&<div className="p-kv"><span>Gastos adicionales</span><b className="p-mono">{minus(account.additional)}</b></div>}
           {withAds&&<><div className="p-kv p-od-sum"><b>Antes de publicidad</b><b className="p-mono">{pay(account.before)}</b></div>
-          <div className="p-kv"><span>Publicidad<small>{AD_NOTES[split]}</small></span><b className="p-mono">{minus(account.ads!)}</b></div></>}
+          <div className="p-kv"><span>Publicidad<small>{adsNote||AD_NOTES[split]}</small></span><b className="p-mono">{minus(account.ads!)}</b></div></>}
+          {!withAds&&!renewal&&adsNote&&<div className="p-kv"><span>Publicidad<small>{adsNote}</small></span><b className="p-mono">{pay(0)}</b></div>}
           {renewal&&<div className="p-kv"><span>Publicidad<small>Es una renovación: a este cliente ya lo habías ganado</small></span><b className="p-mono">{pay(0)}</b></div>}
           <div className="p-kv p-od-sum"><b>{withAds?'Ganancia final':'Ganancia'}</b><b className={`p-mono ${result<0?'p-neg':'p-pos'}`}>{pay(result)}</b></div>
           {subscribed&&withAds&&!flag&&account.before>0&&<p className="p-od-renew"><RefreshCw className="p-i" aria-hidden="true"/><span>{`Es la primera compra de una suscripción. Las renovaciones no llevan publicidad: si se repite igual, cada una te deja ${pay(account.before)}.`}</span></p>}
@@ -71,7 +72,7 @@ export default function OrderDetail({order,ads,split,taxPending,onClose,onRefres
         <h4 className="p-od-title">La compra</h4>
         <div className="p-kv"><span>Pagó con</span><b className="p-od-right">{payment.length?payment.map((label,index)=><span key={label}>{index>0&&' · '}<span>{label}</span></span>):<span>No informado</span>}{installments>1&&<small>{`${installments} cuotas`}</small>}</b></div>
         {(renewal||subscribed)&&<div className="p-kv"><span>Suscripción</span><b className="p-od-right"><span>{renewal?'Renovación':'Primera compra'}</span></b></div>}
-        {order.arrival&&!renewal&&<div className="p-kv"><span>Llegó por</span><b className="p-od-right"><span>{order.arrival.label}</span>{(order.arrival.campaign||order.arrival.ad)&&<small translate="no">{[order.arrival.ad,order.arrival.campaign].filter(Boolean).join(' · ')}</small>}</b></div>}
+        {order.arrival&&!renewal&&<div className="p-kv"><span>{order.arrival.key==='known'?'Cliente':'Llegó por'}</span><b className="p-od-right"><span>{order.arrival.label}</span>{(order.arrival.campaign||order.arrival.ad)&&<small translate="no">{[order.arrival.ad,order.arrival.campaign].filter(Boolean).join(' · ')}</small>}</b></div>}
         {profit&&order.provider==='mercadolibre'&&<a className="p-linkBtn p-od-link" href={`/panel?section=cargos-meli&billing-order=${encodeURIComponent(order.external_order_id)}`}><Receipt className="p-i" aria-hidden="true"/><span>Ver los cargos de Mercado Libre por esta venta</span></a>}
         {profit&&order.provider==='mercadolibre'&&counting!=='unpaid'&&<MeliOrderReview orderId={order.external_order_id} currency={order.currency} postSale={order.post_sale} canManage={canManage} onRefresh={onRefresh}/>}
         {profit&&counted&&order.provider==='tiendanube'&&canManage&&(feeMissing||feeEstimated)&&<MissingFee order={order} onRefresh={onRefresh}/>}

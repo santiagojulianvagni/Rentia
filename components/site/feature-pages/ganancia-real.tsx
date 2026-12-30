@@ -26,7 +26,7 @@ export const gananciaRealPage: FeaturePageData = {
   calc: {
     lead: 'Una venta de 2 protectores solares en Mercado Libre, de punta a punta:',
     items: [['Venta', '$\u00a029.800', 'dos unidades'], ['Productos', '−\u00a0$\u00a014.600', 'el costo que cargaste'], ['Envío', '−\u00a0$\u00a04.300', 'informado por Mercado Libre'], ['Comisión', '−\u00a0$\u00a04.470', 'informada por Mercado Libre'], ['Impuestos', '−\u00a0$\u00a0894', '3 % de la venta'], ['Te queda', '$\u00a05.536 (18,6 %)', 'antes de publicidad']],
-    note: <>Después se resta su parte de publicidad. En noviembre fueron $&nbsp;7.527 por venta, así que esta <b>terminó perdiendo $&nbsp;1.991</b>. Los gastos fijos, como alquiler o sueldos, se restan una sola vez del total del mes.</>,
+    note: <>Después se resta su parte de publicidad. Ese día gastaste $&nbsp;12.400 en Mercado Ads y hubo 5 ventas de Mercado Libre: son $&nbsp;2.480 cada una, y a esta <b>le quedaron $&nbsp;3.056</b>. Los gastos fijos, como alquiler o sueldos, se restan una sola vez del total del mes.</>,
   },
   features: [
     {
@@ -38,9 +38,9 @@ export const gananciaRealPage: FeaturePageData = {
     },
     {
       title: 'La publicidad también entra en la cuenta.',
-      text: 'Elegís cómo repartir lo que gastaste en anuncios: igual para todas las ventas, según el precio, o solo a las que llegaron por un anuncio. El total no cambia: es lo que gastaste en Meta, Google, TikTok y Mercado Libre.',
+      text: 'Lo que gastaste cada día va a las ventas de ese día que pudieron venir de un anuncio. Quien ya te había comprado y no entró por uno no carga nada. Si preferís, lo repartís igual para todas, según el precio, o solo a las que llegaron por un anuncio. El total no cambia: es lo que gastaste en Meta, Google, TikTok y Mercado Libre.',
       visual: <div className="pnCard"><div className="pnCardHead"><b>Venta #10482 · $&nbsp;46.300</b><span>llegó por un anuncio de Meta</span></div>
-        {([['Antes de publicidad', '', '$\u00a022.831'], ['Igual para todas', '−\u00a0$\u00a07.527', '$\u00a015.304'], ['Según el precio', '−\u00a0$\u00a09.821', '$\u00a013.010'], ['Solo si llegó por un anuncio', '−\u00a0$\u00a012.000', '$\u00a010.831']] as const).map(([label, ads, value]) => <div key={label} className="pnCostRow" style={{ gridTemplateColumns: 'minmax(0,1fr) auto auto' }}><span>{label}</span><small>{ads}</small><b>{value}</b></div>)}
+        {([['Antes de publicidad', '', '$\u00a022.831'], ['Según el día', '−\u00a0$\u00a09.240', '$\u00a013.591'], ['Igual para todas', '−\u00a0$\u00a07.527', '$\u00a015.304'], ['Según el precio', '−\u00a0$\u00a09.821', '$\u00a013.010'], ['Solo si llegó por un anuncio', '−\u00a0$\u00a012.000', '$\u00a010.831']] as const).map(([label, ads, value]) => <div key={label} className="pnCostRow" style={{ gridTemplateColumns: 'minmax(0,1fr) auto auto' }}><span>{label}</span><small>{ads}</small><b>{value}</b></div>)}
       </div>,
     },
     {

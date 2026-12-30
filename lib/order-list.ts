@@ -1,6 +1,7 @@
 // Lista de Órdenes: qué ventas entran en cada filtro, en qué orden van, cuánta publicidad carga cada una y la cuenta
 // de arriba para lo que se está viendo. Lo usan la pantalla, el servidor y el Excel: así dan siempre lo mismo.
 import { orderCounting } from './sales-channels';
+import { argentinaDay } from './local-date';
 import type { ArrivalKey } from './sale-origin';
 
 export const ORDER_VIEWS=['todas','cobradas','pierden','falta','pendientes','anuladas','devueltas'] as const;
@@ -26,17 +27,22 @@ export function viewCounts(rows:StateRow[],channel=''):ViewCounts {
   return counts;
 }
 
-// Reparto de la publicidad. 'anuncio': lo que se gastó en cada plataforma va a las ventas que llegaron por sus anuncios
+// Reparto de la publicidad. 'dia' (el de siempre): lo que se gastó cada día va a las ventas de ese día que pudieron venir
+// de un anuncio, y lo de los días sin ninguna queda aparte (adsAside). 'anuncio': lo que se gastó en cada plataforma va a las ventas que llegaron por sus anuncios
 // (Mercado Ads, a las de Mercado Libre). Lo que no tiene una venta a quien cargarle se reparte entre todas, así el
 // total siempre es lo que se gastó.
-export type OrderSplit='igual'|'proporcional'|'anuncio';
-export const isSplit=(value:unknown):value is OrderSplit=>value==='igual'||value==='proporcional'||value==='anuncio';
+export const ORDER_SPLITS=['dia','igual','proporcional','anuncio'] as const;
+export type OrderSplit=typeof ORDER_SPLITS[number];
+export const isSplit=(value:unknown):value is OrderSplit=>ORDER_SPLITS.includes(value as OrderSplit);
 export const AD_BUCKETS=['meta','google','tiktok','mercadolibre'] as const;
 export type AdBucket=typeof AD_BUCKETS[number];
 export type AdSpendByChannel=Record<AdBucket,number>;
 // orders y revenue: las ventas cobradas que cargan publicidad (todas menos las renovaciones de suscripción).
-export type AdContext={mode:OrderSplit;total:number;orders:number;revenue:number;spend:AdSpendByChannel;arrivals:AdSpendByChannel};
-type Shareable={provider:string;total:number;arrival?:{key:ArrivalKey}|null};
+// days: lo gastado cada día y cuántas ventas de ese día lo cargan (solo para el reparto por día).
+export type AdContext={mode:OrderSplit;total:number;orders:number;revenue:number;spend:AdSpendByChannel;arrivals:AdSpendByChannel;days?:{spend:AdDays;carriers:AdDays}};
+// Por fecha de Argentina. meli: Mercado Ads y las ventas de Mercado Libre; stores: el resto de la publicidad y la tienda online.
+export type AdDays={stores:Record<string,number>;meli:Record<string,number>};
+type Shareable={provider:string;total:number;source_created_at?:string;arrival?:{key:ArrivalKey}|null};
 const ARRIVAL_BUCKETS:Partial<Record<ArrivalKey,AdBucket>>={meta_ads:'meta',google_ads:'google',tiktok_ads:'tiktok'};
 export const adBucket=(order:Pick<Shareable,'provider'|'arrival'>):AdBucket|null=>order.provider==='mercadolibre'?'mercadolibre':order.arrival?ARRIVAL_BUCKETS[order.arrival.key]||null:null;
 const direct=(ads:AdContext,bucket:AdBucket)=>ads.spend[bucket]>0&&ads.arrivals[bucket]>0?ads.spend[bucket]/ads.arrivals[bucket]:0;
@@ -47,9 +53,61 @@ export function adsForAll(ads:AdContext):number {
 }
 // Una renovación de suscripción no carga publicidad: ese cliente ya estaba ganado.
 export const isRenewal=(order:Pick<Shareable,'arrival'>)=>order.arrival?.key==='renewal';
+// ¿Pudo venir de un anuncio? Las que entraron por uno y las que no sabemos. No: quien ya había comprado y no entró por un
+// anuncio, las renovaciones, las que llegaron por mail, redes sin pagar u otro link, y las que no son de la tienda online.
+// Mercado Libre no dice quién compró: ahí cargan todas, pero solo lo de Mercado Ads.
+const FROM_AD:ArrivalKey[]=['meta_ads','google_ads','tiktok_ads','none'];
+export const carriesDayAds=(order:Pick<Shareable,'provider'|'arrival'>)=>order.provider==='mercadolibre'||Boolean(order.arrival&&FROM_AD.includes(order.arrival.key));
+const daySide=(order:Pick<Shareable,'provider'>)=>order.provider==='mercadolibre'?'meli' as const:'stores' as const;
+function dayAds(ads:AdContext,order:Shareable):{spend:number;carriers:number} {
+  const side=daySide(order),day=order.source_created_at?argentinaDay(order.source_created_at):'';
+  return {spend:ads.days?.spend[side][day]||0,carriers:ads.days?.carriers[side][day]||0};
+}
+// Lo gastado que no carga ninguna venta, y en cuántos días pasó. Se resta igual del total del período.
+export function adsAside(ads:AdContext):{spend:number;days:number} {
+  if(ads.mode!=='dia'||!ads.days||!(ads.total>0))return {spend:0,days:0};
+  const dates=new Set<string>();
+  let assigned=0;
+  for(const side of ['stores','meli'] as const)for(const [day,spend] of Object.entries(ads.days.spend[side])){
+    if(ads.days.carriers[side][day]>0)assigned+=spend;else if(spend>0.5)dates.add(day);
+  }
+  const spend=ads.total-assigned;
+  return dates.size&&spend>0.5?{spend,days:dates.size}:{spend:0,days:0};
+}
+// Por qué esta venta carga eso, para el detalle.
+export function dayAdsNote(ads:AdContext,order:Shareable):string {
+  if(!carriesDayAds(order))return order.arrival?.key==='renewal'?'':order.arrival?.key==='known'?'Ya te había comprado y no vimos que volviera por un anuncio':order.arrival?'No llegó por un anuncio':'No entró por tu tienda online';
+  const {spend,carriers}=dayAds(ads,order),meli=order.provider==='mercadolibre';
+  if(!(spend>0))return meli?'Ese día no gastaste en Mercado Ads':'Ese día no gastaste en anuncios';
+  if(carriers===1)return meli?'Todo lo de Mercado Ads de ese día: fue la única venta de Mercado Libre':'Todo lo que gastaste ese día: fue la única venta que pudo venir de un anuncio';
+  return meli?`Lo de Mercado Ads de ese día, repartido entre ${carriers} ventas`:`Lo que gastaste ese día, repartido entre las ${carriers} ventas que pudieron venir de un anuncio`;
+}
+// El gasto de cada día viaja del panel al servidor en una sola línea: fecha de inicio y un número por día (centavos en
+// base 36, vacío si es cero). Así dos años entran en la dirección.
+const DAY=86_400_000,dayAt=(start:string,index:number)=>new Date(Date.parse(`${start}T12:00:00Z`)+index*DAY).toISOString().slice(0,10);
+export function packAdDays(days:AdDays):string {
+  const dates=[...Object.entries(days.stores),...Object.entries(days.meli)].filter(([,value])=>value>0).map(([day])=>day).sort();
+  if(!dates.length)return '';
+  const length=Math.round((Date.parse(dates.at(-1)!)-Date.parse(dates[0]))/DAY)+1;
+  const line=(side:Record<string,number>)=>Array.from({length},(_,index)=>{const cents=Math.round((side[dayAt(dates[0],index)]||0)*100);return cents>0?cents.toString(36):'';}).join('.').replace(/\.+$/,'');
+  return [dates[0],line(days.stores),line(days.meli)].join('_');
+}
+export function unpackAdDays(value:string):AdDays {
+  const [start,stores='',meli='']=value.split('_');
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(start)||!Number.isFinite(Date.parse(start)))return {stores:{},meli:{}};
+  const read=(line:string)=>Object.fromEntries(line.split('.').slice(0,800).flatMap((item,index)=>/^[0-9a-z]{1,11}$/.test(item)?[[dayAt(start,index),parseInt(item,36)/100]]:[]));
+  return {stores:read(stores),meli:read(meli)};
+}
+
 // Publicidad que carga una venta cobrada. null: no hay con qué repartir.
 export function adShare(ads:AdContext,order:Shareable):number|null {
   if(!(ads.total>0)||isRenewal(order))return 0;
+  if(ads.mode==='dia'){
+    if(!ads.days)return null;
+    if(!carriesDayAds(order))return 0;
+    const {spend,carriers}=dayAds(ads,order);
+    return carriers>0?spend/carriers:0;
+  }
   if(ads.mode==='proporcional')return ads.revenue>0?Number(order.total||0)*ads.total/ads.revenue:null;
   if(!(ads.orders>0))return null;
   if(ads.mode==='igual')return ads.total/ads.orders;

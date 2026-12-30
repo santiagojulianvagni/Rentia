@@ -22,7 +22,7 @@ import { type BusinessAlert } from '../../../lib/alerts';
 import { comparisonBase, previousPeriodName, shareGrowth } from '../../../lib/period-compare';
 import { roundAccount } from '../../../lib/rounding';
 import { compactMoney, emptyTimelinePoint, fillDays, seriesTotal } from '../../../lib/chart-series';
-import { ShareDialog, TimelinePoint, Dashboard, DashboardMetricKey, DashboardChannel, DashboardLayoutSection, DashboardLayoutConfig, dashboardMetricKeys, dashboardPresets, AccessContext, useT, useMoney, useMoneyUnit, usePreferences, TermHelp, Granularity, timelineGranularity, aggregateTimeline, dashboardMetricLabels, dashboardMetricHelp, Sparkline, RpDelta, dailySeries } from '../shared';
+import { ShareDialog, TimelinePoint, Dashboard, DashboardMetricKey, DashboardChannel, DashboardLayoutSection, DashboardLayoutConfig, dashboardMetricKeys, dashboardPresets, AccessContext, useSeesProfit, useT, useMoney, useMoneyUnit, usePreferences, TermHelp, Granularity, timelineGranularity, aggregateTimeline, dashboardMetricLabels, dashboardMetricHelp, Sparkline, RpDelta, dailySeries } from '../shared';
 import CardTable from '../../../components/panel/card-table';
 
 export function DashboardEditor({layout,saving,message,onClose,onSave,onPreview}:{layout:DashboardLayoutConfig;saving:boolean;message:string;onClose:()=>void;onSave:(layout:DashboardLayoutConfig)=>void;onPreview:(layout:DashboardLayoutConfig)=>void}) {
@@ -86,7 +86,7 @@ function adPlatformValues(platform:'google'|'tiktok',source:DashboardMetrics|und
     :{Spend:finite(source.tiktokAdSpend),Revenue:finite(source.tiktokReportedRevenue),Roas:finite(source.tiktokRoas),Cpa:finite(source.tiktokCpa),currency:source.tiktokCurrency||'ARS',comparable:Boolean(source.tiktokAdsComparable)};
 }
 
-export function DashboardOverview({connected,dashboard,previousDashboard,days,storeName,periodLabel,layout,savingLayout,onNavigate,onEdit,onLayoutReorder,onPeriodChange,monthGoal,meliOps,periodName,watch,notices}:{periodName?:string;watch?:{items:WatchedAlert[];ready:boolean;onMark:(alerts:BusinessAlert[],state:AlertMark)=>void;onOpen?:(alert:BusinessAlert)=>void};notices?:React.ReactNode;connected?:Set<PanelChannel>|null;meliOps?:DispatchOps;dashboard:Dashboard|null;previousDashboard:Dashboard|null;syncing:boolean;days:number;storeName:string;periodLabel:string;layout:DashboardLayoutConfig;savingLayout:boolean;onNavigate:(section:string)=>void;onEdit:()=>void;onLayoutReorder:(layout:DashboardLayoutConfig)=>void;onChartChange:(chart:DashboardLayoutConfig['chart'])=>void;onPeriodChange?:(days:number)=>void;monthGoal?:{result:{breakEven:number|null;elapsed:number;totalDays:number;projectedRevenue:number;month:string}|null;revenue:number}}) {
+export function DashboardOverview({onOpenOrder,connected,dashboard,previousDashboard,days,storeName,periodLabel,layout,savingLayout,onNavigate,onEdit,onLayoutReorder,onPeriodChange,monthGoal,meliOps,periodName,watch,notices}:{onOpenOrder?:(provider:string,id:string)=>void;periodName?:string;watch?:{items:WatchedAlert[];ready:boolean;onMark:(alerts:BusinessAlert[],state:AlertMark)=>void;onOpen?:(alert:BusinessAlert)=>void};notices?:React.ReactNode;connected?:Set<PanelChannel>|null;meliOps?:DispatchOps;dashboard:Dashboard|null;previousDashboard:Dashboard|null;syncing:boolean;days:number;storeName:string;periodLabel:string;layout:DashboardLayoutConfig;savingLayout:boolean;onNavigate:(section:string)=>void;onEdit:()=>void;onLayoutReorder:(layout:DashboardLayoutConfig)=>void;onChartChange:(chart:DashboardLayoutConfig['chart'])=>void;onPeriodChange?:(days:number)=>void;monthGoal?:{result:{breakEven:number|null;elapsed:number;totalDays:number;projectedRevenue:number;month:string}|null;revenue:number}}) {
   const canManage=useContext(AccessContext);
   const money=useMoney();
   const moneyUnit=useMoneyUnit();
@@ -255,7 +255,7 @@ export function DashboardOverview({connected,dashboard,previousDashboard,days,st
       <HeroChart dashboard={dashboard} previousDashboard={previousDashboard} days={days} periodLabel={periodName||periodLabel} onPeriodChange={onPeriodChange} onLoadCosts={()=>onNavigate('costos')}/>
       {watch&&<WatchList {...watch} onNavigate={onNavigate}>{extras}</WatchList>}
       {monthGoal&&<MonthGoal result={monthGoal.result} revenue={monthGoal.revenue} money={money} canManage={canManage} onNavigate={onNavigate}/>}
-      <TodayLive dashboard={dashboard} onNavigate={onNavigate}/>
+      <TodayLive dashboard={dashboard} onNavigate={onNavigate} onOpenOrder={onOpenOrder}/>
     </div>
     {!watch&&extras}
     <RecordCelebration lang={language} money={money} onShare={setShare}/>
@@ -312,7 +312,7 @@ function DashboardMenu({items}:{items:Array<{label:string;icon:React.ReactNode;d
   </div>;
 }
 
-function TodayLive({dashboard,onNavigate}:{dashboard:Dashboard|null;onNavigate:(section:string)=>void}) {
+function TodayLive({dashboard,onNavigate,onOpenOrder}:{dashboard:Dashboard|null;onNavigate:(section:string)=>void;onOpenOrder?:(provider:string,id:string)=>void}) {
   const money=useMoney();
   const [now,setNow]=useState<Date|null>(null);
   useEffect(()=>{queueMicrotask(()=>setNow(new Date()));const timer=window.setInterval(()=>setNow(new Date()),60000);return ()=>window.clearInterval(timer);},[]);
@@ -331,16 +331,17 @@ function TodayLive({dashboard,onNavigate}:{dashboard:Dashboard|null;onNavigate:(
   const byChannel=new Map<string,number>();
   for(const order of today)byChannel.set(order.provider,(byChannel.get(order.provider)||0)+Number(order.total||0));
   const mix=[...byChannel.entries()].sort((a,b)=>b[1]-a[1]).map(([provider,value])=>({provider,label:salesChannelLabel(provider),share:revenue?Math.round(value/revenue*100):0,color:CHANNEL_COLORS[provider]||'#8b6cff'}));
+  const profitVisible=useSeesProfit();
   const latest=(today.length?today:valid).slice().sort((a,b)=>b.source_created_at.localeCompare(a.source_created_at)).slice(0,4);
   const ago=(iso:string)=>{if(!now)return '';const minutes=Math.max(0,Math.round((now.getTime()-new Date(iso).getTime())/60000));return minutes<60?`hace ${minutes} min`:minutes<1440?`hace ${Math.round(minutes/60)} h`:new Intl.DateTimeFormat('es-AR',{day:'numeric',month:'short'}).format(new Date(iso));};
   return <div className={`p-card p-reveal p-todayLive ${open?'is-open':''}`} style={{'--i':1} as React.CSSProperties}>
     <button type="button" className="p-todayToggle" aria-expanded={open} onClick={()=>setOpen(value=>!value)}><span className="p-pulse" aria-hidden="true"/><b>Hoy en vivo</b><span className="p-todayShort"><b className="p-mono">{money(revenue)}</b><small>{`${today.length} ${today.length===1?'orden':'órdenes'}`}</small></span><ChevronDown className="p-i" aria-hidden="true"/></button>
     <div className="p-cardHead"><div><h3 style={{margin:0}}>Hoy</h3><span className="p-sub">Se actualiza con cada venta</span></div><span className="p-liveChip tone-healthy" role="status"><span className="p-pulse"/>En vivo</span></div>
-    <div className="p-todayTop"><div><b className="p-mono p-todayValue">{money(revenue)}</b><span className="p-sub">facturados · ganancia <b className={profit<0?'p-neg':'p-pos'}>{money(profit)}</b> · {today.length} {today.length===1?'orden':'órdenes'}</span></div>
+    <div className="p-todayTop"><div><b className="p-mono p-todayValue">{money(revenue)}</b><span className="p-sub">facturados · ganancia <b className={profit<0?'p-neg':'p-pos'}>{money(profit)}</b> <span>antes de publicidad</span> · {today.length} {today.length===1?'orden':'órdenes'}</span></div>
       <svg width="96" height="38" viewBox="0 0 96 38" aria-hidden="true"><defs><linearGradient id="p-todayGrad" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#21d4c2" stopOpacity=".45"/><stop offset="1" stopColor="#21d4c2" stopOpacity="0"/></linearGradient></defs><path d={`${spark} L96 38 L0 38 Z`} fill="url(#p-todayGrad)"/><path d={spark} fill="none" stroke="#3ee6d4" strokeWidth="2" strokeLinejoin="round"/></svg></div>
     <div className="p-todayMix">{mix.length?mix.map(row=><div key={row.provider} className="p-todayRow"><span>{row.label}</span><span className="p-todayBar"><i style={{width:`${row.share}%`,background:row.color}}/></span><b className="p-mono">{row.share} %</b></div>):<p className="p-sub" style={{margin:0}}>Todavía no hay ventas hoy. Apenas entre una, aparece acá.</p>}</div>
-    <div className="p-todaySales"><span className="p-sub">{today.length?'Últimas ventas':'Últimas ventas del período'}</span>
-      {latest.map(order=><button type="button" key={`${order.provider}-${order.external_order_id}`} className="p-todaySale" onClick={()=>onNavigate('ordenes')}><i style={{background:CHANNEL_COLORS[order.provider]||'#8b6cff'}}/><span><b>#{order.order_number||order.external_order_id}</b><small>{order.items?.[0]?.name?`${order.items[0].name}${order.items.length>1?` +${order.items.length-1}`:''} · `:''}{salesChannelLabel(order.provider)} · {ago(order.source_created_at)}</small></span><span className="p-r"><b className="p-mono">{money(order.total)}</b><small className={`p-mono ${order.profit<0?'p-neg':'p-pos'}`}>{order.profit<0?'−':'+'} {money(Math.abs(order.profit))}</small></span></button>)}
+    <div className="p-todaySales"><span className="p-sub"><span>{today.length?'Últimas ventas':'Últimas ventas del período'}</span>{profitVisible&&latest.length>0&&<> · <span>ganancia antes de publicidad</span></>}</span>
+      {latest.map(order=><button type="button" key={`${order.provider}-${order.external_order_id}`} className="p-todaySale" onClick={()=>onOpenOrder?onOpenOrder(order.provider,order.external_order_id):onNavigate('ordenes')}><i style={{background:CHANNEL_COLORS[order.provider]||'#8b6cff'}}/><span><b>#{order.order_number||order.external_order_id}</b><small>{order.items?.[0]?.name?`${order.items[0].name}${order.items.length>1?` +${order.items.length-1}`:''} · `:''}{salesChannelLabel(order.provider)} · {ago(order.source_created_at)}</small></span><span className="p-r"><b className="p-mono">{money(order.total)}</b><small className={`p-mono ${order.profit<0?'p-neg':'p-pos'}`}>{order.profit<0?'−':'+'} {money(Math.abs(order.profit))}</small></span></button>)}
     </div>
   </div>;
 }

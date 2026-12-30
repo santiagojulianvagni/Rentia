@@ -776,10 +776,10 @@ export async function getOrdersByIds(userId:string,ids:number[]) {
   return withItems(userId,ids.flatMap(id=>byId.get(id)||[]));
 }
 
-// Ventas cobradas que traen por dónde llegaron (o son de Mercado Libre), agrupadas por link de entrada.
+// Ventas cobradas por día y por dónde llegaron.
 export async function getOrderArrivals(userId:string,days:number,range?:AnalyticsDateRange) {
   const {since,until}=analyticsWindow(days,0,range);
-  const rows=await database().prepare(ORDER_ARRIVALS_SQL).bind(userId,since,until).all<{provider:string;storefront:string|null;landing_utm:string|null;total:number}>();
+  const rows=await database().prepare(ORDER_ARRIVALS_SQL).bind(userId,since,until).all<{provider:string;storefront:string|null;landing_utm:string|null;day:string;bought_before:boolean;total:number}>();
   return rows.results.map(row=>({...row,total:Number(row.total||0)}));
 }
 

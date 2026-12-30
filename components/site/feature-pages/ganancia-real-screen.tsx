@@ -2,32 +2,34 @@
 
 // Pantalla que se puede tocar de la página "Ganancia real". Datos ilustrativos. Sigue a la sección Órdenes
 // del panel (app/panel/sections/orders.tsx, components/panel/order-detail.tsx y lib/order-list.ts): lo que dejó
-// cada venta antes de publicidad, su parte de publicidad (repartida de tres maneras, el total no cambia) y la
+// cada venta antes de publicidad, su parte de publicidad (repartida de cuatro maneras, el total no cambia) y la
 // ganancia final. Los gastos fijos se restan una sola vez del total del mes.
 import { useMemo, useState } from 'react';
 import { ChevronDown } from 'lucide-react';
 import './ganancia-real.css';
 
 type Channel='Tiendanube'|'Mercado Libre'|'Shopify';
-type Split='igual'|'proporcional'|'anuncio';
-type Order={id:string;day:number;channel:Channel;payment:string;installments?:number;arrived?:string;byAd:number;items:string;total:number;product:number;productMissing?:boolean;shipping:number;shippingNote?:string;commission:number;commissionNote?:string;commissionOf:string;taxes:number};
+type Split='dia'|'igual'|'proporcional'|'anuncio';
+type Order={id:string;day:number;channel:Channel;payment:string;installments?:number;arrived?:string;byDay:number;byAd:number;items:string;total:number;product:number;productMissing?:boolean;shipping:number;shippingNote?:string;commission:number;commissionNote?:string;commissionOf:string;taxes:number};
+// byDay: lo gastado ese día, repartido entre las ventas de ese día que pudieron venir de un anuncio.
 // byAd: publicidad que carga la venta con «Solo a las que llegaron por un anuncio». Noviembre: Meta $ 1.980.000 en
 // 165 ventas, Google $ 610.000 en 61, TikTok $ 210.000 en 15 y Mercado Ads $ 301.000 en 140 ventas de Mercado Libre.
 const ORDERS:Order[]=[
-  {id:'10482',day:14,channel:'Tiendanube',payment:'Pago Nube',arrived:'Anuncio de Meta',byAd:12000,items:'Sérum vitamina C + Crema niacinamida',total:46300,product:16000,shipping:3900,commission:2180,commissionOf:'Pago Nube',taxes:1389},
-  {id:'10495',day:18,channel:'Tiendanube',payment:'Pago Nube',installments:6,arrived:'Anuncio de Google',byAd:10000,items:'Agua micelar 400 ml',total:9900,product:5200,shipping:5400,commission:1830,commissionOf:'Pago Nube',taxes:297},
-  {id:'4398',day:19,channel:'Mercado Libre',payment:'Mercado Pago',byAd:2150,items:'Protector solar FPS 50 ×2',total:29800,product:14600,shipping:4300,commission:4470,commissionOf:'Mercado Libre',taxes:894},
-  {id:'1187',day:20,channel:'Shopify',payment:'Mercado Pago',byAd:0,items:'Kit hidratación',total:38900,product:0,productMissing:true,shipping:3500,shippingNote:'tu costo promedio',commission:1556,commissionNote:'el porcentaje que cargaste: 4 %',commissionOf:'Mercado Pago',taxes:1167},
-  {id:'10511',day:22,channel:'Tiendanube',payment:'Pago Nube',arrived:'Anuncio de TikTok',byAd:14000,items:'Crema niacinamida',total:21500,product:6800,shipping:3900,commission:1090,commissionNote:'estimada: falta que Tiendanube informe la real',commissionOf:'Pago Nube',taxes:645},
-  {id:'10514',day:23,channel:'Tiendanube',payment:'Transferencia',byAd:0,items:'Sérum vitamina C ×2',total:44640,product:18400,shipping:0,shippingNote:'lo retiró en el local',commission:0,commissionOf:'transferencia',taxes:1339},
+  {id:'10482',day:14,channel:'Tiendanube',payment:'Pago Nube',arrived:'Anuncio de Meta',byDay:9240,byAd:12000,items:'Sérum vitamina C + Crema niacinamida',total:46300,product:16000,shipping:3900,commission:2180,commissionOf:'Pago Nube',taxes:1389},
+  {id:'10495',day:18,channel:'Tiendanube',payment:'Pago Nube',installments:6,arrived:'Anuncio de Google',byDay:8610,byAd:10000,items:'Agua micelar 400 ml',total:9900,product:5200,shipping:5400,commission:1830,commissionOf:'Pago Nube',taxes:297},
+  {id:'4398',day:19,channel:'Mercado Libre',payment:'Mercado Pago',byDay:2480,byAd:2150,items:'Protector solar FPS 50 ×2',total:29800,product:14600,shipping:4300,commission:4470,commissionOf:'Mercado Libre',taxes:894},
+  {id:'1187',day:20,channel:'Shopify',payment:'Mercado Pago',byDay:8900,byAd:0,items:'Kit hidratación',total:38900,product:0,productMissing:true,shipping:3500,shippingNote:'tu costo promedio',commission:1556,commissionNote:'el porcentaje que cargaste: 4 %',commissionOf:'Mercado Pago',taxes:1167},
+  {id:'10511',day:22,channel:'Tiendanube',payment:'Pago Nube',arrived:'Anuncio de TikTok',byDay:10350,byAd:14000,items:'Crema niacinamida',total:21500,product:6800,shipping:3900,commission:1090,commissionNote:'estimada: falta que Tiendanube informe la real',commissionOf:'Pago Nube',taxes:645},
+  {id:'10514',day:23,channel:'Tiendanube',payment:'Transferencia',arrived:'Ya te había comprado',byDay:0,byAd:0,items:'Sérum vitamina C ×2',total:44640,product:18400,shipping:0,shippingNote:'lo retiró en el local',commission:0,commissionOf:'transferencia',taxes:1339},
 ];
 // Resumen de noviembre (412 ventas). Mismos números que el estado de resultados de ejemplo.
 const MONTH={revenue:14620000,productCost:4970800,shipping:1316000,commissions:1023400,taxes:438600,ads:3101000,fixed:1950000,orders:412,complete:398};
 const BEFORE_ADS=MONTH.revenue-MONTH.productCost-MONTH.shipping-MONTH.commissions-MONTH.taxes,NET=BEFORE_ADS-MONTH.ads-MONTH.fixed;
 const VIEWS=[['todas','Todas'],['pierden','Perdieron plata'],['falta','Les falta un dato']] as const;
 const SORTS=[['recientes','Más nuevas'],['mayor','Las que más dejaron'],['menor','Las que menos dejaron'],['venta','Venta más alta']] as const;
-const SPLITS:[Split,string][]=[['igual','Igual para todas'],['proporcional','Según el precio'],['anuncio','Solo a las que llegaron por un anuncio']];
+const SPLITS:[Split,string][]=[['dia','Según el día'],['igual','Igual para todas'],['proporcional','Según el precio'],['anuncio','Solo a las que llegaron por un anuncio']];
 const SPLIT_HELP:Record<Split,string>={
+  dia:'Lo que gastaste cada día va a las ventas de ese día que pudieron venir de un anuncio.',
   igual:'Cada venta carga lo mismo.',
   proporcional:'Una venta más cara carga más que una barata.',
   anuncio:'Lo que gastaste en cada plataforma va a las ventas que trajo.',
@@ -37,7 +39,7 @@ const money=(value:number)=>`${Math.round(value)<0?'−\u00a0':''}$\u00a0${Math.
 const pct=(value:number)=>`${value.toLocaleString('es-AR',{minimumFractionDigits:1,maximumFractionDigits:1})} %`;
 const costsOf=(order:Order)=>order.product+order.shipping+order.commission+order.taxes;
 const beforeOf=(order:Order)=>order.total-costsOf(order);
-const adsOf=(order:Order,split:Split)=>split==='anuncio'?order.byAd:Math.round(split==='igual'?MONTH.ads/MONTH.orders:order.total*MONTH.ads/MONTH.revenue);
+const adsOf=(order:Order,split:Split)=>split==='dia'?order.byDay:split==='anuncio'?order.byAd:Math.round(split==='igual'?MONTH.ads/MONTH.orders:order.total*MONTH.ads/MONTH.revenue);
 const finalOf=(order:Order,split:Split)=>beforeOf(order)-adsOf(order,split);
 
 // Cascada: cada costo se dibuja donde termina el anterior, como el «Desglose de rentabilidad» del inicio del panel.
@@ -69,12 +71,12 @@ function Detail({order,split}:{order:Order;split:Split}) {
       <li><span>Publicidad</span><b>{ads?money(-ads):'sin publicidad'}</b></li>
       <li className="pnTotal"><span>Ganancia final</span><b className={final<0?'grNeg':''}>{money(final)}</b></li>
     </ol>
-    <small>Pagó con {order.payment}{order.installments?` · ${order.installments} cuotas`:''} · Llegó por: {order.arrived?.toLowerCase()||(order.channel==='Mercado Libre'?'Mercado Libre':'no sabemos')}</small>
+    <small>Pagó con {order.payment}{order.installments?` · ${order.installments} cuotas`:''} · {order.arrived==='Ya te había comprado'?'':'Llegó por: '}{order.arrived?.toLowerCase()||(order.channel==='Mercado Libre'?'Mercado Libre':'no sabemos')}</small>
   </div>;
 }
 
 function Orders() {
-  const [view,setView]=useState<typeof VIEWS[number][0]>('todas'),[sort,setSort]=useState<typeof SORTS[number][0]>('recientes'),[split,setSplit]=useState<Split>('igual'),[open,setOpen]=useState('10495');
+  const [view,setView]=useState<typeof VIEWS[number][0]>('todas'),[sort,setSort]=useState<typeof SORTS[number][0]>('recientes'),[split,setSplit]=useState<Split>('dia'),[open,setOpen]=useState('10495');
   const rows=useMemo(()=>ORDERS.filter(order=>view==='todas'||(view==='pierden'?finalOf(order,split)<0:order.productMissing)).sort((a,b)=>sort==='venta'?b.total-a.total:sort==='mayor'?finalOf(b,split)-finalOf(a,split):sort==='menor'?finalOf(a,split)-finalOf(b,split):b.day-a.day),[view,sort,split]);
   const each=(value:number)=>money(value/MONTH.orders);
   return <>
@@ -104,7 +106,7 @@ function Orders() {
       </div>;})}
       {!rows.length&&<p className="grEmpty">Ninguna de estas ventas entra en ese filtro.</p>}
     </div>
-    <small className="pnNote">Vista ilustrativa con datos de ejemplo. Tocá una venta para ver la cuenta y probá las tres formas de repartir la publicidad.</small>
+    <small className="pnNote">Vista ilustrativa con datos de ejemplo. Tocá una venta para ver la cuenta y probá las cuatro formas de repartir la publicidad.</small>
   </>;
 }
 
