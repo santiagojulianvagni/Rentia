@@ -1,6 +1,6 @@
 import {after,NextResponse} from 'next/server';
 import type {NextRequest} from 'next/server';
-import {consumeMercadoLibreState,saveMercadoLibreConnection} from '../../../../../db/mercadolibre';
+import {consumeMercadoLibreState,getMeliCredentials,saveMercadoLibreConnection} from '../../../../../db/mercadolibre';
 import {getRentiaUser} from '../../../../../lib/session';
 import {canEditArea} from '../../../../../server/team-permissions';
 import {encryptToken} from '../../../../../lib/token-crypto';
@@ -59,7 +59,10 @@ export async function GET(request:NextRequest) {
     stage='import_schedule';
     // Con el permiso nuevo se prueba enseguida si ya se puede leer la factura.
     if(saved)after(()=>Promise.allSettled([runMeliBackground(user.id),syncMeliCharges(user.id)]));
-    return finish(origin,saved?'setup=mercadolibre_import':'error=mercadolibre_account_conflict');
+    if(saved)return finish(origin,'setup=mercadolibre_import');
+    // Lo más común: en el navegador estaba abierta otra cuenta de Mercado Libre. No se toca nada y se explica.
+    const current=await getMeliCredentials(user.id);
+    return finish(origin,current&&current.external_store_id!==tokens.user_id?'error=mercadolibre_other_account':'error=mercadolibre_account_conflict');
   } catch(error) {
     if(error instanceof MercadoLibreExchangeError) {
       const messages:Partial<Record<MercadoLibreExchangeError['category'],string>>={

@@ -38,7 +38,8 @@ const ERRORS:Record<string,ConnectionMessage>={
   mercadolibre_operator:bad('Entraste con un usuario colaborador. Mercado Libre pide que autorice la cuenta principal, la del titular.',retry('mercadolibre')),
   mercadolibre_access:bad('Mercado Libre no nos dejó entrar. Es algo nuestro: volver a probar puede no alcanzar, escribinos.',HELP),
   mercadolibre_temporary:bad('Mercado Libre no contestó. Esperá un momento y probá de nuevo.',retry('mercadolibre')),
-  mercadolibre_account_conflict:bad('Esa cuenta de Mercado Libre ya está en otra tienda de Rentia, o tu tienda ya tiene conectada otra. Desconectá la anterior o escribinos.',HELP),
+  mercadolibre_other_account:bad('Entraste a Mercado Libre con otra cuenta, no con la de esta tienda, así que no cambiamos nada. Cerrá esa sesión en mercadolibre.com.ar, entrá con la cuenta de la tienda y probá de nuevo.',retry('mercadolibre')),
+  mercadolibre_account_conflict:bad('Esa cuenta de Mercado Libre ya está conectada en otra tienda de Rentia. Escribinos y lo resolvemos.',HELP),
 };
 const ok=(text:string):ConnectionMessage=>({ok:true,text});
 const CONNECTED:Record<string,ConnectionMessage>={

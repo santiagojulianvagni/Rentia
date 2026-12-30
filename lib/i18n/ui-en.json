@@ -11798,5 +11798,7 @@
 "ganancia antes de publicidad":"profit before advertising",
 "Publicidad que no carga ninguna venta":"Advertising not carried by any sale",
 "Cliente":"Customer",
-"La compra":"The purchase"
+"La compra":"The purchase",
+"Entraste a Mercado Libre con otra cuenta, no con la de esta tienda, así que no cambiamos nada. Cerrá esa sesión en mercadolibre.com.ar, entrá con la cuenta de la tienda y probá de nuevo.":"You signed in to Mercado Libre with a different account, not the one for this store, so we changed nothing. Sign out at mercadolibre.com.ar, sign in with the store's account and try again.",
+"Esa cuenta de Mercado Libre ya está conectada en otra tienda de Rentia. Escribinos y lo resolvemos.":"That Mercado Libre account is already connected to another Rentia store. Write to us and we'll sort it out."
 }

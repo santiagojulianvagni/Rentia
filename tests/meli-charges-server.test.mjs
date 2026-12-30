@@ -104,6 +104,8 @@ test('without the billing permission it says so and tries again after reconnecti
   // «Volver a conectar» de verdad: cuenta como conexión nueva, no conserva la fecha de la primera.
   mode.denied=false;await new Promise(done=>setTimeout(done,5));
   const token=await encryptToken(JSON.stringify({version:1,accessToken:'fixture-access',refreshToken:'fixture-refresh',expiresAt:now+3600000,sellerId:'999'}),process.env.TOKEN_ENCRYPTION_KEY);
+  assert.equal(await saveMercadoLibreConnection({userId:'a',sellerId:'555',encryptedToken:token.encryptedToken,iv:token.iv,scopes:'read'}),false,'otra cuenta de Mercado Libre no entra');
+  assert.equal((await missed()).count,1,'y no cambia nada');
   assert.equal(await saveMercadoLibreConnection({userId:'a',sellerId:'999',encryptedToken:token.encryptedToken,iv:token.iv,scopes:'read'}),true);
   assert.equal(await missed(),null,'al reconectar se va el aviso de ventas sin aviso');
   assert.equal((await meliChargesView('a')).sync.due,true);assert.deepEqual(await meliChargesUsers(iso(Date.now()+1000),10),['a']);

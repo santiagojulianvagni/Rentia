@@ -62,13 +62,13 @@ function ConnectionCard({fact,state,start,control,canManage,connected,onNavigate
     <p className={`p-in-detail ${calm?'is-calm':''}`} aria-live="polite">{calm?[state.detail,...brought].filter(Boolean).map(text=><span key={text}>{text}</span>):state.detail}</p>
     {control?.message&&<p className="p-in-msg" aria-live="polite">{control.message}</p>}
     {!calm&&brought.length>0&&<ul className="p-in-facts"><li>{brought.map(text=><span key={text}>{text}</span>)}</li></ul>}
-    {fact.missed&&<div className="p-in-missed"><TriangleAlert className="p-i" aria-hidden="true"/><div><p>{missedLabel(fact.missed)}</p><small>{fact.noticeAt?`Último aviso que llegó: ${whenLabel(fact.noticeAt)}.`:'Todavía no llegó ningún aviso.'}</small></div></div>}
+    {fact.missed&&<div className="p-in-missed"><TriangleAlert className="p-i" aria-hidden="true"/><div><p>{missedLabel(fact.missed)}</p><small>{fact.noticeAt?`Último aviso que llegó: ${whenLabel(fact.noticeAt)}.`:'Todavía no llegó ningún aviso.'}</small></div>{canManage&&state.action!=='reconnect'&&state.action!=='renew'&&<a className="p-btn p-small" href={start}>Volver a conectar</a>}</div>}
     {children}
     <details className="p-in-more"><summary>Más opciones<ChevronDown className="p-i" aria-hidden="true"/></summary>
       <Uses fact={fact} connected={connected} onNavigate={onNavigate}/>
       {notice&&state.kind!=='importing'&&<p>{notice}</p>}
       <p>{fact.canEdit?'Rentia lee tus campañas y solo las cambia cuando vos lo pedís y lo confirmás.':info.safe}</p>
-      {canManage?<div>{state.action!=='reconnect'&&state.action!=='renew'&&<a className="p-btn p-small" href={start}>Volver a conectar</a>}<button type="button" className="p-btn p-small p-in-leave" onClick={onLeave}>Desconectar</button></div>:<p>Solo quien administra la cuenta puede cambiarla.</p>}
+      {canManage?<div>{!fact.missed&&state.action!=='reconnect'&&state.action!=='renew'&&<a className="p-btn p-small" href={start}>Volver a conectar</a>}<button type="button" className="p-btn p-small p-in-leave" onClick={onLeave}>Desconectar</button></div>:<p>Solo quien administra la cuenta puede cambiarla.</p>}
       {leaveError&&<p className="p-in-msg" role="alert">{leaveError}</p>}
     </details>
   </article>;
