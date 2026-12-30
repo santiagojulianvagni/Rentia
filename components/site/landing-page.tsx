@@ -14,6 +14,7 @@ import FinanceControl from './finance-control';
 import InvoicingSection from './invoicing-section';
 import TeamSection from './team-section';
 import RentiAiSection from './renti-ai-section';
+import GlossaryTerms from './glossary-terms';
 import Words from './words';
 import RememberLanguage from './remember-language';
 import { LANG_HREFLANG, LANG_PATH, LANGS, landingCopy, type Lang } from '../../lib/landing-i18n';
@@ -159,9 +160,7 @@ export default function LandingPage({ lang }: { lang: Lang }) {
 
     <section className="section" style={{ paddingTop: 60 }}>
       <div className="shell glossary">
-        <div className="terms" data-reveal>{t.glossary.terms.map(([term, value, label, meaning, example]) => <button className="term" type="button" key={term} aria-pressed="false" aria-label={`${term}: ${meaning}`}>
-          <div className="termIn"><div className="face"><small>{term}</small><strong className="mono">{value}</strong><span>{label}</span><span className="hint hintTouch">{t.glossary.hint}</span><span className="hint hintMouse">{t.glossary.hintMouse}</span></div><div className="face back"><small>{term}</small><p>{meaning}</p><span className="ex">{example}</span></div></div>
-        </button>)}</div>
+        <GlossaryTerms t={t.glossary} lang={lang}/>
         <div className="glossaryCopy" data-reveal style={delay(150)}>
           <span className="tag">{t.glossary.tag}</span>
           <h2>{t.glossary.h2a}<br/><em>{t.glossary.h2b}</em></h2>

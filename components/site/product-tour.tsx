@@ -38,7 +38,7 @@ export default function ProductTour({ withHeading = true, lang = 'es' }: { withH
         </div>
         <div className="stage" aria-hidden="true">
           <div className="stageInner" data-stage>
-            <div className="stageBar"><i/><i/><i/><span>{t.example}</span><div className="stageTabs">{sceneOrder.map((kind, index) => <button type="button" tabIndex={-1} key={kind} className={index === 0 ? 'on' : undefined} data-go={index}>{t.tabs[index]}</button>)}</div></div>
+            <div className="stageBar"><img src="/favicon.svg" alt=""/><span>{t.example}</span><div className="stageTabs">{sceneOrder.map((kind, index) => <button type="button" tabIndex={-1} key={kind} className={index === 0 ? 'on' : undefined} data-go={index}>{t.tabs[index]}</button>)}</div></div>
             {sceneOrder.map((kind, index) => <ProductScene key={kind} kind={kind} uid={`s${index}`} index={index} on={index === 0} lang={lang}/>)}
           </div>
         </div>
