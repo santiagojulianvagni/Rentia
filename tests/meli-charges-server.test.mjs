@@ -136,6 +136,30 @@ test('a limit disguised as a bad request is waited out, never read as an answer'
   await pg.close();
 });
 
+test('a period without its summary never holds back its charges nor the other periods',async()=>{
+  const {pg}=await setup();const CLOSED=day(now-20*DAY).slice(0,8)+'01',read=[];let broken=true;
+  globalThis.fetch=async input=>{
+    const url=new URL(String(input)),key=url.pathname.split('/')[5];
+    if(url.pathname.endsWith('/monthly/periods'))return url.searchParams.get('group')==='MP'?Response.json({},{status:404}):Response.json({results:[
+      {amount:10,unpaid_amount:10,period:{date_from:day(now-9*DAY),date_to:day(now+20*DAY)},key:OPEN,expiration_date:'9999-12-31T00:00:00',period_status:'OPEN'},
+      {amount:20,unpaid_amount:0,period:{date_from:day(now-40*DAY),date_to:day(now-10*DAY)},key:CLOSED,expiration_date:day(now-5*DAY),period_status:'CLOSED'}]});
+    if(url.pathname.endsWith('/summary/details')){read.push(key);return broken&&key===OPEN?Response.json({message:'Http status error with code 429'},{status:400}):Response.json({bill_includes:{total_amount:20,total_perceptions:0,charges:[],bonuses:[]},payment_collected:{}});}
+    if(url.pathname.endsWith('/perceptions/summary'))return Response.json({summary:[]});
+    return Response.json({results:[],errors:[]});
+  };
+  const first=await syncMeliCharges('a');
+  assert.equal(first.pending,true);assert.equal(first.error,'mercadolibre_rate_limit');assert.ok(first.retryAt>Date.now()+10*60_000,'se vuelve a pedir más tarde, sin insistir');
+  assert.ok(read.includes(CLOSED),'el otro período se lee igual');
+  const rows=(await pg.query('SELECT period,detail_at FROM meli_invoices ORDER BY period')).rows;
+  assert.equal(rows.find(row=>row.period===CLOSED).detail_at!==null,true);assert.equal(rows.find(row=>row.period===OPEN).detail_at,null);
+  assert.equal((await meliChargesView('a',{group:'ML',period:OPEN})).invoice.complete,true,'sus cargos uno por uno ya están');
+  const wake=()=>pg.query("UPDATE sync_jobs SET state_json=jsonb_set(state_json::jsonb,'{retryAt}','0')::text WHERE provider='mercadolibre_invoices'");
+  await wake();read.length=0;await syncMeliCharges('a');assert.ok(read.every(key=>key===OPEN),'solo se repite lo que falta');
+  await wake();await syncMeliCharges('a');await wake();
+  assert.equal((await syncMeliCharges('a')).pending,false,'después de cuatro vueltas espera a la próxima lectura');
+  broken=false;await pg.close();
+});
+
 test('without the billing permission it says so and tries again after reconnecting',async()=>{
   const {pg,order}=await setup('2026-10-11T12:00:00.000Z'),mode={denied:true},seen=api(mode);
   await order('11',1000,150,90);

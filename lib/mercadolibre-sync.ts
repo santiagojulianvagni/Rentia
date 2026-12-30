@@ -35,10 +35,10 @@ function safeError(error:unknown) {
   const code=error instanceof MeliError?error.code:error instanceof Error&&/^mercadolibre_[a-z_]+$/.test(error.message)?error.message:'mercadolibre_sync_failed';
   return {code,retrySeconds:error instanceof MeliError?error.retrySeconds:30};
 }
-function timeout(deadline:number) {
+function timeout(deadline:number,longest=6000) {
   const remaining=deadline-Date.now();
   if(remaining<1200)throw new MeliError('mercadolibre_batch_yield',0);
-  return AbortSignal.timeout(Math.min(6000,remaining));
+  return AbortSignal.timeout(Math.min(longest,remaining));
 }
 async function accessToken(userId:string,deadline:number,rejectedToken?:string) {
   let row=await getMeliCredentials(userId);
@@ -81,9 +81,9 @@ function retryAfter(response:Response) {
   return Math.max(5,Math.min(3600,Number.isFinite(seconds)&&seconds>0?seconds:Number.isFinite(time)?Math.ceil((time-Date.now())/1000):60));
 }
 export const rejectionReason=(body:string)=>body.replace(/[^\s"']+@[^\s"']+/g,'[mail]').replace(/\d{5,}/g,'[n]').slice(0,300);
-// Facturación corta enseguida si los pedidos van seguidos, y lo avisa con un 400 («Http status error with code 429»):
-// se deja un respiro entre pedidos y, si igual corta, se espera y se repite. Los tests lo ponen en cero.
-export const billingPace={gapMs:1200,waitsMs:[4000,8000]};
+// Facturación a veces corta con un 400 que por dentro es un límite («Http status error with code 429»), y a veces tarda
+// más de 6 segundos: se deja un respiro entre pedidos, se repite una vez y se espera más la respuesta. Los tests lo ponen en cero.
+export const billingPace={gapMs:1200,waitsMs:[5000],timeoutMs:15_000};
 export const billingLimited=(status:number,body:string)=>status===429||status===400&&/\bcode 429\b/.test(body);
 let billingAt=0;
 export class MeliClient {
@@ -109,19 +109,20 @@ export class MeliClient {
     for(let attempt=0;attempt<2;attempt++) {
       let response:Response;
       if(billing){await this.rest(billingAt+billingPace.gapMs-Date.now(),new MeliError('mercadolibre_batch_yield',0));billingAt=Date.now();}
-      const signal=timeout(this.deadline);
+      const signal=timeout(this.deadline,billing?billingPace.timeoutMs:undefined);
       // Workerd supports manual/follow, not error. Manual preserves the no-
       // redirect policy; !ok below rejects 3xx without sending tokens elsewhere.
       try {response=await fetch(url,{headers:{...extra,accept:'application/json',authorization:`Bearer ${credentials.value.accessToken}`},signal,redirect:'manual'});}
-      catch{throw new MeliError(Date.now()>=this.deadline-100?'mercadolibre_batch_yield':'mercadolibre_api_unavailable',30);}
+      catch{
+        if(billing)console.warn('[mercadolibre-billing] no answer',{path:url.pathname,ms:Date.now()-billingAt});
+        throw new MeliError(Date.now()>=this.deadline-100?'mercadolibre_batch_yield':'mercadolibre_api_unavailable',30);
+      }
       if(response.status===401&&attempt===0) {credentials=await accessToken(this.userId,this.deadline,credentials.value.accessToken);continue;}
-      if(billing&&[400,429].includes(response.status)) {
+      if(billing&&([400,429].includes(response.status)||response.status>=500)) {
         const body=await response.text().catch(()=>'');
-        if(!billingLimited(response.status,body)) {
-          // El motivo solo lo da el mensaje: se anota sin números largos ni mails.
-          console.warn('[mercadolibre-billing] rejected',{path:url.pathname,reason:rejectionReason(body)});
-          throw new MeliError('mercadolibre_invalid_api_request',60);
-        }
+        // El motivo solo lo da el mensaje: se anota sin números largos ni mails.
+        console.warn('[mercadolibre-billing] rejected',{path:url.pathname,status:response.status,reason:rejectionReason(body)});
+        if(!billingLimited(response.status,body))throw new MeliError(response.status===400?'mercadolibre_invalid_api_request':'mercadolibre_api_unavailable',60);
         const limited=new MeliError('mercadolibre_rate_limit',retryAfter(response));
         if(waits>=billingPace.waitsMs.length)throw limited;
         await this.rest(billingPace.waitsMs[waits++],limited);attempt--;continue;

@@ -57,7 +57,12 @@ export async function reconcileMeliBilling(userId:string,group:BillingGroup,peri
 
 const INVOICES_JOB='mercadolibre_invoices';
 const FRESH_MS=12*3600_000;
-type InvoicesState={version:1;sellerId:string;queue:Array<{group:BillingGroup;period:string}>|null;completedAt:string|null;previousAt:string|null;error:string|null;retryAt:number};
+// Mercado Libre puede no dar el resumen de un período y sí los cargos, o los de otro período: lo que falla queda para el
+// final y no frena al resto. Tras unas vueltas se da por leído, y lo que falte se vuelve a pedir en la próxima lectura.
+const SKIPPABLE=new Set(['mercadolibre_rate_limit','mercadolibre_api_unavailable','mercadolibre_invalid_api_request','mercadolibre_invalid_api_response','mercadolibre_invalid_billing_response','mercadolibre_partial_report','mercadolibre_resource_unavailable']);
+const PASS_RETRY_SECONDS=15*60,MAX_PASSES=4,STOP_AFTER=2;
+type QueuedInvoice={group:BillingGroup;period:string;charges?:boolean;summary?:boolean;tried?:boolean};
+type InvoicesState={version:1;sellerId:string;queue:QueuedInvoice[]|null;passes?:number;failed?:{charges:number;summary:number};completedAt:string|null;previousAt:string|null;error:string|null;retryAt:number};
 const freshState=(sellerId:string,previousAt:string|null=null):InvoicesState=>({version:1,sellerId,queue:null,completedAt:null,previousAt,error:null,retryAt:0});
 export function readInvoicesState(value:string|null|undefined,sellerId:string):InvoicesState|null {
   try{const state=JSON.parse(value||'null');return state?.version===1&&state.sellerId===sellerId&&Number.isFinite(state.retryAt)?state:null;}catch{return null;}
@@ -105,24 +110,39 @@ export async function syncMeliCharges(userId:string,force=false,budgetMs=30_000)
         await saveInvoicePeriods(userId,seller,lease.token,valid);await save();
       }
       while(state.queue.length&&Date.now()<deadline-4000) {
-        const {group,period}=state.queue[0],params=new URLSearchParams({group,document_type:'BILL'});
-        let perceptions:ReturnType<typeof readPerceptions>=[];
-        let summary:unknown;
-        try{summary=await client.get(`/billing/integration/periods/key/${period}/summary/details?${params}`);}
-        // Un período sin factura no frena a los demás.
-        catch(error){if(!(error instanceof MeliError)||error.code!=='mercadolibre_resource_unavailable')throw error;state.queue.shift();await save();continue;}
-        try{perceptions=readPerceptions(await client.get(`/billing/integration/periods/key/${period}/perceptions/summary?${new URLSearchParams({group})}`));}
-        // Sin percepciones en el período, o en otro país, la consulta no existe.
-        catch(error){if(!(error instanceof MeliError)||!['mercadolibre_resource_unavailable','mercadolibre_invalid_api_request'].includes(error.code))throw error;}
-        await saveInvoiceDetail(userId,seller,lease.token,group,period,readInvoiceSummary(summary,perceptions));
-        let charges=await reconcileMeliBilling(userId,group,period,force,Math.max(3000,deadline-Date.now()));
-        while(charges.pending&&!charges.error&&!('busy' in charges)&&Date.now()<deadline-4000)charges=await reconcileMeliBilling(userId,group,period,force,Math.max(3000,deadline-Date.now()));
-        if('error' in charges&&charges.error)throw new MeliError(charges.error,Math.max(30,Math.ceil(((charges.retryAt||0)-Date.now())/1000)));
-        if(charges.pending)break;
-        state.queue.shift();state.error=null;state.retryAt=0;await save();
+        const failed=state.failed||={charges:0,summary:0},item:QueuedInvoice|undefined=state.queue.find(row=>!row.tried);
+        if(!item)break;
+        const {group,period}=item;
+        // Si dos períodos seguidos no lo dan, no se insiste con los demás en esta vuelta.
+        const attempt=async(part:'charges'|'summary',run:()=>Promise<void>)=>{
+          if(item[part]||failed[part]>=STOP_AFTER)return;
+          try{await run();item[part]=true;failed[part]=0;}
+          catch(error){if(!SKIPPABLE.has(codeOf(error)))throw error;failed[part]++;state.error=codeOf(error);}
+        };
+        await attempt('charges',async()=>{
+          let charges=await reconcileMeliBilling(userId,group,period,force,Math.max(3000,deadline-Date.now()));
+          while(charges.pending&&!charges.error&&!('busy' in charges)&&Date.now()<deadline-4000)charges=await reconcileMeliBilling(userId,group,period,force,Math.max(3000,deadline-Date.now()));
+          if('error' in charges&&charges.error)throw new MeliError(charges.error,Math.max(30,Math.ceil(((charges.retryAt||0)-Date.now())/1000)));
+          if(charges.pending)throw new MeliError('mercadolibre_batch_yield',0);
+        });
+        await attempt('summary',async()=>{
+          let summary:unknown,perceptions:ReturnType<typeof readPerceptions>=[];
+          try{summary=await client.get(`/billing/integration/periods/key/${period}/summary/details?${new URLSearchParams({group,document_type:'BILL'})}`);}
+          // Un período sin factura no tiene resumen que esperar.
+          catch(error){if(error instanceof MeliError&&error.code==='mercadolibre_resource_unavailable')return;throw error;}
+          try{perceptions=readPerceptions(await client.get(`/billing/integration/periods/key/${period}/perceptions/summary?${new URLSearchParams({group})}`));}
+          // Sin percepciones en el período, o en otro país, la consulta no existe.
+          catch(error){if(!(error instanceof MeliError)||!['mercadolibre_resource_unavailable','mercadolibre_invalid_api_request'].includes(error.code))throw error;}
+          await saveInvoiceDetail(userId,seller,lease.token,group,period,readInvoiceSummary(summary,perceptions));
+        });
+        if(item.charges&&item.summary)state.queue=state.queue.filter((row:QueuedInvoice)=>row!==item);else item.tried=true;
+        await save();
       }
-      state.error=null;state.retryAt=0;
-      if(!state.queue.length)state.completedAt=new Date().toISOString();
+      if(!state.queue.length||state.queue.every(row=>row.tried)&&(state.passes||0)+1>=MAX_PASSES){state.completedAt=new Date().toISOString();state.error=null;state.retryAt=0;}
+      else if(state.queue.every(row=>row.tried)) {
+        state.passes=(state.passes||0)+1;state.failed={charges:0,summary:0};state.retryAt=Date.now()+PASS_RETRY_SECONDS*1000;
+        for(const row of state.queue)row.tried=false;
+      }else{state.error=null;state.retryAt=0;}
     }catch(error) {
       const code=codeOf(error),yielded=code==='mercadolibre_batch_yield';
       state.error=yielded?null:code;state.retryAt=yielded?0:retryAt(code,error);
