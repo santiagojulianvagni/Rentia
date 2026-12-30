@@ -69,7 +69,7 @@ export function keeps(rows:MonthCharges[],today:string):Keeps|null {
 // Los cargos de la factura, juntos por tipo y con su devolución al lado.
 export type ChargeLine={name:string;amount:number;direction:'charge'|'credit'|'unknown';original?:string|null};
 export type ChargeGroup={category:BillingCategory;label:string;charged:number;returned:number;concepts:Array<{name:string;charged:number;returned:number}>};
-export const CHARGE_GROUPS:Record<BillingCategory,string>={sales:'Comisiones por venta',financing:'Cuotas',shipping:'Envíos',logistics:'Depósito de Full',advertising:'Publicidad',taxes:'Impuestos',other:'Otros cargos'};
+export const CHARGE_GROUPS:Record<BillingCategory,string>={sales:'Comisiones por venta',financing:'Cuotas',shipping:'Envíos',logistics:'Depósito de Full',advertising:'Publicidad',payments:'Comisión de Mercado Pago',taxes:'Impuestos',other:'Otros cargos'};
 const ORDER=Object.keys(CHARGE_GROUPS) as BillingCategory[];
 /** «Bonificación por cargo por venta» es la devolución de «Cargo por venta»: va en el mismo renglón. */
 export function chargeName(line:ChargeLine) {
@@ -91,10 +91,11 @@ export function groupCharges(lines:ChargeLine[]):ChargeGroup[] {
   });
 }
 
-/** Cargos que no vienen de una venta. Rentia solo resta sola la publicidad, y si pudo leer lo que gastaste. */
+/** Cargos sin una venta de Mercado Libre. Rentia resta sola la publicidad, si pudo leer lo que gastaste, y la comisión de
+ * Mercado Pago en cada venta de la tienda: cargarla como gasto la restaría dos veces. */
 export type LooseCharge={label:string;category:BillingCategory;amount:number;deducted:boolean};
 export function looseCharges(lines:ChargeLine[],adsRead:boolean):LooseCharge[] {
-  return groupCharges(lines).filter(group=>group.category!=='taxes'&&group.charged-group.returned>0).map(group=>({label:group.label,category:group.category,amount:group.charged-group.returned,deducted:group.category==='advertising'&&adsRead}));
+  return groupCharges(lines).filter(group=>group.category!=='taxes'&&group.charged-group.returned>0).map(group=>({label:group.label,category:group.category,amount:group.charged-group.returned,deducted:group.category==='payments'||group.category==='advertising'&&adsRead}));
 }
 
 // Lo facturado por cada venta contra lo que Rentia restó en ella. diff positivo: te facturaron de más.

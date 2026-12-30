@@ -7,7 +7,7 @@ export type BillingEntry={
   documentNumber:string|null;documentType:string;documentStatus:string|null;status:string|null;
   debited:string|null;originalChargeId:string|null;discountCents:number|null;discountReason:string|null;
 };
-export type BillingCategory='sales'|'financing'|'shipping'|'logistics'|'advertising'|'taxes'|'other';
+export type BillingCategory='sales'|'financing'|'shipping'|'logistics'|'advertising'|'payments'|'taxes'|'other';
 // Presentation only: never use this heuristic to debit profit or classify a
 // withholding as an expense. Unknown/new provider codes remain visible.
 export function billingCategory(name:string):BillingCategory {
@@ -17,6 +17,8 @@ export function billingCategory(name:string):BillingCategory {
   if(/envio|shipping|flex|flete/.test(text))return 'shipping';
   if(/fulfillment|almacen|storage|logistica|deposito|\bfull\b|stock/.test(text))return 'logistics';
   if(/publicidad|advertising|product ads/.test(text))return 'advertising';
+  // Lo que cobra Mercado Pago por cada cobro de la tienda propia.
+  if(/cobrar con mercado ?pago/.test(text))return 'payments';
   if(/venta|vender|vendid|comision|procesamiento/.test(text))return 'sales';
   return 'other';
 }

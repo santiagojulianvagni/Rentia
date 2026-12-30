@@ -10707,6 +10707,7 @@
 "Pasale el Excel: tiene cada una con su base y su comprobante. Con eso te puede decir cuáles recuperás.":"Send them the Excel file: it has each one with its base and its document. That way they can tell you which ones you can recover.",
 "Cargos que no son de una venta":"Charges that do not come from a sale",
 "Fijate cuáles ya se restan de tu ganancia.":"Check which ones are already subtracted from your profit.",
+"Rentia ya la resta en cada venta de tu tienda. No la cargues como gasto.":"Rentia already subtracts it on each sale in your store. Don't add it as an expense.",
 "Rentia ya lo resta de tu ganancia":"Rentia already subtracts it from your profit",
 "Rentia no lo resta de tu ganancia":"Rentia does not subtract it from your profit",
 "Si querés que se reste, cargalo como un gasto del mes.":"If you want it subtracted, add it as a monthly expense.",

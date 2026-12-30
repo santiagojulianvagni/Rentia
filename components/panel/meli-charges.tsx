@@ -98,7 +98,7 @@ function Perceptions({rows,total}:{rows:Perception[];total:number}) {
 function Loose({rows,onNavigate}:{rows:LooseCharge[];onNavigate:(section:string)=>void}) {
   const pending=rows.some(row=>!row.deducted);
   return <div className="p-card"><div className="p-cardHead"><div><h3>Cargos que no son de una venta</h3><span className="p-sub">Fijate cuáles ya se restan de tu ganancia.</span></div></div>
-    {rows.map(row=><p className="p-mc-line" key={row.category}><span>{row.label}<small className={row.deducted?'is-ok':'is-off'}>{row.deducted?'Rentia ya lo resta de tu ganancia':'Rentia no lo resta de tu ganancia'}</small></span><b className="p-mono">{pesos(row.amount)}</b></p>)}
+    {rows.map(row=><p className="p-mc-line" key={row.category}><span>{row.label}<small className={row.deducted?'is-ok':'is-off'}>{row.category==='payments'?'Rentia ya la resta en cada venta de tu tienda. No la cargues como gasto.':row.deducted?'Rentia ya lo resta de tu ganancia':'Rentia no lo resta de tu ganancia'}</small></span><b className="p-mono">{pesos(row.amount)}</b></p>)}
     {pending&&<><p className="p-mc-foot">Si querés que se reste, cargalo como un gasto del mes.</p><button type="button" className="p-btn p-small" onClick={()=>onNavigate('configuracion')}>Cargar un gasto</button></>}</div>;
 }
 

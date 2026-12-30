@@ -51,6 +51,7 @@ test('charges are grouped by type with their refund alongside',()=>{
   assert.deepEqual(looseCharges(lines.slice(4),true).map(row=>[row.category,row.amount,row.deducted]),[['logistics',80,false],['advertising',300,true]],'las percepciones van aparte');
   assert.equal(looseCharges(lines.slice(4),false)[1].deducted,false);
   assert.equal(billingCategory('Cargo por envíos Full'),'shipping');
+  assert.deepEqual(looseCharges([{name:'Cargo por cobrar con Mercado Pago',amount:500,direction:'charge'}],false).map(row=>[row.label,row.deducted]),[['Comisión de Mercado Pago',true]],'ya se resta en cada venta de la tienda');
 });
 
 test('the invoice is read as Mercado Libre reports it',()=>{
