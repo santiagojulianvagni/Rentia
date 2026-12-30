@@ -17,7 +17,7 @@ import '../../app/panel/area-equipo.css';
 
 // Equipo: cada persona ve en el menú solo las áreas que tiene, y en cada una puede mirar o cambiar. Se arranca con un perfil
 // (Socio, Marketing…) y se ajusta área por área. Nadie da más acceso que el suyo. El servidor vuelve a revisar cada pedido.
-const profileName = (permissions: Permissions) => PROFILES.find(profile => profile.id === profileOf(permissions))?.label ?? 'A medida';
+const profileName = (permissions: Permissions) => PROFILES.find(profile => profile.id === profileOf(permissions))?.label ?? 'Personalizado';
 const validEmail = (value: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.trim());
 const shortDate = (at: number) => new Intl.DateTimeFormat('es-AR', { day: 'numeric', month: 'long', timeZone: 'America/Argentina/Buenos_Aires' }).format(new Date(at));
 
@@ -63,6 +63,8 @@ export function TeamSection({ onPlans }: { onPlans: () => void }) {
   // Lo bueno se avisa arriba; lo que falló al guardar, al lado del botón.
   const [message, setMessage] = useState<{ text: string; near: boolean } | null>(null);
   const [detail, setDetail] = useState(false), [allHistory, setAllHistory] = useState(false);
+  // «Personalizado»: se elige área por área, aunque justo coincida con un perfil.
+  const [custom, setCustom] = useState(false);
   // En el celular se ve la lista o una persona, no las dos.
   const [opened, setOpened] = useState(false);
 
@@ -74,7 +76,7 @@ export function TeamSection({ onPlans }: { onPlans: () => void }) {
     return next;
   }, []);
   function choose(next: Target, access: Access, open = true) {
-    setTarget(next); setDraft(access.permissions); setNotices(access.notices); setMessage(null); setDetail(profileOf(access.permissions) === null); setOpened(open);
+    setTarget(next); setDraft(access.permissions); setNotices(access.notices); setMessage(null); setDetail(false); setCustom(profileOf(access.permissions) === null); setOpened(open);
     if (open && window.matchMedia('(max-width: 980px)').matches) window.scrollTo({ top: 0 });
   }
   useEffect(() => { queueMicrotask(() => { load().then(next => {
@@ -97,6 +99,7 @@ export function TeamSection({ onPlans }: { onPlans: () => void }) {
   const isOwner = target?.kind === 'member' && Boolean((selected as Member | null)?.owner), isSelf = target?.kind === 'member' && target.id === data?.currentUserId;
   const above = Boolean(selected && !withinReach(mine, selected.permissions));
   const editable = canEdit && !isOwner && !isSelf && !above;
+  const nothing = AREA_IDS.every(area => draft[area] === 'none');
   const back = () => { setOpened(false); window.scrollTo({ top: 0 }); };
 
   async function send(method: string, body: Record<string, unknown>, success: string, near = false) {
@@ -193,14 +196,15 @@ export function TeamSection({ onPlans }: { onPlans: () => void }) {
               : <div><span className="p-eyebrowS">{target.kind === 'invitation' ? 'INVITACIÓN PENDIENTE' : 'ACCESO DE'}</span><h3 translate="no">{target.kind === 'member' ? (selected as Member).name : (selected as Invitation).email}</h3>{target.kind === 'member' && <small className="p-sub"><span translate="no">{(selected as Member).email}</span>{(selected as Member).lastSignInAt ? <> · <span>{lastSignInText((selected as Member).lastSignInAt!)}</span></> : null}</small>}</div>}
             {target.kind !== 'new' && editable && <button type="button" className="p-btn p-small p-ghost" onClick={() => void remove()} disabled={busy}><Trash2 className="p-i" aria-hidden="true"/>{target.kind === 'member' ? 'Quitar acceso' : 'Cancelar invitación'}</button>}
           </div>
-          {editable && <><p className="p-sub p-tpHint">Empezá con un perfil y ajustá lo que quieras.</p><ProfilePicker draft={draft} mine={mine} onPick={permissions => { setDraft(permissions); setDetail(false); }}/></>}
-          <AccessGroups permissions={draft}/>
-          {!isOwner && <AreaDetail draft={draft} mine={mine} editable={editable} open={detail} onOpen={() => setDetail(value => !value)} onChange={setDraft}/>}
+          {editable && <><p className="p-sub p-tpHint">Elegí un perfil listo o armá uno personalizado.</p><ProfilePicker draft={draft} mine={mine} custom={custom} onPick={permissions => { setDraft(permissions); setDetail(false); setCustom(false); }} onCustom={() => setCustom(true)}/></>}
+          {!(editable && custom) && <AccessGroups permissions={draft}/>}
+          {!isOwner && <AreaDetail draft={draft} mine={mine} editable={editable} custom={editable && custom} open={detail} onOpen={() => setDetail(value => !value)} onChange={permissions => { setDraft(permissions); setCustom(true); }}/>}
           {!isOwner && <NoticePicker permissions={draft} chosen={chosen} off={data.mailsOff} editable={editable} onChange={setNotices}/>}
           {editable && <div className="p-tpFoot">
             {message?.near && <div className="p-note p-warn p-eq-near" role="alert">{message.text}</div>}
-            <button type="button" className="p-btn" onClick={() => void viewAs()} disabled={busy}><Eye className="p-i" aria-hidden="true"/><span>Ver como</span><span className="p-eq-long">esta persona</span></button>
-            <button type="button" className="p-btn p-primary" onClick={() => void save()} disabled={busy || !changed || (target.kind === 'new' && !validEmail(email))}>{busy ? 'Guardando…' : target.kind === 'new' ? 'Enviar invitación' : <><Check className="p-i" aria-hidden="true"/>Guardar acceso</>}</button>
+            {nothing && <p className="p-sub p-eq-near">Elegí al menos una cosa que pueda ver.</p>}
+            <button type="button" className="p-btn" onClick={() => void viewAs()} disabled={busy || nothing}><Eye className="p-i" aria-hidden="true"/><span>Ver como</span><span className="p-eq-long">esta persona</span></button>
+            <button type="button" className="p-btn p-primary" onClick={() => void save()} disabled={busy || !changed || nothing || (target.kind === 'new' && !validEmail(email))}>{busy ? 'Guardando…' : target.kind === 'new' ? 'Enviar invitación' : <><Check className="p-i" aria-hidden="true"/>Guardar acceso</>}</button>
           </div>}
           {!editable && <p className="p-sub" style={{ marginTop: 12 }}>{isOwner ? 'El dueño tiene acceso a todo y no se puede modificar.' : isSelf ? 'Tu propio acceso lo cambia otra persona con permiso para gestionar el equipo.' : above && canEdit ? 'Tiene más acceso que vos: solo lo cambia el dueño.' : 'Solo quien puede editar el equipo cambia estos accesos.'}</p>}
         </>}

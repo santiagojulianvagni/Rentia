@@ -4,7 +4,7 @@ import { BadgeDollarSign, ChevronDown, Eye, EyeOff, Lock, Megaphone, PackageSear
 import { locales, usePreferences } from '../../app/panel/shared';
 import { historyText, type HistoryEntry } from '../../lib/team-history';
 import { NOTICE_GROUPS, receivable, type NoticeGroup } from '../../lib/team-notices';
-import { AREA_IDS, AREA_LABELS, AREA_WORDS, PROFILES, accessGroups, profileOf, reaches, seesProfit, withinReach, type Access, type AreaId, type Permissions } from '../../lib/team-permissions';
+import { AREA_IDS, AREA_LABELS, AREA_WORDS, PROFILES, accessGroups, allAreas, profileOf, reaches, seesProfit, withinReach, type Access, type AreaId, type Permissions } from '../../lib/team-permissions';
 
 // Piezas de Equipo: qué puede hacer cada persona, en palabras; el acceso área por área; sus mails; y el historial.
 const ICONS:Record<AreaId,LucideIcon>={ventas:ShoppingCart,publicidad:Megaphone,productos:PackageSearch,finanzas:BadgeDollarSign,facturacion:Receipt,configuracion:PlugZap,equipo:UsersRound};
@@ -25,17 +25,18 @@ export function AccessGroups({permissions}:{permissions:Permissions}) {
   return <dl className="p-eq-groups">{rows.filter(([access])=>groups[access].length).map(([access,label,Icon])=><div key={access} className={`p-eq-g-${access}`}><dt><Icon aria-hidden="true"/><span>{label}</span></dt><dd>{groups[access].map(area=><span key={area}>{AREA_LABELS[area].label}</span>)}</dd></div>)}</dl>;
 }
 
-export function ProfilePicker({draft,mine,onPick}:{draft:Permissions;mine:Permissions;onPick:(permissions:Permissions)=>void}) {
-  const current=profileOf(draft);
+export function ProfilePicker({draft,mine,custom,onPick,onCustom}:{draft:Permissions;mine:Permissions;custom:boolean;onPick:(permissions:Permissions)=>void;onCustom:()=>void}) {
+  const current=custom?null:profileOf(draft);
   return <div className="p-tpProfiles">{PROFILES.map(profile=>{const allowed=withinReach(mine,profile.permissions);return <button type="button" key={profile.id} disabled={!allowed} title={allowed?undefined:'No podés dar más acceso que el tuyo'} aria-pressed={current===profile.id} className={current===profile.id?'p-on':undefined} onClick={()=>onPick(profile.permissions)}><b>{profile.label}</b><small>{profile.hint}</small></button>;})}
-    {!current&&<span className="p-tpCustom">A medida</span>}</div>;
+    <button type="button" aria-pressed={!current} className={`p-tpCustom ${current?'':'p-on'}`} onClick={onCustom}><b>Personalizado</b><small>Elegís vos qué ve y qué cambia</small></button></div>;
 }
 
-export function AreaDetail({draft,mine,editable,open,onOpen,onChange}:{draft:Permissions;mine:Permissions;editable:boolean;open:boolean;onOpen:()=>void;onChange:(permissions:Permissions)=>void}) {
+export function AreaDetail({draft,mine,editable,custom=false,open,onOpen,onChange}:{draft:Permissions;mine:Permissions;editable:boolean;custom?:boolean;open:boolean;onOpen:()=>void;onChange:(permissions:Permissions)=>void}) {
   const limited=editable&&AREA_IDS.some(area=>mine[area]!=='edit');
   return <div className="p-eq-detail">
-    <button type="button" className="p-eq-fold" aria-expanded={open} onClick={onOpen}><span>{editable?'Ajustar área por área':'Ver área por área'}</span><ChevronDown aria-hidden="true"/></button>
-    {open&&<>{limited&&<p className="p-sub p-eq-limit">Lo que está apagado es más acceso que el tuyo: lo da el dueño.</p>}
+    {custom?<div className="p-eq-pick"><h4>¿Qué puede hacer esta persona?</h4>{AREA_IDS.some(area=>draft[area]!=='none')&&<button type="button" className="p-linkBtn" onClick={()=>onChange(allAreas('none'))}>Empezar de cero</button>}</div>
+      :<button type="button" className="p-eq-fold" aria-expanded={open} onClick={onOpen}><span>{editable?'Ajustar área por área':'Ver área por área'}</span><ChevronDown aria-hidden="true"/></button>}
+    {(open||custom)&&<>{limited&&<p className="p-sub p-eq-limit">Lo que está apagado es más acceso que el tuyo: lo da el dueño.</p>}
       <div className="p-tpAreas">{AREA_IDS.map(area=>{const Icon=ICONS[area],value=draft[area];return <div className={`p-tpArea p-tpA-${value}`} key={area}>
         <i><Icon aria-hidden="true"/></i>
         <span><b>{AREA_LABELS[area].label}</b><small>{AREA_LABELS[area].sections}</small></span>

@@ -37,7 +37,7 @@
 .p-root .p-iv-overDo{color:#c8d6e2;font-size:13px;text-align:right}
 .p-root .p-iv-overFoot{display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin-top:8px}
 .p-root .p-iv-history{margin-top:16px}
-.p-root .p-iv-question{grid-template-columns:auto minmax(0,1fr) auto}
+.p-root .p-iv-question.p-op-comboRow{grid-template-columns:auto minmax(0,1fr) auto}
 @media (max-width:700px){
   .p-root .p-iv-tools .p-tabs{grid-template-columns:repeat(2,1fr)}
   .p-root .p-iv-kpis .p-kpi>b{font-size:clamp(15px,4.7vw,21px);letter-spacing:-.05em}
@@ -51,6 +51,6 @@
   .p-root .p-iv-overDo{grid-column:2/-1;text-align:left}
   .p-root .p-iv-pace li{grid-template-columns:minmax(0,1fr) auto;gap:2px 10px}
   .p-root .p-iv-pace small{grid-column:1/-1;text-align:left}
-  .p-root .p-iv-question{grid-template-columns:auto minmax(0,1fr)}
+  .p-root .p-iv-question.p-op-comboRow{grid-template-columns:auto minmax(0,1fr)}
   .p-root .p-iv-question .p-op-dupActions{grid-column:1/-1}
 }

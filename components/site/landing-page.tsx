@@ -14,7 +14,7 @@ import FinanceControl from './finance-control';
 import InvoicingSection from './invoicing-section';
 import TeamSection from './team-section';
 import RentiAiSection from './renti-ai-section';
-import GlossaryTerms from './glossary-terms';
+import PanelHelp from './panel-help';
 import Words from './words';
 import RememberLanguage from './remember-language';
 import { LANG_HREFLANG, LANG_PATH, LANGS, landingCopy, type Lang } from '../../lib/landing-i18n';
@@ -160,7 +160,7 @@ export default function LandingPage({ lang }: { lang: Lang }) {
 
     <section className="section" style={{ paddingTop: 60 }}>
       <div className="shell glossary">
-        <GlossaryTerms t={t.glossary} lang={lang}/>
+        <PanelHelp t={t.glossary} lang={lang}/>
         <div className="glossaryCopy" data-reveal style={delay(150)}>
           <span className="tag">{t.glossary.tag}</span>
           <h2>{t.glossary.h2a}<br/><em>{t.glossary.h2b}</em></h2>

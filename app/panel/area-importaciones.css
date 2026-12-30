@@ -21,6 +21,7 @@
 .p-root .p-im-empty p{max-width:640px;margin:0;color:var(--muted);font-size:13.5px}
 .p-root .p-im-example{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 12px;margin:24px 0 10px}
 .p-root .p-im-example p{margin:0;color:var(--dim);font-size:13px}
+.p-root .p-im-example p+.p-linkBtn{margin-left:auto}
 /* Tarjeta */
 .p-root .p-im-card{display:grid;gap:18px}
 .p-root .p-im-card.is-late{border-color:rgba(245,196,81,.38)}

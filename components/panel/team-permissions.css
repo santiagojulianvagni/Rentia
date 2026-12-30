@@ -35,7 +35,8 @@
 .p-root .p-tpProfiles button:hover{border-color:#36607f}
 .p-root .p-tpProfiles button.p-on{border-color:var(--cyan);background:rgba(33,212,194,.1)}
 .p-root .p-tpProfiles button.p-on b{color:var(--cyan)}
-.p-root .p-tpCustom{align-self:center;padding:4px 10px;border-radius:999px;background:rgba(245,196,81,.12);color:var(--amber);font-size:11.5px;font-weight:700}
+.p-root .p-tpProfiles .p-tpCustom{border-style:dashed}
+.p-root .p-tpProfiles .p-tpCustom.p-on{border-style:solid}
 .p-root .p-tpAreas{display:grid;border:1px solid var(--line);border-radius:14px;overflow:hidden}
 .p-root .p-tpArea{display:grid;grid-template-columns:34px minmax(0,1fr) auto;align-items:center;gap:12px;padding:11px 14px;transition:background .2s,opacity .2s}
 .p-root .p-tpArea+.p-tpArea{border-top:1px solid var(--line)}

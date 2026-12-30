@@ -203,7 +203,7 @@ export function DashboardOverview({connected,dashboard,previousDashboard,days,st
       onDragEnd={()=>{setDraggedCard(null);setDropTarget(null);}}
       onClick={()=>{if(!arranging)onNavigate(target);}}>
       {arranging&&<span className="p-grip"><GripVertical className="p-i" aria-hidden="true"/></span>}
-      <small>{channel!=='custom'&&logoFor(channel)&&<img className="p-mini" src={logoFor(channel)} alt=""/>}<span className="p-kpiLabel" title={label}>{channel==='tiendanube'||channel==='shopify'||channel==='mercadolibre'?label.replace(/ (Tiendanube|Shopify|Mercado Libre)$/,''):label}</span>{dashboardMetricHelp[key]&&<TermHelp term={dashboardMetricHelp[key]}/>}</small>
+      <small>{channel!=='custom'&&logoFor(channel)&&<img className="p-mini" src={logoFor(channel)} alt=""/>}<span className="p-kpiLabel" title={label}>{channel==='tiendanube'||channel==='shopify'||channel==='mercadolibre'?label.replace(/ (Tiendanube|Shopify|Mercado Libre)$/,''):label}</span><TermHelp term={dashboardMetricHelp[key]}/></small>
       <b className={`p-mono ${valueClass} ${typeof value==='string'&&value.length>11?'p-long':''}`}>{value}</b>
       {partial&&knownChannel?<span className="p-sub p-partial">{knownChannel.completeOrders} de {knownChannel.orders} {knownChannel.orders===1?'orden':'órdenes'} · {knownChannel.pendingOrders} por revisar · {key==='mlProfit'?'Product Ads según cobertura':'antes de Meta Ads'}</span>:otherCurrency?<span className="p-sub p-partial">{otherCurrency}</span>:metrics&&!pending?<RpDelta current={current} previous={previousValue} mode={mode} neutral={neutral} base={base} previousTotals={previous} who={previousPeriodName(previousDashboard?.period)} format={mode==='points'?undefined:/orders/i.test(key)?(amount:number)=>Math.round(amount).toLocaleString('es-AR'):typeof value==='string'&&value.includes('$')?(amount:number)=>money(amount):undefined}/>:<span className="p-sub p-partial">{pending||t('Cargando')}</span>}
       {!pending&&key!=='roas'&&<Sparkline values={sparkSeries(key)} color={sparkColor}/>}
@@ -223,12 +223,12 @@ export function DashboardOverview({connected,dashboard,previousDashboard,days,st
   const showAverage=granularity==='día'&&Boolean(dashboard?.period);
   const revenue=metrics?.revenue||0;
   const stack:Array<{label:React.ReactNode;value:number;text:React.ReactNode;color?:string}>=metrics?[
-    {label:t('Productos'),value:metrics.productCost,text:`− ${money(metrics.productCost)}`},
-    {label:t('Envíos'),value:metrics.shipping,text:`− ${money(metrics.shipping)}`},
+    {label:<>{t('Productos')} <TermHelp term="Costo de productos"/></>,value:metrics.productCost,text:`− ${money(metrics.productCost)}`},
+    {label:<>{t('Envíos')} <TermHelp term="Costos de envío"/></>,value:metrics.shipping,text:`− ${money(metrics.shipping)}`},
     {label:<>{t('Comisiones')} <TermHelp term="Comisiones"/></>,value:metrics.commissions,text:`− ${money(metrics.commissions)}`},
-    {label:<>{t('Impuestos')}{dashboard?.taxSetup?.status==='pending'&&<span className="p-chip p-a" style={{marginLeft:6}}>Sin cargar</span>}</>,value:metrics.taxes,text:`− ${money(metrics.taxes)}`},
-    {label:t('Costos adicionales'),value:metrics.additional,text:`− ${money(metrics.additional)}`},
-    {label:'Gastos fijos',value:metrics.fixedCosts||0,text:`− ${money(metrics.fixedCosts||0)}`},
+    {label:<>{t('Impuestos')} <TermHelp term="Impuestos"/>{dashboard?.taxSetup?.status==='pending'&&<span className="p-chip p-a" style={{marginLeft:6}}>Sin cargar</span>}</>,value:metrics.taxes,text:`− ${money(metrics.taxes)}`},
+    {label:<>{t('Costos adicionales')} <TermHelp term="Costos adicionales"/></>,value:metrics.additional,text:`− ${money(metrics.additional)}`},
+    {label:<>{t('Gastos fijos')} <TermHelp term="Gastos fijos"/></>,value:metrics.fixedCosts||0,text:`− ${money(metrics.fixedCosts||0)}`},
     // Publicidad descontada, en la moneda de la tienda (las cuentas en dólares ya vienen pasadas a pesos día por día).
     {label:'Meta Ads',value:metrics.metaAdSpend??(dashboard?.ads.connected&&metrics.adSpendComparable?metrics.adSpend:0),text:metrics.metaAdSpend!==undefined?(metrics.metaAdsCounted?(metrics.metaAdSpend>0||!metrics.adSpend?`− ${money(metrics.metaAdSpend)}`:'Moneda diferente'):'—'):dashboard?.ads.connected&&metrics.adSpendComparable?`− ${money(metrics.adSpend)}`:dashboard?.ads.connected?'Moneda diferente':'—',color:'#ff6fae'},
     {label:'Product Ads',value:metrics.meliAdsComparable?metrics.meliAdSpend||0:0,text:metrics.meliAdsComparable?`− ${money(metrics.meliAdSpend||0)}`:'Pendiente de consulta',color:'#f5c451'},

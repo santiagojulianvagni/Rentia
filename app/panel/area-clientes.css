@@ -18,14 +18,15 @@
 .p-root .p-cardHead+.p-cl-verdict{margin:0 0 14px}
 .p-root .p-cl-foot{margin:12px 0 0;color:var(--dim);font-size:12.5px;line-height:1.5}
 .p-root .p-cl-foot:empty{display:none}
-.p-root .p-cl-grid{margin-top:0}
+.p-root .p-cl-grid.p-op-cartGrid{margin-top:0}
 .p-root .p-cl-head{flex-wrap:nowrap;align-items:flex-start;gap:12px}
 .p-root .p-cl-head .p-btn{display:inline-flex;align-items:center;flex:none;gap:7px}
 .p-root .p-cl-head .p-btn .p-i,.p-root .p-head .p-actions .p-btn .p-i{width:15px;height:15px}
 .p-root .p-head .p-actions .p-btn{display:inline-flex;align-items:center;justify-content:center;gap:7px}
 .p-root .p-cl-tabNote{margin:12px 0 0;color:var(--dim);font-size:12.5px;line-height:1.5}
 .p-root .p-cl-list{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;margin:10px 0 0;padding:0;list-style:none}
-.p-root .p-cl-row{grid-template-columns:auto minmax(0,1fr) auto}
+/* .p-ct-row es de Carritos y su hoja puede cargar después: la fila pide las dos clases para que siempre gane esta. */
+.p-root .p-cl-row.p-ct-row{grid-template-columns:auto minmax(0,1fr) auto}
 .p-root .p-cl-row .p-ct-act,.p-root .p-cl-row .p-ct-ask{grid-column:2/-1}
 .p-root .p-cl-rank{display:grid;place-items:center;width:28px;height:28px;border-radius:50%;background:rgba(33,212,194,.14);color:var(--cyan);font-size:12.5px}
 .p-root .p-cl-list~.p-linkBtn{margin-top:10px}
@@ -42,7 +43,6 @@
 @media (max-width:700px){
   .p-root .p-cl-worth{grid-template-columns:minmax(0,1fr)}
   .p-root .p-cl-head{flex-wrap:wrap}
-  .p-root .p-cl-row{grid-template-columns:auto minmax(0,1fr) auto}
   .p-root .p-cl-row>.p-pd-photo,.p-root .p-cl-row>.p-cl-rank{grid-column:1;grid-row:1/span 3;align-self:start}
   .p-root .p-cl-row .p-ct-who>*,.p-root .p-cl-row.p-ct-row:not(.is-bought) .p-ct-who>b+span{grid-column:2/-1}
   .p-root .p-cl-row.p-ct-row .p-ct-who>b{grid-column:2;align-self:start}

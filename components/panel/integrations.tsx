@@ -50,23 +50,23 @@ function Action({state,start,control,canManage}:{state:ConnectionState;start:str
 }
 
 function ConnectionCard({fact,state,start,control,canManage,connected,onNavigate,onLeave,leaveError,children}:{fact:ConnectionFact;state:ConnectionState;start:string;control?:ConnectionControl;canManage:boolean;connected:Props['connected'];onNavigate:Props['onNavigate'];onLeave:()=>void;leaveError:string;children?:ReactNode}) {
-  const info=CONNECTIONS[fact.key],brought=broughtLabel(fact),store=info.group==='stores';
+  // Al día: un renglón alcanza. Lo demás (avisos, dónde se usa) está en «Más opciones».
+  const info=CONNECTIONS[fact.key],brought=broughtLabel(fact),store=info.group==='stores',calm=state.kind==='ok'||state.kind==='updating';
+  const notice=store&&!fact.missed&&(fact.noticeAt?<span>{`Último aviso de ${info.name}: ${whenLabel(fact.noticeAt)}`}</span>:!fact.instant&&<span>Los avisos al instante todavía no están activos. Mientras tanto, Rentia la repasa sola.</span>);
   return <article className="p-card p-in-card" id={`conexion-${fact.key}`}>
     <div className={`p-in-top ${state.action===null||state.action==='update'?'is-update':''}`}>
       <img className="p-logo32 p-lg" src={info.logo} alt=""/>
       <div className="p-in-name"><h3><span>{info.name}</span><span className={`p-chip p-${state.tone}`}>{state.chip}</span></h3>{fact.account&&<small>{fact.account}</small>}</div>
       <div className="p-in-act"><Action state={state} start={start} control={control} canManage={canManage}/></div>
     </div>
-    <p className="p-in-detail" aria-live="polite">{state.detail}</p>
+    <p className={`p-in-detail ${calm?'is-calm':''}`} aria-live="polite">{calm?[state.detail,...brought].filter(Boolean).map(text=><span key={text}>{text}</span>):state.detail}</p>
     {control?.message&&<p className="p-in-msg" aria-live="polite">{control.message}</p>}
-    {(brought.length>0||store&&state.kind!=='importing')&&<ul className="p-in-facts">
-      {brought.length>0&&<li>{brought.map(text=><span key={text}>{text}</span>)}</li>}
-      {store&&!fact.missed&&(fact.noticeAt?<li><span>{`Último aviso de ${info.name}: ${whenLabel(fact.noticeAt)}`}</span></li>:!fact.instant&&<li><span>Los avisos al instante todavía no están activos. Mientras tanto, Rentia la repasa sola.</span></li>)}
-    </ul>}
+    {!calm&&brought.length>0&&<ul className="p-in-facts"><li>{brought.map(text=><span key={text}>{text}</span>)}</li></ul>}
     {fact.missed&&<div className="p-in-missed"><TriangleAlert className="p-i" aria-hidden="true"/><div><p>{missedLabel(fact.missed)}</p><small>{fact.noticeAt?`Último aviso que llegó: ${whenLabel(fact.noticeAt)}.`:'Todavía no llegó ningún aviso.'}</small></div></div>}
     {children}
-    <Uses fact={fact} connected={connected} onNavigate={onNavigate}/>
     <details className="p-in-more"><summary>Más opciones<ChevronDown className="p-i" aria-hidden="true"/></summary>
+      <Uses fact={fact} connected={connected} onNavigate={onNavigate}/>
+      {notice&&state.kind!=='importing'&&<p>{notice}</p>}
       <p>{fact.canEdit?'Rentia lee tus campañas y solo las cambia cuando vos lo pedís y lo confirmás.':info.safe}</p>
       {canManage?<div>{state.action!=='reconnect'&&state.action!=='renew'&&<a className="p-btn p-small" href={start}>Volver a conectar</a>}<button type="button" className="p-btn p-small p-in-leave" onClick={onLeave}>Desconectar</button></div>:<p>Solo quien administra la cuenta puede cambiarla.</p>}
       {leaveError&&<p className="p-in-msg" role="alert">{leaveError}</p>}
@@ -137,13 +137,13 @@ export default function Integrations({canManage,message,connected,controls,picke
     </div></div>
     {GROUPS.filter(([group])=>group!=='money'||sectionVisible(['tiendanube','mercadolibre'],connected)||states.some(item=>item.key==='mercadopago')).map(([group,title,keys])=>{
       const on=keys.flatMap(key=>states.filter(item=>item.key===key)),off=keys.filter(key=>!on.some(item=>item.key===key)).sort((a,b)=>Number(view.available[b])-Number(view.available[a]));
-      return <div className="p-in-group" key={group}><h2>{title}</h2>
+      return <div className="p-in-group" key={group}><h2>{title}</h2><div className="p-in-cards">
         {on.map(({key,fact,state})=>{const pick=pickers[key];return <ConnectionCard key={key} fact={fact} state={state} start={start(key)} control={all[key]} canManage={canManage} connected={connected} onNavigate={onNavigate} onLeave={()=>void leave(key)} leaveError={leaveError?.key===key?leaveError.text:''}>
           {key==='meta'&&<MetaAccounts canManage={canManage} onChanged={()=>{void load();void onChanged();}}/>}
           {pick&&pick.accounts.length>1&&<div className="p-in-pick">{!fact.needsAccount&&<p>Cuenta con la que pagás tus anuncios:</p>}<MetaAccountPicker logo={CONNECTIONS[key].logo} accounts={pick.accounts} value={pick.value} onChange={id=>void pick.change(id)} disabled={!canManage||Boolean(all[key]?.running)}/></div>}
         </ConnectionCard>;})}
         {off.map(key=><EmptyCard key={key} id={key} start={start(key)} available={view.available[key]} canManage={canManage}/>)}
-      </div>;
+      </div></div>;
     })}
   </section>;
 }

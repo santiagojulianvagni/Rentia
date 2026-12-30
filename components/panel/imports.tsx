@@ -28,6 +28,9 @@ type Filter='todas'|'plan'|'camino'|'recibidas';
 const PACE_DAYS=30,AVERAGE_FROM=3;
 const FILTERS:[Filter,string][]=[['todas','Todas'],['plan','En evaluación'],['camino','En camino'],['recibidas','Recibidas']];
 const stateOf=(item:ImportRecord):Filter=>item.planned?'plan':item.received?'recibidas':'camino';
+// El ejemplo se puede ocultar; queda anotado en este navegador.
+const EXAMPLE_KEY='rentia-importaciones-ejemplo';
+const exampleHidden=()=>{try{return typeof window!=='undefined'&&window.localStorage.getItem(EXAMPLE_KEY)==='oculto';}catch{return false;}};
 const getJson=<T,>(url:string)=>fetch(url,{cache:'no-store'}).then(response=>response.ok?response.json() as Promise<T>:null).catch(()=>null);
 const input=(item:ImportRecord):ImportInput=>({name:item.name,lines:item.lines,split:item.split,planned:item.planned,arrivalDate:item.arrivalDate,received:item.received,receivedOn:item.receivedOn,recoversIva:item.recoversIva,payments:item.payments});
 
@@ -39,6 +42,9 @@ export default function Imports({money,canManage,usdRate,adRate=0,onCostApplied,
   const [failed,setFailed]=useState(false),[filter,setFilter]=useState<Filter>('todas');
   const [editing,setEditing]=useState<{id:number|'new';draft:ImportDraft}|null>(null);
   const [busy,setBusy]=useState(false),[message,setMessage]=useState(''),[notice,setNotice]=useState('');
+
+  const [hidden,setHidden]=useState(exampleHidden);
+  const showExample=(show:boolean)=>{setHidden(!show);try{if(show)window.localStorage.removeItem(EXAMPLE_KEY);else window.localStorage.setItem(EXAMPLE_KEY,'oculto');}catch{/* sin guardado: vale por esta visita */}};
 
   const loadProducts=useCallback(()=>getJson<{products?:CostRow[]}>('/api/costs/products').then(data=>{
     if(data?.products)setProducts(data.products.filter(row=>!row.rentia_archived).map(row=>({variantId:Number(row.variant_id),name:row.product_name,sku:row.sku,provider:row.provider,price:Number(row.price)||0,cost:Number(row.effective_cost)||0,stock:row.stock===null?null:Number(row.stock),image:row.image_url,until:row.cost_since&&Number(row.cost_before)>0?{day:argentinaDay(row.cost_since),cost:Number(row.cost_before)}:null})));
@@ -155,8 +161,9 @@ export default function Imports({money,canManage,usdRate,adRate=0,onCostApplied,
     {editing?.id==='new'&&form}
     {imports&&!imports.length&&!editing&&<>
       <div className="p-card p-reveal p-im-empty"><Ship aria-hidden="true"/><div><h3>Todavía no cargaste importaciones</h3><p>Poné qué productos vienen y cada pago: seña, saldo, flete e impuestos. También sirve antes de comprar, para ver si te conviene.</p></div>{canManage?<button type="button" className="p-btn p-primary" onClick={()=>start('new')}><Plus className="p-i" aria-hidden="true"/> Cargar mi primera importación</button>:<span className="p-sub">Las carga el propietario o un administrador.</span>}</div>
-      <div className="p-im-example"><span className="p-eyebrowS">EJEMPLO</span><p>Así se ve una importación cargada. Los datos son inventados.</p></div>
-      <ImportCard item={example} all={[]} usdRate={usdRate||1450} products={new Map()} links={[]} sales={new Map()} adRate={0} money={money} canManage={false} busy={false}/>
+      <div className="p-im-example">{hidden?<button type="button" className="p-linkBtn" aria-expanded={false} onClick={()=>showExample(true)}>Ver un ejemplo</button>
+        :<><span className="p-eyebrowS">EJEMPLO</span><p>Así se ve una importación cargada. Los datos son inventados y el ejemplo se va solo cuando cargues la primera.</p><button type="button" className="p-linkBtn" aria-expanded={true} onClick={()=>showExample(false)}>Ocultar ejemplo</button></>}</div>
+      {!hidden&&<ImportCard item={example} all={[]} usdRate={usdRate||1450} products={new Map()} links={[]} sales={new Map()} adRate={0} money={money} canManage={false} busy={false}/>}
     </>}
     {imports&&[...counts].filter(([value,total])=>value!=='todas'&&total>0).length>1&&<div className="p-tabs p-im-filters" role="group" aria-label="Qué importaciones ver">{FILTERS.filter(([value])=>counts.get(value)).map(([value,label])=><button type="button" key={value} className={filter===value?'p-on':undefined} aria-pressed={filter===value} onClick={()=>setFilter(value)}><span>{label}</span> <b>{counts.get(value)}</b></button>)}</div>}
     <div className="p-importList">{shown.map(item=>editing?.id===item.id?<div key={item.id}>{form}</div>:<ImportCard key={item.id} item={item} all={imports||[]} usdRate={usdRate} products={byId} links={links} sales={sales} adRate={adRate} money={money} canManage={canManage} busy={busy} actions={actions}/>)}</div>

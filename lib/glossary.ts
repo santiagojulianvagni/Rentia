@@ -1,0 +1,32 @@
+// Los (?) del panel: qué quiere decir cada número y un ejemplo. La portada muestra algunos con el mismo texto.
+export const glossary={
+  SKU:{meaning:'Código que identifica un producto o una variante sin confundirla con otras.',example:'Te ayuda a vincular cada venta con su costo y su stock.'},
+  ROAS:{meaning:'Ventas atribuidas a anuncios divididas por lo invertido en publicidad.',example:'Un ROAS de 3x significa $3 en ventas por cada $1 invertido; no es ganancia.'},
+  CPA:{meaning:'Inversión publicitaria promedio necesaria para conseguir una compra atribuida.',example:'Si gastaste $30.000 y obtuviste 10 compras, el CPA es $3.000.'},
+  Órdenes:{meaning:'Ventas cobradas en el período. Las que todavía no se pagaron no suman.',example:'Una orden cuenta una sola vez, aunque lleve varios productos.'},
+  'Facturación total':{meaning:'Todo lo que vendiste y cobraste en el período, antes de restar los costos.',example:'Facturar mucho no es ganar mucho: mirá siempre la ganancia al lado.'},
+  'Facturación neta':{meaning:'Lo que vendiste menos los envíos, las comisiones y los impuestos.',example:'Todavía falta restar lo que te costaron los productos y la publicidad.'},
+  'Ganancia conocida':{meaning:'Facturación menos los costos que Rentia pudo identificar.',example:'Si falta una comisión u otro costo, la ganancia puede cambiar cuando llegue ese dato.'},
+  'Margen real':{meaning:'Porcentaje de la facturación que queda después de los costos identificados.',example:'Un margen de 20% equivale a $20 de ganancia conocida cada $100 facturados.'},
+  'Ticket promedio':{meaning:'Valor promedio de las órdenes cobradas en el período.',example:'Se calcula dividiendo la facturación por la cantidad de órdenes.'},
+  'Costo de productos':{meaning:'Lo que te costó a vos lo que vendiste en el período.',example:'Si a un producto le falta el costo, la ganancia se ve más alta de lo que es.'},
+  'Costos de envío':{meaning:'Lo que pagaste vos por los envíos de las ventas del período.',example:'Sale de lo que informa cada canal o de lo que cargaste en «Envíos, impuestos y gastos».'},
+  Comisiones:{meaning:'Cargos de la plataforma y del medio de pago asociados a cada venta.',example:'Rentia consulta el cargo real de Pago Nube por orden cuando Tiendanube lo informa.'},
+  Impuestos:{meaning:'Lo que se llevan los impuestos de tus ventas, según lo que cargaste.',example:'Si todavía no los cargaste, la ganancia se ve más alta de lo que es.'},
+  'Costos adicionales':{meaning:'Otros gastos que cargaste para cada venta, como el packaging.',example:'Se cambian en «Envíos, impuestos y gastos».'},
+  'Gastos fijos':{meaning:'Lo que pagás vendas o no, como el alquiler, los sueldos o las suscripciones.',example:'A cada período le toca su parte: 7 días no llevan el mes entero.'},
+  'Facturación externa':{meaning:'Ventas de otros canales que cargaste como total, sin decir qué productos fueron.',example:'Suman a lo que vendiste, pero no a la ganancia: no sabemos cuánto te costaron.'},
+  CTR:{meaning:'Porcentaje de impresiones de tus anuncios que terminaron en un clic.',example:'100 clics sobre 10.000 impresiones equivalen a un CTR de 1%.'},
+  CPC:{meaning:'Costo promedio de cada clic recibido por tus anuncios.',example:'$10.000 invertidos para 500 clics equivalen a $20 por clic.'},
+  Impresiones:{meaning:'Cuántas veces se mostraron tus anuncios.',example:'Si una persona ve el mismo anuncio 3 veces, son 3 impresiones.'},
+  Clics:{meaning:'Cuántas veces tocaron tus anuncios.',example:'Muchos clics y pocas compras: puede que el problema esté en la página del producto o en el precio.'},
+  Inversión:{meaning:'Dinero gastado en anuncios de la cuenta publicitaria durante el período seleccionado.',example:'Se usa para calcular ROAS, CPA y CPC. No incluye el costo de los productos ni otras comisiones.'},
+  'Inversión publicitaria':{meaning:'Todo lo que gastaste en publicidad en el período, sumando tus plataformas.',example:'Rentia la resta de tu ganancia, así ves lo que te queda de verdad.'},
+  'Ventas atribuidas':{meaning:'Ventas que la plataforma de anuncios dice que llegaron por su publicidad.',example:'Cada plataforma se anota las suyas: Meta y Google pueden contar la misma venta.'},
+  'ROAS total tienda':{meaning:'Facturación cobrada de toda la tienda dividida por la inversión publicitaria.',example:'Incluye ventas que Meta no se atribuye. Un resultado de 3x son $3 facturados por cada $1 en anuncios, no $3 de ganancia.'},
+  'Ganancia por campaña':{meaning:'Lo que dejó la publicidad: las ventas atribuidas por tu margen, menos lo que gastaste en anuncios.',example:'Es una estimación con el margen de toda la tienda, no producto por producto.'},
+  'Margen antes de publicidad':{meaning:'De cada $100 que vendés, cuántos te quedan después de los productos, envíos, comisiones e impuestos.',example:'De ahí sale la plata para pagar los anuncios. Si gastás más que eso, perdés.'},
+  Equilibrio:{meaning:'El ROAS mínimo para no perder plata con esa campaña.',example:'Si el equilibrio es 2,5x y la campaña hace 2x, cada venta te deja menos de lo que gastaste.'},
+} as const;
+
+export type GlossaryTerm=keyof typeof glossary;

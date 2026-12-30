@@ -20,4 +20,17 @@
 .rentiaAccountModal{max-width:calc(100vw - 32px)!important;max-height:calc(100dvh - 32px)!important}
 .rentiaAccountModal .cl-cardBox{max-width:100%;max-height:calc(100dvh - 32px)}
 .rentiaAccountModal .cl-pageScrollBox{scrollbar-width:thin;scrollbar-color:#294357 transparent}
-@media(max-width:600px){.rentiaAccountModal{max-width:calc(100vw - 16px)!important;max-height:calc(100dvh - 16px)!important}.rentiaAccountModal .cl-cardBox{max-height:calc(100dvh - 16px)}.panelToolbar .accountProfileMenu{top:calc(100% + 8px);right:0;left:auto}}
+/* La ventana de cuenta mide 880 px de fábrica: en pantallas más angostas toma el ancho que hay. */
+@media(max-width:920px){.rentiaAccountModal{width:calc(100vw - 32px)!important}.rentiaAccountModal .cl-rootBox,.rentiaAccountModal .cl-cardBox{width:100%;min-width:0}}
+/* Celular: ocupa toda la pantalla, con la cruz siempre a la vista. */
+@media(max-width:600px){
+  .cl-modalBackdrop:has(.rentiaAccountModal){padding:0!important}
+  .rentiaAccountModal{width:100vw!important;max-width:100vw!important;height:100dvh!important;max-height:100dvh!important;margin:0!important}
+  .rentiaAccountModal .cl-rootBox{height:100%}
+  .rentiaAccountModal .cl-cardBox{height:100%;max-height:none;border:0!important;border-radius:0}
+  .rentiaAccountModal .cl-scrollBox{border-radius:0}
+  .rentiaAccountModal .cl-modalCloseButton{width:44px;height:44px}
+  .rentiaAccountModal .cl-navbarMobileMenuButton{min-width:44px;min-height:44px}
+  .rentiaAccountModal .cl-navbarButton{min-height:44px}
+}
+@media(max-width:600px){.panelToolbar .accountProfileMenu{top:calc(100% + 8px);right:0;left:auto}}

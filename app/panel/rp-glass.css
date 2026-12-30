@@ -66,7 +66,7 @@
 .p-root.p-glass .p-ask,
 .p-root.p-glass dialog.p-dialog,
 .p-root.p-glass dialog.p-confirm{
-  background:linear-gradient(165deg,rgba(18,34,54,.9),rgba(10,22,38,.92));
+  background:linear-gradient(165deg,rgba(18,34,54,.985),rgba(10,22,38,.99));
   border-color:rgba(255,255,255,.14);
   backdrop-filter:blur(28px) saturate(150%);
   -webkit-backdrop-filter:blur(28px) saturate(150%);

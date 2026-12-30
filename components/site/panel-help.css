@@ -1,0 +1,43 @@
+/* Portada: las tarjetas del Dashboard con su (?) y la explicación que abre. */
+.rl .hp{--h:116px;--g:12px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.12fr);gap:26px;min-width:0}
+.rl .hpCards{display:grid;grid-auto-rows:var(--h);gap:var(--g)}
+.rl .hpCard{position:relative;display:block;min-width:0;padding:15px 18px;overflow:hidden;border:1px solid rgba(255,255,255,.1);border-radius:18px;background:linear-gradient(165deg,rgba(255,255,255,.085),rgba(255,255,255,.03));color:var(--text);font:inherit;text-align:left;cursor:pointer;transition:border-color .25s,background .25s,transform .25s var(--ease)}
+.rl .hpCard.on{border-color:rgba(33,212,194,.55);background:linear-gradient(165deg,rgba(33,212,194,.15),rgba(255,255,255,.035))}
+.rl .hpCard:focus-visible{outline:2px solid var(--cyan);outline-offset:3px}
+.rl .hpLabel{display:flex;align-items:center;gap:7px;color:#b9c7d3;font-size:13px;font-weight:600;line-height:20px}
+.rl .hpLabel i{display:grid;place-items:center;flex:0 0 21px;width:21px;height:21px;border:1px solid #416b7c;border-radius:50%;color:#9abfcb;font-size:12px;font-style:normal;font-weight:700;line-height:1;transition:.25s}
+.rl .hpCard.on .hpLabel i{border-color:#43d8cc;background:#21d4c2;color:#05201d;box-shadow:0 0 0 5px rgba(33,212,194,.18)}
+.rl .hpCard>b{display:block;margin:5px 0 6px;font-size:24px;font-weight:600;letter-spacing:-.035em;line-height:1.2;white-space:nowrap}
+.rl .hpDelta{display:flex;align-items:center;gap:8px;white-space:nowrap}
+.rl .hpDelta em{padding:2px 8px;border-radius:99px;background:rgba(50,213,131,.12);color:#32d583;font-size:11.5px;font-style:normal;font-weight:700}
+.rl .hpDelta em.down{background:rgba(255,102,120,.12);color:#ff8c99}
+.rl .hpDelta em.flat{background:#16283a;color:var(--muted)}
+.rl .hpDelta small{color:var(--muted);font-size:11.5px}
+.rl .hpCard svg{position:absolute;right:16px;top:16px;width:74px;height:30px;opacity:.85}
+
+.rl .hpTips{position:relative;min-width:0}
+.rl .hpTip{position:absolute;left:0;right:0;display:flex;flex-direction:column;gap:9px;padding:18px 20px;border:1px solid #347b80;border-top:3px solid #21cbbb;border-radius:13px;background:linear-gradient(145deg,#0d2631,#081720 72%);box-shadow:0 16px 40px rgba(0,0,0,.45);color:#c8dce1;visibility:hidden;opacity:0;transform:translateX(-10px);transition:opacity .2s,transform .3s var(--ease),visibility 0s .2s}
+.rl .hpTip.on{visibility:visible;opacity:1;transform:none;transition:opacity .25s,transform .35s var(--ease)}
+/* Las dos de arriba cuelgan de su tarjeta; las dos de abajo suben, así nunca se salen del dibujo. */
+.rl #hp-0{top:0}.rl #hp-1{top:calc(var(--h) + var(--g))}
+.rl #hp-2{bottom:calc(var(--h) + var(--g))}.rl #hp-3{bottom:0}
+.rl .hpTip::before{content:'';position:absolute;left:-7px;width:12px;height:12px;border:solid #347b80;border-width:0 0 1px 1px;background:#0c242f;transform:rotate(45deg)}
+.rl #hp-0::before,.rl #hp-1::before{top:18px}
+.rl #hp-2::before,.rl #hp-3::before{bottom:calc(var(--h) - 32px)}
+.rl .hpTip>small{color:#50d9cb;font-size:12px;font-weight:750;letter-spacing:.08em}
+.rl .hpTip>strong{color:#f0fbfc;font-size:19px;line-height:1.2}
+.rl .hpTip>p{margin:0;font-size:15px;line-height:1.5}
+.rl .hpTip>div{padding:10px 12px;border-left:2px solid #31cabb;border-radius:0 7px 7px 0;background:#12333b;color:#b3dedb;font-size:14px;line-height:1.45}
+
+@media (max-width:640px){
+  .rl .hp{--h:104px;--g:10px;grid-template-columns:minmax(0,1fr);gap:16px}
+  .rl .hpCards{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .rl .hpCard{padding:12px 13px;border-radius:15px}
+  .rl .hpCard>b{font-size:20px}
+  .rl .hpCard svg,.rl .hpDelta small{display:none}
+  .rl .hpLabel{gap:6px;font-size:12.5px}
+  .rl .hpTips{display:grid}
+  .rl .hpTip,.rl #hp-0,.rl #hp-1,.rl #hp-2,.rl #hp-3{position:relative;inset:auto;grid-area:1/1;align-self:start;transform:none}
+  .rl .hpTip::before{display:none}
+}
+@media (prefers-reduced-motion:reduce){.rl .hpTip,.rl .hpCard,.rl .hpLabel i{transition:none}}
