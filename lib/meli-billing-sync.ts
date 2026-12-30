@@ -62,11 +62,12 @@ const INVOICES_JOB='mercadolibre_invoices';
 const FRESH_MS=12*3600_000;
 // Mercado Libre puede no dar el resumen de un período y sí los cargos, o los de otro período: lo que falla queda para el
 // final y no frena al resto. Tras unas vueltas se da por leído, y lo que falte se vuelve a pedir en la próxima lectura.
-const LIMIT='mercadolibre_rate_limit';
-const SKIPPABLE=new Set(['mercadolibre_api_unavailable','mercadolibre_invalid_api_request','mercadolibre_invalid_api_response','mercadolibre_invalid_billing_response','mercadolibre_partial_report','mercadolibre_resource_unavailable']);
+// El límite por minuto se espera siempre; si está saturado, se espera hasta tres veces por período y después se saltea.
+const LIMIT='mercadolibre_rate_limit',BUSY='mercadolibre_billing_busy',BUSY_TRIES=3;
+const SKIPPABLE=new Set([BUSY,'mercadolibre_api_unavailable','mercadolibre_invalid_api_request','mercadolibre_invalid_api_response','mercadolibre_invalid_billing_response','mercadolibre_partial_report','mercadolibre_resource_unavailable']);
 const PASS_RETRY_SECONDS=15*60,MAX_PASSES=4,STOP_AFTER=2;
-type QueuedInvoice={group:BillingGroup;period:string;charges?:boolean;summary?:boolean;tried?:boolean};
-type InvoicesState={version:1;sellerId:string;queue:QueuedInvoice[]|null;passes?:number;failed?:{charges:number;summary:number};completedAt:string|null;previousAt:string|null;error:string|null;retryAt:number};
+type QueuedInvoice={group:BillingGroup;period:string;charges?:boolean;summary?:boolean;tried?:boolean;busy?:number};
+type InvoicesState={version:1;sellerId:string;queue:QueuedInvoice[]|null;passes?:number;advanced?:boolean;failed?:{charges:number;summary:number};completedAt:string|null;previousAt:string|null;error:string|null;retryAt:number};
 const freshState=(sellerId:string,previousAt:string|null=null):InvoicesState=>({version:1,sellerId,queue:null,completedAt:null,previousAt,error:null,retryAt:0});
 export function readInvoicesState(value:string|null|undefined,sellerId:string):InvoicesState|null {
   try{const state=JSON.parse(value||'null');return state?.version===1&&state.sellerId===sellerId&&Number.isFinite(state.retryAt)?state:null;}catch{return null;}
@@ -119,8 +120,13 @@ export async function syncMeliCharges(userId:string,force=false,budgetMs=30_000)
         // Si dos períodos seguidos no lo dan, no se insiste con los demás en esta vuelta.
         const attempt=async(part:'charges'|'summary',run:()=>Promise<void>)=>{
           if(item[part]||failed[part]>=STOP_AFTER)return;
-          try{await run();item[part]=true;failed[part]=0;}
-          catch(error){if(!SKIPPABLE.has(codeOf(error)))throw error;failed[part]++;state.error=codeOf(error);}
+          try{await run();item[part]=true;item.busy=0;failed[part]=0;state.advanced=true;}
+          catch(error) {
+            const code=codeOf(error);
+            if(!SKIPPABLE.has(code))throw error;
+            if(code===BUSY&&(item.busy=(item.busy||0)+1)<BUSY_TRIES)throw error;
+            item.busy=0;failed[part]++;state.error=code;
+          }
         };
         await attempt('charges',async()=>{
           let charges=await reconcileMeliBilling(userId,group,period,force,Math.max(3000,deadline-Date.now()));
@@ -145,15 +151,16 @@ export async function syncMeliCharges(userId:string,force=false,budgetMs=30_000)
         if(item.charges&&item.summary)state.queue=state.queue.filter((row:QueuedInvoice)=>row!==item);else item.tried=true;
         await save();
       }
-      if(!state.queue.length||state.queue.every(row=>row.tried)&&(state.passes||0)+1>=MAX_PASSES){state.completedAt=new Date().toISOString();state.error=null;state.retryAt=0;}
+      if(!state.queue.length||state.queue.every(row=>row.tried)&&!state.advanced&&(state.passes||0)+1>=MAX_PASSES){state.completedAt=new Date().toISOString();state.error=null;state.retryAt=0;}
       else if(state.queue.every(row=>row.tried)) {
-        state.passes=(state.passes||0)+1;state.failed={charges:0,summary:0};state.retryAt=Date.now()+PASS_RETRY_SECONDS*1000;
+        // Una vuelta que trajo algo no cuenta como intento perdido.
+        state.passes=state.advanced?0:(state.passes||0)+1;state.advanced=false;state.failed={charges:0,summary:0};state.retryAt=Date.now()+PASS_RETRY_SECONDS*1000;
         for(const row of state.queue)row.tried=false;
       }else{state.error=null;state.retryAt=0;}
     }catch(error) {
       // El límite por minuto no es una falla: se sigue donde quedó cuando pasa.
       const code=codeOf(error),yielded=code==='mercadolibre_batch_yield';
-      state.error=yielded||code===LIMIT?null:code;state.retryAt=yielded?0:code===LIMIT?Math.max(Date.now()+61_000,retryAt(code,error)):retryAt(code,error);
+      state.error=yielded||code===LIMIT||code===BUSY?null:code;state.retryAt=yielded?0:code===LIMIT||code===BUSY?Math.max(Date.now()+61_000,retryAt(code,error)):retryAt(code,error);
     }
     await save();
     return {connected:true,pending:!state.completedAt,error:state.error,retryAt:state.retryAt};

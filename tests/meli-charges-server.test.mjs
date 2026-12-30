@@ -24,7 +24,8 @@ const {billingCategory,normalizeBillingEntry}=await import('../lib/meli-billing-
 const {chargesControl,meliChargesUsers}=await import('../db/meli-billing.ts');
 const {saveMercadoLibreConnection}=await import('../db/mercadolibre.ts');
 const {connectionsView}=await import('../server/connections-view.ts');
-const {rejectionReason}=await import('../lib/mercadolibre-sync.ts');
+const {billingPace,rejectionReason}=await import('../lib/mercadolibre-sync.ts');
+billingPace.gapMs=0;
 
 const DAY=86400000,now=Date.now(),iso=value=>new Date(value).toISOString(),day=value=>iso(value).slice(0,10);
 const month=offset=>{const date=new Date(now-3*3600000);return new Date(Date.UTC(date.getUTCFullYear(),date.getUTCMonth()+offset,1)).toISOString().slice(0,10);};
@@ -145,16 +146,18 @@ test('a period without its summary never holds back its charges nor the other pe
     if(url.pathname.endsWith('/perceptions/summary'))return Response.json({summary:[]});
     return Response.json({results:[],errors:[]});
   };
-  const first=await syncMeliCharges('a');
-  assert.equal(first.pending,true);assert.equal(first.error,'mercadolibre_api_unavailable');assert.ok(first.retryAt>Date.now()+10*60_000,'se vuelve a pedir más tarde, sin insistir');
+  const wake=()=>pg.query("UPDATE sync_jobs SET state_json=jsonb_set(state_json::jsonb,'{retryAt}','0')::text WHERE provider='mercadolibre_invoices'");
+  let first;
+  for(let turn=0;turn<2;turn++){first=await syncMeliCharges('a');assert.equal(first.error,null);assert.ok(first.retryAt<=Date.now()+90_000,'saturado: espera un minuto y repite');await wake();}
+  first=await syncMeliCharges('a');
+  assert.equal(first.pending,true);assert.equal(first.error,'mercadolibre_billing_busy');assert.ok(first.retryAt>Date.now()+10*60_000,'se vuelve a pedir más tarde, sin insistir');
   assert.ok(read.includes(CLOSED),'el otro período se lee igual');
   const rows=(await pg.query('SELECT period,detail_at FROM meli_invoices ORDER BY period')).rows;
   assert.equal(rows.find(row=>row.period===CLOSED).detail_at!==null,true);assert.equal(rows.find(row=>row.period===OPEN).detail_at,null);
   assert.equal((await meliChargesView('a',{group:'ML',period:OPEN})).invoice.complete,true,'sus cargos uno por uno ya están');
-  const wake=()=>pg.query("UPDATE sync_jobs SET state_json=jsonb_set(state_json::jsonb,'{retryAt}','0')::text WHERE provider='mercadolibre_invoices'");
   await wake();read.length=0;await syncMeliCharges('a');assert.ok(read.every(key=>key===OPEN),'solo se repite lo que falta');
-  await wake();await syncMeliCharges('a');await wake();
-  assert.equal((await syncMeliCharges('a')).pending,false,'después de cuatro vueltas espera a la próxima lectura');
+  let last,turns=1;do{await wake();last=await syncMeliCharges('a');turns++;}while(last.pending&&turns<30);
+  assert.equal(last.pending,false,'si nunca llega, espera a la próxima lectura');assert.ok(turns<=13,String(turns));
   broken=false;await pg.close();
 });
 
