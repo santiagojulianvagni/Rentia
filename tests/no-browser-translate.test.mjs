@@ -9,7 +9,9 @@ test('the browser translator is kept away from the app screens, not from the pub
   for(const name of ['panel','onboarding','ingresar','registro','invitacion','admin','baja'])assert.ok(locked(name),name);
   for(const name of ['blog','comparar','producto','terminos','privacidad'])assert.ok(!locked(name),name);
   // Están escritas solo en español: el diccionario del panel las dejaría a medio traducir.
-  for(const name of ['blog','comparar','producto','terminos','privacidad'])assert.ok(!layout(name).includes('UiTranslator'),name);
+  for(const name of ['producto','terminos','privacidad'])assert.ok(!layout(name).includes('UiTranslator'),name);
+  // El blog y las comparaciones sí están traducidos enteros.
+  for(const name of ['blog','comparar'])assert.ok(layout(name).includes('UiTranslator'),name);
 });
 
 // La marca va en <html>, que contiene toda la página: nuestro traductor no puede tomarla como «saltear todo».
