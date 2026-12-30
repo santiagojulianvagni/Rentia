@@ -86,7 +86,7 @@ function Simulator({data,money,canManage}:{data:SimulatorData;money:(value:numbe
     return simulateLaunch(input(provider),rates);
   };
   const rates=ratesOf(data,known,{example,addTax,pay}),average=ratesOf(data,known,{example,addTax}).commissionRate;
-  const taxState=taxStateOf(data,known),taxSetup=data.taxSetup;
+  const taxState=taxStateOf(data),taxSetup=data.taxSetup;
   const result=ready?simulate(known):null;
   const shownCosts=result?roundAccount(result.price,result.lines.map(line=>-line.amount),result.profit,unit).costs:[];
   const options=isMeli?[]:payOptions(data.lines,known);

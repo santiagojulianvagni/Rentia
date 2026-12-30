@@ -137,7 +137,7 @@ export function DashboardOverview({connected,dashboard,previousDashboard,days,st
     target.metrics.splice(Math.max(0,Math.min(targetIndex,target.metrics.length)),0,draggedCard.metric);
     onLayoutReorder({...layout,sections});
   };
-  const logoFor=(channel:DashboardChannel)=>String(channel).startsWith('local:')?'/brands/local.svg':channel==='combined'?'/favicon.svg':channel==='tiendanube'?'/brands/tiendanube-icon.png':channel==='shopify'?'/brands/shopify.svg':channel==='mercadolibre'?'/brands/mercado-libre-icon.png':channel==='meta'?'/brands/meta.png':channel==='google_ads'?'/brands/google-ads.png':channel==='tiktok'?'/brands/tiktok.png':'';
+  const logoFor=(channel:DashboardChannel)=>String(channel).startsWith('directa_')?'/brands/local.svg':channel==='combined'?'/favicon.svg':channel==='tiendanube'?'/brands/tiendanube-icon.png':channel==='shopify'?'/brands/shopify.svg':channel==='mercadolibre'?'/brands/mercado-libre-icon.png':channel==='meta'?'/brands/meta.png':channel==='google_ads'?'/brands/google-ads.png':channel==='tiktok'?'/brands/tiktok.png':'';
   function sparkSeries(key:DashboardMetricKey) {
     // Google Ads y TikTok Ads: serie diaria de cada plataforma (inversión, ventas que atribuye y su ROAS).
     const ad=adMetric(key);

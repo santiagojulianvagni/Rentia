@@ -24,7 +24,7 @@ export default function StorePriceSimulator({data,provider,label,money}:{data:Si
   const [example]=useTaxExample();
   const words=plain(query).split(/\s+/).filter(Boolean),matches=catalog.filter(row=>words.every(word=>plain(`${row.product_name} ${row.sku||''}`).includes(word))).slice(0,8);
   const choose=(row:CatalogRow)=>{setItem(row);setQuery('');setPrice(priceInputText(row.price));setCost(row.cost_source==='sin_costo'?'':priceInputText(row.effective_cost));};
-  const rates=ratesOf(data,provider,{example,addTax,pay}),average=ratesOf(data,provider,{example,addTax}).commissionRate,taxState=taxStateOf(data,provider);
+  const rates=ratesOf(data,provider,{example,addTax,pay}),average=ratesOf(data,provider,{example,addTax}).commissionRate,taxState=taxStateOf(data);
   const at=(value:number,taxRate=rates.taxRate)=>simulateLaunch({price:value,unitCost:parseAmount(cost),discount:0,freeShipping,installmentSurcharge:0},{...rates,taxRate});
   const proposed=parseAmount(price),now=item?at(item.price):null,next=item&&proposed>0?at(proposed):null;
   const shown=(result:SimulationResult)=>roundAccount(result.price,result.lines.map(line=>-line.amount),result.profit,unit);

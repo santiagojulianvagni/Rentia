@@ -73,9 +73,9 @@ test('ads are subtracted from each sale and the store average depends on the cha
   assert.equal(result.profit,7000);assert.equal(result.profitAfterAds,-2000);close(result.marginAfterAds,-0.1);assert.equal(result.maxCpa,7000);
   // Precio para ganar 20 % después de pagar 9.000 de publicidad: (8.000 + 2.000 + 9.000) / 0,65.
   assert.equal(sim.priceForMargin(0.2,{...base,adCost:9000},rates),29300);
-  const channels=[{provider:'tiendanube',orders:38},{provider:'directa_whatsapp',orders:2},{provider:'mercadolibre',orders:10},{provider:'local:1',orders:50}],metrics={totalAdSpend:500_000,meliAdSpend:100_000};
+  const channels=[{provider:'tiendanube',orders:38},{provider:'directa_whatsapp',orders:2},{provider:'mercadolibre',orders:10},{provider:'directa_local_1',orders:50}],metrics={totalAdSpend:500_000,meliAdSpend:100_000};
   assert.equal(sim.adCostPerSale('tiendanube',metrics,channels),10_000);assert.equal(sim.adCostPerSale('mercadolibre',metrics,channels),10_000);
-  assert.equal(sim.adCostPerSale('local:1',metrics,channels),0);assert.equal(sim.adCostPerSale('mercadolibre',metrics,channels.slice(0,2)),0);
+  assert.equal(sim.adCostPerSale('directa_local_1',metrics,channels),0);assert.equal(sim.adCostPerSale('mercadolibre',metrics,channels.slice(0,2)),0);
 });
 
 test('payment options come from what each way of paying really cost',()=>{

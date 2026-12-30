@@ -13,6 +13,7 @@ import type {StateRow} from '../lib/order-list';
 import {SKU_COST_LOOKUP,ITEM_COST_JOINS,ITEM_UNIT_COST_SQL,ITEM_COST_SOURCE_SQL,ORDER_ARRIVALS_SQL,orderBatchSql,orderElsewhereSql,orderExportSql,orderIdsSql,orderListSql,orderPageSql,orderStatesSql,PAID_TOTAL_SQL,PRODUCT_SALES_BATCH_SQL} from '../lib/commerce-queries';
 import type {AnalyticsOrder} from '../lib/order-calculations';
 import {atomicBatches} from '../lib/atomic-batches';
+import {SYNCED_STOCK_SQL} from '../lib/direct-stock';
 import {ARGENTINA_DAY_SQL,ARGENTINA_MONTH_SQL,argentinaDay,argentinaDayStart,argentinaMonth} from '../lib/local-date';
 import {billingEnforced,monthKey,monthlyOrderLimit,QUOTA_ORDER_SQL} from '../lib/billing';
 import type {CashAccount} from '../lib/imports';
@@ -46,10 +47,6 @@ export type SyncedOrder = {
   paymentMethod:string|null; paymentType:string|null; paymentInstallments:number|null; shippingStatus:string|null; shippingCost:number|null; total:number; subtotal:number; discount:number; createdAt:string; updatedAt:string|null;
   customerKey?:string|null; province?:string|null; city?:string|null; shippingMethod?:string|null; storefront?:string|null; landingUtm?:string|null; contactKeys?:string|null; paidAt?:string|null; subscription?:string|null;
   items:Array<{externalLineId:string;productId:string|null;variantId:string|null;name:string;sku:string|null;quantity:number;unitPrice:number;unitCost:number}>;
-};
-
-export type ExternalRevenueEntry = {
-  revenueDate:string; orderCount:number; revenue:number; currency:string; productCost?:number|null;
 };
 
 export type ExchangeRateSettings = {
@@ -558,7 +555,7 @@ export async function archiveProduct(userId:string,provider:string,externalProdu
   const now=new Date().toISOString();
   await database().batch([
     database().prepare("UPDATE products SET published=0,source_updated_at=?,synced_at=? WHERE user_id=? AND provider=? AND external_product_id=?").bind(now,now,userId,provider,externalProductId),
-    database().prepare("UPDATE product_variants SET stock=0,synced_at=? WHERE user_id=? AND provider=? AND external_product_id=?").bind(now,userId,provider,externalProductId),
+    database().prepare("UPDATE product_variants SET stock=0,source_stock=0,synced_at=? WHERE user_id=? AND provider=? AND external_product_id=?").bind(now,userId,provider,externalProductId),
   ]);
 }
 
@@ -591,8 +588,8 @@ export async function upsertProducts(userId:string,provider:string,products:Sync
   for (const product of products) {
     statements.push(database().prepare("INSERT INTO products (user_id,provider,external_product_id,name,image_url,published,source_created_at,source_updated_at,synced_at,categories) VALUES (?,?,?,?,?,?,?,?,?,?) ON CONFLICT(user_id,provider,external_product_id) DO UPDATE SET categories=COALESCE(excluded.categories,products.categories),name=excluded.name,image_url=excluded.image_url,published=excluded.published,source_updated_at=excluded.source_updated_at,synced_at=excluded.synced_at")
       .bind(userId,provider,product.externalId,product.name,product.imageUrl,product.published?1:0,product.createdAt,product.updatedAt,now,product.categories?JSON.stringify(product.categories):null));
-    for (const variant of product.variants) statements.push(database().prepare("INSERT INTO product_variants (user_id,provider,external_product_id,external_variant_id,sku,price,cost,stock,stock_management,synced_at,stock_places,variant_name) VALUES (?,?,?,?,?,?,?,?,?,?,?::jsonb,?) ON CONFLICT(user_id,provider,external_variant_id) DO UPDATE SET variant_name=COALESCE(excluded.variant_name,product_variants.variant_name),stock_places=CASE WHEN excluded.stock_places IS NOT NULL OR product_variants.stock IS DISTINCT FROM excluded.stock THEN excluded.stock_places ELSE product_variants.stock_places END,external_product_id=excluded.external_product_id,sku=excluded.sku,price=excluded.price,cost=CASE WHEN excluded.cost>0 THEN excluded.cost ELSE product_variants.cost END,stock=excluded.stock,stock_management=excluded.stock_management,synced_at=excluded.synced_at")
-      .bind(userId,provider,product.externalId,variant.externalId,variant.sku,variant.price,variant.cost,variant.stock,variant.stockManagement?1:0,now,variant.places?.length?JSON.stringify(variant.places):null,variant.name||null));
+    for (const variant of product.variants) statements.push(database().prepare(`INSERT INTO product_variants (user_id,provider,external_product_id,external_variant_id,sku,price,cost,stock,source_stock,stock_management,synced_at,stock_places,variant_name) VALUES (?,?,?,?,?,?,?,?,?,?,?,?::jsonb,?) ON CONFLICT(user_id,provider,external_variant_id) DO UPDATE SET variant_name=COALESCE(excluded.variant_name,product_variants.variant_name),stock_places=CASE WHEN excluded.stock_places IS NOT NULL OR COALESCE(product_variants.source_stock,product_variants.stock) IS DISTINCT FROM excluded.source_stock THEN excluded.stock_places ELSE product_variants.stock_places END,external_product_id=excluded.external_product_id,sku=excluded.sku,price=excluded.price,cost=CASE WHEN excluded.cost>0 THEN excluded.cost ELSE product_variants.cost END,${SYNCED_STOCK_SQL},stock_management=excluded.stock_management,synced_at=excluded.synced_at`)
+      .bind(userId,provider,product.externalId,variant.externalId,variant.sku,variant.price,variant.cost,variant.stock,variant.stock,variant.stockManagement?1:0,now,variant.places?.length?JSON.stringify(variant.places):null,variant.name||null));
   }
   // Un costo que cambió en la tienda vale desde hoy: las ventas de antes conservan el suyo.
   const moved=await keepStoreCosts(userId,provider,products.flatMap(product=>product.variants.map(variant=>({id:variant.externalId,cost:variant.cost}))));
@@ -819,25 +816,6 @@ export async function getPaidOrderTotals(userId:string,days:number,range?:Analyt
   const {since,until}=analyticsWindow(days,0,range);
   const row=await database().prepare(PAID_TOTAL_SQL).bind(userId,since,until).first<{orders:number;revenue:number;renewals:number;renewal_revenue:number}>();
   return {orders:Number(row?.orders||0),revenue:Number(row?.revenue||0),renewals:{orders:Number(row?.renewals||0),revenue:Number(row?.renewal_revenue||0)}};
-}
-
-export async function getExternalRevenue(userId:string,from:string,to:string,storeId:number|null=null) {
-  await ensureSchema();
-  return database().prepare("SELECT revenue_date,order_count,revenue,currency,product_cost,updated_at FROM external_revenue WHERE user_id=? AND COALESCE(store_id,0)=? AND revenue_date>=? AND revenue_date<=? ORDER BY revenue_date")
-    .bind(userId,storeId||0,from,to).all<Record<string,unknown>>();
-}
-
-export async function saveExternalRevenueMonth(userId:string,month:string,entries:ExternalRevenueEntry[],storeId:number|null=null) {
-  await ensureSchema();
-  const now=new Date().toISOString();
-  const statements:Statement[]=[database().prepare("DELETE FROM external_revenue WHERE user_id=? AND COALESCE(store_id,0)=? AND revenue_date LIKE ?").bind(userId,storeId||0,`${month}-%`)];
-  for (const entry of entries) {
-    if (entry.orderCount===0&&entry.revenue===0) continue;
-    statements.push(database().prepare("INSERT INTO external_revenue (user_id,store_id,revenue_date,order_count,revenue,product_cost,currency,updated_at) VALUES (?,?,?,?,?,?,?,?)")
-      .bind(userId,storeId,entry.revenueDate,entry.orderCount,entry.revenue,entry.productCost??null,entry.currency,now));
-  }
-  // Un mes completo en una sola transacción: el panel nunca ve el mes vacío a mitad del guardado.
-  await database().batch(statements);
 }
 
 export async function getExchangeRateSettings(userId:string) {
@@ -1354,66 +1332,6 @@ export async function deleteSalesEvent(userId:string,id:number) {
   return Boolean(row);
 }
 
-// Locales físicos: un canal de venta con costos estimados en porcentaje de la venta.
-export type PhysicalStore={id:number;name:string;kind:string;costPercent:number;feePercent:number;taxPercent:number};
-export type PhysicalStoreInput=Omit<PhysicalStore,'id'|'kind'>&{kind?:string};
-const storeRow=(row:Record<string,unknown>):PhysicalStore=>({id:Number(row.id),name:String(row.name),kind:String(row.kind||'local'),costPercent:Number(row.cost_percent),feePercent:Number(row.fee_percent),taxPercent:Number(row.tax_percent)});
-
-export async function listPhysicalStores(userId:string) {
-  const rows=await database().prepare('SELECT id,name,kind,cost_percent,fee_percent,tax_percent FROM physical_stores WHERE user_id=? ORDER BY id').bind(userId).all<Record<string,unknown>>();
-  return rows.results.map(storeRow);
-}
-
-export async function createPhysicalStore(userId:string,input:PhysicalStoreInput) {
-  const now=new Date().toISOString();
-  const row=await database().prepare('INSERT INTO physical_stores (user_id,name,kind,cost_percent,fee_percent,tax_percent,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?) ON CONFLICT(user_id,name) DO NOTHING RETURNING id,name,kind,cost_percent,fee_percent,tax_percent')
-    .bind(userId,input.name,input.kind||'local',input.costPercent,input.feePercent,input.taxPercent,now,now).first<Record<string,unknown>>();
-  return row?storeRow(row):null;
-}
-
-export async function updatePhysicalStore(userId:string,id:number,input:PhysicalStoreInput) {
-  const row=await database().prepare('UPDATE physical_stores SET name=?,kind=?,cost_percent=?,fee_percent=?,tax_percent=?,updated_at=? WHERE id=? AND user_id=? RETURNING id,name,kind,cost_percent,fee_percent,tax_percent')
-    .bind(input.name,input.kind||'local',input.costPercent,input.feePercent,input.taxPercent,new Date().toISOString(),id,userId).first<Record<string,unknown>>();
-  return row?storeRow(row):null;
-}
-
-// Borra el local y, por la clave foránea, todas sus ventas cargadas.
-export async function deletePhysicalStore(userId:string,id:number) {
-  const row=await database().prepare('DELETE FROM physical_stores WHERE id=? AND user_id=? RETURNING id').bind(id,userId).first<{id:number}>();
-  return Boolean(row);
-}
-
-export async function physicalStoreExists(userId:string,id:number) {
-  return Boolean(await database().prepare('SELECT id FROM physical_stores WHERE id=? AND user_id=?').bind(id,userId).first<{id:number}>());
-}
-
-// Cuántos días tiene cargados cada local y la facturación externa sin local.
-export async function externalRevenueCounts(userId:string) {
-  const rows=await database().prepare('SELECT COALESCE(store_id,0) AS store_id,COUNT(*) AS days,MIN(revenue_date) AS first_date,MAX(revenue_date) AS last_date FROM external_revenue WHERE user_id=? GROUP BY COALESCE(store_id,0)').bind(userId).all<Record<string,unknown>>();
-  return rows.results.map(row=>({storeId:Number(row.store_id)||null,days:Number(row.days),firstDate:String(row.first_date||''),lastDate:String(row.last_date||'')}));
-}
-
-// Pasa la facturación externa sin local a un local (solo si el local todavía no tiene ventas).
-export async function adoptExternalRevenue(userId:string,storeId:number) {
-  const busy=await database().prepare('SELECT 1 AS found FROM external_revenue WHERE user_id=? AND store_id=? LIMIT 1').bind(userId,storeId).first<{found:number}>();
-  if(busy)return false;
-  await database().prepare('UPDATE external_revenue SET store_id=?,updated_at=? WHERE user_id=? AND store_id IS NULL').bind(storeId,new Date().toISOString(),userId).run();
-  return true;
-}
-
-// Importación desde Excel o CSV: reemplaza solo los días que trae el archivo, todo junto.
-export async function importStoreSales(userId:string,storeId:number,days:Array<{date:string;orders:number;revenue:number;productCost:number|null}>) {
-  const now=new Date().toISOString();
-  const statements:Statement[]=[];
-  for(let start=0;start<days.length;start+=500) {
-    const chunk=days.slice(start,start+500);
-    statements.push(database().prepare(`DELETE FROM external_revenue WHERE user_id=? AND store_id=? AND revenue_date IN (${chunk.map(()=>'?').join(',')})`).bind(userId,storeId,...chunk.map(day=>day.date)));
-    statements.push(database().prepare(`INSERT INTO external_revenue (user_id,store_id,revenue_date,order_count,revenue,product_cost,currency,updated_at) VALUES ${chunk.map(()=>"(?,?,?,?,?,?,'ARS',?)").join(',')}`)
-      .bind(...chunk.flatMap(day=>[userId,storeId,day.date,day.orders,day.revenue,day.productCost,now])));
-  }
-  await database().batch(statements);
-}
-
 // Regla de nombres de campañas (null si la tienda no definió ninguna).
 export async function getNamingRule(userId:string):Promise<{separator:string;segments:string[]}|null> {
   const row=await database().prepare('SELECT separator,segments_json FROM ad_naming_rules WHERE user_id=?').bind(userId).first<{separator:string;segments_json:string}>();
@@ -1779,59 +1697,6 @@ export async function saveBusinessProfile(userId:string,profile:{category:string
   await ensureSchema();
   await database().prepare('UPDATE accounts SET business_category=COALESCE(?,business_category),business_category_detail=COALESCE(?,business_category_detail),monthly_orders=COALESCE(?,monthly_orders),tax_condition=COALESCE(?,tax_condition),main_goal=COALESCE(?,main_goal),cuit=COALESCE(?,cuit),updated_at=? WHERE user_id=?')
     .bind(profile.category,profile.categoryDetail??null,profile.monthlyOrders,profile.taxCondition,profile.goal,profile.cuit??null,new Date().toISOString(),userId).run();
-}
-
-// Ventas directas (WhatsApp, Instagram, en persona…): se guardan como órdenes pagas de
-// provider 'directa_<canal>', con los productos del catálogo de la tienda. Descuentan el stock
-// de Rentia al cargarse y lo devuelven al borrarse. No cuentan para el límite de órdenes del plan.
-export type DirectSaleInput={date:string;provider:string;paymentLabel:string;commission:number;shipping:number;note:string|null;items:Array<{variantId:number;quantity:number;unitPrice:number}>;amount:number|null;productCost:number|null};
-const DIRECT_SQL="left(provider,8)='directa_'";
-
-export async function createDirectSale(userId:string,input:DirectSaleInput,now=new Date()) {
-  const variants=input.items.length?(await database().prepare(`SELECT pv.id,pv.provider,pv.external_product_id,pv.external_variant_id,pv.sku,pv.stock,COALESCE(pv.manual_cost,NULLIF(pv.cost,0),0) AS cost,p.name FROM product_variants pv JOIN products p ON p.user_id=pv.user_id AND p.provider=pv.provider AND p.external_product_id=pv.external_product_id WHERE pv.user_id=? AND pv.id IN (${input.items.map(()=>'?').join(',')})`).bind(userId,...input.items.map(item=>item.variantId)).all<{id:number;provider:string;external_product_id:string;external_variant_id:string;sku:string|null;stock:number|null;cost:number;name:string}>()).results:[];
-  const byId=new Map(variants.map(row=>[Number(row.id),row]));
-  if(input.items.some(item=>!byId.has(item.variantId)))return null;
-  const lines=input.items.length
-    ?input.items.map((item,index)=>{const variant=byId.get(item.variantId)!;return {line:String(index+1),sourceProvider:variant.provider,productId:variant.external_product_id,variantId:variant.external_variant_id,name:variant.name,sku:variant.sku,quantity:item.quantity,unitPrice:item.unitPrice,unitCost:Number(variant.cost||0),stockVariant:variant.stock===null?null:Number(variant.id)};})
-    :[{line:'1',sourceProvider:null,productId:null,variantId:null,name:'Venta sin detalle de productos',sku:null,quantity:1,unitPrice:Number(input.amount||0),unitCost:Number(input.productCost||0),stockVariant:null}];
-  const total=Math.round(lines.reduce((sum,line)=>sum+line.quantity*line.unitPrice,0)*100)/100;
-  if(!(total>0))return null;
-  const count=await database().prepare(`SELECT COUNT(*) AS total FROM orders WHERE user_id=? AND ${DIRECT_SQL}`).bind(userId).first<{total:number}>();
-  const orderNumber=`V-${Number(count?.total||0)+1}`,externalId=`d-${crypto.randomUUID()}`,stamp=now.toISOString();
-  // Hoy: la hora real. Otro día: el mediodía de Argentina de ese día.
-  const today=new Intl.DateTimeFormat('en-CA',{timeZone:'America/Argentina/Buenos_Aires',year:'numeric',month:'2-digit',day:'2-digit'}).format(now);
-  const createdAt=input.date===today?stamp:`${input.date}T15:00:00.000Z`;
-  const statements:Statement[]=[
-    database().prepare("INSERT INTO orders (user_id,provider,external_order_id,order_number,currency,status,payment_status,payment_method,shipping_status,source_shipping_cost,manual_commission_cost,total,subtotal,discount,source_created_at,source_updated_at,synced_at,sale_note) VALUES (?,?,?,?,'ARS','closed','paid',?,NULL,?,?,?,?,0,?,?,?,?)")
-      .bind(userId,input.provider,externalId,orderNumber,input.paymentLabel,input.shipping,input.commission,total,total,createdAt,stamp,stamp,input.note),
-    ...lines.map(line=>database().prepare('INSERT INTO order_items (user_id,provider,external_order_id,external_line_id,external_product_id,external_variant_id,name,sku,quantity,unit_price,unit_cost,source_provider) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)')
-      .bind(userId,input.provider,externalId,line.line,line.productId,line.variantId,line.name,line.sku,line.quantity,line.unitPrice,line.unitCost,line.sourceProvider)),
-    // Descuenta el stock de Rentia (sin bajar de cero). Las variantes sin control de stock no cambian.
-    ...lines.filter(line=>line.stockVariant!==null).map(line=>database().prepare('UPDATE product_variants SET stock=GREATEST(stock-?,0) WHERE user_id=? AND id=? AND stock IS NOT NULL').bind(line.quantity,userId,line.stockVariant)),
-  ];
-  await database().batch(statements);
-  return {id:externalId,orderNumber,total,createdAt};
-}
-
-export async function listDirectSales(userId:string,limit=30) {
-  const orders=(await database().prepare(`SELECT external_order_id,order_number,provider,payment_method,total,source_shipping_cost,manual_commission_cost,source_created_at,sale_note FROM orders WHERE user_id=? AND ${DIRECT_SQL} ORDER BY source_created_at DESC,id DESC LIMIT ?`).bind(userId,limit).all<{external_order_id:string;order_number:string;provider:string;payment_method:string|null;total:number;source_shipping_cost:number|null;manual_commission_cost:number|null;source_created_at:string;sale_note:string|null}>()).results;
-  if(!orders.length)return [];
-  const items=(await database().prepare(`SELECT external_order_id,name,quantity,unit_price FROM order_items WHERE user_id=? AND ${DIRECT_SQL} AND external_order_id IN (${orders.map(()=>'?').join(',')}) ORDER BY id`).bind(userId,...orders.map(row=>row.external_order_id)).all<{external_order_id:string;name:string;quantity:number;unit_price:number}>()).results;
-  return orders.map(order=>({...order,total:Number(order.total),items:items.filter(item=>item.external_order_id===order.external_order_id).map(item=>({name:item.name,quantity:Number(item.quantity),unitPrice:Number(item.unit_price)}))}));
-}
-
-// Borra una venta directa y devuelve al stock de Rentia lo que había descontado.
-export async function deleteDirectSale(userId:string,externalOrderId:string) {
-  const order=await database().prepare(`SELECT provider FROM orders WHERE user_id=? AND external_order_id=? AND ${DIRECT_SQL}`).bind(userId,externalOrderId).first<{provider:string}>();
-  if(!order)return false;
-  const items=(await database().prepare('SELECT source_provider,external_variant_id,quantity FROM order_items WHERE user_id=? AND provider=? AND external_order_id=?').bind(userId,order.provider,externalOrderId).all<{source_provider:string|null;external_variant_id:string|null;quantity:number}>()).results;
-  await database().batch([
-    ...items.filter(item=>item.source_provider&&item.external_variant_id).map(item=>database().prepare('UPDATE product_variants SET stock=stock+? WHERE user_id=? AND provider=? AND external_variant_id=? AND stock IS NOT NULL').bind(Number(item.quantity),userId,item.source_provider,item.external_variant_id)),
-    database().prepare('DELETE FROM order_item_cost_overrides WHERE user_id=? AND provider=? AND external_order_id=?').bind(userId,order.provider,externalOrderId),
-    database().prepare('DELETE FROM order_items WHERE user_id=? AND provider=? AND external_order_id=?').bind(userId,order.provider,externalOrderId),
-    database().prepare('DELETE FROM orders WHERE user_id=? AND provider=? AND external_order_id=?').bind(userId,order.provider,externalOrderId),
-  ]);
-  return true;
 }
 
 // Ventas pagas de la tienda en un período (días de Argentina) con las UTM con las que llegó el

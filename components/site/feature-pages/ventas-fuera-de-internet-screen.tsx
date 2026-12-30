@@ -2,7 +2,7 @@
 
 // Pantalla que se puede tocar de la página "Ventas fuera de internet". Datos ilustrativos. Sigue al
 // panel: canales con ventas por día (costo de mercadería, comisiones e impuestos en %) y ventas
-// sueltas cargadas a mano (components/panel/physical-stores.tsx y direct-sale.tsx).
+// sueltas cargadas a mano (components/panel/own-channels.tsx).
 import './ventas-fuera-de-internet.css';
 import { useMemo, useState } from 'react';
 import { Check, ChevronDown } from 'lucide-react';

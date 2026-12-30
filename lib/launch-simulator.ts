@@ -6,6 +6,7 @@
 
 import type { MeliPriceSide } from './meli-price-calc';
 import { CREDIT_KINDS, type PaymentLine } from './payment-costs';
+import { isOfflineChannel } from './sales-channels';
 
 export type ChannelRates={commissionRate:number;taxRate:number;otherRate:number;shippingPerOrder:number;marginBeforeAds:number|null;orders:number};
 export type ChannelInput={orders:number;revenue:number;commissions?:number;taxes?:number;additional?:number;shipping?:number;profitBeforeAds?:number|null};
@@ -120,10 +121,10 @@ export function bestChannel(rows:Array<{provider:string;profit:number;reliable:b
 }
 
 // Publicidad por venta de los últimos 60 días: la de Mercado Libre va con sus ventas y el resto con las de la
-// tienda online y las ventas directas. Un local físico no lleva publicidad, y una renovación de suscripción tampoco.
+// tienda online, WhatsApp e Instagram. Lo que se vende en persona no lleva publicidad, y una renovación de suscripción tampoco.
 export function adCostPerSale(provider:string,metrics:{totalAdSpend?:number;meliAdSpend?:number},channels:Array<{provider:string;orders:number;renewals?:number}>):number {
   const count=(match:(provider:string)=>boolean)=>channels.reduce((sum,row)=>sum+(match(row.provider)?row.orders-(row.renewals||0):0),0);
-  const meli=Math.max(0,metrics.meliAdSpend||0),online=(name:string)=>name!=='mercadolibre'&&!name.startsWith('local:');
+  const meli=Math.max(0,metrics.meliAdSpend||0),online=(name:string)=>name!=='mercadolibre'&&!isOfflineChannel(name);
   if(!online(provider)&&provider!=='mercadolibre')return 0;
   const orders=provider==='mercadolibre'?count(name=>name==='mercadolibre'):count(online);
   return orders?(provider==='mercadolibre'?meli:Math.max(0,(metrics.totalAdSpend||0)-meli))/orders:0;

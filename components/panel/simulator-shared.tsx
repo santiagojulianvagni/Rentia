@@ -39,12 +39,11 @@ export function useSimulatorData(reload:number):{data:SimulatorData|null;error:b
   return {data,error};
 }
 
-// Tasas de un canal. Ventas online: el % de impuestos es el que está cargado hoy en la tienda (vale para todos los
-// canales). Los locales físicos tienen su propio %, así que ahí se usa su tasa real y no se avisa.
-export const taxStateOf=(data:SimulatorData,provider:string)=>data.taxSetup&&!provider.startsWith('local:')?data.taxSetup.status:null;
+// Tasas de un canal: el % de impuestos es el que está cargado hoy en la tienda (vale para todos los canales).
+export const taxStateOf=(data:SimulatorData)=>data.taxSetup?data.taxSetup.status:null;
 export function ratesOf(data:SimulatorData,provider:string,options:{example:number;addTax:boolean;pay?:string}):ChannelRates&{payOrders:number|null} {
   const row=data.channels.find(item=>item.provider===provider),real=channelRates(row)||{commissionRate:0,taxRate:0,otherRate:0,shippingPerOrder:0,marginBeforeAds:null,orders:0};
-  const state=taxStateOf(data,provider),base=state?data.taxSetup!.percent/100:real.taxRate,pay=payOptions(data.lines,provider).find(item=>item.key===options.pay);
+  const state=taxStateOf(data),base=state?data.taxSetup!.percent/100:real.taxRate,pay=payOptions(data.lines,provider).find(item=>item.key===options.pay);
   return {...real,commissionRate:pay?pay.rate:real.commissionRate,taxRate:simulatedTaxRate(base,state,options.example,options.addTax),payOrders:pay?pay.orders:null};
 }
 export const adsOf=(data:SimulatorData,provider:string)=>Math.round(adCostPerSale(provider,data.metrics,data.channels));

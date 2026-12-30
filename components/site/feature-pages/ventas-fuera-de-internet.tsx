@@ -1,6 +1,6 @@
 // Página "Ventas fuera de internet" con la plantilla nueva. Los números son ilustrativos; lo que dice
-// de Rentia está revisado contra el panel (components/panel/physical-stores.tsx, direct-sale.tsx,
-// lib/physical-stores.ts y lib/sales-import.ts): canales con ventas por día y ventas sueltas a mano.
+// de Rentia está revisado contra el panel (components/panel/own-channels.tsx,
+// lib/own-channels.ts y lib/sales-import.ts): canales con ventas por día y ventas sueltas a mano.
 import type { ReactNode } from 'react';
 import { FileSpreadsheet } from 'lucide-react';
 import OtherChannelsScreen from './ventas-fuera-de-internet-screen';

@@ -1,6 +1,9 @@
 // Lectura de ventas de un local desde Excel o CSV (lo que exporte el sistema de caja).
 // Reconoce las columnas por el encabezado o por el contenido, entiende fechas y montos en
 // formato argentino ("1.234,56", "31/12/2026") y agrupa por día.
+import type { XlsxSheet } from './xlsx-file';
+import type { Say } from './download-language';
+
 export type Cell=string|number|boolean|Date|null|undefined;
 export type ColumnRole='date'|'revenue'|'orders'|'cost';
 export type Mapping={date:number;revenue:number;orders:number|null;cost:number|null;rowsAre:'sales'|'days';headerRow:number};
@@ -134,13 +137,16 @@ export function guessMapping(rows:Cell[][]):Mapping|null {
   return {date,revenue,orders,cost,rowsAre,headerRow};
 }
 
-export function aggregateDays(rows:Cell[][],mapping:Mapping) {
+const blank=(cell:Cell)=>cell===null||cell===undefined||String(cell).trim()==='';
+// today: los días que todavía no llegaron quedan afuera.
+export function aggregateDays(rows:Cell[][],mapping:Mapping,today='9999-12-31') {
   const body=rows.slice(mapping.headerRow+1);
   const dayFirst=detectDayFirst(body.map(row=>row[mapping.date]));
   const days=new Map<string,{orders:number;revenue:number;cost:number;costRows:number;rows:number}>();
   const skipped:Array<{row:number;reason:string}>=[];
   body.forEach((row,index)=>{
-    if(row.every(cell=>cell===null||cell===undefined||String(cell).trim()===''))return;
+    // Una fila vacía, o un día de la planilla modelo que quedó sin completar.
+    if(row.every((cell,column)=>column===mapping.date||blank(cell)))return;
     const date=parseDate(row[mapping.date],dayFirst);
     const revenue=parseAmount(row[mapping.revenue]);
     const line=mapping.headerRow+index+2;
@@ -156,13 +162,27 @@ export function aggregateDays(rows:Cell[][],mapping:Mapping) {
   });
   const result:ImportDay[]=[...days.entries()].sort(([a],[b])=>a.localeCompare(b)).map(([date,day])=>({
     date,orders:Math.max(0,day.orders),revenue:Math.round(day.revenue*100)/100,
-    // El costo del día cuenta solo si vino en todas sus filas; si no, se usa el % del local.
+    // El costo del día cuenta solo si vino en todas sus filas; si no, se usa el % del canal.
     productCost:mapping.cost!==null&&day.costRows===day.rows?Math.round(day.cost*100)/100:null,
   }));
-  const negative=result.filter(day=>day.revenue<0).map(day=>day.date);
-  return {days:result.filter(day=>day.revenue>=0),skipped,negative,
-    totals:{days:result.length,orders:result.reduce((sum,day)=>sum+day.orders,0),revenue:result.reduce((sum,day)=>sum+Math.max(0,day.revenue),0)},
-    range:result.length?{from:result[0].date,to:result[result.length-1].date}:null};
+  const past=result.filter(day=>day.date<=today),kept=past.filter(day=>day.revenue>=0);
+  return {days:kept,skipped,negative:past.filter(day=>day.revenue<0).map(day=>day.date),future:result.length-past.length,
+    totals:{days:kept.length,orders:kept.reduce((sum,day)=>sum+day.orders,0),revenue:kept.reduce((sum,day)=>sum+day.revenue,0)},
+    range:kept.length?{from:kept[0].date,to:kept[kept.length-1].date}:null};
+}
+
+// La planilla modelo: los días del mes hasta hoy, listos para completar, y una hoja que explica cada columna.
+export function salesTemplate(today:string,say:Say=text=>text):XlsxSheet[] {
+  const last=Number(today.slice(8));
+  return [
+    {name:say('Ventas'),headers:['Fecha','Cantidad de ventas','Total vendido','Costo de la mercadería'].map(say),rows:Array.from({length:last},(_,index)=>[new Date(`${today.slice(0,8)}${pad(index+1)}T12:00:00Z`),null,null,null])},
+    {name:say('Cómo completarla'),headers:[say('Columna'),say('Qué poner')],rows:[
+      [say('Fecha'),say('El día de la venta. Podés agregar filas de otros meses.')],
+      [say('Cantidad de ventas'),say('Cuántas ventas hiciste ese día.')],
+      [say('Total vendido'),say('Lo que cobraste ese día, en pesos.')],
+      [say('Costo de la mercadería'),say('Opcional: cuánto te costó lo que vendiste.')],
+    ]},
+  ];
 }
 
 export const columnLabel=(rows:Cell[][],headerRow:number,column:number)=>{

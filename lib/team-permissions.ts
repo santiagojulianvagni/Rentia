@@ -9,7 +9,7 @@ export type AreaId = typeof AREA_IDS[number];
 export type Permissions = Record<AreaId, Access>;
 
 export const AREA_LABELS: Record<AreaId, { label: string; sections: string }> = {
-  ventas: { label: 'Ventas y clientes', sections: 'Ventas, órdenes, clientes, carritos y por dónde llegaron' },
+  ventas: { label: 'Ventas y clientes', sections: 'Ventas, órdenes, cargar ventas de otros canales, clientes, carritos y por dónde llegaron' },
   publicidad: { label: 'Publicidad y creativos', sections: 'Campañas, creativos, crear anuncios y nombres de los links' },
   productos: { label: 'Productos y stock', sections: 'Productos, inventario y despachos' },
   finanzas: { label: 'Ganancia y finanzas', sections: 'Tu ganancia, costos, márgenes, Cashflow, importaciones, resultados y monotributo' },
@@ -65,10 +65,10 @@ export const accessGroups = (permissions: Permissions): Record<Access, AreaId[]>
 
 // Sección del panel → área.
 const SECTION_AREAS: Record<string, AreaId> = {
-  resumen: 'ventas', semanal: 'ventas', eventos: 'ventas', ordenes: 'ventas', carritos: 'ventas', clientes: 'ventas', lifetime: 'ventas', origen: 'ventas', acciones: 'ventas', calidad: 'ventas', informes: 'ventas', logros: 'ventas',
+  facturacion: 'ventas', resumen: 'ventas', semanal: 'ventas', eventos: 'ventas', ordenes: 'ventas', carritos: 'ventas', clientes: 'ventas', lifetime: 'ventas', origen: 'ventas', acciones: 'ventas', calidad: 'ventas', informes: 'ventas', logros: 'ventas',
   publicidad: 'publicidad', simulador: 'publicidad',
   productos: 'productos', inventario: 'productos', importaciones: 'productos', despachos: 'productos', 'precio-meli': 'productos',
-  cashflow: 'finanzas', 'mercado-pago': 'finanzas', resultados: 'finanzas', 'medios-de-pago': 'finanzas', costos: 'finanzas', facturacion: 'finanzas', moneda: 'finanzas', 'cargos-meli': 'finanzas', monotributo: 'finanzas',
+  cashflow: 'finanzas', 'mercado-pago': 'finanzas', resultados: 'finanzas', 'medios-de-pago': 'finanzas', costos: 'finanzas', moneda: 'finanzas', 'cargos-meli': 'finanzas', monotributo: 'finanzas',
   facturas: 'facturacion',
   integraciones: 'configuracion', configuracion: 'configuracion', plan: 'configuracion',
   equipo: 'equipo',
@@ -84,10 +84,10 @@ export function seesSection(permissions: Permissions, section: string) {
 // Pedido al servidor → área. Sin área (cuenta, errores, webhooks…) no se restringe por permisos.
 const API_AREAS: Array<[string, AreaId]> = [
   ['/api/dashboard', 'ventas'], ['/api/orders', 'ventas'], ['/api/insights', 'ventas'], ['/api/events', 'ventas'], ['/api/data-quality', 'ventas'], ['/api/alerts', 'ventas'], ['/api/account/goal', 'ventas'],
-  ['/api/sync/tiendanube', 'ventas'], ['/api/sync/shopify', 'ventas'], ['/api/sync/mercadolibre', 'ventas'],
+  ['/api/sales', 'ventas'], ['/api/sync/tiendanube', 'ventas'], ['/api/sync/shopify', 'ventas'], ['/api/sync/mercadolibre', 'ventas'],
   ['/api/ads', 'publicidad'], ['/api/simulations', 'publicidad'], ['/api/sync/meta', 'publicidad'], ['/api/sync/google', 'publicidad'], ['/api/sync/tiktok', 'publicidad'],
   ['/api/products', 'productos'], ['/api/imports', 'productos'], ['/api/mercadolibre/price', 'productos'], ['/api/dispatch', 'productos'], ['/api/inventory', 'productos'],
-  ['/api/cashflow', 'finanzas'], ['/api/mercadopago', 'finanzas'], ['/api/finance', 'finanzas'], ['/api/costs', 'finanzas'], ['/api/mercadolibre/charges', 'finanzas'], ['/api/sales', 'finanzas'],
+  ['/api/cashflow', 'finanzas'], ['/api/mercadopago', 'finanzas'], ['/api/finance', 'finanzas'], ['/api/costs', 'finanzas'], ['/api/mercadolibre/charges', 'finanzas'],
   ['/api/invoicing', 'facturacion'],
   ['/api/integrations', 'configuracion'], ['/api/settings', 'configuracion'], ['/api/subscription', 'configuracion'],
   ['/api/team', 'equipo'],
@@ -95,7 +95,7 @@ const API_AREAS: Array<[string, AreaId]> = [
 // Pedidos que solo tienen sentido viendo la ganancia o los costos: sin Finanzas no se pueden leer ni cambiar.
 const PROFIT_PATHS = ['/api/events', '/api/data-quality', '/api/settings/costs', '/api/insights/lifetime', '/api/insights/records', '/api/insights/origin', '/api/insights/arrivals/ads', '/api/simulations', '/api/mercadolibre/price', '/api/account/goal', '/api/orders/export'];
 // Estos se leen sin la ganancia (se tapa en la respuesta), pero cambiarlos es cambiar costos.
-const PROFIT_WRITES = ['/api/imports', '/api/settings', '/api/orders/commission', '/api/orders/item-cost', '/api/orders/refund-adjustment'];
+const PROFIT_WRITES = ['/api/imports', '/api/settings', '/api/orders/commission', '/api/orders/item-cost', '/api/orders/refund-adjustment', '/api/sales/channels'];
 const under = (paths: string[], pathname: string) => paths.some(path => pathname === path || pathname.startsWith(`${path}/`));
 
 // Lecturas que el panel necesita al arrancar: se permiten aunque el área no se vea (los costos viajan tapados).

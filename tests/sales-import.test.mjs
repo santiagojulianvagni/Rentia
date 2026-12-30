@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {aggregateDays,guessMapping,parseAmount,parseCsv,parseDate} from '../lib/sales-import.ts';
+import {aggregateDays,guessMapping,parseAmount,parseCsv,parseDate,salesTemplate} from '../lib/sales-import.ts';
 import {registerHooks} from 'node:module';
 registerHooks({resolve(specifier,context,next){
   try{return next(specifier,context);}catch(error){
@@ -8,7 +8,7 @@ registerHooks({resolve(specifier,context,next){
     throw error;
   }
 }});
-const {splitStoreSales}=await import('../lib/physical-stores.ts');
+const {splitStoreSales}=await import('../lib/own-channels.ts');
 
 test('amounts in Argentine, US and plain formats',()=>{
   assert.equal(parseAmount('$ 1.234,56'),1234.56);
@@ -56,20 +56,31 @@ test('rows that cannot be read are reported instead of being silently dropped',(
   assert.deepEqual(result.skipped.map(item=>item.row),[3,4]);
 });
 
+test('the model sheet can be filled partially: empty days and days ahead are left out',()=>{
+  const [sheet,help]=salesTemplate('2026-12-05');
+  assert.equal(sheet.rows.length,5);assert.equal(help.rows.every(row=>row.length===help.headers.length),true);
+  const rows=[sheet.headers,...sheet.rows.map(row=>[...row])];
+  const mapping=guessMapping(rows);
+  assert.deepEqual([mapping.date,mapping.orders,mapping.revenue,mapping.cost],[0,1,2,3]);
+  rows[2][1]=3;rows[2][2]='45.000,50';rows.push([new Date('2026-12-20T12:00:00Z'),1,900,null]);
+  const result=aggregateDays(rows,mapping,'2026-12-05');
+  assert.deepEqual(result.days,[{date:'2026-12-02',orders:3,revenue:45000.5,productCost:null}]);
+  assert.deepEqual([result.skipped.length,result.future,result.totals.revenue],[0,1,45000.5]);
+});
+
 test('a store with a cost percentage becomes a channel with profit; one without costs stays separate',()=>{
-  const stores=[{id:1,name:'Local Palermo',costPercent:40,feePercent:3,taxPercent:3.5},{id:2,name:'Showroom',costPercent:0,feePercent:0,taxPercent:0}];
+  const stores=[{id:1,provider:'directa_local',name:'Local Palermo',costPercent:40,feePercent:3,taxPercent:3.5,history:[]},{id:2,provider:'directa_showroom',name:'Showroom',costPercent:0,feePercent:0,taxPercent:0,history:[]}];
   const rows=[
     {revenue_date:'2026-10-01',order_count:10,revenue:100000,store_id:1,product_cost:null},
     {revenue_date:'2026-10-02',order_count:5,revenue:50000,store_id:1,product_cost:15000},
     {revenue_date:'2026-10-01',order_count:3,revenue:30000,store_id:2,product_cost:null},
     {revenue_date:'2026-10-01',order_count:1,revenue:9000,store_id:null,product_cost:null},
   ];
-  const result=splitStoreSales(rows,stores);
+  const result=splitStoreSales(rows,stores,{percent:0});
   // Día 1: 100.000 − 40.000 − 3.000 − 3.500 = 53.500. Día 2 con costo real: 50.000 − 15.000 − 1.500 − 1.750 = 31.750.
   assert.equal(result.totals.profit,85250);
   assert.equal(result.channels.length,1);
-  assert.equal(result.channels[0].provider,'local:1');
-  assert.equal(result.channels[0].label,'Local Palermo');
+  assert.equal(result.channels[0].provider,'directa_local');
   assert.equal(result.unpriced.length,2);
   assert.equal(result.unpriced.reduce((sum,day)=>sum+day.revenue,0),39000);
 });

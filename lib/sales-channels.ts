@@ -1,7 +1,14 @@
-// Ventas directas cargadas a mano (provider directa_<canal>). Igual que DIRECT_CHANNEL_LABELS de direct-sales.
-const DIRECT_LABELS:Record<string,string>={directa_whatsapp:'WhatsApp',directa_instagram:'Instagram',directa_local:'Venta en local',directa_mayorista:'Mayorista',directa_feria:'Feria o evento',directa_otro:'Venta directa'};
+// Canales propios (provider directa_<tipo> o directa_<tipo>_<número>): el nombre que les puso la tienda y, si no se
+// conoce, el del tipo.
+const DIRECT_LABELS:Record<string,string>={whatsapp:'WhatsApp',instagram:'Instagram',local:'Venta en local',mayorista:'Mayorista',showroom:'Showroom',feria:'Feria o evento',revendedores:'Revendedores',otro:'Venta directa'};
+let ownNames:Record<string,string>={};
+// Solo en el navegador, donde hay una sola tienda: el servidor pone los nombres con listChannels de cada cuenta.
+export function setChannelNames(names:Record<string,string>|undefined) {if(typeof window!=='undefined')ownNames=names||{};}
+const isOwn=(provider:string)=>provider.startsWith('directa_');
+// Vende en persona (local, por mayor, feria…): la publicidad online no va con sus ventas.
+export const isOfflineChannel=(provider:string)=>isOwn(provider)&&!['whatsapp','instagram','otro'].includes(provider.slice(8).split('_')[0]);
 export function salesChannelLabel(provider:string) {
-  if(DIRECT_LABELS[provider])return DIRECT_LABELS[provider];
+  if(isOwn(provider))return ownNames[provider]||DIRECT_LABELS[provider.slice(8).split('_')[0]]||'Venta directa';
   return provider==='tiendanube'?'Tiendanube':provider==='shopify'?'Shopify':provider==='mercadolibre'?'Mercado Libre':provider==='external'?'Facturación externa':'Otro canal';
 }
 

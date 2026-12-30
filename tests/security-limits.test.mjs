@@ -37,7 +37,7 @@ const withdrawal=await import('../app/api/arrepentimiento/route.ts');
 const errors=await import('../app/api/errors/route.ts');
 const team=await import('../app/api/team/route.ts');
 const account=await import('../app/api/account/route.ts');
-const externalRevenue=await import('../app/api/finance/external-revenue/route.ts');
+const salesDays=await import('../app/api/sales/days/route.ts');
 const googleAccounts=await import('../app/api/integrations/google/accounts/route.ts');
 const googleSync=await import('../app/api/sync/google/route.ts');
 const {analyticsRangeFromUrl,MAX_RANGE_DAYS}=await import('../lib/analytics-range.ts');
@@ -154,13 +154,14 @@ test('F4/F29: only the owner can change the account email, only to a verified ad
   assert.equal((await pg.query("SELECT email FROM accounts WHERE user_id='store-a'")).rows[0].email,'otro@example.com');
 });
 
-test('F33: external revenue only accepts known currencies and real dates',async()=>{
+test('F33: the totals per day only accept real dates and known channels',async()=>{
   const pg=await freshDatabase();
-  const put=entries=>externalRevenue.PUT(json('/api/finance/external-revenue',{month:'2026-11',entries},{method:'PUT'}));
-  assert.equal((await put([{revenueDate:'2026-11-03',revenue:100,currency:'x'.repeat(100000)}])).status,400);
-  assert.equal((await put([{revenueDate:'2026-11-31',revenue:100}])).status,400);
-  assert.equal((await put([{revenueDate:'2026-11-03',revenue:100,currency:'usd'},{revenueDate:'2026-11-04',revenue:50}])).status,200);
-  assert.deepEqual((await pg.query('SELECT currency FROM external_revenue ORDER BY revenue_date')).rows.map(row=>row.currency),['USD','ARS']);
+  const put=(days,channel='directa_local')=>salesDays.PUT(json('/api/sales/days',{channel,days},{method:'PUT'}));
+  assert.equal((await put([{date:'2026-11-03',orders:1,revenue:100}],'tiendanube')).status,400);
+  assert.equal((await put([{date:'2099-11-03',orders:1,revenue:100}])).status,400);
+  assert.equal((await put([{date:'2026-11-31',orders:1,revenue:100}])).status,400);
+  assert.equal((await put([{date:'2026-11-03',orders:2,revenue:100},{date:'2026-11-04',orders:1,revenue:50}])).status,200);
+  assert.deepEqual((await pg.query('SELECT revenue FROM external_revenue ORDER BY revenue_date')).rows.map(row=>row.revenue),[100,50]);
 });
 
 test('F24: ad syncs have a cooldown, and choosing the same account does not repeat the full history',async()=>{
