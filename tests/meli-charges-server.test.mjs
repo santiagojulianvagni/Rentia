@@ -22,6 +22,8 @@ const {syncMeliCharges}=await import('../lib/meli-billing-sync.ts');
 const {meliChargesExport,meliChargesView}=await import('../server/meli-charges-view.ts');
 const {billingCategory,normalizeBillingEntry}=await import('../lib/meli-billing-data.ts');
 const {chargesControl,meliChargesUsers}=await import('../db/meli-billing.ts');
+const {saveMercadoLibreConnection}=await import('../db/mercadolibre.ts');
+const {connectionsView}=await import('../server/connections-view.ts');
 
 const DAY=86400000,now=Date.now(),iso=value=>new Date(value).toISOString(),day=value=>iso(value).slice(0,10);
 const month=offset=>{const date=new Date(now-3*3600000);return new Date(Date.UTC(date.getUTCFullYear(),date.getUTCMonth()+offset,1)).toISOString().slice(0,10);};
@@ -97,7 +99,13 @@ test('without the billing permission it says so and tries again after reconnecti
   assert.equal(view.sync.permission,'reconnect');assert.equal(view.sync.due,false);assert.equal(view.keeps.now.total,240,'lo de cada venta se ve igual');
   assert.deepEqual(await meliChargesUsers(iso(Date.now()+1000),10),[]);
   const count=seen.length;await syncMeliCharges('a');await syncMeliCharges('a',true);assert.equal(seen.length,count,'sin insistir');
-  mode.denied=false;await pg.query("UPDATE integrations SET connected_at=$1",[iso(Date.now()+1000)]);
+  const missed=async()=>(await connectionsView('a')).facts.find(fact=>fact.key==='mercadolibre').missed;
+  assert.equal((await missed()).count,1,'la venta entró sin aviso');
+  // «Volver a conectar» de verdad: cuenta como conexión nueva, no conserva la fecha de la primera.
+  mode.denied=false;await new Promise(done=>setTimeout(done,5));
+  const token=await encryptToken(JSON.stringify({version:1,accessToken:'fixture-access',refreshToken:'fixture-refresh',expiresAt:now+3600000,sellerId:'999'}),process.env.TOKEN_ENCRYPTION_KEY);
+  assert.equal(await saveMercadoLibreConnection({userId:'a',sellerId:'999',encryptedToken:token.encryptedToken,iv:token.iv,scopes:'read'}),true);
+  assert.equal(await missed(),null,'al reconectar se va el aviso de ventas sin aviso');
   assert.equal((await meliChargesView('a')).sync.due,true);assert.deepEqual(await meliChargesUsers(iso(Date.now()+1000),10),['a']);
   assert.equal((await syncMeliCharges('a')).error,null);assert.equal((await meliChargesView('a')).sync.permission,null);
   await pg.close();
