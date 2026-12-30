@@ -148,3 +148,4 @@
 .p-root .p-tableWrap .p-ajord-table td>small.p-cd-itemsMeta{display:block;max-width:100%;overflow:visible;white-space:normal;text-overflow:clip}
 /* El signo menos no se separa del importe aunque la explicación ocupe dos renglones. */
 .p-root .p-orderDetail .p-kv>b.p-mono{flex:none;white-space:nowrap}
+.p-root .p-orderDetail .p-kv:has(>b.p-mono)>span{flex:1 1 0;min-width:0}
