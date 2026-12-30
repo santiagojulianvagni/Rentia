@@ -64,6 +64,18 @@ export function readInvoicesState(value:string|null|undefined,sellerId:string):I
 }
 export type ChargesSync={connected:boolean;pending:boolean;error:string|null;retryAt:number};
 
+// Sin paginar llegan los últimos 6 períodos. El 30/12/2026 Mercado Libre rechazó offset=0&limit=12 con un 400: solo se
+// pagina para los 6 anteriores, y si esa parte falla alcanza con los recientes.
+async function listInvoicePeriods(client:MeliClient,group:BillingGroup):Promise<InvoicePeriod[]> {
+  const read=async(paging:Record<string,string>={})=>readInvoicePeriods(await client.get(`/billing/integration/monthly/periods?${new URLSearchParams({group,document_type:'BILL',...paging})}`),group);
+  const recent=await read();
+  if(recent.length<6)return recent;
+  try{
+    const known=new Set(recent.map(row=>row.period));
+    return [...recent,...(await read({offset:'6',limit:'6'})).filter(row=>!known.has(row.period))];
+  }catch(error){if(error instanceof MeliError&&['mercadolibre_resource_unavailable','mercadolibre_invalid_api_request'].includes(error.code))return recent;throw error;}
+}
+
 /** La factura de cada período con sus cargos y percepciones. Mercado Libre la recalcula una vez por día: se relee cada 12 horas. */
 export async function syncMeliCharges(userId:string,force=false,budgetMs=30_000):Promise<ChargesSync> {
   const credentials=await getMeliCredentials(userId);
@@ -83,8 +95,7 @@ export async function syncMeliCharges(userId:string,force=false,budgetMs=30_000)
       if(!state.queue) {
         const listed:InvoicePeriod[]=[];
         for(const group of ['ML','MP'] as const) {
-          const params=new URLSearchParams({group,document_type:'BILL',offset:'0',limit:'12'});
-          try{listed.push(...readInvoicePeriods(await client.get(`/billing/integration/monthly/periods?${params}`),group));}
+          try{listed.push(...await listInvoicePeriods(client,group));}
           // La de Mercado Pago solo existe si cobra por fuera de Mercado Libre.
           catch(error){if(group==='ML'||!(error instanceof MeliError)||!['mercadolibre_resource_unavailable','mercadolibre_permission_missing','mercadolibre_invalid_api_request'].includes(error.code))throw error;}
         }

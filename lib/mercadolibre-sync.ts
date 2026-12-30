@@ -80,6 +80,7 @@ function retryAfter(response:Response) {
   const time=raw?Date.parse(raw):NaN;
   return Math.max(5,Math.min(3600,Number.isFinite(seconds)&&seconds>0?seconds:Number.isFinite(time)?Math.ceil((time-Date.now())/1000):60));
 }
+export const rejectionReason=(body:string)=>body.replace(/[^\s"']+@[^\s"']+/g,'[mail]').replace(/\d{5,}/g,'[n]').slice(0,300);
 export class MeliClient {
   constructor(public userId:string,public sellerId:string,public deadline:number){}
   async get(path:string,extra:Record<string,string>={}):Promise<unknown> {
@@ -107,6 +108,8 @@ export class MeliClient {
       if(response.status===404)throw new MeliError('mercadolibre_resource_unavailable',300);
       // Partial financial/post-sale responses cannot confirm missing facts.
       if(response.status===206&&(url.pathname.startsWith('/billing/')||url.pathname.startsWith('/post-purchase/')||adsAllowed))throw new MeliError('mercadolibre_partial_report',300);
+      // El motivo de un 400 en facturación solo lo da el mensaje: se anota sin números largos ni mails.
+      if(response.status===400&&url.pathname.startsWith('/billing/'))console.warn('[mercadolibre-billing] rejected',{path:url.pathname,reason:rejectionReason(await response.text().catch(()=>''))});
       if(!response.ok)throw new MeliError(response.status===400?'mercadolibre_invalid_api_request':'mercadolibre_api_unavailable',60);
       try{return await response.json();}catch{throw new MeliError('mercadolibre_invalid_api_response');}
     }

@@ -24,6 +24,7 @@ const {billingCategory,normalizeBillingEntry}=await import('../lib/meli-billing-
 const {chargesControl,meliChargesUsers}=await import('../db/meli-billing.ts');
 const {saveMercadoLibreConnection}=await import('../db/mercadolibre.ts');
 const {connectionsView}=await import('../server/connections-view.ts');
+const {rejectionReason}=await import('../lib/mercadolibre-sync.ts');
 
 const DAY=86400000,now=Date.now(),iso=value=>new Date(value).toISOString(),day=value=>iso(value).slice(0,10);
 const month=offset=>{const date=new Date(now-3*3600000);return new Date(Date.UTC(date.getUTCFullYear(),date.getUTCMonth()+offset,1)).toISOString().slice(0,10);};
@@ -88,6 +89,31 @@ test('the invoice, its charges and the check against each sale',async()=>{
   assert.equal((await syncMeliCharges('a')).error,'mercadolibre_permission_missing');
   const kept=await meliChargesView('a');assert.equal(kept.invoice.complete,true);assert.ok(kept.sync.updatedAt);assert.equal(kept.control.orders,2);
   await pg.close();
+});
+
+test('the period list is asked without paging and older periods are optional',async()=>{
+  const row=offset=>({amount:0,unpaid_amount:0,period:{date_from:month(offset-1),date_to:month(offset)},key:month(offset),expiration_date:month(offset),period_status:'CLOSED'});
+  for(const older of ['ok','rejected']) {
+    const {pg}=await setup(),lists=[];
+    globalThis.fetch=async input=>{
+      const url=new URL(String(input));
+      if(url.pathname.endsWith('/monthly/periods')) {
+        const offset=url.searchParams.get('offset');lists.push([url.searchParams.get('group'),offset]);
+        if(url.searchParams.get('group')==='MP')return Response.json({},{status:404});
+        if(offset===null)return Response.json({results:[0,-1,-2,-3,-4,-5].map(row)});
+        return offset==='6'&&older==='ok'?Response.json({results:[-5,-6,-7].map(row)}):Response.json({message:'invalid offset'},{status:400});
+      }
+      if(url.pathname.endsWith('/summary/details'))return Response.json({},{status:404});
+      return Response.json({results:[],errors:[]});
+    };
+    const warn=console.warn,logged=[];console.warn=(...parts)=>logged.push(JSON.stringify(parts));
+    try{assert.equal((await syncMeliCharges('a')).error,null);}finally{console.warn=warn;}
+    assert.deepEqual(lists,[['ML',null],['ML','6'],['MP',null]]);
+    assert.equal((await meliChargesView('a')).invoices.length,older==='ok'?8:6);
+    assert.equal(logged.length,older==='ok'?0:1);if(older!=='ok')assert.match(logged[0],/invalid offset/);
+    await pg.close();
+  }
+  assert.equal(rejectionReason('{"message":"user 672505876 ana@example.invalid bad limit 12"}'),'{"message":"user [n] [mail] bad limit 12"}');
 });
 
 test('without the billing permission it says so and tries again after reconnecting',async()=>{
