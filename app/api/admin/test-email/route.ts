@@ -19,6 +19,7 @@ const SAMPLES:Record<string,(name:string)=>templates.Email>={
   customer_data_request:name=>templates.customerDataRequestEmail({ownerName:name,storeName:'Tu tienda',requestId:'456',orders:3,carts:1,cartContacts:1}),
   withdrawal_resolved:name=>templates.withdrawalResolvedEmail({ownerName:name,storeName:'Tu tienda',code:'ARR-PRUEBA23',refund:{amount:24825,currency:'ARS',done:true}}),
   refund_done:name=>templates.refundDoneEmail({ownerName:name,storeName:'Tu tienda',amount:180000,currency:'ARS',provider:'mercadopago',manual:false}),
+  billing_invoice:name=>templates.billingInvoiceEmail({ownerName:name,storeName:'Tu tienda',credit:false}),
   withdrawal:()=>templates.withdrawalReceivedEmail({code:'ARR-PRUEBA23'}),
 };
 

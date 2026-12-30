@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { xlsxFile } from '../../lib/xlsx-file';
+import { emailName } from '../../lib/email/names';
 import { date } from './format';
 import { RefundsSection, type BillingData } from './refunds';
 import { LogSection, realProblems, StatusSection, type StatusData } from './status';
@@ -17,9 +18,8 @@ type Tone='teal'|'green'|'amber'|'red'|'gray';
 const PLAN_NAMES:Record<string,string>={free:'Gratis',starter:'Starter',growth:'Growth',pro:'Pro',scale:'Scale',enterprise:'Enterprise'};
 const GRANTABLE=['starter','growth','pro','scale','enterprise'] as const;
 const CHANNELS:Record<string,[string,string]>={tiendanube:['Tiendanube','#4f8cff'],mercadolibre:['Mercado Libre','#ffd23f'],mercadolibre_ads:['Mercado Ads','#ffd23f'],meta:['Meta Ads','#ff6fae'],mercadopago:['Mercado Pago','#5fb7ff'],shopify:['Shopify','#95bf47'],google_ads:['Google Ads','#fbbc04'],tiktok:['TikTok Ads','#25f4ee']};
-const TEST_EMAILS=[['welcome','Bienvenida'],['trial_ending','Prueba por terminar'],['trial_ended','Prueba terminada'],['subscription_active','Plan activado'],['payment_failed','Cobro rechazado'],['subscription_canceled','Baja confirmada'],['plan_expired','Pasó a Gratis'],['price_increase','Aumento por dólar'],['weekly_summary','Resumen semanal'],['customer_data_request','Pedido de datos'],['withdrawal','Arrepentimiento recibido'],['withdrawal_resolved','Arrepentimiento resuelto'],['refund_done','Devolución hecha']] as const;
+const TEST_EMAILS=[['welcome','Bienvenida'],['trial_ending','Prueba por terminar'],['trial_ended','Prueba terminada'],['subscription_active','Plan activado'],['payment_failed','Cobro rechazado'],['subscription_canceled','Baja confirmada'],['plan_expired','Pasó a Gratis'],['price_increase','Aumento por dólar'],['weekly_summary','Resumen semanal'],['customer_data_request','Pedido de datos'],['withdrawal','Arrepentimiento recibido'],['withdrawal_resolved','Arrepentimiento resuelto'],['refund_done','Devolución hecha'],['billing_invoice','Factura del plan']] as const;
 
-const MAIL_NAMES:Record<string,string>=Object.fromEntries(TEST_EMAILS);
 const TABS:[Tab,string][]=[['resumen','Resumen'],['tiendas','Tiendas'],['cobros','Cobros'],['devoluciones','Devoluciones'],['estado','Estado'],['cambios','Cambios'],['mails','Mails']];
 const DAY=24*60*60*1000;
 const planName=(id:string|null)=>PLAN_NAMES[id||'free']||(id||'free');
@@ -174,6 +174,12 @@ const css=`
 .own-row.own-past{grid-template-columns:minmax(0,1.8fr) minmax(0,1fr) 110px 200px}
 .own-past .own-when small{display:block;color:#8ea6b8;font-size:12px}
 .own-past .own-tag{justify-self:end}
+.own-bill{grid-column:1/-1;display:flex;gap:8px 14px;align-items:center;flex-wrap:wrap;padding-top:10px;border-top:1px dashed #1b3346;color:#9bb0c3;font-size:13px}
+.own-headRow .own-chip{flex:none}
+.own-bill p{margin:0;flex:1 1 260px;overflow-wrap:anywhere}
+.own-bill input[type=file]{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
+.own-bill .own-inline{gap:10px}
+.own-todo small{display:block;margin-top:3px;color:#9bb0c3;font-weight:400;overflow-wrap:anywhere}
 .own-amount{white-space:nowrap;text-align:right}
 .own-card{display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:16px 18px;border:1px solid #1b3346;border-radius:16px;background:#0b1826}
 .own-card p{margin:0 0 4px;flex:1 1 100%;color:#9bb0c3;font-size:13px}
@@ -382,10 +388,10 @@ export default function AdminPage() {
 
     <nav className="own-tabs" aria-label="Secciones">{TABS.map(([id,label])=><button type="button" key={id} className={`own-tab ${tab===id?'on':''}`} aria-current={tab===id?'page':undefined} onClick={()=>goTo(id)}>{label}{id==='devoluciones'&&pending>0&&<i>{pending}</i>}{id==='estado'&&problems>0&&<i>{problems}</i>}</button>)}</nav>
 
-    {tab==='resumen'&&<SummarySection data={summary} failed={summaryFailed} stats={stats.map(([label,value,color])=>[label,everyone===null?null:value,color])} pendingRefunds={pending} onRefunds={()=>goTo('devoluciones')} onStore={openById}/>}
+    {tab==='resumen'&&<SummarySection data={summary} failed={summaryFailed} stats={stats.map(([label,value,color])=>[label,everyone===null?null:value,color])} pendingRefunds={pending} onRefunds={()=>goTo('devoluciones')} onStore={openById} reload={loadSummary}/>}
     {tab==='estado'&&<StatusSection data={status} failed={statusFailed} channelName={id=>CHANNELS[id]?.[0]||id} onStore={openById}/>}
     {tab==='cambios'&&<LogSection data={status} failed={statusFailed} onStore={openById}/>}
-    {tab==='cobros'&&<PaymentsSection data={summary} failed={summaryFailed} onStore={openById}/>}
+    {tab==='cobros'&&<PaymentsSection data={summary} failed={summaryFailed} onStore={openById} reload={loadSummary}/>}
     {tab==='devoluciones'&&<RefundsSection data={billing} reload={async()=>{await loadBilling();void loadSummary();void loadStatus();}}/>}
 
     {tab==='tiendas'&&<>
@@ -449,7 +455,7 @@ function StoreDrawer({row,trialDays,setTrialDays,onExtend,saveNote,busy,error,sa
         </dl>
       </section>
 
-      <StoreDetail userId={row.user_id} channelName={id=>CHANNELS[id]?.[0]||id} mailName={kind=>MAIL_NAMES[kind]||'Aviso de la tienda'} saveNote={saveNote}/>
+      <StoreDetail userId={row.user_id} channelName={id=>CHANNELS[id]?.[0]||id} mailName={emailName} saveNote={saveNote}/>
 
       {['trial','ended','free'].includes(type)&&!row.has_charge&&<section className="own-sec">
         <h3>Prueba gratis</h3>

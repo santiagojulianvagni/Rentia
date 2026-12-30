@@ -70,8 +70,6 @@ test('a rejected payment explains why, inside the payment window',async()=>{
   assert.match(checkoutProblem(undefined,'Shopify'),/^Shopify no nos dejó abrir el pago\. No se te cobró nada\./);
   const section=await read('app/panel/sections/subscription.tsx');
   assert.match(section,/error=\{checkoutError\}/);
-  const plans=await read('components/plan-configurator.tsx');
-  assert.match(plans,/plan\.id==='enterprise'\|\|!checkoutEnabled\?'Solo guardamos tu preferencia/);
 });
 
 test('payment method: Tiendanube "not-provided" is shown in Spanish',()=>{

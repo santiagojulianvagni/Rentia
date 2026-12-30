@@ -23,7 +23,7 @@ export const RENTIA_PLANS:RentiaPlan[]=[
   {id:'growth',name:'Growth',orders:1000,monthlyPrice:39,users:5,historyMonths:24,history:'Últimos 24 meses',support:'Prioritario',description:'Para equipos que ya toman decisiones todos los días.'},
   {id:'pro',name:'Pro',orders:5000,monthlyPrice:99,users:10,historyMonths:36,history:'Últimos 36 meses',support:'Prioritario',description:'Para operaciones en crecimiento con varios canales.'},
   {id:'scale',name:'Scale',orders:10000,monthlyPrice:149,users:20,historyMonths:36,history:'Últimos 36 meses',support:'Prioritario',description:'Para tiendas de alto volumen y equipos más grandes.'},
-  {id:'enterprise',name:'Enterprise',orders:null,monthlyPrice:null,users:null,historyMonths:null,history:'Todo el historial',support:'Dedicado',description:'Para más de 10.000 órdenes y necesidades a medida.'},
+  {id:'enterprise',name:'Enterprise',orders:null,monthlyPrice:null,users:null,historyMonths:null,history:'Todo el historial',support:'Dedicado',description:'Para más de 10.000 ventas y necesidades a medida.'},
 ];
 
 // Quien paga por Shopify ve los mismos planes que la ficha de la Shopify App Store (Shopify pide

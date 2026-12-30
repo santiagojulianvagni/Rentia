@@ -58,7 +58,7 @@ test('secciones y pedidos: quien no ve la ganancia no llega por otro lado',()=>{
 });
 
 test('cada pedido del servidor pertenece a un área o está en la lista de los que no',()=>{
-  const open=new Set(['account','arrepentimiento','assistant','errors','account/assistant','account/bootstrap','account/cuit','account/language','account/preview','account/terms','account/view-as','admin/accounts','admin/billing','admin/status','admin/store','admin/summary','admin/test-email','assistant/alerts','assistant/chats','assistant/chats/[id]','auth/logout','cron/reconcile','cron/retention','cron/stores','webhooks/mercadolibre','webhooks/mercadopago','webhooks/shopify','webhooks/tiendanube','webhooks/tiendanube/privacy/[topic]']);
+  const open=new Set(['account','arrepentimiento','assistant','errors','account/assistant','account/bootstrap','account/cuit','account/language','account/preview','account/terms','account/view-as','admin/accounts','admin/billing','admin/status','admin/store','admin/summary','admin/invoice','admin/test-email','assistant/alerts','assistant/chats','assistant/chats/[id]','auth/logout','cron/reconcile','cron/retention','cron/stores','webhooks/mercadolibre','webhooks/mercadopago','webhooks/shopify','webhooks/tiendanube','webhooks/tiendanube/privacy/[topic]']);
   const base=new URL('../app/api/',import.meta.url),missing=[];
   for(const file of readdirSync(base,{recursive:true})) {
     const path=String(file).replaceAll('\\','/');

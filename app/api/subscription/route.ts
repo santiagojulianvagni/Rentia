@@ -1,8 +1,12 @@
 import { z } from 'zod';
-import { getIntegrations, applyPreapprovalStatus, cancelSubscription, savePendingPlanChange, listEmailLog, getOrderQuota, getOrderUsageLast30Days, getOrCreateSubscription, listSubscriptionPayments, recordError, savePendingCheckout, saveRequestedPlan } from '../../../db/database';
+import { getIntegrations, applyPreapprovalStatus, cancelSubscription, savePendingPlanChange, getOrderQuota, getOrderUsageLast30Days, getOrCreateSubscription, recordError, savePendingCheckout, saveRequestedPlan } from '../../../db/database';
 import { billingTestMode, cancelPreapprovalQuietly, checkoutEnabledFor, planAmountArs, quotePlanChange, refreshPreapproval } from '../../../lib/billing-checkout';
 import { annualCancelInfo, createAnnualCancelRefund, withdrawalState, type WithdrawalState } from '../../../lib/billing-refunds';
 import { clearScheduledPlanChange } from '../../../db/billing';
+import { getBillingProfile, listOwnerEmails, listPlanPayments, monthlyPlanSales, openPlanRequest } from '../../../db/plan-page';
+import { sentEmails } from '../../../lib/email/names';
+import { argentinaMonth } from '../../../lib/local-date';
+import { monthsBefore } from '../../../lib/plan-usage';
 import { longDate } from '../../../lib/email/templates';
 import { hasShopifyOrigin } from '../../../db/database';
 import { billingProviderFor, createShopifyCheckout, shopifyCheckoutAccess, syncShopifyCharge, type BillingProvider } from '../../../lib/shopify-billing';
@@ -21,7 +25,7 @@ import { recordTermsFromRequest } from '../../../db/terms';
 import { HttpError, route } from '../../../server/http/route';
 
 // annualRefund: plan anual con devolución disponible al darse de baja (aunque el débito ya no se renueve).
-type Checkout={checkoutEnabled:boolean;testMode:boolean;payerEmail:string;payments:Awaited<ReturnType<typeof listSubscriptionPayments>>;billingProvider:BillingProvider;annualRefund:boolean;withdrawal:WithdrawalState};
+type Checkout={checkoutEnabled:boolean;testMode:boolean;payerEmail:string;payments:Awaited<ReturnType<typeof listPlanPayments>>;billingProvider:BillingProvider;annualRefund:boolean;withdrawal:WithdrawalState};
 function serialize(userId:string,subscription:NonNullable<Awaited<ReturnType<typeof getOrCreateSubscription>>>,orders:number,canManage:boolean,quota:Awaited<ReturnType<typeof getOrderQuota>>,checkout?:Checkout) {
   const currentPlan=getPlan(subscription.plan_id);
   const recommendation=recommendedPlan(orders);
@@ -81,7 +85,7 @@ async function billingProvider(userId:string) {
 
 async function checkoutInfo(user:{id:string;email:string}):Promise<Checkout> {
   const provider=await billingProvider(user.id);
-  const payments=await listSubscriptionPayments(user.id);
+  const payments=await listPlanPayments(user.id);
   const current=await getOrCreateSubscription(user.id);
   const annualRefund=current?((await annualCancelInfo(current).catch(()=>null))?.refund??0)>0:false;
   const withdrawal=current?await withdrawalState(current).catch(()=>null):null;
@@ -102,12 +106,20 @@ function paidPeriod(subscription:{status:string;provider:string|null},provider:B
 const PlanBody=z.object({chargeId:z.unknown().optional(),action:z.unknown().optional(),planId:z.unknown().optional(),billingCycle:z.unknown().optional(),acceptTerms:z.unknown().optional(),confirmation:z.unknown().optional(),payerEmail:z.unknown().optional(),preapprovalId:z.unknown().optional()}).default({});
 
 export const GET=route({},async({user})=>{
-  const [subscription,orders]=await Promise.all([getOrCreateSubscription(user.id),getOrderUsageLast30Days(user.id)]);
+  const subscription=await getOrCreateSubscription(user.id);
   if (!subscription) throw new HttpError(404,'account_not_found');
   const manages=await canEditArea(user,'configuracion');
-  const emails=manages?(await listEmailLog(user.id)).filter(email=>email.status==='sent').map(email=>({kind:email.kind,sentAt:email.sent_at||email.created_at})):[];
-  return {...serialize(user.id,subscription,orders,manages,await getOrderQuota(user.id),await checkoutInfo(user)),emails};
+  const [orders,quota,checkout,extras]=await Promise.all([getOrderUsageLast30Days(user.id),getOrderQuota(user.id),checkoutInfo(user),pageExtras(user.id,manages)]);
+  return {...serialize(user.id,subscription,orders,manages,quota,manages?checkout:{...checkout,payments:[],payerEmail:''}),...extras};
 });
+
+// Lo que solo se lee al abrir la pantalla: las respuestas a las acciones no lo repiten (el panel conserva lo que ya tenía).
+// Los pagos, la factura y los mails son para quien maneja la configuración; las ventas por mes, para todos.
+async function pageExtras(userId:string,manages:boolean) {
+  const since=monthsBefore(argentinaMonth(new Date().toISOString()),11);
+  const [months,emails,billing,enterpriseAskedAt]=await Promise.all([monthlyPlanSales(userId,since),...(manages?[listOwnerEmails(userId).then(sentEmails),getBillingProfile(userId),openPlanRequest(userId)] as const:[[],null,null] as const)]);
+  return {months,emails,billing,enterpriseAskedAt};
+}
 
 export const POST=route({access:'manager',body:PlanBody,invalidBody:'invalid_plan'},async({user,body,request})=>{
   if (body.action==='checkout') {

@@ -12,7 +12,7 @@ export async function listSummaryStores():Promise<SummaryStore[]> {
 
 // Cobros de Mercado Pago desde una fecha, con lo que ya se devolvió de cada uno.
 export async function listSummaryPayments(sinceIso:string,limit=2000):Promise<SummaryPayment[]> {
-  const rows=await database().prepare("SELECT p.provider_payment_id AS id,p.user_id,p.amount,p.currency,p.status,p.paid_at,a.email,a.store_name,a.is_test,(SELECT COALESCE(SUM(r.refund_amount),0) FROM billing_refunds r WHERE r.mp_payment_id=p.mp_payment_id AND r.status IN ('done','manual') AND r.resolved_at IS NOT NULL) AS refunded FROM subscription_payments p JOIN accounts a ON a.user_id=p.user_id WHERE p.paid_at>=? ORDER BY p.paid_at DESC LIMIT ?").bind(sinceIso,limit).all<SummaryPayment>();
+  const rows=await database().prepare("SELECT p.provider_payment_id AS id,p.user_id,p.amount,p.currency,p.status,p.paid_at,a.email,a.store_name,a.is_test,(SELECT COALESCE(SUM(r.refund_amount),0) FROM billing_refunds r WHERE r.mp_payment_id=p.mp_payment_id AND r.status IN ('done','manual') AND r.resolved_at IS NOT NULL) AS refunded,(SELECT string_agg(i.kind,',' ORDER BY i.kind) FROM billing_invoices i WHERE i.user_id=p.user_id AND i.payment_id=p.provider_payment_id) AS invoices,b.name AS bill_name,b.cuit AS bill_cuit,b.condition AS bill_condition,b.address AS bill_address FROM subscription_payments p JOIN accounts a ON a.user_id=p.user_id LEFT JOIN billing_profiles b ON b.user_id=p.user_id WHERE p.paid_at>=? ORDER BY p.paid_at DESC LIMIT ?").bind(sinceIso,limit).all<SummaryPayment>();
   return rows.results.map(row=>({...row,amount:Number(row.amount),refunded:Number(row.refunded||0)}));
 }
 

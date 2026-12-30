@@ -143,20 +143,15 @@
 /* Cotización */
 
 
-
-
 /* Plan */
-.p-root .p-ticks button{display:grid;gap:1px;padding:4px 2px;border:0;background:none;color:var(--dim);font-size:11.5px;text-align:center;cursor:pointer;border-radius:8px;transition:color .2s,background .2s}
-.p-root .p-ticks button b{font-size:12px;font-weight:700}
-.p-root .p-ticks button small{font-size:10.5px}
-.p-root .p-ticks button:hover{color:var(--text)}
-.p-root .p-ticks button.p-on{color:var(--cyan)}
-.p-root .p-swap,.p-root .p-swapValue{display:block;animation:p-planSwap .35s var(--ease) both}
-.p-root .p-swapValue{display:inline-block}
+
+
+
+
 .p-root .p-incl svg{width:15px;height:15px;color:var(--green);flex:0 0 15px}
 .p-root table.p-cmp th small{display:block;color:var(--dim);font-size:10.5px}
 .p-root table.p-cmp tbody th{text-align:left;color:var(--muted);font-size:12px;text-transform:none;letter-spacing:0;background:none;position:static}
-.p-root .p-subscription .p-note svg{width:16px;height:16px}
+
 .p-root input[type=range]{cursor:pointer}
 .p-root input[type=range][data-dragging=true]::-webkit-slider-thumb{transform:scale(1.12)}
 .p-root .p-eyebrow{display:flex;align-items:center;gap:6px}
@@ -277,15 +272,13 @@ dialog.p-confirm::backdrop{background:rgba(3,8,15,.6);backdrop-filter:blur(3px)}
 .p-root .p-check{display:flex;align-items:flex-start;gap:10px;margin:14px 0 0;color:#c8d6e2;font-size:13px;line-height:1.5;cursor:pointer}
 .p-root .p-incl li{align-items:flex-start}
 .p-root .p-incl li svg{margin-top:3px}
-.p-root .p-mySub{border-color:var(--line2)}
 
 /* Órdenes: mientras se busca o se cambia de página, la tabla queda visible y atenuada. */
 .p-root .p-tableWrap{transition:opacity .15s ease}
 .p-root .p-tableWrap.p-updating{opacity:.55;transition-delay:.2s}
 
 /* Plan: referencia del precio en pesos al dólar oficial. */
-.p-root .p-arsRef{margin:6px 0 0;font-size:12.5px;color:var(--muted)}
-.p-root .p-arsRef b{color:var(--text);font-weight:600}
+
 .p-arsCalc{display:grid;gap:3px;margin:0 0 16px;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:rgba(33,212,194,.06)}
 .p-arsCalc span{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--cyan)}
 .p-arsCalc b{font-size:15px;color:var(--text)}

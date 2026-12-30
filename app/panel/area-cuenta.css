@@ -24,26 +24,19 @@
 .p-root .p-tpWho small.p-cd-lastIn{color:var(--muted);font-size:11.5px}
 
 /* Plan: una sola tarjeta con una barra */
-.p-root .p-cd-plan{margin-bottom:16px;max-width:820px}
-.p-root .p-cd-planTop{display:flex;align-items:center;gap:16px;flex-wrap:wrap}
-.p-root .p-cd-planTop>div{flex:1;min-width:240px}
-.p-root .p-cd-planTop h2{margin:6px 0 2px;font-size:26px}
-.p-root .p-cd-planTop h2 span{color:var(--muted);font-weight:500;font-size:15px}
+
+
+
 /* El ícono de la tarjeta va en el mismo renglón que el texto del cobro (los svg son block por defecto). */
-.p-root .p-cd-planTop .p-sub>svg{display:inline-block;vertical-align:-2px;margin-right:2px}
-.p-root .p-cd-hr{border:0;border-top:1px solid var(--line);margin:16px 0}
-.p-root .p-cd-meterHead{display:flex;align-items:baseline;justify-content:space-between;gap:12px;flex-wrap:wrap}
-.p-root .p-cd-meterHead>span{display:inline-flex;align-items:center;gap:6px;color:var(--muted);font-size:13px;position:relative}
-.p-root .p-cd-meterHead b{font-size:22px;font-weight:600;letter-spacing:-.02em}
-.p-root .p-cd-meterHead b span{color:var(--dim);font-size:15px;font-weight:500;font-family:var(--font-geist-sans),system-ui,sans-serif}
+
+
+
 .p-root .p-cd-meter{height:12px;border-radius:99px;background:#16283a;overflow:hidden;margin:12px 0 8px}
 .p-root .p-cd-meter i{display:block;height:100%;border-radius:inherit;background:linear-gradient(90deg,var(--cyan),var(--blue));transition:width .6s var(--ease)}
 .p-root .p-cd-meter.p-cd-near i,.p-root .p-cd-meter.p-cd-projected_over i{background:var(--amber)}
 .p-root .p-cd-meter.p-cd-over i{background:var(--coral)}
-.p-root .p-cd-meterFoot{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;color:var(--dim);font-size:12px}
-.p-root .p-cd-unlim{display:inline-flex;align-items:center;gap:8px;margin-top:10px;padding:8px 12px;border-radius:11px;background:rgba(33,212,194,.08);color:#bfeee8;font-size:13px}
+
 .p-root .p-cd-why{margin:12px 0 0;color:var(--dim);font-size:12px}
-.p-root .p-cd-anchor{scroll-margin-top:80px}
 
 /* Guía de ARCA: CUIT de Rentia con botón para copiar */
 .p-root .p-cd-cuitBox{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:8px 0 4px;padding:10px 12px;border:1px solid rgba(33,212,194,.4);border-radius:12px;background:rgba(33,212,194,.07)}

@@ -82,7 +82,8 @@ test('the dashboard deducts manual ads in totals, profit and chart, dollars with
     // Ningún día del gráfico después de hoy resta publicidad cargada a mano.
     assert.ok(payload.timeline.every(point=>point.date.slice(0,10)<=today||!(point.adsDeducted>0)));
     assert.equal(payload.adConversion.converted,true);assert.equal(payload.adConversion.missingDays,0);
-    assert.equal(payload.adConversion.manual.length,3);
+    // El 30 y el 31, los últimos 30 días ya no tocan el mes anterior.
+    assert.equal(payload.adConversion.manual.length,since.slice(0,7)<month?3:2);
     // Un período del mes pasado completo suma el monto entero de ese mes.
     const last=monthBack(1),lastEnd=`${last}-${String(daysInMonth(last)).padStart(2,'0')}`;
     const closed=await dashboardPayload('s',new URL(`http://localhost/api/dashboard?start=${last}-01&end=${lastEnd}`));

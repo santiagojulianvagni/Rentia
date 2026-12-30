@@ -71,7 +71,7 @@ export function forTeam(email:Email,store:string):Email {
 const PLAN_URL=`${APP_URL}/panel?section=plan`;
 // Lo que incluye el plan Gratis, tomado de los planes para que el mail no quede desactualizado.
 const FREE=getPlan('free');
-const freePlanRows=():Array<[string,string]>=>[['Órdenes por mes',`Hasta ${FREE.orders}`],['Historial visible',FREE.history],['Usuarios',String(FREE.users)]];
+const freePlanRows=():Array<[string,string]>=>[['Ventas por mes',`Hasta ${FREE.orders}`],['Historial visible',FREE.history],['Usuarios',String(FREE.users)]];
 
 export function trialEndingEmail(input:{ownerName:string|null;storeName:string;daysLeft:number;trialEndsAt:string}):Email {
   const when=input.daysLeft<=1?'mañana':`en ${input.daysLeft} días`;
@@ -81,7 +81,7 @@ export function trialEndingEmail(input:{ownerName:string|null;storeName:string;d
     blocks:[
       {kind:'p',text:`La prueba gratis de ${input.storeName} termina el ${longDate(input.trialEndsAt)}. Para seguir viendo la ganancia real de tu tienda sin límites, elegí el plan que mejor te queda.`},
       {kind:'list',items:['Ganancia real de cada venta y producto','Publicidad, envíos y comisiones en un solo lugar','Alertas, cashflow y resumen semanal']},
-      {kind:'box',tone:'info',title:'Si no elegís un plan',text:`Pasás al plan Gratis: hasta ${FREE.orders} órdenes por mes y los últimos ${FREE.historyMonths} meses de historial. No perdés ningún dato.`},
+      {kind:'box',tone:'info',title:'Si no elegís un plan',text:`Pasás al plan Gratis: hasta ${FREE.orders} ventas por mes y los últimos ${FREE.historyMonths} meses de historial. No perdés ningún dato.`},
     ],
     cta:{label:'Elegir mi plan',url:PLAN_URL},
     note:'Pagás con Mercado Pago, en pesos, y te podés dar de baja cuando quieras desde la app.',
@@ -242,6 +242,31 @@ export function refundDoneEmail(input:{ownerName:string|null;storeName:string;am
       {kind:'box',tone:'ok',title:'Cómo la recibís',text:input.provider==='shopify'?'La hicimos por Shopify. Si no la ves en unos días, respondé este mail.':input.manual?'La hicimos a mano, por fuera de Mercado Pago. Si no la ves en unos días, respondé este mail.':MP_REFUND_TEXT},
     ],
     cta:{label:'Ver mi cuenta',url:PLAN_URL},
+  })};
+}
+
+// La factura (o la nota de crédito) del plan ya se puede bajar.
+export function billingInvoiceEmail(input:{ownerName:string|null;storeName:string;credit:boolean}):Email {
+  return {subject:input.credit?'Tu nota de crédito de Rentia está lista':'Tu factura de Rentia está lista',...render({
+    preheader:'La podés bajar desde Plan y facturación.',
+    eyebrow:'Tu plan',title:input.credit?'Tu nota de crédito está lista':'Tu factura está lista',greeting:hello(input.ownerName),
+    blocks:[{kind:'p',text:input.credit?`Ya podés bajar la nota de crédito de la devolución de ${input.storeName}.`:`Ya podés bajar la factura del plan de ${input.storeName}.`},{kind:'p',text:'Está en Plan y facturación, al lado del pago.'}],
+    cta:{label:'Bajarla',url:PLAN_URL},
+  })};
+}
+
+// Aviso interno: una tienda pide una propuesta de Enterprise.
+export function enterpriseRequestEmail(input:{store:string|null;name:string|null;email:string;phone:string;message:string;plan:string;months:Array<{month:string;sales:number}>}):Email {
+  const month=(value:string)=>new Intl.DateTimeFormat('es-AR',{month:'long',timeZone:'UTC'}).format(new Date(`${value}-15T12:00:00Z`));
+  return {subject:`[Enterprise] ${input.store||input.email} pide una propuesta`,...render({
+    preheader:'Una tienda quiere el plan Enterprise.',
+    eyebrow:'Interno',title:'Piden Enterprise',greeting:'Una tienda pidió una propuesta desde Plan y facturación.',
+    blocks:[
+      {kind:'rows',rows:[['Tienda',input.store||'—'],['Nombre',input.name||'—'],['Email',input.email],['Teléfono',input.phone||'—'],['Plan de hoy',input.plan],...input.months.map(row=>[`Ventas de ${month(row.month)}`,new Intl.NumberFormat('es-AR').format(row.sales)] as [string,string])]},
+      ...(input.message?[{kind:'box' as const,tone:'info' as const,title:'Lo que escribió',text:input.message}]:[]),
+      {kind:'p',text:'Respondé este mail y le llega directo. Cuando la contactes, marcala en la administración.'},
+    ],
+    cta:{label:'Abrir administración',url:`${APP_URL}/admin`},
   })};
 }
 

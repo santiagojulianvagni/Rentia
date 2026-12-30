@@ -6,7 +6,9 @@ import { isTestAccount } from './test-accounts';
 // Resumen del negocio para la administración. Solo cuenta clientes: las cuentas de prueba quedan afuera.
 type Flag=boolean|number|null;
 export type SummaryStore={user_id:string;email:string;store_name:string|null;created_at:string;is_test:Flag;plan_id:string|null;status:string|null;billing_cycle:string|null;provider:string|null;provider_status:string|null;trial_ends_at:string|null;current_period_end:string|null;cancel_at_period_end:Flag;canceled_at:string|null;scheduled_subscription_id:string|null;test_charge_sandbox:Flag};
-export type SummaryPayment={id:string;user_id:string;amount:number;currency:string;status:string;paid_at:string;email:string;store_name:string|null;is_test:Flag;refunded:number};
+export type SummaryPayment={id:string;user_id:string;amount:number;currency:string;status:string;paid_at:string;email:string;store_name:string|null;is_test:Flag;refunded:number;
+  // Las facturas que ya se le subieron a ese cobro y con qué datos van (null: la tienda todavía no los cargó).
+  invoices?:string|null;bill_name?:string|null;bill_cuit?:string|null;bill_condition?:string|null;bill_address?:string|null};
 export type SummaryRefund={amount:number;currency:string;resolved_at:string;email:string|null;is_test:Flag};
 
 const DAY=86400000;
