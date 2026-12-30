@@ -70,12 +70,6 @@
   .p-root .p-cd-items{width:190px}
 }
 
-/* Logros: la fecha va debajo del título, en un renglón; "Compartir" es un ícono */
-.p-root .p-lgItem.p-cd-ach{grid-template-columns:40px minmax(0,1fr) auto auto}
-.p-root .p-cd-achDate{color:var(--dim);white-space:nowrap}
-.p-root .p-btn.p-cd-iconBtn{width:34px;padding:0;justify-content:center}
-/* Celular: el botón de compartir queda en el mismo renglón (sin la fecha al costado ya no hace falta un segundo renglón). */
-@media (max-width:640px){.p-root .p-lgItem.p-cd-ach{grid-template-columns:34px minmax(0,1fr) auto 34px;gap:10px;padding:12px}.p-root .p-lgItem.p-cd-ach .p-btn{grid-column:auto;grid-row:auto}.p-root .p-lgItem.p-cd-ach .p-lgValue{font-size:14px}}
 
 /* Imprimir en Informes: solo la hoja blanca */
 .p-cd-printRoot{display:none}

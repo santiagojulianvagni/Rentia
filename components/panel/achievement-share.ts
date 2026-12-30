@@ -2,6 +2,7 @@
 // (producto estrella del período y provincias) y arma el contenido con lib/share-achievement.
 
 import { achievementRange, achievementShare, type ShareExtras, type StarProduct } from '../../lib/share-achievement';
+import type { ShareLang } from '../../lib/share-achievement';
 import type { AchievementEvent } from '../../lib/achievement-history';
 import type { SalesDay } from '../../lib/mascot';
 import type { ShareContent } from './share-card';
@@ -21,9 +22,9 @@ async function starProduct(start:string,end:string):Promise<StarProduct|null> {
   return {name:best.product_name,units:best.units_sold,profit:best.profit,image};
 }
 
-export async function buildAchievementShare(event:AchievementEvent,days:SalesDay[],today:string,money:(value:number)=>string):Promise<ShareContent> {
+export async function buildAchievementShare(event:AchievementEvent,days:SalesDay[],today:string,money:(value:number)=>string,lang:ShareLang='es'):Promise<ShareContent> {
   const extras:ShareExtras={};
-  if(event.kind==='day'||event.kind==='week'||event.kind==='month'){
+  if(['day','sales','week','month','profit'].includes(event.kind)){
     const {start,end}=achievementRange(event,today);
     extras.product=await starProduct(start,end);
   }
@@ -31,5 +32,5 @@ export async function buildAchievementShare(event:AchievementEvent,days:SalesDay
     const first=days.find(day=>day.orders>0)?.date;
     if(first){const data=await getJson<{provinceCount?:number}>(`/api/insights/customers?start=${first}&end=${event.date}`);extras.provinces=data?.provinceCount??null;}
   }
-  return achievementShare(event,days,today,money,extras);
+  return achievementShare(event,days,today,money,extras,lang);
 }

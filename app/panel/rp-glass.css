@@ -80,7 +80,7 @@
 
 /* Celular: el menú pasa a cajón y la barra se pega arriba con menos margen. */
 @media (max-width:900px){
-  .p-root.p-glass .p-side{top:0;height:100vh;margin:0;border-radius:0 22px 22px 0;background:linear-gradient(165deg,#13243a,#0b1828)}
+  .p-root.p-glass .p-side{top:0;height:100vh;height:100dvh;margin:0;border-radius:0 22px 22px 0;background:linear-gradient(165deg,#13243a,#0b1828)}
   .p-root.p-glass .p-top{top:8px;margin:8px 8px 0;border-radius:16px;padding:8px 12px}
   .p-root.p-glass .p-content{padding-top:16px}
 }

@@ -1,86 +1,117 @@
 'use client';
 
-import { useEffect, useState } from 'react';
-import { CalendarRange, Flame, Share2, Sun, Target, TrendingUp, Trophy, type LucideIcon } from 'lucide-react';
-import { Mascot, useSalesHistory } from './mascot';
+import { useEffect, useMemo, useState } from 'react';
+import { CalendarRange, Coins, Flame, Flag, Share2, ShoppingBag, Sun, Target, TrendingUp, Trophy, type LucideIcon } from 'lucide-react';
+import { Mascot, useSalesRecords } from './mascot';
 import ShareDialog, { type ShareContent } from './share-card';
 import { buildAchievementShare } from './achievement-share';
-import { achievementHistory, type AchievementEvent, type AchievementKind } from '../../lib/achievement-history';
+import { achievementHistory, type AchievementEvent, type AchievementKind, type RecordKind } from '../../lib/achievement-history';
+import { ACHIEVEMENT_COPY, achievementLine, achievementValue, plural } from '../../lib/achievement-text';
+import { achievementPeriod, type ShareLang } from '../../lib/share-achievement';
+import { monthRange, recentMonths } from '../../lib/income-statement';
 import { todayInArgentina } from '../../lib/mascot';
-import { compactDate } from '../../lib/plain-labels';
-import '../../app/panel/area-cuenta.css';
+import '../../app/panel/area-logros.css';
 
-type Lang='es'|'en'|'pt';
-const LOCALE:Record<Lang,string>={es:'es-AR',en:'en-US',pt:'pt-BR'};
-const ICONS:Record<AchievementKind,LucideIcon>={day:Sun,week:CalendarRange,month:Trophy,orders:Target,streak:Flame,growth:TrendingUp};
-const time=(date:string)=>new Date(`${date}T12:00:00Z`);
+const LOCALE:Record<ShareLang,string>={es:'es-AR',en:'en-US',pt:'pt-BR'};
+const ICONS:Record<AchievementKind,LucideIcon>={day:Sun,sales:ShoppingBag,week:CalendarRange,month:Trophy,profit:Coins,orders:Target,goal:Flag,streak:Flame,growth:TrendingUp};
+const RECORDS:RecordKind[]=['month','profit','week','day','sales','streak'];
+const capital=(text:string)=>text.charAt(0).toUpperCase()+text.slice(1);
 
-// Textos de la sección en los tres idiomas del panel.
-const COPY={
-  es:{eyebrow:'TU CUENTA',title:'Mis',titleEm:'logros',lead:'Renti guarda cada récord y cada meta que alcanzó tu tienda, con la fecha. Se calculan con tu historial de ventas, así que también aparecen los de antes de usar Rentia.',count:'Logros',since:'desde',bestDay:'Mejor día',bestMonth:'Mejor mes',total:'Ventas totales',fromStart:'desde la primera venta',next:'Próximo logro',sales:'ventas',left:'Te faltan',share:'Compartir',loading:'Buscando tus logros…',none:'Todavía no hay logros. Con unas semanas de ventas empiezan a aparecer tus récords.',all:'Llegaste a todas las metas de ventas. ¡Impresionante!'},
-  en:{eyebrow:'YOUR ACCOUNT',title:'My',titleEm:'achievements',lead:'Renti keeps every record and goal your store reached, with its date. They come from your sales history, so achievements from before Rentia show up too.',count:'Achievements',since:'since',bestDay:'Best day',bestMonth:'Best month',total:'Total sales',fromStart:'since the first sale',next:'Next achievement',sales:'sales',left:'Remaining',share:'Share',loading:'Looking for your achievements…',none:'No achievements yet. After a few weeks of sales your records start to show up.',all:'You reached every sales goal. Impressive!'},
-  pt:{eyebrow:'SUA CONTA',title:'Minhas',titleEm:'conquistas',lead:'O Renti guarda cada recorde e cada meta que sua loja alcançou, com a data. Elas vêm do seu histórico de vendas, então também aparecem as de antes do Rentia.',count:'Conquistas',since:'desde',bestDay:'Melhor dia',bestMonth:'Melhor mês',total:'Vendas totais',fromStart:'desde a primeira venda',next:'Próxima conquista',sales:'vendas',left:'Faltam',share:'Compartilhar',loading:'Buscando suas conquistas…',none:'Ainda não há conquistas. Com algumas semanas de vendas seus recordes começam a aparecer.',all:'Você alcançou todas as metas de vendas. Impressionante!'},
-};
+type MonthResult={month:string;profit:number;gaps:number;taxes:boolean};
+type Payload={metrics:{profit:number};quality?:{totalOrders:number;completeOrders:number;taxesUnconfirmed?:boolean}};
 
-function describe(event:AchievementEvent,lang:Lang,money:(value:number)=>string):{title:string;detail:string;value:string} {
-  const locale=LOCALE[lang],n=(value:number)=>value.toLocaleString(locale);
-  const dayMonth=(date:string)=>new Intl.DateTimeFormat(locale,{day:'numeric',month:'long',timeZone:'UTC'}).format(time(date));
-  const monthYear=(month:string)=>new Intl.DateTimeFormat(locale,{month:'long',year:'numeric',timeZone:'UTC'}).format(time(`${month}-01`));
-  const prev=event.previous===null?'':money(event.previous);
-  switch(event.kind){
-    case 'day':return {value:money(event.value),title:lang==='en'?'Best sales day':lang==='pt'?'Melhor dia de vendas':'Mejor día de ventas',detail:lang==='en'?`Beat ${prev} from ${dayMonth(event.previousDate!)}`:lang==='pt'?`Superou ${prev} de ${dayMonth(event.previousDate!)}`:`Superó los ${prev} del ${dayMonth(event.previousDate!)}`};
-    case 'week':return {value:money(event.value),title:lang==='en'?'Best week':lang==='pt'?'Melhor semana':'Mejor semana',detail:lang==='en'?`Beat the week of ${dayMonth(event.previousDate!)} (${prev})`:lang==='pt'?`Superou a semana de ${dayMonth(event.previousDate!)} (${prev})`:`Superó la semana del ${dayMonth(event.previousDate!)} (${prev})`};
-    case 'month':return {value:money(event.value),title:lang==='en'?'Best month':lang==='pt'?'Melhor mês':'Mejor mes',detail:lang==='en'?`Beat ${monthYear(event.previousDate!)} (${prev})`:lang==='pt'?`Superou ${monthYear(event.previousDate!)} (${prev})`:`Superó a ${monthYear(event.previousDate!)} (${prev})`};
-    case 'orders':return {value:n(event.value),title:lang==='en'?`You reached ${n(event.value)} sales`:lang==='pt'?`Você chegou a ${n(event.value)} vendas`:`Llegaste a las ${n(event.value)} ventas`,detail:lang==='en'?'Counting every paid order':lang==='pt'?'Contando todos os pedidos pagos':'Contando todas las órdenes pagas'};
-    case 'streak':return {value:lang==='en'?`${event.value} days`:lang==='pt'?`${event.value} dias`:`${event.value} días`,title:lang==='en'?`${event.value} days in a row with sales`:lang==='pt'?`${event.value} dias seguidos vendendo`:`${event.value} días seguidos vendiendo`,detail:lang==='en'?'At least one sale every day':lang==='pt'?'Pelo menos uma venda por dia':'Al menos una venta todos los días'};
-    case 'growth':return {value:lang==='en'?`${event.value} weeks`:lang==='pt'?`${event.value} semanas`:`${event.value} semanas`,title:lang==='en'?`${event.value} weeks in a row growing`:lang==='pt'?`${event.value} semanas seguidas crescendo`:`${event.value} semanas seguidas creciendo`,detail:lang==='en'?'Each week sold more than the previous one':lang==='pt'?'Cada semana vendeu mais que a anterior':'Cada semana vendió más que la anterior'};
-  }
+// La ganancia de cada mes terminado con ventas, con la misma cuenta que el Estado de resultados. De a cuatro pedidos por vez.
+async function monthProfits(months:string[],today:string):Promise<MonthResult[]> {
+  const out:MonthResult[]=[],queue=[...months];
+  await Promise.all(Array.from({length:4},async()=>{
+    for(let month=queue.shift();month;month=queue.shift()){
+      const {start,end}=monthRange(month,today),response=await fetch(`/api/dashboard?start=${start}&end=${end}`,{cache:'no-store'});
+      if(!response.ok)throw new Error('month_failed');
+      const {metrics,quality}=await response.json() as Payload;
+      out.push({month,profit:Number(metrics.profit)||0,gaps:quality?Math.max(0,quality.totalOrders-quality.completeOrders):0,taxes:Boolean(quality?.taxesUnconfirmed)});
+    }
+  }));
+  return out;
 }
 
-export default function AchievementsPage({storeName,money,language}:{storeName:string;money:(value:number)=>string;language:string}) {
-  const days=useSalesHistory();
-  const lang=(language in COPY?language:'es') as Lang,copy=COPY[lang],locale=LOCALE[lang];
+export default function AchievementsPage({storeName,money,language,canManage,onNavigate}:{storeName:string;money:(value:number)=>string;language:string;canManage:boolean;onNavigate:(section:string)=>void}) {
+  const source=useSalesRecords('',true);
+  const lang=(language in ACHIEVEMENT_COPY?language:'es') as ShareLang,copy=ACHIEVEMENT_COPY[lang],locale=LOCALE[lang];
   const [today,setToday]=useState<string|null>(null);
+  const [profits,setProfits]=useState<MonthResult[]|'failed'|null>(null);
   const [share,setShare]=useState<ShareContent|null>(null);
   const [preparing,setPreparing]=useState<string|null>(null);
+  const [all,setAll]=useState(false);
   useEffect(()=>{queueMicrotask(()=>setToday(todayInArgentina()));},[]);
+  useEffect(()=>{
+    if(!source||!today)return;
+    const sold=new Set(source.days.filter(day=>day.revenue>0).map(day=>day.date.slice(0,7)));
+    let alive=true;
+    monthProfits(recentMonths(today.slice(0,7),13).slice(1).filter(month=>sold.has(month)),today).then(list=>{if(alive)setProfits(list);}).catch(()=>{if(alive)setProfits('failed');});
+    return ()=>{alive=false;};
+  },[source,today]);
+  const data=useMemo(()=>source&&today?achievementHistory(source.days,today,{goals:source.goals,profits:Array.isArray(profits)?profits:[]}):null,[source,today,profits]);
+
   const head=<div className="p-head"><div><div className="p-eyebrow">{copy.eyebrow}</div><h1>{copy.title} <em>{copy.titleEm}</em></h1><p>{copy.lead}</p></div></div>;
-  if(!days||!today)return <div translate="no">{head}<div className="p-card p-empty">{copy.loading}</div></div>;
+  if(!source||!today||!data)return <div translate="no">{head}<div className="p-card p-empty">{copy.loading}</div></div>;
+  if(!data.firstSale)return <div translate="no">{head}<div className="p-card p-lo-none"><Mascot pose="saluda" size={84}/><p>{copy.none}</p></div></div>;
 
-  const data=achievementHistory(days,today);
-  const fullDate=(date:string)=>new Intl.DateTimeFormat(locale,{day:'numeric',month:'long',year:'numeric',timeZone:'UTC'}).format(time(date));
-  const shortDate=(date:string)=>new Intl.DateTimeFormat(locale,{day:'numeric',month:'short',year:'numeric',timeZone:'UTC'}).format(time(date));
-  const monthYear=(month:string)=>new Intl.DateTimeFormat(locale,{month:'long',year:'numeric',timeZone:'UTC'}).format(time(`${month}-01`));
-  const groups=new Map<string,AchievementEvent[]>();
-  for(const event of data.events){const key=event.date.slice(0,7);groups.set(key,[...(groups.get(key)||[]),event]);}
+  const n=(value:number)=>value.toLocaleString(locale);
+  const monthName=(month:string)=>new Intl.DateTimeFormat(locale,{month:'long',timeZone:'UTC'}).format(new Date(`${month}-15T00:00:00Z`));
+  const monthYear=(month:string)=>new Intl.DateTimeFormat(locale,{month:'long',year:'numeric',timeZone:'UTC'}).format(new Date(`${month}-15T00:00:00Z`));
   // La imagen trae datos extra (producto estrella, provincias) que se piden al tocar Compartir.
-  const shareEvent=async(event:AchievementEvent)=>{setPreparing(event.id);try{setShare(await buildAchievementShare(event,days,today,money));}finally{setPreparing(null);}};
+  const shareEvent=async(event:AchievementEvent)=>{setPreparing(event.id);try{setShare(await buildAchievementShare(event,source.days,today,money,lang));}finally{setPreparing(null);}};
+  const shareButton=(event:AchievementEvent)=><button type="button" className="p-btn p-small p-lo-share" onClick={()=>void shareEvent(event)} disabled={preparing!==null} title={copy.share} aria-label={copy.share}>{preparing===event.id?'…':<Share2 className="p-i" aria-hidden="true"/>}</button>;
 
-  return <div translate="no">
+  const best=data.records.profit,bestMonth=Array.isArray(profits)?profits.find(item=>item.month===best?.id.slice(7)):undefined;
+  const card=(kind:RecordKind)=>{
+    const event=data.records[kind],Icon=ICONS[kind];
+    if(!event&&kind!=='profit')return null;
+    const note=kind!=='profit'?event?.ongoing?copy.ongoing:null:profits===null?null:bestMonth?.gaps?bestMonth.gaps===1?copy.profitGapOne:copy.profitGap(n(bestMonth.gaps)):bestMonth?.taxes?copy.profitTax:event?copy.profitNote:null;
+    return <div key={kind} className={`p-card p-lo-record p-lo-${kind}`}>
+      <header><span className="p-lo-icon"><Icon className="p-i" aria-hidden="true"/></span><small>{copy.kinds[kind]}</small>{event&&shareButton(event)}</header>
+      {event?<><b className="p-mono">{achievementValue(event,lang,money)}</b><span>{capital(achievementPeriod(event,today,lang))}</span></>
+        :<p>{profits===null?copy.profitLoading:profits==='failed'?copy.profitFail:copy.profitNone}</p>}
+      {note&&<em>{note}</em>}
+    </div>;
+  };
+
+  const step=(key:string,Icon:LucideIcon,title:string,detail:string,progress:number|null,action?:React.ReactNode)=><li key={key}>
+    <span className="p-lo-icon"><Icon className="p-i" aria-hidden="true"/></span>
+    <div><b>{title}</b><small>{detail}</small>{progress!==null&&<div className="p-lo-bar" role="progressbar" aria-label={title} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(progress*100)}><i style={{width:`${Math.round(progress*100)}%`}}/></div>}</div>{action}
+  </li>;
+  const race=data.monthRace,streak=data.streakNow,month=today.slice(0,7),goal=source.goals.find(item=>item.month===month&&item.active),next=data.next;
+  const pace=!next?.days||next.days>730?'':` ${next.days===1?copy.soon:next.days<=60?copy.inDays(n(next.days)):copy.inMonths(n(Math.round(next.days/30.44)))}`;
+  const old=data.events.filter(event=>event.superseded).length;
+  const groups=new Map<string,AchievementEvent[]>();
+  for(const event of data.events)if(all||!event.superseded){const key=event.date.slice(0,7);groups.set(key,[...(groups.get(key)||[]),event]);}
+
+  return <div className="p-lo" translate="no">
     {head}
-    <div className="p-lgHero p-reveal">
-      <Mascot pose="festeja" size={92}/>
-      <div className="p-lgStats">
-        <div className="p-lgStat"><small>{copy.count}</small><b>{data.events.length.toLocaleString(locale)}</b><span>{data.firstSale?`${copy.since} ${monthYear(data.firstSale.slice(0,7))}`:'—'}</span></div>
-        <div className="p-lgStat"><small>{copy.bestDay}</small><b className="p-mono">{data.bestDay?money(data.bestDay.value):'—'}</b><span>{data.bestDay?fullDate(data.bestDay.date):'—'}</span></div>
-        <div className="p-lgStat"><small>{copy.bestMonth}</small><b className="p-mono">{data.bestMonth?money(data.bestMonth.value):'—'}</b><span>{data.bestMonth?monthYear(data.bestMonth.month):'—'}</span></div>
-        <div className="p-lgStat"><small>{copy.total}</small><b className="p-mono">{data.totalOrders.toLocaleString(locale)}</b><span>{copy.fromStart}</span></div>
-      </div>
+    <div className="p-lo-top">
+      <div className="p-card p-lo-hero p-reveal"><Mascot pose="festeja" size={104}/><div><b className="p-mono">{n(data.totalOrders)}</b><span>{copy.total}</span><small>{copy.since(monthYear(data.firstSale.slice(0,7)))}</small></div></div>
+      <div className="p-card p-lo-next p-reveal"><h3>{copy.next}</h3><ul>
+        {race&&step('race',Trophy,race.beaten?copy.raceDone(capital(monthName(race.month))):copy.raceTitle(monthName(race.month)),race.beaten?copy.raceWon(money(race.current),monthYear(race.bestMonth)):copy.race(money(race.current),money(race.remaining),monthYear(race.bestMonth)),race.progress)}
+        {goal?step('goal',Flag,copy.goalTitle(monthName(month),money(goal.amount)),goal.reachedOn?copy.goalDone:copy.goal(money(goal.revenue),money(Math.max(0,goal.amount-goal.revenue))),Math.min(1,goal.revenue/goal.amount))
+          :step('goal',Flag,copy.goalNone(monthName(month)),copy.goalNoneHint,null,canManage?<button type="button" className="p-btn p-small" onClick={()=>onNavigate('resumen')}>{copy.goalSet}</button>:undefined)}
+        {next?step('sales',Target,copy.salesTitle(n(next.goal)),`${next.remaining===1?copy.salesLeftOne:copy.salesLeft(n(next.remaining))}${pace}`,next.progress):step('sales',Target,copy.salesAll,'',1)}
+        {streak&&(streak.days>0?step('streak',Flame,streak.days===1?copy.streakOne:copy.streakTitle(plural(streak.days,copy.day,lang)),streak.days>=streak.best?copy.streakBest:copy.streak(plural(streak.best,copy.day,lang)),streak.days/streak.best):streak.best>1?step('streak',Flame,copy.streakNone,copy.streak(plural(streak.best,copy.day,lang)),0):null)}
+      </ul></div>
     </div>
-    <div className="p-card p-lgNext p-reveal">
-      <span className="p-lgIcon"><Target className="p-i" aria-hidden="true"/></span>
-      {data.next?<><div><b>{copy.next}: {data.next.goal.toLocaleString(locale)} {copy.sales}</b><small className="p-sub">{copy.left} {data.next.remaining.toLocaleString(locale)}</small></div><div className="p-lgBar" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(data.next.progress*100)}><i style={{width:`${Math.round(data.next.progress*100)}%`}}/></div></>:<b>{copy.all}</b>}
-    </div>
-    {!data.events.length&&<div className="p-card p-empty">{copy.none}</div>}
-    {[...groups.entries()].map(([month,events])=><section key={month}>
-      <div className="p-lgMonth">{monthYear(month).toLocaleUpperCase(locale)}</div>
-      {events.map(event=>{const Icon=ICONS[event.kind],text=describe(event,lang,money);return <div className="p-lgItem p-cd-ach" key={event.id}>
-        <span className="p-lgIcon"><Icon className="p-i" aria-hidden="true"/></span>
-        <div className="p-lgText"><b>{text.title}</b><small>{text.detail} · <time className="p-cd-achDate" dateTime={event.date} title={shortDate(event.date)}>{compactDate(event.date,locale)}</time></small></div>
-        <b className="p-mono p-lgValue">{text.value}</b>
-        <button type="button" className="p-btn p-small p-cd-iconBtn" onClick={()=>void shareEvent(event)} disabled={preparing!==null} title={copy.share} aria-label={copy.share}>{preparing===event.id?'…':<Share2 className="p-i" aria-hidden="true"/>}</button>
-      </div>;})}
-    </section>)}
+    <h2 className="p-lo-title">{copy.records}</h2>
+    <div className="p-lo-records">{RECORDS.map(card)}</div>
+    {data.events.length>0&&<>
+      <div className="p-lo-title p-lo-historyHead"><h2>{copy.history}</h2>{old>0&&<button type="button" className="p-btn p-small" aria-expanded={all} onClick={()=>setAll(value=>!value)}>{all?copy.hideOld:old===1?copy.showOldOne:copy.showOld(n(old))}</button>}</div>
+      {[...groups.entries()].map(([key,events])=><section key={key} className="p-lo-month">
+        <h3>{capital(monthYear(key))}</h3>
+        <ul>{events.map(event=>{const Icon=ICONS[event.kind],text=achievementLine(event,today,lang,money);return <li key={event.id} className={event.superseded?'is-old':''}>
+          <span className="p-lo-icon"><Icon className="p-i" aria-hidden="true"/></span>
+          <div><b>{text.title}{event.superseded&&<span className="p-chip p-n">{copy.superseded}</span>}{event.ongoing&&<span className="p-chip p-g">{copy.ongoing}</span>}</b><small>{capital(achievementPeriod(event,today,lang))}</small>{text.detail&&<small>{text.detail}</small>}</div>
+          <b className="p-mono">{achievementValue(event,lang,money)}</b>
+          {shareButton(event)}
+        </li>;})}</ul>
+      </section>)}
+    </>}
     {share&&<ShareDialog content={share} storeName={storeName} onClose={()=>setShare(null)}/>}
   </div>;
 }

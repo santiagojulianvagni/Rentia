@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { getMonthlyGoal, setMonthlyGoal } from '../../../../db/database';
+import { getMonthlyGoal, setMonthlyGoal } from '../../../../db/achievements';
 import { argentinaMonth } from '../../../../lib/local-date';
 import { route } from '../../../../server/http/route';
 

@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import QRCode from 'qrcode';
 import { Copy, Download, Share2, X } from 'lucide-react';
+import { loadDictionary, preferredLanguage, translateText, type UiLanguage } from '../../lib/ui-translate';
 
 // Tarjeta para compartir logros o estadísticas. Se dibuja en el navegador: ningún dato sale
 // de la computadora salvo que la persona la descargue o la comparta. Por defecto no muestra
@@ -10,6 +11,10 @@ import { Copy, Download, Share2, X } from 'lucide-react';
 
 export type ShareStat={label:string;value:string;privateValue:string};
 export type ShareContent={eyebrow:string;title:string;value?:string;privateValue?:string;period:string;stats?:ShareStat[];series?:number[];image?:string|null;
+  // Pie de la imagen. Sin esto dice que mide la ganancia real.
+  footer?:string;
+  // Idioma en el que ya viene escrito. Sin esto está en español y se traduce al del panel.
+  lang?:UiLanguage;
   // Aviso en la ventana (no sale en la imagen) cuando, sin montos, se sacó algún dato: por ejemplo, el crecimiento sin base.
   notice?:string;
   // Logros y récords: diseño con el cangurito festejando, un subtítulo y el producto estrella.
@@ -35,6 +40,24 @@ function fitFont(context:CanvasRenderingContext2D,text:string,weight:number,max:
   return size;
 }
 
+// Lo que la imagen dice siempre, en el idioma del panel.
+const FIXED:Record<UiLanguage,{star:string;footer:string;medido:string;free:string}>={
+  es:{star:'PRODUCTO ESTRELLA',footer:'Ganancia real medida con Rentia',medido:'Medido con Rentia',free:'Probalo gratis'},
+  en:{star:'STAR PRODUCT',footer:'Real profit measured with Rentia',medido:'Measured with Rentia',free:'Try it for free'},
+  pt:{star:'PRODUTO ESTRELA',footer:'Lucro real medido com o Rentia',medido:'Medido com o Rentia',free:'Teste grátis'},
+};
+
+// La imagen se dibuja, así que el traductor de la pantalla no la alcanza: los textos se traducen antes.
+async function translated(content:ShareContent,lang:UiLanguage):Promise<ShareContent> {
+  if(lang==='es'||content.lang)return {...content,lang:content.lang||'es'};
+  try{
+    const dictionary=await loadDictionary(lang),t=(text:string)=>translateText(dictionary,text)??text,a=content.achievement;
+    return {...content,lang,eyebrow:t(content.eyebrow),title:t(content.title),value:content.value&&t(content.value),privateValue:content.privateValue&&t(content.privateValue),period:t(content.period),notice:content.notice,
+      stats:content.stats?.map(stat=>({label:t(stat.label),value:t(stat.value),privateValue:t(stat.privateValue)})),
+      achievement:a&&{...a,tag:t(a.tag),subtitle:t(a.subtitle),privateSubtitle:t(a.privateSubtitle),product:a.product&&{...a.product,detail:t(a.product.detail),privateDetail:t(a.product.privateDetail)}}};
+  }catch{return {...content,lang:'es'};}
+}
+
 const CONFETTI=['#21D4C2','#3B8CF6','#7FE6DB','#ffffff','#f5c451'];
 
 // Logro: cangurito festejando con confeti, etiqueta, título, número grande y hasta dos datos.
@@ -45,13 +68,13 @@ function drawAchievement(context:CanvasRenderingContext2D,content:ShareContent,o
   const subtitle=options.showAmounts?a.subtitle:a.privateSubtitle;
   const stats=(content.stats||[]).filter(stat=>{const shown=options.showAmounts?stat.value:stat.privateValue;return Boolean(shown)&&shown!=='—';}).slice(0,2);
   const product=a.product;
-  const titleSize=story?80:62,titleLine=story?92:72,subSize=story?38:32,subLine=story?50:42;
+  const titleSize=story?80:66,titleLine=story?92:76,subSize=story?40:36,subLine=story?52:47;
   context.font=`700 ${titleSize}px ${font}`;
   const titleLines=wrap(context,content.title,inner).slice(0,2);
   const valueSize=value?fitFont(context,value,800,story?170:124,60,inner,font):0;
   context.font=`500 ${subSize}px ${font}`;
   const subLines=subtitle?wrap(context,subtitle,inner).slice(0,2):[];
-  const pillH=story?72:64,cellH=story?170:150,productH=story?232:204;
+  const pillH=story?74:68,cellH=story?176:160,productH=story?240:220;
   let showStats=stats.length>0,showProduct=Boolean(product);
   const statH=()=>showProduct?Math.round(cellH*.75):cellH;
   const blocks=(mascotH:number)=>(mascotH?mascotH+gap:0)+pillH+gap+titleLines.length*titleLine+(value?gap*.5+valueSize*1.05:0)+(subLines.length?gap*.4+subLines.length*subLine:0)+(showProduct?gap+productH:0)+(showStats?gap+statH():0);
@@ -81,7 +104,7 @@ function drawAchievement(context:CanvasRenderingContext2D,content:ShareContent,o
     y+=mascotH+gap;
   }
   // Etiqueta
-  context.font=`800 ${story?30:27}px ${font}`;context.letterSpacing='4px';
+  context.font=`800 ${story?32:30}px ${font}`;context.letterSpacing='4px';
   const pillW=context.measureText(a.tag).width+70;
   context.fillStyle='rgba(33,212,194,.14)';context.strokeStyle='rgba(33,212,194,.45)';context.lineWidth=2;
   context.beginPath();context.roundRect(cx-pillW/2,y,pillW,pillH,pillH/2);context.fill();context.stroke();
@@ -110,12 +133,12 @@ function drawAchievement(context:CanvasRenderingContext2D,content:ShareContent,o
       textX=x+pad+side+30;
     }
     const textW=x+inner-pad-textX;
-    context.fillStyle='#21d4c2';context.font=`800 ${story?24:22}px ${font}`;context.letterSpacing='3px';context.fillText('PRODUCTO ESTRELLA',textX,y+pad+26);context.letterSpacing='0px';
-    context.fillStyle="#f2f7fb";context.font=`700 ${story?40:34}px ${font}`;
+    context.fillStyle='#21d4c2';context.font=`800 ${story?27:26}px ${font}`;context.letterSpacing='3px';context.fillText(FIXED[content.lang||'es'].star,textX,y+pad+26);context.letterSpacing='0px';
+    context.fillStyle="#f2f7fb";context.font=`700 ${story?42:38}px ${font}`;
     const allLines=wrap(context,product.name,textW),nameLines=allLines.slice(0,2);
     if(allLines.length>2)nameLines[1]=`${nameLines[1]}…`;
-    nameLines.forEach((line,index)=>context.fillText(line,textX,y+pad+(story?78:70)+index*(story?48:40),textW));
-    context.fillStyle='#9bb0c1';context.font=`500 ${story?28:25}px ${font}`;
+    nameLines.forEach((line,index)=>context.fillText(line,textX,y+pad+(story?80:74)+index*(story?48:44),textW));
+    context.fillStyle='#9bb0c1';context.font=`500 ${story?32:30}px ${font}`;
     context.fillText(options.showAmounts?product.detail:product.privateDetail,textX,y+productH-pad-4,textW);
     y+=productH;
   }
@@ -127,11 +150,11 @@ function drawAchievement(context:CanvasRenderingContext2D,content:ShareContent,o
       context.fillStyle='rgba(255,255,255,.05)';context.strokeStyle='rgba(255,255,255,.12)';context.lineWidth=2;
       context.beginPath();context.roundRect(x,y,cellW,h,26);context.fill();context.stroke();
       if(showProduct){
-        context.textBaseline='middle';context.textAlign='left';context.fillStyle='#9bb0c1';context.font=`600 ${story?30:27}px ${font}`;context.fillText(stat.label,x+30,y+h/2,cellW*.55);
+        context.textBaseline='middle';context.textAlign='left';context.fillStyle='#9bb0c1';context.font=`600 ${story?33:31}px ${font}`;context.fillText(stat.label,x+30,y+h/2,cellW*.55);
         context.textAlign='right';context.fillStyle='#f2f7fb';fitFont(context,shown,700,story?52:46,26,cellW*.38,font);context.fillText(shown,x+cellW-30,y+h/2);
         context.textBaseline='alphabetic';
       }else{
-        context.textAlign='center';context.fillStyle='#9bb0c1';context.font=`600 ${story?28:25}px ${font}`;context.fillText(stat.label,x+cellW/2,y+(story?56:50),cellW-40);
+        context.textAlign='center';context.fillStyle='#9bb0c1';context.font=`600 ${story?32:30}px ${font}`;context.fillText(stat.label,x+cellW/2,y+(story?60:56),cellW-40);
         context.fillStyle='#f2f7fb';fitFont(context,shown,700,story?62:54,28,cellW-40,font);context.fillText(shown,x+cellW/2,y+h-(story?44:38));
       }
       context.textAlign='left';
@@ -227,24 +250,26 @@ async function draw(canvas:HTMLCanvasElement,content:ShareContent,options:Option
 
   // Pie: período, tienda y QR a la prueba gratis.
   const footerY=H-(qr?110:100);
-  context.fillStyle='#9bb0c1';context.font=`500 30px ${font}`;
-  context.fillText(options.storeName?`${options.storeName} · ${content.period}`:content.period,80,footerY-50,qr?W-420:W-160);
-  context.fillStyle='#6b8398';context.font=`500 26px ${font}`;context.fillText('Ganancia real medida con Rentia',80,footerY);
+  context.fillStyle='#9bb0c1';context.font=`600 36px ${font}`;
+  context.fillText(options.storeName?`${options.storeName} · ${content.period}`:content.period,80,footerY-54,qr?W-420:W-160);
+  context.fillStyle='#6b8398';context.font=`500 31px ${font}`;context.fillText(content.footer||FIXED[content.lang||'es'].footer,80,footerY,qr?W-420:W-160);
   if(qr){
     const size=220,x=W-80-size,qy=H-80-size;
     context.fillStyle='#ffffff';context.beginPath();context.roundRect(x-14,qy-14,size+28,size+28,24);context.fill();
     context.drawImage(qr,x,qy,size,size);
-    context.fillStyle='#21d4c2';context.font=`600 24px ${font}`;context.fillText('Probalo gratis',80,footerY+40);
+    context.fillStyle='#21d4c2';context.font=`700 32px ${font}`;context.fillText(FIXED[content.lang||'es'].free,80,footerY+48);
   }
 }
 
-export default function ShareDialog({content,storeName,onClose}:{content:ShareContent;storeName:string;onClose:()=>void}) {
+export default function ShareDialog({content:original,storeName,onClose}:{content:ShareContent;storeName:string;onClose:()=>void}) {
   const canvas=useRef<HTMLCanvasElement>(null);
   const [format,setFormat]=useState<Format>('post');
   const [showAmounts,setShowAmounts]=useState(false);
   const [showStore,setShowStore]=useState(false);
   const [qr,setQr]=useState(true);
   const [message,setMessage]=useState('');
+  const [content,setContent]=useState(original);
+  useEffect(()=>{let alive=true;void translated(original,preferredLanguage()).then(value=>{if(alive)setContent(value);});return ()=>{alive=false;};},[original]);
   useEffect(()=>{if(canvas.current)void draw(canvas.current,content,{format,showAmounts,storeName:showStore?storeName:null,qr});},[content,format,showAmounts,showStore,storeName,qr]);
   useEffect(()=>{const close=(event:KeyboardEvent)=>{if(event.key==='Escape')onClose();};window.addEventListener('keydown',close);return ()=>window.removeEventListener('keydown',close);},[onClose]);
 
@@ -252,7 +277,7 @@ export default function ShareDialog({content,storeName,onClose}:{content:ShareCo
     const value=showAmounts?content.value:content.privateValue;
     const subtitle=content.achievement?(showAmounts?content.achievement.subtitle:content.achievement.privateSubtitle):'';
     const stats=(content.stats||[]).filter(stat=>{const shown=showAmounts?stat.value:stat.privateValue;return Boolean(shown)&&shown!=='—';}).map(stat=>`${stat.label}: ${showAmounts?stat.value:stat.privateValue}`).join(' · ');
-    return [`${content.title}${value?`: ${value}`:''}${subtitle?` ${subtitle}`:''}`,stats,`${content.period}. Medido con Rentia.`].filter(Boolean).join('\n');
+    return [`${content.title}${value?`: ${value}`:''}${subtitle?` ${subtitle}`:''}`,stats,`${content.period}. ${FIXED[content.lang||'es'].medido}.`].filter(Boolean).join('\n');
   };
   const fileName=`rentia-${format==='story'?'historia':'publicacion'}.png`;
   const blob=()=>new Promise<Blob|null>(resolve=>canvas.current?canvas.current.toBlob(resolve,'image/png'):resolve(null));
@@ -277,7 +302,7 @@ export default function ShareDialog({content,storeName,onClose}:{content:ShareCo
 
   return <><button type="button" className="p-scrim p-open" onClick={onClose} aria-label="Cerrar"/>
     <div className="p-modal p-wide p-open p-shareModal" role="dialog" aria-modal="true" aria-labelledby="share-title">
-      <div className="p-drawerHead"><div><span className="p-eyebrowS">COMPARTIR</span><h3 id="share-title">{content.title}</h3><span className="p-sub">Elegí qué mostrar. La imagen se genera en tu navegador.</span></div><button type="button" className="p-iconBtn" onClick={onClose} aria-label="Cerrar"><X className="p-i" aria-hidden="true"/></button></div>
+      <div className="p-drawerHead"><div><span className="p-eyebrowS">COMPARTIR</span><h3 id="share-title" translate={content.lang==='es'?undefined:'no'}>{content.title}</h3><span className="p-sub">Elegí qué mostrar. La imagen se genera en tu navegador.</span></div><button type="button" className="p-iconBtn" onClick={onClose} aria-label="Cerrar"><X className="p-i" aria-hidden="true"/></button></div>
       <div className="p-drawerBody p-shareBody">
         <canvas ref={canvas} className={`p-shareCanvas p-${format}`} aria-label="Vista previa de la imagen para compartir"/>
         <div className="p-shareSide">

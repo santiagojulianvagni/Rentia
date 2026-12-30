@@ -1,0 +1,62 @@
+/* Mis logros */
+.p-root .p-lo-icon{display:grid;place-items:center;flex:none;width:36px;height:36px;border-radius:11px;background:rgba(33,212,194,.1);color:var(--cyan)}
+.p-root .p-lo-icon svg{width:17px;height:17px}
+.p-root .p-lo-share{width:34px;height:34px;padding:0;justify-content:center;flex:none}
+.p-root .p-lo-top{display:grid;grid-template-columns:minmax(0,270px) minmax(0,1fr);gap:16px}
+.p-root .p-lo-hero{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;text-align:center}
+.p-root .p-lo-hero b{display:block;font-size:38px;line-height:1.1}
+.p-root .p-lo-hero span,.p-root .p-lo-hero small{display:block}
+.p-root .p-lo-hero small{margin-top:3px;color:var(--muted);font-size:12.5px}
+.p-root .p-lo-next h3{margin:0 0 6px;font-size:16px}
+.p-root .p-lo-next ul,.p-root .p-lo-month ul{margin:0;padding:0;list-style:none}
+.p-root .p-lo-next li{display:flex;align-items:center;gap:14px;padding:12px 0}
+.p-root .p-lo-next li+li{border-top:1px solid var(--line)}
+.p-root .p-lo-next li:last-child{padding-bottom:0}
+.p-root .p-lo-next li>div{flex:1;min-width:0}
+.p-root .p-lo-next li b{font-size:14px;font-weight:600}
+.p-root .p-lo-next li small{display:block;margin-top:2px;color:var(--muted);font-size:12.5px}
+.p-root .p-lo-bar{height:7px;margin-top:8px;border-radius:99px;background:var(--raise);overflow:hidden}
+.p-root .p-lo-bar i{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,var(--cyan),var(--blue))}
+.p-root .p-lo-title,.p-root .p-lo-historyHead h2{margin:26px 0 12px;font-size:18px;font-weight:600}
+.p-root .p-lo-historyHead{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.p-root .p-lo-historyHead h2{margin:0}
+.p-root .p-lo-records{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+.p-root .p-lo-record{display:flex;flex-direction:column;gap:4px;padding:16px 18px}
+.p-root .p-lo-record header{display:flex;align-items:center;gap:10px;margin-bottom:8px}
+.p-root .p-lo-record header small{flex:1;min-width:0;color:var(--muted);font-size:13px}
+.p-root .p-lo-record>b{font-size:24px;overflow-wrap:anywhere}
+.p-root .p-lo-record>span{font-size:13px}
+.p-root .p-lo-record p{margin:0;color:var(--muted);font-size:13px}
+.p-root .p-lo-record em{color:var(--muted);font-size:12px;font-style:normal}
+.p-root .p-lo-month h3{margin:18px 0 8px;color:var(--muted);font-size:13px;font-weight:600}
+.p-root .p-lo-historyHead+.p-lo-month h3{margin-top:0}
+.p-root .p-lo-month li{display:flex;align-items:center;gap:14px;margin-bottom:8px;padding:12px 16px;border:1px solid var(--line);border-radius:14px;background:var(--surface2)}
+.p-root .p-lo-month li>div{flex:1;min-width:0}
+.p-root .p-lo-month li>div b{display:flex;align-items:center;flex-wrap:wrap;gap:8px;font-size:14px;font-weight:600}
+.p-root .p-lo-month li small{display:block;margin-top:2px;color:var(--muted);font-size:12.5px}
+.p-root .p-lo-month li>b{font-size:15px;text-align:right}
+.p-root .p-lo-month li.is-old{opacity:.68}
+.p-root .p-lo-none{display:flex;align-items:center;gap:18px}
+.p-root .p-lo-none p{margin:0}
+@media (max-width:1100px){.p-root .p-lo-records{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:760px){
+  .p-root .p-lo-top{grid-template-columns:minmax(0,1fr)}
+  .p-root .p-lo-hero{flex-direction:row;justify-content:flex-start;text-align:left;padding:14px 18px}
+  .p-root .p-lo-hero .p-mascot{width:66px!important;height:82px!important}
+  .p-root .p-lo-hero b{font-size:30px}
+  .p-root .p-lo-next li{flex-wrap:wrap}
+  .p-root .p-lo-next li>div{flex:1 1 60%}
+  .p-root .p-lo-next li>.p-btn{margin-left:50px}
+}
+@media (max-width:560px){
+  .p-root .p-lo-records{gap:10px}
+  .p-root .p-lo-record{padding:13px}
+  .p-root .p-lo-record .p-lo-icon{display:none}
+  .p-root .p-lo-record header{align-items:flex-start;gap:6px;margin-bottom:4px;min-height:36px}
+  .p-root .p-lo-record header small{font-size:12.5px;line-height:1.35}
+  .p-root .p-lo-record>b{font-size:17px}
+  .p-root .p-lo-record>span{font-size:12.5px}
+  .p-root .p-lo-month li{gap:10px;padding:12px}
+  .p-root .p-lo-month li>.p-lo-icon{display:none}
+  .p-root .p-lo-month li>b{font-size:13.5px}
+}

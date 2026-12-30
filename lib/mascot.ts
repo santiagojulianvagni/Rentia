@@ -16,7 +16,7 @@ const iso=(value:number)=>new Date(value).toISOString().slice(0,10);
 const shift=(date:string,days:number)=>iso(time(date)+days*DAY);
 const mondayOf=(date:string)=>{const value=time(date);return iso(value-((new Date(value).getUTCDay()+6)%7)*DAY);};
 const LOCALE:Record<Lang,string>={es:'es-AR',en:'en-US',pt:'pt-BR'};
-export const ORDER_MILESTONES=[100,500,1000,5000,10000,50000,100000];
+export const ORDER_MILESTONES=[10,50,100,250,500,1000,2500,5000,10000,25000,50000,100000];
 
 // Mismos cortes que el saludo del encabezado: buen día de 5 a 12, buenas tardes de 12 a 20.
 export const momentOf=(hour:number):Moment=>hour>=5&&hour<12?'morning':hour>=12&&hour<20?'afternoon':'night';
