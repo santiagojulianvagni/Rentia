@@ -24,7 +24,8 @@ const {billingCategory,normalizeBillingEntry}=await import('../lib/meli-billing-
 const {chargesControl,meliChargesUsers}=await import('../db/meli-billing.ts');
 const {saveMercadoLibreConnection}=await import('../db/mercadolibre.ts');
 const {connectionsView}=await import('../server/connections-view.ts');
-const {rejectionReason}=await import('../lib/mercadolibre-sync.ts');
+const {billingPace,rejectionReason}=await import('../lib/mercadolibre-sync.ts');
+billingPace.gapMs=0;billingPace.waitsMs=[0,0];
 
 const DAY=86400000,now=Date.now(),iso=value=>new Date(value).toISOString(),day=value=>iso(value).slice(0,10);
 const month=offset=>{const date=new Date(now-3*3600000);return new Date(Date.UTC(date.getUTCFullYear(),date.getUTCMonth()+offset,1)).toISOString().slice(0,10);};
@@ -114,6 +115,25 @@ test('the period list is asked without paging and older periods are optional',as
     await pg.close();
   }
   assert.equal(rejectionReason('{"message":"user 672505876 ana@example.invalid bad limit 12"}'),'{"message":"user [n] [mail] bad limit 12"}');
+});
+
+test('a limit disguised as a bad request is waited out, never read as an answer',async()=>{
+  const {pg}=await setup();let limits=2,calls=0;
+  const limited=()=>Response.json({status:400,type:'BAD_REQUEST_ERROR',message:'Http status error with code 429'},{status:400});
+  globalThis.fetch=async input=>{
+    const url=new URL(String(input));calls++;
+    if(limits-->0)return limited();
+    if(url.pathname.endsWith('/monthly/periods'))return url.searchParams.get('group')==='MP'?Response.json({},{status:404}):Response.json({results:[{amount:10,unpaid_amount:10,period:{date_from:day(now-9*DAY),date_to:day(now+20*DAY)},key:OPEN,expiration_date:'9999-12-31T00:00:00',period_status:'OPEN'}]});
+    if(url.pathname.endsWith('/summary/details'))return Response.json({bill_includes:{total_amount:10,total_perceptions:0,charges:[],bonuses:[]},payment_collected:{}});
+    if(url.pathname.endsWith('/perceptions/summary'))return Response.json({summary:[]});
+    return Response.json({results:[],errors:[]});
+  };
+  assert.equal((await syncMeliCharges('a')).error,null,'dos cortes seguidos: espera y sigue');
+  assert.equal((await meliChargesView('a')).invoice.expiresAt,null,'una factura abierta no tiene vencimiento');
+  await pg.query("UPDATE sync_jobs SET state_json=replace(state_json,(state_json::jsonb->>'completedAt'),$1) WHERE provider LIKE 'mercadolibre_%'",[iso(now-20*3600000)]);
+  limits=99;calls=0;const stopped=await syncMeliCharges('a');
+  assert.equal(stopped.error,'mercadolibre_rate_limit');assert.equal(calls,3);assert.ok(stopped.retryAt-Date.now()<=61_000);
+  await pg.close();
 });
 
 test('without the billing permission it says so and tries again after reconnecting',async()=>{

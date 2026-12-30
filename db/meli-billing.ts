@@ -2,7 +2,7 @@ import {database} from './client';
 import {ARGENTINA_MONTH_SQL} from '../lib/local-date';
 import {billingJob,readBillingProgress,type BillingEntry,type BillingGroup} from '../lib/meli-billing-data';
 import {CONTROL_TOLERANCE,type ChargeLine,type Control,type ControlRow,type MonthSales} from '../lib/meli-charges';
-import type {Invoice,InvoiceDetail,InvoicePeriod} from '../lib/meli-invoices';
+import {dueDay,type Invoice,type InvoiceDetail,type InvoicePeriod} from '../lib/meli-invoices';
 
 export async function billingState(userId:string,sellerId:string,group:BillingGroup,period:string) {
   const row=await database().prepare('SELECT state_json,lease_expires_at FROM sync_jobs WHERE user_id=? AND provider=?').bind(userId,billingJob(group,period)).first<{state_json:string;lease_expires_at:number}>();
@@ -43,7 +43,7 @@ export async function saveInvoiceDetail(userId:string,sellerId:string,token:stri
 export async function savedInvoices(userId:string,sellerId:string):Promise<Array<Invoice&{detailAt:string|null}>> {
   const rows=await database().prepare('SELECT billing_group,period,date_from,date_to,expires_at,status,amount_cents,unpaid_cents,detail_json,detail_at FROM meli_invoices WHERE user_id=? AND seller_id=? ORDER BY date_to DESC,billing_group').bind(userId,sellerId)
     .all<{billing_group:BillingGroup;period:string;date_from:string;date_to:string;expires_at:string|null;status:'open'|'closed';amount_cents:number;unpaid_cents:number;detail_json:string|null;detail_at:string|null}>();
-  return rows.results.map(row=>({group:row.billing_group,period:row.period,from:row.date_from,to:row.date_to,expiresAt:row.expires_at,status:row.status,amount:Number(row.amount_cents),unpaid:Number(row.unpaid_cents),detail:row.detail_json?JSON.parse(row.detail_json) as InvoiceDetail:null,detailAt:row.detail_at}));
+  return rows.results.map(row=>({group:row.billing_group,period:row.period,from:row.date_from,to:row.date_to,expiresAt:dueDay(row.expires_at),status:row.status,amount:Number(row.amount_cents),unpaid:Number(row.unpaid_cents),detail:row.detail_json?JSON.parse(row.detail_json) as InvoiceDetail:null,detailAt:row.detail_at}));
 }
 
 // Períodos con todos sus cargos leídos. generation null: se está releyendo y se muestra lo que ya había.

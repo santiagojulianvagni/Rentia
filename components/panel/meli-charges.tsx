@@ -140,8 +140,12 @@ export default function MeliCharges({canManage,money,onNavigate}:{canManage:bool
       for(let round=0;round<12&&alive.current;round++) {
         const response=await fetch(`${API}${force&&!round?'?force=1':''}`,{method:'POST'});if(!response.ok)throw new Error();
         result=await response.json();
-        if(!result?.pending||result.error||(result.retryAt||0)>Date.now())break;
+        if(!result?.pending)break;
+        // Mercado Libre pidió ir más despacio: se espera y se sigue donde quedó.
+        const wait=(result.retryAt||0)-Date.now(),slow=result.error==='mercadolibre_rate_limit'&&wait<=90_000;
+        if(!slow&&(result.error||wait>0))break;
         await load();
+        if(slow)await new Promise(resolve=>window.setTimeout(resolve,Math.max(1000,wait+500)));
       }
     } catch { result={error:'failed'}; }
     if(!alive.current)return;

@@ -16,6 +16,8 @@ export function invoiceCents(value:unknown):number {
   return cents;
 }
 const day=(value:unknown)=>typeof value==='string'&&/^\d{4}-\d{2}-\d{2}/.test(value)?value.slice(0,10):null;
+/** Una factura abierta viene con vencimiento «9999-12-31»: todavía no tiene. */
+export const dueDay=(value:unknown)=>{const date=day(value);return date&&date<'9000'?date:null;};
 const text=(value:unknown,max=200)=>value===null||value===undefined||!String(value).trim()?null:String(value).trim().slice(0,max);
 const plain=(value:string)=>value.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
 function complete(value:unknown) {
@@ -30,7 +32,7 @@ export function readInvoicePeriods(value:unknown,group:BillingGroup):InvoicePeri
   return row.results.map(item=>{
     const data=meliRecord(item),dates=meliRecord(data.period),period=day(data.key),from=day(dates.date_from),to=day(dates.date_to);
     if(!period||!from||!to)throw new Error(INVALID);
-    return {group,period,from,to,expiresAt:day(data.debt_expiration_date)||day(data.expiration_date),status:String(data.period_status).toUpperCase()==='OPEN'?'open' as const:'closed' as const,amount:invoiceCents(data.amount),unpaid:Math.max(0,invoiceCents(data.unpaid_amount))};
+    return {group,period,from,to,expiresAt:dueDay(data.debt_expiration_date)||dueDay(data.expiration_date),status:String(data.period_status).toUpperCase()==='OPEN'?'open' as const:'closed' as const,amount:invoiceCents(data.amount),unpaid:Math.max(0,invoiceCents(data.unpaid_amount))};
   });
 }
 

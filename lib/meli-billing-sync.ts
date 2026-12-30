@@ -64,8 +64,8 @@ export function readInvoicesState(value:string|null|undefined,sellerId:string):I
 }
 export type ChargesSync={connected:boolean;pending:boolean;error:string|null;retryAt:number};
 
-// Sin paginar llegan los últimos 6 períodos. El 30/12/2026 Mercado Libre rechazó offset=0&limit=12 con un 400: solo se
-// pagina para los 6 anteriores, y si esa parte falla alcanza con los recientes.
+// Sin paginar llegan los últimos 6 períodos, como en la guía. Se pagina solo para los 6 anteriores: si esa parte falla,
+// alcanza con los recientes.
 async function listInvoicePeriods(client:MeliClient,group:BillingGroup):Promise<InvoicePeriod[]> {
   const read=async(paging:Record<string,string>={})=>readInvoicePeriods(await client.get(`/billing/integration/monthly/periods?${new URLSearchParams({group,document_type:'BILL',...paging})}`),group);
   const recent=await read();
