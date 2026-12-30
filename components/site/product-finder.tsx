@@ -15,6 +15,7 @@ const QUESTIONS: [string, string[]][] = [
   ['¿Qué campaña me hace perder plata?', ['publicidad', 'creativos']],
   ['¿Cuándo me quedo sin stock?', ['inventario', 'resumen-semanal-y-alertas']],
   ['¿Cuánto tengo que vender este mes?', ['flujo-de-caja', 'estado-de-resultados']],
+  ['¿Qué tengo que despachar hoy?', ['despachos-mercado-libre']],
   ['¿A qué precio publico en Mercado Libre?', ['simulador-de-precio']],
   ['¿El Hot Sale me dejó ganancia?', ['eventos-especiales']],
 ];
@@ -69,13 +70,13 @@ export default function ProductFinder({ groups }: { groups: FinderGroup[] }) {
       <p className="pfCount" aria-live="polite">{(searching || store) && count > 0 ? <span>{count === 1 ? '1 función' : `${count} funciones`}</span> : ''}</p>
       {searching
         ? found.length > 0
-          ? <div className="pfGrid">{found.map(item => <Card key={item.href} item={item}/>)}</div>
+          ? <div className="pfGrid">{found.map(item => <Card key={item.label} item={item}/>)}</div>
           : matches.length > 0
           ? <div className="pfNone"><b>Esa función no es para {storeName}.</b><p>Sirve si vendés en {matches[0].stores.map(key => STORES.find(entry => entry[0] === key)![2]).join(' o ')}.</p><div><button type="button" className="pnGhost" onClick={() => setStore(null)}>Verla igual</button></div></div>
           : <div className="pfNone"><b>No encontramos esa función.</b><p>Probá con otra palabra, o escribinos y te decimos si Rentia lo hace.</p><div><button type="button" className="pnGhost" onClick={() => { clear(); setStore(null); }}>Ver todas</button><a className="pnGhost" href="mailto:hola@rentiaapp.com">Escribinos</a></div></div>
         : visible.map(group => <section key={group.title} className="pfGroup">
           <header><h2>{group.title}</h2><p>{group.text}</p></header>
-          <div className="pfGrid">{group.items.map(item => <Card key={item.href} item={item}/>)}</div>
+          <div className="pfGrid">{group.items.map(item => <Card key={item.label} item={item}/>)}</div>
         </section>)}
     </div>
   </>;

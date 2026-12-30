@@ -1,8 +1,9 @@
 // Página "Eventos especiales" con la plantilla nueva. Los números son ilustrativos; lo que dice de
-// Rentia está revisado contra el panel (components/panel/sales-events.tsx y lib/sales-events.ts):
+// Rentia está revisado contra el panel (components/panel/sales-events.tsx y event-live.tsx, con
+// lib/sales-events.ts y lib/sales-event-live.ts): vista en vivo con meta, edición anterior,
 // días normales = 4 semanas anteriores salteando la semana previa, ganancia antes de gastos fijos,
 // semana siguiente comparada recién cuando pasaron 7 días, hasta 31 días por evento.
-import type { ReactNode } from 'react';
+import { Fragment, type ReactNode } from 'react';
 import { Lightbulb } from 'lucide-react';
 import SalesEventsDemo from './eventos-especiales-screen';
 import type { FeaturePageData } from './types';
@@ -10,16 +11,16 @@ import type { FeaturePageData } from './types';
 export const eventosEspecialesPage: FeaturePageData = {
   slug: 'eventos-especiales',
   title: 'Resultados de Hot Sale, Cyber Monday y tus promos',
-  description: '¿El Hot Sale, el Cyber Monday o tu promo te dejaron más plata, o solo más ventas? Rentia compara cada evento con tus días normales y con la semana siguiente.',
+  description: '¿El Hot Sale, el Cyber Monday o tu promo te dejaron más plata, o solo más ventas? Seguilo en vivo contra tu meta y, al terminar, comparalo con tus días normales y con el año anterior.',
   tag: 'EVENTOS ESPECIALES',
   heading: ['¿El Hot Sale te dejó más plata', 'o solo más ventas?'],
-  lead: 'Cargá el evento y Rentia lo compara con tus días normales: ventas, margen, publicidad y, sobre todo, cuánta ganancia de más te dejó. También mira la semana siguiente, para saber si solo adelantaste ventas.',
+  lead: 'Mientras pasa, Rentia te muestra en vivo si llegás a tu meta, cómo rinde la publicidad y qué producto se está por agotar. Cuando termina, lo compara con tus días normales y te dice cuánta plata de más te dejó.',
   worksWith: ['tiendanube', 'shopify', 'mercadolibre', 'meta', 'google', 'tiktok'],
   screen: <SalesEventsDemo/>,
   vs: {
     title: 'Lo que cambia cuando medís el evento por ganancia',
-    today: ['Mirás cuánto vendiste en el Hot Sale y das por hecho que te fue bien.', 'Comparás con "la semana pasada", que justo fue floja porque todos esperaban las ofertas.', 'Los descuentos y la publicidad extra se pierden en el total del mes.', 'No sabés si el evento le sacó ventas a la semana siguiente.'],
-    rentia: ['Ves cuánta ganancia de más te dejó, después de costos y publicidad.', 'Lo compara con tus días normales, salteando la semana previa.', 'Margen, publicidad y ROAS del evento, al lado de días normales.', 'Revisa la semana siguiente y te dice si las ventas solo se adelantaron.'],
+    today: ['Mirás cuánto vendiste en el Hot Sale y das por hecho que te fue bien.', 'Comparás con "la semana pasada", que justo fue floja porque todos esperaban las ofertas.', 'Los descuentos y la publicidad extra se pierden en el total del mes.', 'Te enterás tarde de que se agotó el producto que más se vendía.'],
+    rentia: ['Ves cuánta ganancia de más te dejó, después de costos y publicidad.', 'Lo compara con tus días normales, salteando la semana previa.', 'Margen, publicidad y ROAS del evento, al lado de días normales.', 'Mientras pasa el evento, te avisa qué producto se queda sin stock y cuándo.'],
   },
   calc: {
     lead: 'El Cyber Monday 2026, 3 días, contra 3 días normales:',
@@ -36,11 +37,19 @@ export const eventosEspecialesPage: FeaturePageData = {
       </div>,
     },
     {
-      title: 'Cualquier fecha, también las que ya pasaron.',
-      text: 'Hot Sale, Cyber Monday, Black Friday, el Día de la Madre o tu propia promo: le ponés nombre y días, hasta 31. Si ya pasó, se calcula con tu historial; si está en curso, se actualiza a medida que entran ventas.',
-      visual: <div className="pnCard"><div className="pnCardHead"><b>Tus eventos</b><span>tocás uno y ves la comparación</span></div>
-        {([['11–13 may', 'Hot Sale 2026', '3 días'], ['12–18 oct', 'Día de la Madre', '7 días'], ['2–4 nov', 'Cyber Monday 2026', '3 días']] as const).map(([days, name, length]) => <div key={name} className="pnCostRow" style={{ gridTemplateColumns: '76px 1fr auto' }}><small>{days}</small><span>{name}</span><b>{length}</b></div>)}
-        <div className="eeChips">{['Black Friday', 'Navidad', 'Lanzamiento', 'Promoción propia'].map(name => <span key={name}>+ {name}</span>)}</div>
+      title: 'Mientras pasa, lo ves en vivo.',
+      text: 'Le ponés una meta de ventas y un presupuesto de publicidad, si querés. Rentia te muestra cuánto vendiste contra lo planeado, en cuánto cerrás si seguís así y si la publicidad rinde lo que tiene que rendir. Se actualiza solo.',
+      visual: <div className="pnCard"><div className="pnCardHead"><b>Navidad 2026</b><i className="eeDot">EN VIVO</i></div>
+        <div className="eeVersus"><span>Vendido en el evento</span><b>$&nbsp;8.900.000</b><span/><span>Meta</span><b>$&nbsp;20.000.000</b><span/><span>Si seguís así cerrás en</span><b>$&nbsp;21.054.000</b><span/></div>
+        <p className="eeSmall" style={{ marginTop: 12 }}><b>Kit hidratación se agota mañana.</b> Te quedan 24 unidades y vendés unas 1,2 por hora.</p>
+      </div>,
+    },
+    {
+      title: 'Cualquier fecha, y contra el año anterior.',
+      text: 'Hot Sale, Cyber Monday, Black Friday, el Día de la Madre o tu propia promo: le ponés nombre y días, hasta 31. Si ya pasó, se calcula con tu historial. Y si también cargás la edición anterior, ves cuál te dejó más plata.',
+      visual: <div className="pnCard"><div className="pnCardHead"><b>Hot Sale 2026 contra Hot Sale 2025</b><span>3 días cada uno</span></div>
+        <div className="eeVersus"><span/><small>2026</small><small>2025</small>{([['Ventas', '$\u00a05.610.000', '$\u00a04.180.000'], ['Órdenes', '148', '156'], ['Ganancia', '$\u00a0447.000', '$\u00a0512.000']] as const).map(([name, now, before]) => <Fragment key={name}><span>{name}</span><b>{now}</b><b className="old">{before}</b></Fragment>)}</div>
+        <p className="eeSmall" style={{ marginTop: 12 }}><b>Vendiste más que en Hot Sale 2025, pero ganaste $&nbsp;65.000 menos.</b> Los montos no están ajustados por inflación.</p>
       </div>,
     },
     {
@@ -50,9 +59,10 @@ export const eventosEspecialesPage: FeaturePageData = {
     },
   ],
   faq: [
-    ['¿Viene incluido en mi plan?', 'Sí. Eventos especiales está en todos los planes, también en el Gratis. Los planes cambian según la cantidad de órdenes por mes y de personas del equipo, no por funciones.'],
-    ['¿Qué tengo que configurar?', 'Solo el nombre del evento y los días que duró. Para que la ganancia sea real, conviene tener cargado el costo de tus productos y conectadas tus cuentas de publicidad. Los eventos los crea el propietario o un administrador de la tienda.'],
-    ['¿Contra qué lo compara?', 'Contra tu promedio por día de las 4 semanas anteriores, salteando la semana previa al evento. Si en esas 4 semanas hubo otra promo, también entra en el promedio: tenelo en cuenta al leer el resultado.'],
+    ['¿Viene incluido en mi plan?', 'Sí. Eventos especiales está en todos los planes, también en el Gratis. Los planes cambian según la cantidad de ventas por mes y de personas del equipo, no por funciones.'],
+    ['¿Qué tengo que configurar?', 'Solo el nombre del evento y los días. La meta de ventas y el presupuesto de publicidad son opcionales. Para que la ganancia sea real, conviene tener cargado el costo de tus productos y conectadas tus cuentas de publicidad. Los eventos los carga el dueño o alguien del equipo con permiso para editar Ventas.'],
+    ['¿Lo puedo seguir mientras pasa?', 'Sí. El evento se ve en vivo: ventas y ganancia contra tu meta, ventas por hora, ritmo de la publicidad, lo más vendido y qué producto se está por agotar. El gasto de publicidad puede llegar con demora, porque así lo informan las plataformas.'],
+    ['¿Contra qué lo compara?', 'Contra tu promedio por día de las 4 semanas anteriores, salteando la semana previa al evento. Si otro evento que cargaste cae en esas semanas, te lo avisa. Y si hubo menos de 10 ventas, te dice que son muy pocas para comparar.'],
     ['¿Cuándo veo la semana siguiente?', 'Cuando pasaron 7 días desde que terminó el evento. Si cae 15 % o más por debajo de una semana normal, te avisa que parte de las ventas solo se adelantaron.'],
     ['¿Por qué la ganancia es antes de gastos fijos?', 'Porque el alquiler, los sueldos o las herramientas se pagan igual haya evento o no. Así ves solo lo que cambió por el evento: las ventas, el costo de esas ventas y la publicidad.'],
     ['¿Lo puedo ver por producto o por canal?', 'No: el evento se mide con el total de tus canales conectados. Para ver qué productos vendiste esos días, elegí las mismas fechas en Productos. Rentia tampoco sabe qué descuento pusiste: lo ves reflejado en el margen.'],

@@ -49,7 +49,7 @@ export default function PrivacyPage() {
           <li><b>Mercado Libre:</b> órdenes, cargos y facturación de Mercado Libre, Product Ads, reputación, envíos, despachos, reembolsos y reclamos. De la posventa usamos solo los datos del pago, no los del comprador.</li>
           <li><b>Mercado Pago de tu tienda</b>, si lo conectás: tus cobros de los últimos 12 meses y los nuevos (número, monto, estado, fechas, producto o descripción, comisiones, retenciones y devoluciones), para mostrarte cuánto te queda y usar la comisión real en tu ganancia. No guardamos datos de quien pagó ni podemos mover tu plata. Al desconectarlo, borramos el permiso y esos cobros.</li>
           <li><b>Publicidad (Meta, Google Ads y TikTok Ads):</b> cuentas publicitarias, campañas (nombre, estado, gasto y resultados) y métricas diarias. En Meta, los anuncios activos y sus imágenes se muestran en el momento y no se guardan.</li>
-          <li><b>Lo que cargás a mano:</b> costos y reglas de costos, ventas directas (WhatsApp, Instagram, local, mayorista, ferias), otros canales, ventas externas (también desde Excel o CSV), gastos fijos, eventos, cuentas de caja (nombre y saldo) e importaciones (producto, unidades, fecha de llegada y pagos a proveedores con sus vencimientos).</li>
+          <li><b>Lo que cargás a mano:</b> costos y reglas de costos, ventas directas (WhatsApp, Instagram, local, mayorista, ferias), otros canales, ventas externas (también desde Excel o CSV), gastos fijos, eventos, cuentas de caja (nombre y saldo) e importaciones (producto, unidades, fecha de llegada y pagos a proveedores con sus vencimientos), y los escenarios que guardes en los simuladores.</li>
           <li><b>Facturación electrónica</b>, si la activás: tus datos fiscales y los comprobantes emitidos (mirá la sección «Facturación electrónica con ARCA»).</li>
         </ul>
         <p><b>De tus compradores</b>. Rentia trabaja con la menor cantidad posible de datos de las personas que te compran:</p>
@@ -290,7 +290,7 @@ export default function PrivacyPage() {
           <li><b><code>__Host-rentia_meli_oauth</code></b> · Completar la conexión con Mercado Libre · 10 minutos.</li>
           <li><b><code>__Host-rentia_oauth_tiendanube</code>, <code>__Host-rentia_oauth_meta</code>, <code>__Host-rentia_oauth_google_ads</code>, <code>__Host-rentia_oauth_tiktok</code></b> · Asegurar que la conexión la termine la misma persona que la empezó · 10 minutos.</li>
         </ul>
-        <p>Además, tu navegador guarda algunas preferencias que no se mandan a nuestros servidores: menú lateral abierto o cerrado, moneda e idioma, cotizaciones, el saldo de caja que escribas, los escenarios del simulador y si ya viste algunas presentaciones. Podés borrarlas desde la configuración de tu navegador.</p>
+        <p>Además, tu navegador guarda algunas preferencias que no se mandan a nuestros servidores: menú lateral abierto o cerrado, moneda e idioma, cotizaciones y si ya viste algunas presentaciones. Podés borrarlas desde la configuración de tu navegador.</p>
       </> },
       { id: 'derechos', title: 'Tus derechos', body: <>
         <p>Como titular de tus datos, podés:</p>

@@ -1030,7 +1030,7 @@ html{scroll-behavior:smooth}
 .rl .tmRoles svg{width:22px;height:22px;color:var(--cyan)}
 .rl .tmRoles b{display:block;font-size:17px}
 .rl .tmRoles span{color:var(--muted);font-size:14.5px}
-.rl .tmStage{position:relative;padding-right:290px}
+.rl .tmStage{position:relative;padding-right:318px}
 .rl .tmCard{padding:20px 20px 18px;border:1px solid var(--line2);border-radius:20px;background:linear-gradient(165deg,#142c42,#0d1e2f);box-shadow:var(--shadow)}
 .rl .tmCardHead{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:12px}
 .rl .tmCardHead>b{font-size:17px}
@@ -1060,7 +1060,7 @@ html{scroll-behavior:smooth}
 .rl .tmSeg i.on{background:#22374b;color:var(--text)}
 .rl .tmArea.tm-edit .tmSeg i.on{background:var(--cyan);color:#041716}
 /* En pantallas anchas la tarjeta sale un poco del borde y casi no tapa la lista. */
-@media (min-width:1320px){.rl .tmStage{padding-right:250px}.rl .tmFloat{right:-60px}}
+@media (min-width:1320px){.rl .tmStage{padding-right:260px}.rl .tmFloat{right:-60px}}
 @media (max-width:1080px){.rl .tmGrid{grid-template-columns:1fr}.rl .tmRoles{grid-template-columns:1fr 1fr}.rl .tmStage{padding-right:0}.rl .tmFloat{position:relative;top:auto;right:auto;transform:none;width:auto;margin:-20px 16px 0}}
 @media (max-width:560px){.rl .tmRoles{grid-template-columns:1fr;gap:18px}.rl .tmPerson{grid-template-columns:34px minmax(0,1fr) auto}.rl .tmRole{display:none}.rl .tmFloat{margin:-14px 6px 0}}
 

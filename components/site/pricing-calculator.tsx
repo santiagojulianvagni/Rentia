@@ -14,7 +14,7 @@ const EXTRA = {
   pt: { connects: 'Conecta com', showAll: 'Ver todos os planos', hideAll: 'Ocultar planos', perMonth: '/mês' },
 };
 
-// Monthly orders -> recommended plan. Same plans and prices as the app (lib/plans).
+// Ventas por mes -> plan recomendado. Same plans and prices as the app (lib/plans).
 export default function PricingCalculator({ lang = 'es' }: { lang?: Lang }) {
   const t = landingCopy[lang].calc;
   const x = EXTRA[lang];

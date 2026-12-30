@@ -1,5 +1,7 @@
-// Página "Productos y márgenes" con la plantilla nueva. Los números son ilustrativos; lo que dice
-// de Rentia está revisado contra el panel (la ganancia por producto es antes de publicidad).
+// Página "Productos y márgenes" con la plantilla nueva. Los números son ilustrativos; lo que dice de Rentia está revisado
+// contra el panel (app/panel/sections/products.tsx, components/panel/product-detail.tsx, lib/product-profit.ts y
+// app/panel/sections/costs.tsx): un producto junta sus canales, la publicidad se reparte por producto y es una
+// estimación, y el costo vale desde el día que se elige.
 import { ArrowRight, ShieldCheck } from 'lucide-react';
 import ProductsScreen from './productos-screen';
 import type { FeaturePageData } from './types';
@@ -7,49 +9,57 @@ import type { FeaturePageData } from './types';
 export const productosPage: FeaturePageData = {
   slug: 'productos',
   title: 'Ganancia y margen de cada producto de tu tienda',
-  description: 'Mirá cuánto te queda de cada producto y de cada venta, después de costo, envío, comisión e impuestos, y cuánta publicidad aguanta cada uno.',
+  description: 'Mirá cuánto te deja cada producto sumando todos tus canales, después de costo, envío, comisión, impuestos y publicidad, y el precio mínimo para no perder.',
   tag: 'PRODUCTOS Y MÁRGENES',
   heading: ['El producto que más vendés', 'no siempre es el que más te deja.'],
-  lead: 'Rentia te muestra cuánto te queda de cada producto y de cada venta, después de costo, envío, comisión e impuestos, y cuánta publicidad aguanta cada uno. Así sabés qué empujar, qué revisar y qué dejar de promocionar.',
+  lead: 'Rentia junta lo que vendiste de cada producto en todos tus canales y te dice cuánto te quedó después de costo, envío, comisión, impuestos y publicidad. Así sabés qué empujar, qué precio revisar y qué dejar de promocionar.',
   worksWith: ['tiendanube', 'shopify', 'mercadolibre'],
   screen: <ProductsScreen/>,
   vs: {
     title: 'Lo que cambia cuando lo ves por producto',
-    today: ['Mirás lo que más se vende y asumís que es lo que más deja.', 'El costo de envío y la comisión se reparten "a ojo".', 'Un producto sin costo cargado infla la ganancia y no te enterás.', 'Promocionás sin saber cuánta publicidad aguanta cada producto.'],
-    rentia: ['Ves la ganancia real de cada producto y de cada venta.', 'Envío, comisión e impuestos salen de cada orden, no de un promedio.', 'Lo que falta cargar queda marcado y la ganancia figura como provisoria.', 'Cada producto tiene su ROAS de equilibrio: sabés hasta dónde invertir.'],
+    today: ['Mirás lo que más se vende y asumís que es lo que más deja.', 'El mismo producto está en tu tienda y en Mercado Libre, en dos planillas.', 'Un producto sin costo cargado infla la ganancia y no te enterás.', 'Bajás un precio sin saber hasta dónde podés.'],
+    rentia: ['Ves lo que te quedó de cada producto, también después de publicidad.', 'Una sola fila por producto, con cada canal por separado al abrirla.', 'Lo que falta cargar queda marcado, a la vista.', 'Cada producto tiene su precio mínimo para no perder, en cada canal.'],
   },
   calc: {
-    lead: 'Una venta del Sérum vitamina C, de punta a punta:',
-    items: [['Precio', '$\u00a024.800', 'de la orden'], ['Producto', '−\u00a0$\u00a09.200', 'cargás una vez'], ['Envío', '−\u00a0$\u00a01.500', 'de la orden'], ['Comisión', '−\u00a0$\u00a01.240', 'de la orden'], ['Impuestos', '−\u00a0$\u00a0740', 'configurás una vez'], ['Te queda', '$\u00a012.120 (49 %)', 'antes de publicidad']],
-    note: <>Con ese margen, el Sérum necesita vender <b>2 pesos por cada peso de publicidad</b> para no perder plata. Si tus anuncios venden más, ganás; si venden menos, perdés.</>,
+    lead: 'El Sérum vitamina C en noviembre, por cada unidad vendida:',
+    items: [['Precio', '$\u00a024.800', 'lo que pagaron'], ['Producto', '−\u00a0$\u00a09.200', 'cargás una vez'], ['Envío y comisión', '−\u00a0$\u00a02.740', 'de cada venta'], ['Impuestos', '−\u00a0$\u00a0740', 'configurás una vez'], ['Publicidad', '−\u00a0$\u00a011.000', 'su parte del mes'], ['Te queda', '$\u00a01.120 (4,5 %)', 'por unidad']],
+    note: <>Antes de publicidad deja un 49 %: parece uno de los mejores. Pero sus anuncios vendieron <b>$&nbsp;2,25 por cada $&nbsp;1</b>, y necesita $&nbsp;2,05 para no perder. Está al límite.</>,
   },
   features: [
     {
-      title: 'El costo de cada producto, una sola vez.',
-      text: 'Si ya lo tenés cargado en Tiendanube o Shopify, Rentia lo trae solo. Si no, lo cargás una vez por SKU y sirve para todos tus canales. Rentia te muestra cuántos te faltan.',
-      visual: <div className="pnCard"><div className="pnCardHead"><b>Costo de productos</b><span>38 de 42 cargados</span></div><div className="pnProgress"><i style={{ width: '90%' }}/></div>
-        {([['CN-01', 'Crema niacinamida', '$\u00a06.800', true], ['SV-30', 'Sérum vitamina C', '$\u00a09.200', true], ['KH-03', 'Kit hidratación', 'Falta cargar', false]] as const).map(([sku, name, cost, ok]) => <div key={sku} className="pnCostRow"><small>{sku}</small><span>{name}</span><b className={ok ? '' : 'miss'}>{cost}</b></div>)}
+      title: 'Todos tus canales en una sola fila.',
+      text: 'Si vendés el Protector solar en tu tienda y en Mercado Libre, es un solo producto. Al abrirlo ves cada canal por separado: a cuánto lo vendiste de verdad, cuánto te quedó por unidad y el mínimo para no perder.',
+      visual: <div className="pnCard"><div className="pnCardHead"><b>Protector solar FPS 50</b><span>730 unidades</span></div>
+        {([['tiendanube-icon.png', 'Tiendanube', 'Lo vendés a $\u00a016.900 · mínimo $\u00a011.937', '$\u00a08.139'], ['mercado-libre-icon.png', 'Mercado Libre', 'Lo vendés a $\u00a014.900 · mínimo $\u00a014.274', '$\u00a01.145']] as const).map(([logo, name, text, value]) => <div key={name} className="pnCostRow" style={{ gridTemplateColumns: '24px minmax(0,1fr) auto', alignItems: 'center' }}><img src={`/brands/${logo}`} alt="" width={22} height={22} style={{ objectFit: 'contain' }}/><span><b style={{ display: 'block', fontFamily: 'inherit' }}>{name}</b><small style={{ fontFamily: 'inherit' }}>{text}</small></span><b>{value}</b></div>)}
+        <small className="pnNote">Lo que te quedó por unidad, después de publicidad.</small>
       </div>,
     },
     {
-      title: 'Hasta dónde invertir en cada producto.',
-      text: 'Cada producto tiene su ROAS de equilibrio: lo mínimo que tiene que vender por cada peso de publicidad para no perder plata. Cuanto más bajo, más publicidad aguanta. Promocioná primero esos.',
-      visual: <div className="pnCard"><div className="pnCardHead"><b>ROAS de equilibrio</b><span>por producto</span></div>
-        {([['Crema niacinamida', '1,9x', 'g', 84], ['Sérum vitamina C', '2,0x', 'g', 80], ['Protector solar FPS 50', '6,5x', 'a', 30], ['Agua micelar 400 ml', '32x', 'r', 6]] as const).map(([name, value, tone, width]) => <div key={name} className="pnRoas"><span>{name}</span><div><i className={tone} style={{ width: `${width}%` }}/></div><b>{value}</b></div>)}
+      title: 'Qué cambió, y por qué.',
+      text: 'Cada producto se compara con el período anterior y Rentia te dice el motivo: vendiste menos unidades, lo vendiste más barato, te salió más caro o gastaste más en publicidad. En plata, no en porcentajes sueltos.',
+      visual: <div className="pnCard"><div className="pnCardHead"><b>Contra octubre</b><span>lo que te quedó</span></div>
+        {([['Crema niacinamida', 'Vendiste más unidades', '+ $\u00a0386.000', '#6ee7a8'], ['Protector solar FPS 50', 'Más envío por unidad', '−\u00a0$\u00a0214.000', '#ff98a4'], ['Sérum vitamina C', 'Gastaste más en publicidad', '−\u00a0$\u00a0640.000', '#ff98a4']] as const).map(([name, why, value, color]) => <div key={name} className="pnCostRow" style={{ gridTemplateColumns: 'minmax(0,1fr) auto' }}><span>{name}<br/><small style={{ fontFamily: 'inherit' }}>{why}</small></span><b style={{ color }}>{value}</b></div>)}
+      </div>,
+    },
+    {
+      title: 'El costo, una vez y desde el día que cambió.',
+      text: 'Si ya lo tenés en Tiendanube o Shopify, Rentia lo trae solo. Si no, lo cargás una vez y sirve para todos tus canales, en pesos o en dólares. Cuando tu proveedor aumenta, elegís desde qué día vale: las ventas de antes quedan como estaban.',
+      visual: <div className="pnCard"><div className="pnCardHead"><b>Costo de productos</b><span>38 de 42 cargados</span></div><div className="pnProgress"><i style={{ width: '90%' }}/></div>
+        {([['CN-01', 'Crema niacinamida', '$\u00a06.800', true], ['SV-30', 'Sérum vitamina C · desde el 1 de noviembre', '$\u00a09.200', true], ['KH-03', 'Kit hidratación', 'Falta cargar', false]] as const).map(([sku, name, cost, ok]) => <div key={sku} className="pnCostRow"><small>{sku}</small><span>{name}</span><b className={ok ? '' : 'miss'}>{cost}</b></div>)}
       </div>,
     },
     {
       title: 'Lo que falta, siempre a la vista.',
-      text: 'Si un producto no tiene costo o una comisión todavía no llegó, la ganancia aparece como provisoria. Nunca te mostramos un número más lindo de lo que es.',
-      visual: <div className="pnCard pnAlert"><ShieldCheck aria-hidden="true"/><div><b>4 productos sin costo</b><small>La ganancia de 61 órdenes de noviembre es provisoria. Cargá los costos para cerrarla.</small><span>Cargar costos <ArrowRight aria-hidden="true"/></span></div></div>,
+      text: 'Si un producto no tiene costo o una comisión todavía no llegó, te lo marcamos. Nunca te mostramos un número más lindo de lo que es.',
+      visual: <div className="pnCard pnAlert"><ShieldCheck aria-hidden="true"/><div><b>4 productos sin costo</b><small>La ganancia de 61 ventas de noviembre es provisoria. Cargá los costos para cerrarla.</small><span>Cargar costos <ArrowRight aria-hidden="true"/></span></div></div>,
     },
   ],
   faq: [
-    ['¿Viene incluido en mi plan?', 'Sí. Productos y márgenes está en todos los planes, también en el Gratis. Los planes cambian según la cantidad de órdenes y de personas del equipo, no por funciones.'],
-    ['¿Qué tengo que configurar?', 'Conectar tu tienda y cargar el costo de cada producto una vez. Precio, envío y comisiones llegan de cada orden.'],
-    ['¿Qué pasa si no cargué el costo de un producto?', 'Lo marcamos como "falta el costo" y su ganancia queda provisoria, a la vista. Nunca lo escondemos en el total.'],
+    ['¿Viene incluido en mi plan?', 'Sí. Productos y márgenes está en todos los planes, también en el Gratis. Los planes cambian según la cantidad de ventas por mes y de personas del equipo, no por funciones.'],
+    ['¿Qué tengo que configurar?', 'Conectar tu tienda y cargar el costo de cada producto una vez. Precio, envío y comisiones llegan de cada venta. También podés subir todos los costos juntos desde un Excel.'],
+    ['¿Qué pasa si no cargué el costo de un producto?', 'Queda marcado como «Falta su costo» y te avisamos que en realidad te queda menos. Nunca lo escondemos en el total.'],
     ['¿Puedo ver variantes, como talle o color?', 'Sí. Cada variante tiene su SKU, su costo y sus ventas.'],
-    ['¿La ganancia por producto incluye la publicidad?', 'No: se muestra antes de publicidad, porque un anuncio no siempre se puede asignar a un solo producto. Para eso cada producto tiene su ROAS de equilibrio: cuánto tiene que vender por cada peso de publicidad para no perder plata.'],
+    ['¿Cómo se reparte la publicidad entre los productos?', 'Si una campaña nombra un producto, su gasto va a ese producto. El resto se reparte según cuánto vendió cada uno, y la publicidad de Mercado Libre va solo a lo que vendés ahí. Es una estimación: también podés ver cada producto antes de publicidad.'],
     ['¿Mis datos están seguros?', 'Rentia lee tus datos; no cambia productos, precios, stock ni campañas. Las conexiones van cifradas y cada tienda ve solo lo suyo.'],
   ],
   more: ['inventario', 'publicidad', 'simulador-de-precio'],

@@ -1,29 +1,46 @@
 /* Pantalla de ejemplo de la página "Ventas fuera de internet" (ventas-fuera-de-internet-screen.tsx). Prefijo vfi. */
-.rl .vfiChips{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 6px}
-.rl .vfiChips button{display:inline-flex;align-items:center;gap:6px;padding:6px 11px;border:1px solid var(--line2);border-radius:999px;background:none;color:var(--muted);font:inherit;font-size:12.5px;font-weight:700;cursor:pointer}
+.rl .vfiKpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-top:14px}
+.rl .vfiKpis>div{display:grid;align-content:start;gap:4px;padding:13px;border:1px solid var(--line2);border-radius:14px;background:#0c1828}
+.rl .vfiKpis small,.rl .vfiKpis span{color:var(--dim);font-size:12px;line-height:1.35}.rl .vfiKpis b{font-family:var(--font-geist-mono),monospace;font-size:17px;color:var(--text)}.rl .vfiKpis b.pos{color:#6ee7a8}.rl .vfiKpis b.amber{color:var(--amber)}
+.rl .vfiHead{display:grid;gap:2px;margin:16px 0 8px}.rl .vfiHead b{font-size:15px}.rl .vfiHead small{color:var(--dim);font-size:12.5px}
+.rl .vfiChannels{display:grid;margin:0;padding:0;list-style:none}
+.rl .vfiChannel{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:14px;padding:10px 8px;border-bottom:1px solid var(--line)}.rl .vfiChannel.open{background:rgba(33,212,194,.05)}
+.rl .vfiWho{display:flex;align-items:center;gap:9px;min-width:0;padding:0;border:0;background:none;color:var(--text);font:inherit;text-align:left}.rl button.vfiWho{cursor:pointer}
+.rl .vfiWho svg{flex:0 0 16px;width:16px;height:16px;color:var(--dim);transition:transform .2s}.rl .vfiChannel.open .vfiWho svg{transform:rotate(180deg);color:var(--cyan)}
+.rl .vfiWho b{display:block;font-size:14px}.rl .vfiWho small{color:var(--dim);font-size:12px}
+.rl .vfiMoney{display:grid;gap:2px;text-align:right}.rl .vfiMoney b{font-family:var(--font-geist-mono),monospace;font-size:14px;color:var(--text)}.rl .vfiMoney small{color:var(--muted);font-size:12px}.rl .vfiMoney small.miss{color:var(--amber)}
+.rl .vfiSmall{padding:7px 11px;border:1px solid var(--line2);border-radius:9px;background:none;color:var(--text);font:inherit;font-size:12.5px;font-weight:700;white-space:nowrap;cursor:pointer}
+.rl .vfiOpen .vfiChips{margin-bottom:10px}
+.rl .vfiChips{display:flex;flex-wrap:wrap;gap:6px}
+.rl .vfiChips button{padding:6px 11px;border:1px solid var(--line2);border-radius:999px;background:none;color:var(--muted);font:inherit;font-size:12.5px;font-weight:700;cursor:pointer}
 .rl .vfiChips button.on{border-color:var(--cyan);background:rgba(33,212,194,.1);color:var(--text)}
-.rl .vfiChips button:disabled{opacity:.5;cursor:not-allowed}
-.rl .vfiTotal{display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px 18px;padding:12px 8px;border-bottom:1px solid var(--line2);color:var(--muted);font-size:13.5px}
-.rl .vfiTotal b{color:var(--text);font-family:var(--font-geist-mono),monospace}
-.rl .vfiReg{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:14px;margin-top:14px}
+.rl .vfiReg{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);align-items:start;gap:14px;margin-top:14px}
 .rl .vfiBox{padding:16px;border:1px solid var(--line2);border-radius:16px;background:#0c1828}
-.rl .vfiField{display:grid;gap:7px;margin-bottom:14px}.rl .vfiField:last-child{margin-bottom:0}
-.rl .vfiField>span{color:var(--dim);font-size:11.5px;font-weight:700;letter-spacing:.04em;text-transform:uppercase}
+.rl .vfiField{display:grid;gap:7px;margin-bottom:14px}
+.rl .vfiField>span{color:var(--muted);font-size:13px;font-weight:700}
 .rl .vfiField small{color:var(--dim);font-size:12px}
+.rl .vfiTwo{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.rl .vfiTwo label,.rl .vfiPay label{display:grid;gap:5px;color:var(--dim);font-size:12px}
+.rl .vfiTwo input,.rl .vfiPay input{width:100%;min-width:0;padding:8px 10px;border:1px solid var(--line2);border-radius:9px;background:#0a1524;color:var(--text);font:inherit;font-size:16px}
+.rl .vfiPay{display:flex;flex-wrap:wrap;align-items:flex-end;gap:10px}
+.rl .vfiCheck{display:flex;align-items:center;gap:8px;color:var(--muted);font-size:13px;cursor:pointer}.rl .vfiCheck input{width:16px;height:16px;accent-color:var(--cyan)}
 .rl .vfiProds{display:grid;margin:0;padding:0;list-style:none}
 .rl .vfiProd{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:10px;padding:8px 0;border-top:1px solid var(--line)}
-.rl .vfiProd b{display:block;color:var(--text);font-size:14px}.rl .vfiProd small{color:var(--dim);font-size:12px}.rl .vfiProd small.miss{color:var(--amber)}
+.rl .vfiProd b{display:block;color:var(--text);font-size:14px}.rl .vfiProd small.miss{color:var(--amber)}
 .rl .vfiStep{display:flex;align-items:center;gap:4px}
-.rl .vfiStep button{display:grid;place-items:center;width:28px;height:28px;padding:0;border:1px solid var(--line2);border-radius:8px;background:none;color:var(--text);font:inherit;font-size:16px;cursor:pointer}.rl .vfiStep button:disabled{opacity:.35;cursor:not-allowed}
+.rl .vfiStep button{display:grid;place-items:center;width:32px;height:32px;padding:0;border:1px solid var(--line2);border-radius:8px;background:none;color:var(--text);font:inherit;font-size:16px;cursor:pointer}.rl .vfiStep button:disabled{opacity:.35;cursor:not-allowed}
 .rl .vfiStep output{min-width:24px;text-align:center;font-family:var(--font-geist-mono),monospace;color:var(--text)}
 .rl .vfiSum{display:grid;gap:6px;margin:0 0 14px;padding:0;list-style:none;font-size:14px;color:var(--muted)}
-.rl .vfiSum li{display:flex;justify-content:space-between;gap:10px}.rl .vfiSum li b{font-family:var(--font-geist-mono),monospace;color:var(--text);font-weight:600}
+.rl .vfiSum li{display:flex;justify-content:space-between;gap:10px}.rl .vfiSum li b{flex:0 0 auto;font-family:var(--font-geist-mono),monospace;color:var(--text);font-weight:600}
 .rl .vfiSum li.total{margin-top:4px;padding-top:10px;border-top:1px solid var(--line2);color:var(--text);font-weight:700}.rl .vfiSum li.total b{color:var(--cyan);font-size:16px}
 .rl .vfiSum li.total b.miss{color:var(--amber);font-family:inherit}.rl .vfiSum li.total b.neg{color:#ff98a4}
 .rl .vfiGo{display:inline-flex;align-items:center;gap:7px;padding:10px 15px;border:0;border-radius:10px;background:var(--cyan);color:var(--cyanInk);font:inherit;font-size:14px;font-weight:700;cursor:pointer}.rl .vfiGo:disabled{opacity:.45;cursor:not-allowed}.rl .vfiGo svg{width:16px;height:16px}
+.rl .vfiNew{padding:8px 13px;font-size:13px}
 .rl .vfiMsg{display:block;margin-top:10px;color:var(--muted);font-size:12.5px}.rl .vfiMsg.ok{color:#6ee7a8}
-.rl .vfiDone{display:grid;margin:12px 0 0;padding:0;list-style:none}
-.rl .vfiDone li{display:flex;justify-content:space-between;gap:10px;padding:7px 0;border-top:1px solid var(--line);color:var(--muted);font-size:13px}.rl .vfiDone li b{font-family:var(--font-geist-mono),monospace;color:var(--text)}
-.rl .vfiFile{display:flex;align-items:center;gap:10px;padding:10px 12px;margin-bottom:10px;border:1px dashed var(--line2);border-radius:12px;font-size:13.5px}.rl .vfiFile svg{width:18px;height:18px;color:var(--cyan)}.rl .vfiFile small{margin-left:auto;color:var(--dim)}
-.rl .vfiCols{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}.rl .vfiCols span{padding:4px 9px;border-radius:999px;background:rgba(33,212,194,.1);color:var(--cyan);font-size:12px;font-weight:700}
-@media (max-width:900px){.rl .vfiReg{grid-template-columns:1fr}}
+.rl .vfiStock{margin-top:14px;padding-top:12px;border-top:1px solid var(--line)}.rl .vfiStock>b{font-size:13.5px}.rl .vfiStock p{display:flex;justify-content:space-between;gap:10px;margin:8px 0;color:var(--muted);font-size:13px}.rl .vfiStock p small{display:block;color:var(--dim)}.rl .vfiStock strong{color:var(--amber);white-space:nowrap}
+.rl .vfiFile{display:flex;align-items:center;gap:10px;margin-bottom:10px;padding:10px 12px;border:1px dashed var(--line2);border-radius:12px;font-size:13.5px}.rl .vfiFile span{min-width:0;overflow-wrap:anywhere}.rl .vfiFile svg{flex:0 0 18px;width:18px;height:18px;color:var(--cyan)}.rl .vfiFile small{margin-left:auto;color:var(--dim);white-space:nowrap}
+@media (max-width:900px){.rl .vfiKpis{grid-template-columns:repeat(2,minmax(0,1fr))}.rl .vfiReg{grid-template-columns:minmax(0,1fr)}.rl .pnBreak.vfiOpen{padding-left:12px}}
+@media (max-width:560px){
+  .rl .vfiKpis>div{padding:11px}.rl .vfiKpis b{font-size:14.5px}
+  .rl .vfiChannel{grid-template-columns:minmax(0,1fr) auto;gap:8px 10px}.rl .vfiChannel .vfiSmall{grid-column:1/-1}
+  .rl .vfiTwo{grid-template-columns:minmax(0,1fr)}
+}

@@ -1,12 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {readFileSync} from 'node:fs';
+import {existsSync,readFileSync} from 'node:fs';
 
 // El traductor del navegador rompe las pantallas de React: las de la aplicación le piden que no las toque.
 test('the browser translator is kept away from the app screens, not from the public pages',()=>{
-  const locked=name=>readFileSync(`app/${name}/layout.tsx`,'utf8').includes('<NoBrowserTranslate/>');
+  const layout=name=>existsSync(`app/${name}/layout.tsx`)?readFileSync(`app/${name}/layout.tsx`,'utf8'):'';
+  const locked=name=>layout(name).includes('<NoBrowserTranslate/>');
   for(const name of ['panel','onboarding','ingresar','registro','invitacion','admin','baja'])assert.ok(locked(name),name);
   for(const name of ['blog','comparar','producto','terminos','privacidad'])assert.ok(!locked(name),name);
+  // Están escritas solo en español: el diccionario del panel las dejaría a medio traducir.
+  for(const name of ['blog','comparar','producto','terminos','privacidad'])assert.ok(!layout(name).includes('UiTranslator'),name);
 });
 
 // La marca va en <html>, que contiene toda la página: nuestro traductor no puede tomarla como «saltear todo».

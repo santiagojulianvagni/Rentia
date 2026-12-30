@@ -1,7 +1,11 @@
 /* Pantalla de ejemplo de la página "Simulador de precio" (prefijo sim). */
-.rl .simPick{display:flex;flex-wrap:wrap;gap:6px;margin-left:auto}
+.rl .simTabs{display:flex;gap:4px;margin-left:auto;padding:3px;border:1px solid var(--line2);border-radius:10px;font-size:12.5px;font-weight:700}.rl .simTabs>*{padding:6px 12px;border-radius:8px;color:var(--muted)}.rl .simTabs>span{background:var(--cyan);color:var(--cyanInk)}
+.rl .simPick{display:flex;flex-wrap:wrap;gap:6px;margin-top:14px}
 .rl .simPick button{padding:6px 12px;border:1px solid var(--line2);border-radius:999px;background:none;color:var(--muted);font:inherit;font-size:12.5px;font-weight:700;cursor:pointer}
-.rl .simPick button.on{border-color:var(--cyan);color:var(--cyanInk);background:var(--cyan)}
+.rl .simPick button.on{border-color:var(--cyan);color:var(--cyanInk);background:var(--cyan)}.rl .simPick button.thin.on{color:var(--text);background:rgba(33,212,194,.1)}
+.rl .simLosing{display:grid;margin-top:14px;padding:12px 14px;border:1px solid var(--line);border-radius:14px;background:rgba(7,17,31,.35)}.rl .simLosing>b{margin-bottom:6px;font-size:14.5px}
+.rl .simLosing button{display:grid;grid-template-columns:minmax(0,1fr) auto 104px;align-items:center;gap:10px;padding:9px 6px;border:0;border-top:1px solid var(--line);background:none;color:var(--text);font:inherit;font-size:13.5px;text-align:left;cursor:pointer}.rl .simLosing button.on{background:rgba(33,212,194,.07)}.rl .simLosing button small{display:block;color:var(--dim);font-size:11.5px}.rl .simLosing button>b{font-family:var(--font-geist-mono),monospace;white-space:nowrap}.rl .simLosing button>b.neg{color:#ff98a4}.rl .simLosing button>i{justify-self:end}
+.rl .simLosing label{display:flex;align-items:flex-start;gap:8px;padding-top:10px;border-top:1px solid var(--line);color:var(--muted);font-size:13px;cursor:pointer}.rl .simLosing input{flex:0 0 16px;width:16px;height:16px;accent-color:var(--cyan)}
 .rl .simListing{display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px 16px;margin:14px 0 10px;font-size:13px;color:var(--dim)}.rl .simListing b{color:var(--text);font-size:15px}
 .rl .simControls{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:14px;padding:14px;border:1px solid var(--line);border-radius:14px;background:rgba(7,17,31,.35)}
 .rl .simPrice{display:grid;gap:8px}
@@ -14,18 +18,21 @@
 .rl .simRule{display:grid;align-content:start;gap:4px;font-size:12.5px;color:var(--dim)}
 .rl .simRule b{font-family:var(--font-geist-mono),monospace;font-size:16px;color:var(--text)}
 .rl .simRule label{display:flex;align-items:center;gap:8px;margin-top:8px;color:var(--muted);font-size:13.5px;cursor:pointer}.rl .simRule input{accent-color:var(--cyan);width:16px;height:16px}
-.rl .simCompare{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.rl .simRule .simGap{margin-top:10px}.rl .simRule .simSelect{display:grid;gap:6px;margin-top:0}.rl .simRule select{width:100%;min-width:0;padding:9px 10px;border:1px solid var(--line2);border-radius:10px;background:#0c1828;color:var(--text);font:inherit;font-size:13.5px}
+.rl .simCompare{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.rl .simCompare.one{grid-template-columns:minmax(0,1fr)}
 .rl .simSide{padding:14px;border:1px solid var(--line);border-radius:14px;background:rgba(7,17,31,.35)}
 .rl .simSide.new{border-color:rgba(33,212,194,.45)}
 .rl .simSide>small{color:var(--dim);font-size:11.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase}
+.rl .simSidePrice{display:block;margin-top:4px;font-family:var(--font-geist-mono),monospace;font-size:20px}
 .rl .simSide ol{display:grid;gap:5px;margin:10px 0 0;padding:0;list-style:none;font-size:13.5px;color:var(--muted)}
 .rl .simSide li{display:flex;justify-content:space-between;gap:10px}.rl .simSide li b{font-family:var(--font-geist-mono),monospace;color:var(--text);white-space:nowrap}
 .rl .simSide li.sub{padding-top:6px;border-top:1px solid var(--line)}
 .rl .simSide li.total{margin-top:4px;padding-top:8px;border-top:1px solid var(--line2);color:var(--text);font-weight:700}
 .rl .simSide li.total b.pos{color:#6ee7a8}.rl .simSide li.total b.neg{color:#ff98a4}
 .rl .simSide li em{font-style:normal;color:var(--dim);font-weight:400}
-.rl .simWarn{display:block;margin-top:6px;color:#ecdcae}
+.rl .simWarn,.rl .simMatch{display:block;margin-top:6px;color:#ecdcae}
 @media (max-width:900px){
-  .rl .simControls,.rl .simCompare{grid-template-columns:1fr}
-  .rl .simPick{margin-left:0}
+  .rl .simControls,.rl .simCompare{grid-template-columns:minmax(0,1fr)}
+  .rl .simTabs{margin-left:0}
 }
+@media (max-width:420px){.rl .simLosing button{grid-template-columns:minmax(0,1fr) auto}.rl .simLosing button>i{grid-column:1/-1;justify-self:start}.rl .simSide{padding:12px}.rl .simSide ol{font-size:12.5px}}

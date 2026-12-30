@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import type { CSSProperties } from 'react';
 import type { Metadata } from 'next';
-import { ArrowRight, Check, Clapperboard, Gauge, Info, KeyRound, LockKeyhole, PackageCheck, ShieldCheck, Tag, UsersRound, Wallet, type LucideIcon } from 'lucide-react';
+import { ArrowRight, Boxes, Check, Gauge, HandCoins, Info, KeyRound, LockKeyhole, PackageCheck, ShieldCheck, Signpost, Tag, UsersRound, type LucideIcon } from 'lucide-react';
 import SiteHeader from './site-header';
 import SiteFooter from './site-footer';
 import SiteEffects from './site-effects';
@@ -23,8 +23,8 @@ import { siteOrigin } from '../../lib/site-origin';
 const FLOW_Y = [40, 118, 196, 274, 352, 430];
 
 const delay = (ms: number) => ({ '--d': `${ms}ms` }) as CSSProperties;
-// Íconos de la sección "Nuevo en Rentia" (la clave viene de los textos de cada idioma).
-const NEWS_ICONS: Record<string, LucideIcon> = { price: Tag, creatives: Clapperboard, pace: Gauge, cashflow: Wallet, dispatch: PackageCheck };
+// Íconos de la sección "Nuevo en Rentia", los mismos del menú del panel (la clave viene de los textos de cada idioma).
+const NEWS_ICONS: Record<string, LucideIcon> = { dispatch: PackageCheck, stock: Boxes, origin: Signpost, mercadopago: HandCoins, monotributo: Gauge };
 // Cinta de logos: [logo, posición del detalle en t.marquee.details]. Los nombres salen de marqueeNames.
 const marqueeLogos = ['/brands/tiendanube-icon.png', '/brands/shopify.svg', '/brands/mercado-libre-icon.png', '/brands/meta.png', '/brands/google-ads.png', '/brands/tiktok.png', '/brands/mercado-libre-icon.png', '/brands/tiendanube-icon.png'];
 const MARQUEE_DETAIL = [0, 5, 1, 2, 6, 7, 3, 4];

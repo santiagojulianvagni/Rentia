@@ -78,3 +78,5 @@
   .rl .pnSiblings{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin:0 -16px;padding:0 16px 4px}.rl .pnSiblings::-webkit-scrollbar{display:none}.rl .pnSiblings a{flex:0 0 auto;white-space:nowrap}
   .rl .pnWorks i{display:none}.rl .pnWorks small{flex-basis:100%;text-align:center}
 }
+/* Las barras deslizables de los ejemplos dejan aire para que el punto no tape los textos de al lado. */
+.pn .pnDemo input[type=range]{display:block;margin:12px 0 14px}

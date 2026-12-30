@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { ArrowRight, Eye, Lock, Mail, Sparkles, UsersRound } from 'lucide-react';
+import { ArrowRight, Eye, Gauge, HandCoins, Lock, Mail, Sparkles, UsersRound } from 'lucide-react';
 import SiteHeader from '../../components/site/site-header';
 import SiteFooter from '../../components/site/site-footer';
 import SiteEffects from '../../components/site/site-effects';
@@ -25,7 +25,7 @@ const GROUP_TEXT: Record<string, string> = {
 };
 // Otras formas de llamar a cada función, para que el buscador la encuentre.
 const KEYWORDS: Record<string, string> = {
-  'ganancia-real': 'rentabilidad margen neto costos comision envios envio impuestos pago nube cuotas orden pedido plata gano ganar gana ganando reembolso devolucion',
+  'ganancia-real': 'rentabilidad margen neto costos sube subio aumento excel comision envios envio impuestos pago nube cuotas orden pedido plata gano ganar gana ganando reembolso devolucion',
   'estado-de-resultados': 'balance resultado mensual contador excel pdf gastos fijos sueldos alquiler neto',
   'flujo-de-caja': 'cashflow caja punto de equilibrio plata liquidez cobrar pagos meta objetivo banco vender',
   importaciones: 'importar importado proveedor despachante flete aduana dolares china costo',
@@ -33,13 +33,13 @@ const KEYWORDS: Record<string, string> = {
   'ventas-fuera-de-internet': 'local showroom mayorista feria whatsapp revendedores excel canales manual',
   publicidad: 'meta facebook instagram google tiktok ads anuncios campana campanas roas inversion gasto product ads escalar perder pierde plata',
   creativos: 'anuncios videos ugc hook rate retencion meta escalar apagar campana perder pierde plata',
-  'utm-y-campanas': 'utm links enlaces parametros nombres origen atribucion',
+  'utm-y-campanas': 'utm links enlaces parametros nombres origen atribucion por donde llegaron llego trajo',
   'simulador-de-lanzamiento': 'simular precio combo kit promo descuento producto nuevo lanzar',
   productos: 'producto margen sku costo rentable variante catalogo',
-  inventario: 'stock reponer reposicion faltante quiebre deposito unidades parado',
-  'despachos-mercado-libre': 'ml meli envios envio despachar reputacion demora reclamos color etiqueta',
+  inventario: 'stock reponer reposicion faltante quiebre deposito depositos full unidades parado combo combos pack packs pedido proveedor comprar',
+  'despachos-mercado-libre': 'ml meli tiendanube shopify atrasada atrasadas plazo paquete enviar envios envio despachar reputacion demora reclamos color etiqueta',
   'simulador-de-precio': 'ml meli precios comision envio gratis cuotas publicacion simular',
-  'clientes-y-recompra': 'cliente recurrente ltv valor de vida cac cohortes volver fidelizar',
+  'clientes-y-recompra': 'cliente cuanto vale recurrente ltv valor de vida cac cohortes volver fidelizar',
   'carritos-abandonados': 'carrito whatsapp recuperar abandono checkout mensaje',
   'eventos-especiales': 'hot sale cyber monday black friday promo descuento fecha navidad',
   'resumen-semanal-y-alertas': 'alerta aviso avisos mail email semana lunes notificacion reporte informe',
@@ -52,21 +52,26 @@ const stores = (slug: string): StoreKey[] => {
 };
 const Mini = ({ slug }: { slug: string }) => { const mini = featureMinis[slug]; return mini ? <div className="pnMini"><span className="pfMiniLabel">{mini.label}</span>{mini.visual}</div> : null; };
 
-// Funciones que están en la portada y no tienen página propia.
-const extras: FinderItem[] = [
+// Funciones que están en la portada y no tienen página propia, según el grupo en el que van.
+const extras: Record<string, FinderItem[]> = { FINANZAS: [
+  { href: '/#novedades', label: 'Mercado Pago', text: 'Cuánto cobraste, cuánto te descontaron y qué te entra cada día.', keywords: 'mp cobros cobro comision comisiones liberar libera acreditacion plata entrar retenciones', about: 'Tu ganancia usa la comisión real de cada cobro', stores: ['tiendanube', 'mercadolibre'], icon: <HandCoins aria-hidden="true"/>, isNew: true,
+    mini: <div className="pnMini pfTeam"><span className="pfMiniLabel">Mercado Pago</span><p><span>Cobraste</span><b>$&nbsp;1.250.000</b></p><p><span>Te descontaron</span><b>−$&nbsp;71.000</b></p><p><span>Te quedó</span><b>$&nbsp;1.179.000</b></p></div> },
+  { href: '/#novedades', label: 'Monotributo', text: 'Cuánto te falta para el tope de tu categoría.', keywords: 'categoria categorias tope recategorizacion recategorizar arca afip cuota monotributista', about: 'Cuándo lo pasarías y qué te toca en la próxima recategorización', stores: ALL_STORES, icon: <Gauge aria-hidden="true"/>, isNew: true,
+    mini: <div className="pnMini pfTeam"><span className="pfMiniLabel">Categoría D</span><p><span>Vendido en 12 meses</span><b>$&nbsp;24,1&nbsp;M</b></p><p><span>Tope</span><b>$&nbsp;30,6&nbsp;M</b></p><p><span>Te quedan</span><b>$&nbsp;6,5&nbsp;M</b></p></div> },
+], 'CLIENTES E INTELIGENCIA': [
   { href: '/#renti-ia', label: 'Renti con IA', text: 'Preguntale por tu tienda y te contesta con tus números.', keywords: 'inteligencia artificial ia chat asistente preguntar consejo aviso claude chatgpt', about: 'Renti te avisa cada día qué pierde plata y qué conviene empujar', stores: ALL_STORES, icon: <Sparkles aria-hidden="true"/>, isNew: true,
     mini: <div className="pnMini pfChat"><span className="pfMiniLabel">Renti</span><p>¿Cuánto me deja el sérum?</p><p>$&nbsp;12.120 por venta, un margen del 49&nbsp;%.</p></div> },
-  { href: '/#equipo', label: 'Equipo con permisos', text: 'Cada persona ve y hace solo lo que le toca.', keywords: 'usuarios socio contador empleado empleados acceso permisos invitar roles', about: 'Sumá a tu socio, tu equipo y tu contador', stores: ALL_STORES, icon: <UsersRound aria-hidden="true"/>,
-    mini: <div className="pnMini pfTeam"><span className="pfMiniLabel">Accesos de Marketing</span><p><span>Publicidad</span><i className="pnState g">Edita</i></p><p><span>Productos y stock</span><i className="pnState p">Ve</i></p><p><span>Finanzas y caja</span><i className="pnState r">No ve</i></p></div> },
-];
+  { href: '/#equipo', label: 'Equipo con permisos', text: 'Cada persona ve y hace solo lo que le toca.', keywords: 'usuarios personas socio contador empleado empleados deposito acceso accesos permisos invitar invitacion roles', about: 'Sumá a tu socio, tu equipo y tu contador, y mirá Rentia como la ven ellos', stores: ALL_STORES, icon: <UsersRound aria-hidden="true"/>,
+    mini: <div className="pnMini pfTeam"><span className="pfMiniLabel">Accesos de Marketing</span><p><span>Publicidad y creativos</span><i className="pnState g">Cambia</i></p><p><span>Productos y stock</span><i className="pnState p">Mira</i></p><p><span>Ganancia y finanzas</span><i className="pnState r">No ve</i></p></div> },
+] };
 
-const groups: FinderGroup[] = productMenu.map((column, index) => ({
+const groups: FinderGroup[] = productMenu.map(column => ({
   title: column.title.charAt(0) + column.title.slice(1).toLowerCase(),
   text: GROUP_TEXT[column.title],
   items: [...column.items.map(({ href, label, text, icon: Icon, isNew }): FinderItem => {
     const slug = href.split('/').pop()!;
     return { href, label, text, isNew, keywords: KEYWORDS[slug] ?? '', about: findFeaturePage(slug)?.description ?? '', stores: stores(slug), icon: <Icon aria-hidden="true"/>, mini: <Mini slug={slug}/> };
-  }), ...(index === productMenu.length - 1 ? extras : [])],
+  }), ...(extras[column.title] ?? [])],
 }));
 
 const visualOf = (slug: string, index: number) => findFeaturePage(slug)?.features?.[index]?.visual;

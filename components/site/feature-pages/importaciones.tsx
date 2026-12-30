@@ -1,6 +1,7 @@
 // Página "Importaciones" con la plantilla nueva. Los números son ilustrativos; lo que dice de Rentia
-// está revisado contra el panel (components/panel/imports.tsx, lib/imports.ts, lib/import-cost.ts y lib/import-worth.ts):
-// varios productos por importación, lo pagado queda con el dólar de ese día, costo desde una fecha y avisos 3 días antes.
+// está revisado contra el panel (components/panel/imports.tsx, import-card.tsx, import-worth.tsx, import-cost.tsx,
+// lib/imports.ts y lib/import-book.ts): varios productos por importación, lo pagado queda con el dólar de ese día,
+// comparación con la compra anterior, costo desde una fecha, avisos 3 días antes y Excel.
 import type { ReactNode } from 'react';
 import { ArrowRight, BellRing } from 'lucide-react';
 import ImportsScreen from './importaciones-screen';
@@ -29,7 +30,7 @@ export const importacionesPage: FeaturePageData = {
   features: [
     {
       title: 'Antes de comprar, si te conviene.',
-      text: 'Cargá la compra como "La estoy evaluando": con tus comisiones, tu envío y tu ritmo de ventas, Rentia calcula cuánto te deja cada venta, cuánto te dura la mercadería y cuándo recuperás la plata. Mientras la evaluás no toca tu flujo de caja.',
+      text: 'Cargá la compra como "La estoy evaluando": con tus comisiones, tu envío y tu ritmo de ventas, Rentia calcula cuánto te deja cada venta, cuánto te dura la mercadería y cuándo recuperás la plata. Mientras la evaluás no toca tu flujo de caja ni tu inventario; cuando la encargás, cuenta en los dos.',
       visual: <div className="pnCard"><div className="pnCardHead"><b>Set de brochas x12</b><i className="pnState g">Conviene</i></div>
         {([['Precio de venta', '$\u00a024.900'], ['Costo puesto acá', '-$\u00a07.132'], ['Comisiones, impuestos y envío', '-$\u00a05.730'], ['Te deja cada venta', '$\u00a012.038']] as const).map(([name, amount]) => <div key={name} className="impFeatPay"><span>{name}</span><b>{amount}</b></div>)}
         <small style={{ color: 'var(--muted)', fontSize: 13.5 }}>Te alcanza para 150 días. Recuperás la plata en 56, a tu ritmo.</small>
@@ -44,27 +45,27 @@ export const importacionesPage: FeaturePageData = {
     },
     {
       title: 'Del costo de la importación al costo del producto.',
-      text: 'Tocás "Usar como costo" y elegís desde qué día vale. Las ventas de antes quedan como estaban. Si todavía te quedaban unidades de la compra anterior, podés promediar los dos costos.',
-      visual: <div className="pnCard"><div className="pnCardHead"><b>¿Usar este costo en el producto?</b><span>SB-12</span></div>
-        <div className="impSwap"><div><small>Costo de hoy</small><b>$&nbsp;5.200</b></div><ArrowRight aria-hidden="true"/><div className="new"><small>Costo final</small><b>$&nbsp;7.132</b></div></div>
-        <small style={{ color: 'var(--muted)', fontSize: 13.5 }}>Vale desde el 8 de enero. Las ventas anteriores no cambian, y en tu tienda tampoco.</small>
+      text: 'Tocás "Usar como costo" y elegís desde qué día vale. Las ventas de antes quedan como estaban. Si todavía te quedaban unidades de la compra anterior, podés promediar los dos costos. Y si ya habías traído ese producto, te dice cuánto más caro o más barato te salió esta vez.',
+      visual: <div className="pnCard"><div className="pnCardHead"><b>¿Desde cuándo usamos este costo?</b><span>SB-12</span></div>
+        <div className="impSwap"><div><small>El que tenía</small><b>$&nbsp;5.200</b></div><ArrowRight aria-hidden="true"/><div className="new"><small>Puesto acá</small><b>$&nbsp;7.132</b></div></div>
+        <small style={{ color: 'var(--muted)', fontSize: 13.5 }}>Vale desde el 8 de enero. Las ventas de antes de esa fecha no cambian.</small>
       </div>,
     },
     {
       title: 'Los pagos que vienen, antes de que vengan.',
-      text: 'Los pagos sin marcar aparecen en el calendario de tu flujo de caja, en la semana en que vencen. Y 3 días antes te avisamos en el panel y por mail; si uno vence sin marcarse, te avisamos otra vez.',
+      text: 'Los pagos sin marcar aparecen en el calendario de tu flujo de caja, en la semana en que vencen. Y 3 días antes te avisamos en el panel y por mail; si uno vence sin marcarse, te avisamos otra vez. Cuando pasa la fecha de llegada, te preguntamos si la mercadería ya llegó.',
       visual: <div className="pnCard pnAlert"><BellRing aria-hidden="true"/><div><b>Flete de Set de brochas x12</b><small>US$&nbsp;950 vence el martes 22/12. Ya figura en tu flujo de caja.</small><span>Ver importación <ArrowRight aria-hidden="true"/></span></div></div>,
     },
   ],
   faq: [
-    ['¿Viene incluido en mi plan?', 'Sí. Importaciones está en todos los planes, también en el Gratis. Los planes cambian según la cantidad de órdenes y de personas del equipo, no por funciones.'],
+    ['¿Viene incluido en mi plan?', 'Sí. Importaciones está en todos los planes, también en el Gratis. Los planes cambian según la cantidad de ventas por mes y de personas del equipo, no por funciones.'],
     ['¿Qué tengo que configurar?', 'Elegir una vez qué cotización del dólar usa Rentia y cargar cada importación: qué productos trae, cuántas unidades de cada uno, cuándo llega y sus pagos. Las carga el propietario, un administrador o alguien del equipo con permiso para editar.'],
-    ['¿Qué cotización usa?', 'La que elegiste en Configuración: oficial, blue, MEP o un valor manual. Lo que ya pagaste queda con la del día en que lo pagaste, y la podés corregir si pagaste a otro valor. Lo que falta pagar usa la de hoy.'],
+    ['¿Qué cotización usa?', 'La que elegiste en «Cotización dólar»: oficial, blue, MEP, tarjeta u otra, o un valor que ponés vos. Lo que ya pagaste queda con la del día en que lo pagaste, y la podés corregir si pagaste a otro valor. Lo que falta pagar usa la de hoy.'],
     ['¿Y si un contenedor trae varios productos?', 'Cargalos en la misma importación, hasta 20. Rentia reparte el flete, los impuestos y el despachante entre todos, según lo que vale cada uno o según las unidades: lo elegís vos.'],
     ['¿Cambia el costo de mis ventas anteriores?', 'No, salvo que lo pidas. Elegís desde qué día vale el costo nuevo y las ventas de antes quedan con el que tenían. Si preferís cambiarlo en todas, también se puede. En tu tienda no cambia nada: Rentia no toca precios ni stock.'],
     ['¿El IVA cuenta como costo?', 'Lo decidís vos. Si sos responsable inscripto, en general lo descontás después: se cuenta en lo que tenés que pagar, pero no en el costo del producto. Un monotributista no lo recupera. Ante la duda, consultalo con tu contador.'],
     ['¿Y si faltan unidades o vienen falladas?', 'Cuando llega la mercadería ponés cuántas no podés vender y el costo se reparte entre las que sí.'],
-    ['¿Me avisa los vencimientos?', 'Sí. Cada pago con fecha te llega como aviso en la campanita del panel y por mail cuando faltan 3 días o menos, y otra vez si vence sin marcarse como pagado. Y si pasa la fecha de llegada, te preguntamos si la mercadería ya llegó.'],
+    ['¿Se lo puedo pasar a mi contador?', 'Sí. Descargás un Excel con todas tus importaciones: el costo de cada producto, en dólares y en pesos, y todos los pagos, con la fecha y el dólar del día en que los hiciste.'],
   ],
   more: ['flujo-de-caja', 'productos', 'inventario'],
   close: { title: 'Sabé cuánto te cuesta de verdad lo que traés.', text: 'Cargá tu próxima importación y en minutos tenés el costo por unidad, con todos sus pagos.' },

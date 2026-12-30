@@ -1,11 +1,13 @@
 'use client';
 
 // Pantalla que se puede tocar de la página "Creativos que venden". Datos ilustrativos.
-// Usa el mismo análisis que el panel (lib/creative-analysis): veredicto, ganancia estimada, hook rate y retención.
+// Copia Publicidad → Meta Ads → Creativos (components/panel/meta-creatives.tsx) y usa sus mismas cuentas:
+// lib/creative-analysis (veredicto, ganancia, hook rate) y lib/video-retention (la curva de cada video).
 import './creativos.css';
 import { useMemo, useState } from 'react';
 import { Image as ImageIcon, Lightbulb, Play } from 'lucide-react';
 import { analyzeCreatives, type AnalyzedCreative, type CreativeRow, type CreativeVerdict } from '../../../lib/creative-analysis';
+import { averageRetention, CURVE_SECONDS, readRetention, type VideoRetention } from '../../../lib/video-retention';
 
 // Margen de la tienda antes de publicidad y ticket promedio: con eso se calcula el equilibrio y cuándo un anuncio ya gastó lo suficiente para decidir.
 const MARGIN = 0.4, AVERAGE_TICKET = 26000;
@@ -20,6 +22,13 @@ const ADS: Ad[] = [
   { ...base, adId: 'a6', name: 'Imagen · Crema niacinamida', campaign: 'Remarketing · Carrito 7 días', adset: 'Visitaron la tienda', kind: 'imagen', format: 'Imagen', hue: '#e2e8f0,#a78bfa', spend: 11200, impressions: 21000, linkClicks: 230, purchases: 1, purchaseValue: 21500, purchasesClick: 1, purchaseValueClick: 21500 },
   { ...base, adId: 'a7', name: 'Reel · Textura del sérum', campaign: 'Prospección · Sérum vitamina C', adset: 'Intereses cosmética', kind: 'video', format: 'Reel', hue: '#fb923c,#f43f5e', spend: 8900, impressions: 30000, linkClicks: 390, purchases: 0, purchaseValue: 0, purchasesClick: 0, purchaseValueClick: 0, videoViews3s: 10500, thruplays: 2200 },
 ];
+// De cada 100 que empezaron cada video, cuántos seguían mirando en cada segundo.
+const RETENTION: Record<string, VideoRetention & { curve: number[] }> = {
+  a1: { plays: 335000, averageSeconds: 11.6, curve: [100, 88, 76, 68, 63, 59, 56, 53, 51, 49, 47, 45, 43, 42, 40, 38, 33, 28] },
+  a2: { plays: 241000, averageSeconds: 8, curve: [100, 84, 70, 61, 56, 52, 48, 45, 30, 28, 27, 26, 25, 24, 23, 22, 18] },
+  a5: { plays: 196000, averageSeconds: 4.3, curve: [100, 62, 44, 31, 26, 22, 19, 17, 15, 14, 13, 12, 11, 10, 9, 8] },
+  a7: { plays: 24100, averageSeconds: 8.4, curve: [100, 87, 74, 65, 60, 56, 53, 50, 47, 45, 43, 41, 39, 38, 36, 35] },
+};
 const LOOK = Object.fromEntries(ADS.map(ad => [ad.adId, ad]));
 const VERDICTS: Record<CreativeVerdict, [string, string]> = { escalar: ['Escalar', 'g'], mantener: ['Mantener', 'a'], apagar: ['Apagar', 'r'], aprendiendo: ['Aprendiendo', 'p'] };
 const SORTS = { profit: 'Ganancia estimada', spend: 'Gasto', roas: 'ROAS', hook: 'Hook rate' } as const;
@@ -28,11 +37,28 @@ const money = (value: number) => `${value < 0 ? '−\u00a0' : ''}$\u00a0${Math.r
 const percent = (value: number | null, digits = 0) => value === null ? '—' : `${(value * 100).toLocaleString('es-AR', { maximumFractionDigits: digits })} %`;
 const times = (value: number | null) => value === null ? '—' : `${value.toLocaleString('es-AR', { maximumFractionDigits: 1 })}x`;
 
+// La curva de cada video con una frase de dónde se va la gente; al abrirla, contra el promedio de los otros.
+function Retention({ id, sellsWell, open, onToggle }: { id: string; sellsWell: boolean; open: boolean; onToggle: () => void }) {
+  const { curve, averageSeconds } = RETENTION[id], average = averageRetention(Object.entries(RETENTION).filter(([key]) => key !== id).map(([, value]) => value));
+  const reading = readRetention(curve, average?.curve ?? null, { sellsWell }), last = CURVE_SECONDS[curve.length - 1], height = open ? 96 : 38;
+  const line = (points: number[]) => points.map((point, index) => `${index ? 'L' : 'M'}${(CURVE_SECONDS[index] / last * 200).toFixed(1)} ${(1 + (1 - point / 100) * (height - 2)).toFixed(1)}`).join('');
+  return <div className="cvRet">
+    <button type="button" aria-expanded={open} onClick={onToggle}><small>Retención</small><b>{open ? 'Ocultar detalle' : 'Ver detalle'}</b></button>
+    <svg viewBox={`0 0 200 ${height}`} style={{ height }} preserveAspectRatio="none" aria-hidden="true">{open && reading.drops.map(drop => <rect key={drop.kind} x={drop.from / last * 200} width={(drop.to - drop.from) / last * 200} y={0} height={height}/>)}{open && average && <path className="avg" d={line(average.curve.slice(0, curve.length))} vectorEffect="non-scaling-stroke"/>}<path d={line(curve)} vectorEffect="non-scaling-stroke"/></svg>
+    {open ? <>
+      <div className="cvLegend"><span><i style={{ background: 'var(--cyan)' }}/>Este video</span><span><i style={{ background: '#8fa3b8' }}/>Tus otros videos</span></div>
+      <dl><dt>Siguen a los 3 segundos</dt><dd>{Math.round(curve[3])} %</dd>{curve.length > 15 && <><dt>Siguen a los 15 segundos</dt><dd>{Math.round(curve[15])} %</dd></>}<dt>Tiempo promedio</dt><dd>{averageSeconds?.toLocaleString('es-AR')} s</dd></dl>
+      {reading.drops.length ? reading.drops.map(drop => <p key={drop.kind}><b>{drop.title}</b> {drop.detail}</p>) : <p>No vemos caídas fuera de lo común en este video.</p>}
+    </> : <p>{reading.summary}</p>}
+  </div>;
+}
+
 export default function CreativosDemo() {
   const [kind, setKind] = useState<'todos' | 'video' | 'imagen'>('todos');
   const [clickOnly, setClickOnly] = useState(true);
-  const [sort, setSort] = useState<Sort>('profit');
-  const [open, setOpen] = useState('a4');
+  const [sort, setSort] = useState<Sort>('spend');
+  const [open, setOpen] = useState('');
+  const [watch, setWatch] = useState('');
   const analysis = useMemo(() => analyzeCreatives(ADS, { margin: MARGIN, averageTicket: AVERAGE_TICKET, clickOnly, currency: 'ARS' }), [clickOnly]);
   const shown = useMemo(() => {
     const value = (ad: AnalyzedCreative) => sort === 'spend' ? ad.spend : sort === 'roas' ? ad.roas ?? -1 : sort === 'hook' ? ad.hookRate ?? -1 : ad.profit ?? -Infinity;
@@ -43,7 +69,7 @@ export default function CreativosDemo() {
   const offSpend = off.reduce((sum, ad) => sum + ad.spend, 0), offProfit = off.reduce((sum, ad) => sum + (ad.profit || 0), 0);
   return <div className="pnDemo cvDemo">
     <div className="pnDemoBar">
-      <b>Creativos de Meta</b><span>Últimos 30 días · anuncios activos</span>
+      <b>Creativos de Meta</b><span>Últimos 30 días · solo activos</span>
       <div className="pnSeg">{(['todos', 'video', 'imagen'] as const).map(value => <button type="button" key={value} className={kind === value ? 'on' : ''} aria-pressed={kind === value} onClick={() => setKind(value)}>{value === 'todos' ? 'Todos' : value === 'video' ? 'Videos' : 'Imágenes'}</button>)}</div>
     </div>
     <div className="cvTotals">
@@ -68,12 +94,13 @@ export default function CreativosDemo() {
           <dt>Ganancia estimada</dt><dd className={(ad.profit ?? 0) >= 0 ? 'cvPos' : 'cvNeg'}>{money(ad.profit ?? 0)}</dd>
           <dt>ROAS</dt><dd>{times(ad.roas)}<small> / {times(breakEven)}</small></dd>
           {ad.kind === 'video'
-            ? <><dt>Hook rate</dt><dd>{percent(ad.hookRate)}</dd><dt>Retención</dt><dd>{percent(ad.holdRate)}</dd></>
+            ? <><dt>Hook rate</dt><dd>{percent(ad.hookRate)}</dd></>
             : <><dt>CTR</dt><dd>{percent(ad.ctr, 1)}</dd><dt>Costo por compra</dt><dd>{ad.cpa === null ? '—' : money(ad.cpa)}</dd></>}
           <dt>Compras</dt><dd>{ad.purchases}</dd>
         </dl>
         {ad.viewPurchases > 0 && <p className="cvViews">{clickOnly ? `+ ${ad.viewPurchases} que Meta cuenta solo por ver el anuncio (sin clic), no sumadas.` : `${ad.viewPurchases} de estas compras fueron solo por ver el anuncio, sin clic.`}</p>}
         <p className={`cvReason${ad.verdict === 'apagar' ? ' cvNeg' : ''}`}>{ad.reason}</p>
+        {ad.kind === 'video' && <Retention id={ad.adId} sellsWell={ad.verdict === 'escalar'} open={watch === ad.adId} onToggle={() => setWatch(watch === ad.adId ? '' : ad.adId)}/>}
         {isOpen && <div className="cvBreak">
           <span>Ventas atribuidas{clickOnly ? ' con clic' : ''}<b>{money(ad.purchaseValue)}</b></span>
           <span>× tu margen antes de publicidad<b>× {percent(MARGIN)}</b></span>
@@ -83,6 +110,6 @@ export default function CreativosDemo() {
         <button type="button" className="cvMore" aria-expanded={isOpen} onClick={() => setOpen(isOpen ? '' : ad.adId)}>{isOpen ? 'Ocultar la cuenta' : 'Ver la cuenta'}</button>
       </div>
     </article>; })}</div>
-    <small className="pnNote">Equilibrio {times(breakEven)} = 1 ÷ tu margen ({percent(MARGIN)}). Escalar: ROAS 30 % o más arriba del equilibrio. Mantener: entre 5 % abajo y 30 % arriba. Apagar: más abajo. Aprendiendo: todavía gastó poco para decidir. Vista ilustrativa con datos de ejemplo: probá destildar «Contar solo compras con clic».</small>
+    <small className="pnNote">Equilibrio {times(breakEven)} = 1 ÷ tu margen ({percent(MARGIN)}). Escalar: ROAS 30 % o más arriba del equilibrio. Mantener: entre 5 % abajo y 30 % arriba. Apagar: más abajo. Aprendiendo: todavía gastó poco para decidir. Hook rate: de cada 100 que vieron el video, cuántos se quedaron al menos 3 segundos. Vista ilustrativa con datos de ejemplo: probá destildar «Contar solo compras con clic».</small>
   </div>;
 }

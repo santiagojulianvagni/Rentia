@@ -33,7 +33,7 @@ export default function FeaturePage({ page }: { page: FeaturePageData }) {
       <h1>{page.heading[0]}<br/><em>{page.heading[1]}</em></h1>
       <p>{page.lead}</p>
       <div className="pnCtas"><Link className="button" href="/registro">Probar Rentia gratis <ArrowRight aria-hidden="true"/></Link><a className="pnGhost" href="#pantalla">Ver cómo se ve <ArrowDown aria-hidden="true"/></a></div>
-      <div className="pnWorks"><span>Funciona con</span>{page.worksWith.map(brand => <img key={brand} src={BRANDS[brand][0]} alt={BRANDS[brand][1]} title={BRANDS[brand][1]}/>)}<i/><small>14 días gratis · Sin tarjeta · Plan Gratis hasta 100 órdenes</small></div>
+      <div className="pnWorks"><span>Funciona con</span>{page.worksWith.map(brand => <img key={brand} src={BRANDS[brand][0]} alt={BRANDS[brand][1]} title={BRANDS[brand][1]}/>)}<i/><small>14 días gratis · Sin tarjeta · Plan Gratis hasta 100 ventas</small></div>
     </section>
 
     <section className="shell pnScreen" id="pantalla">{page.screen}</section>

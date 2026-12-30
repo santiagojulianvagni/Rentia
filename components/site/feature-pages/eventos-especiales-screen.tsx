@@ -3,6 +3,7 @@
 // Pantalla que se puede tocar de la página "Eventos especiales". Datos ilustrativos.
 // La cuenta es la misma que hace el panel (lib/sales-events.ts): "días normales" es el promedio
 // por día de las 4 semanas anteriores, salteando la semana previa, y la ganancia es antes de gastos fijos.
+// "Navidad" copia la vista en vivo (components/panel/event-live.tsx) en el día 5 de 11, a las 18 h.
 import './eventos-especiales.css';
 import { useMemo, useState, type ReactNode } from 'react';
 import { ChevronDown } from 'lucide-react';
@@ -87,6 +88,40 @@ function Change({row}:{row:Row}) {
   return <i className={`pnState ${tone}`}>{label}</i>;
 }
 
+// Ventas por hora, en miles: el día 5 del evento hasta las 18 h y un día normal completo ($ 1.100.000).
+const TODAY=[40,19,9,6,5,10,22,41,66,88,104,118,124,110,108,121,131,138];
+const NORMAL_DAY=[22,11,6,4,4,7,14,25,38,50,60,66,68,64,63,66,72,75,78,82,80,64,48,33];
+const LIVE={goal:20000000,sold:8900000,beforeAds:2848000,ads:1180000,budget:2600000,day:5,days:11};
+const sum=(values:number[])=>values.reduce((total,value)=>total+value,0);
+
+// El evento mientras pasa: contra la meta, por hora, la publicidad y el stock.
+function LiveView() {
+  const [hour,setHour]=useState(TODAY.length-1);
+  const passed=LIVE.day-1+sum(NORMAL_DAY.slice(0,TODAY.length))/sum(NORMAL_DAY),planned=LIVE.goal*passed/LIVE.days,closing=LIVE.sold/passed*LIVE.days;
+  const share=LIVE.sold/LIVE.goal*100,time=(LIVE.day-1+TODAY.length/24)/LIVE.days*100,spent=LIVE.ads/LIVE.budget*100,last=TODAY.length-1,max=Math.max(...TODAY,...NORMAL_DAY);
+  return <div className="eeLive">
+    <div className="eeLiveHead"><i className="eeDot">EN VIVO</i><b>Navidad 2026 · día {LIVE.day} de {LIVE.days}</b><span>se actualiza solo cada minuto</span></div>
+    <div className="eeSold"><div><small>Vendido en el evento</small><b>{money(LIVE.sold)}</b></div><div><small>Meta: {money(LIVE.goal)}</small><strong>Vas {money(LIVE.sold-planned)} arriba de lo planeado</strong></div></div>
+    <div className="eeGoal" role="img" aria-label={`${Math.round(share)} % de la meta`}><i style={{width:`${share}%`}}/><s style={{left:`${passed/LIVE.days*100}%`}}/></div>
+    <p className="eeSmall">{Math.round(share)} % de la meta. La rayita es lo planeado a esta hora. Si seguís así cerrás en <b>{money(Math.round(closing/1000)*1000)}</b> (llegás).</p>
+    <div className="eeMinis">
+      <div><small>Ganancia del evento</small><b>{money(LIVE.beforeAds-LIVE.ads)}</b><span>Después de costos y publicidad</span></div>
+      <div><small>Órdenes de hoy</small><b>30</b><span>Ticket de {money(sum(TODAY)*1000/30)}</span></div>
+      <div><small>Última hora ({last} a {last+1} h)</small><b>{money(TODAY[last]*1000)}</b><span>{num(TODAY[last]/NORMAL_DAY[last])} veces esa hora en un día normal</span></div>
+      <div><small>Publicidad del evento</small><b>{money(LIVE.ads)}</b><span>Rinde {num(LIVE.sold/LIVE.ads,2)}x · necesitás {num(LIVE.sold/LIVE.beforeAds,2)}x</span></div>
+    </div>
+    <div className="eeBox"><b>Ventas por hora</b>
+      <div className="eeHours" role="group" aria-label="Ventas de hoy por hora">{NORMAL_DAY.map((normal,index)=><button type="button" key={index} className={hour===index?'on':''} aria-label={`${index} a ${index+1} h`} aria-pressed={hour===index} onClick={()=>setHour(index)}><i style={{height:`${(TODAY[index]||0)/max*100}%`}}/><s style={{bottom:`${normal/max*100}%`}}/></button>)}</div>
+      <p className="eeSmall"><b>{hour} a {hour+1} h:</b> {hour<TODAY.length?`vendiste ${money(TODAY[hour]*1000)}`:'todavía no pasó'}. Un día normal a esa hora: {money(NORMAL_DAY[hour]*1000)}.</p>
+    </div>
+    <div className="eeTwo">
+      <div className="eeBox"><b>Ritmo de la publicidad</b><div className="eeGoal"><i style={{width:`${spent}%`}}/><s style={{left:`${time}%`}}/></div><p className="eeSmall">Gastado {money(LIVE.ads)} ({Math.round(spent)} % del presupuesto). Pasó el {Math.round(time)} % del evento. Vas al ritmo del presupuesto.</p></div>
+      <div className="eeBox warn"><b>Kit hidratación se agota mañana</b><p className="eeSmall">Te quedan 24 unidades y vendés unas 1,2 por hora. Reponé o bajá la publicidad de ese producto.</p></div>
+    </div>
+    <small className="pnNote">Vista ilustrativa con datos de ejemplo: tocá una hora para compararla con un día normal.</small>
+  </div>;
+}
+
 export default function SalesEventsDemo() {
   const [selected,setSelected]=useState('hotsale');
   const [open,setOpen]=useState('profit');
@@ -99,9 +134,10 @@ export default function SalesEventsDemo() {
   ];
   return <div className="pnDemo">
     <div className="pnDemoBar">
-      <b>Eventos</b><span>Comparados con días normales</span>
-      <div className="pnSeg eeSeg" role="group" aria-label="Elegí un evento">{EVENTS.map(entry=><button type="button" key={entry.id} className={entry.id===selected?'on':''} aria-pressed={entry.id===selected} onClick={()=>{setSelected(entry.id);setOpen('profit');}}>{entry.name.replace(' 2026','')}</button>)}</div>
+      <b>Eventos</b><span>{selected==='navidad'?'En curso':'Comparados con días normales'}</span>
+      <div className="pnSeg eeSeg" role="group" aria-label="Elegí un evento"><button type="button" className={selected==='navidad'?'on':''} aria-pressed={selected==='navidad'} onClick={()=>setSelected('navidad')}>Navidad · en vivo</button>{EVENTS.map(entry=><button type="button" key={entry.id} className={entry.id===selected?'on':''} aria-pressed={entry.id===selected} onClick={()=>{setSelected(entry.id);setOpen('profit');}}>{entry.name.replace(' 2026','')}</button>)}</div>
     </div>
+    {selected==='navidad'?<LiveView/>:<>
     <p className="pnHurt">{result.hurt}</p>
     <div className="eeTop">
       <div className={`eeVerdict ${result.verdict.tone}`}>
@@ -134,5 +170,6 @@ export default function SalesEventsDemo() {
       </ul>
     </div>
     <small className="pnNote">Días normales: promedio por día de {item.baselineRange}, salteando la semana previa al evento. Vista ilustrativa con datos de ejemplo: elegí un evento y tocá una fila para ver la cuenta.</small>
+    </>}
   </div>;
 }

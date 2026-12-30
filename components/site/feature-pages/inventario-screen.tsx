@@ -1,104 +1,112 @@
 'use client';
 
-// Pantalla que se puede tocar de la página "Inventario". Datos ilustrativos. Sigue las reglas del
-// panel: días de stock = stock ÷ ventas diarias del período; crítico hasta 7 días, bajo hasta 14.
+// Pantalla que se puede tocar de la página "Inventario". Datos ilustrativos; el día de ejemplo es el martes 15 de
+// diciembre. Usa la misma cuenta que el panel (lib/inventory-plan y lib/stock-orders): ritmo de los últimos 30 días,
+// tiempo de llegada, colchón y días que se quieren cubrir.
 import './inventario.css';
-import { useMemo, useState } from 'react';
-import { ChevronDown } from 'lucide-react';
+import { useState } from 'react';
+import { AlertTriangle } from 'lucide-react';
+import { DEFAULT_PLAN, INVENTORY_LABELS, inventoryPlan, orderNow, type InventoryStatus } from '../../../lib/inventory-plan';
+import { fitBudget } from '../../../lib/stock-orders';
+import { rangeFill } from './range-fill';
 
-type Period = 7 | 30 | 90;
-type Row = { name: string; sku: string; channel: 'Tiendanube' | 'Mercado Libre'; stock: number | null; sold: Record<Period, number> };
-const ROWS: Row[] = [
-  { name: 'Protector solar FPS 50', sku: 'PS-50', channel: 'Mercado Libre', stock: 84, sold: { 7: 189, 30: 640, 90: 1150 } },
-  { name: 'Sérum vitamina C', sku: 'SV-30', channel: 'Tiendanube', stock: 66, sold: { 7: 49, 30: 180, 90: 470 } },
-  { name: 'Crema niacinamida', sku: 'CN-01', channel: 'Tiendanube', stock: 127, sold: { 7: 46, 30: 212, 90: 610 } },
-  { name: 'Kit hidratación', sku: 'KH-03', channel: 'Tiendanube', stock: 0, sold: { 7: 9, 30: 96, 90: 240 } },
-  { name: 'Agua micelar 400 ml', sku: 'AM-400', channel: 'Mercado Libre', stock: 410, sold: { 7: 61, 30: 305, 90: 880 } },
-  { name: 'Tónico exfoliante', sku: 'TE-200', channel: 'Tiendanube', stock: 12, sold: { 7: 4, 30: 41, 90: 95 } },
-  { name: 'Contorno de ojos', sku: 'CO-15', channel: 'Tiendanube', stock: 58, sold: { 7: 0, 30: 0, 90: 6 } },
-  { name: 'Bruma facial', sku: 'BF-100', channel: 'Tiendanube', stock: null, sold: { 7: 12, 30: 50, 90: 130 } },
+type Channel = 'tiendanube' | 'mercadolibre';
+const LOGOS: Record<Channel, string> = { tiendanube: '/brands/tiendanube-icon.png', mercadolibre: '/brands/mercado-libre-icon.png' };
+type Product = { id: number; name: string; channels: Channel[]; supplier: string; stock: number; full: number; sold: number; cost: number; floor?: number };
+const PRODUCTS: Product[] = [
+  { id: 1, name: 'Sérum vitamina C', channels: ['tiendanube'], supplier: 'Laboratorio Norte', stock: 66, full: 0, sold: 180, cost: 9200 },
+  { id: 2, name: 'Tónico exfoliante', channels: ['tiendanube'], supplier: 'Laboratorio Norte', stock: 0, full: 0, sold: 42, cost: 7900 },
+  { id: 3, name: 'Protector solar FPS 50', channels: ['tiendanube', 'mercadolibre'], supplier: 'Cosmética Sur', stock: 930, full: 84, sold: 730, cost: 7300 },
+  { id: 4, name: 'Crema niacinamida', channels: ['tiendanube'], supplier: 'Laboratorio Norte', stock: 480, full: 0, sold: 212, cost: 6800 },
+  { id: 5, name: 'Agua micelar 400 ml', channels: ['mercadolibre'], supplier: 'Cosmética Sur', stock: 2400, full: 620, sold: 305, cost: 5200 },
+  { id: 6, name: 'Contorno de ojos', channels: ['tiendanube'], supplier: 'Cosmética Sur', stock: 58, full: 0, sold: 0, cost: 8900, floor: 11300 },
 ];
-type Status = 'saludable' | 'bajo' | 'critico' | 'sin_stock' | 'sin_movimiento' | 'no_controla';
-const LABEL: Record<Status, [string, 'g' | 'a' | 'r' | 'p']> = {
-  saludable: ['Saludable', 'g'], bajo: ['Stock bajo', 'a'], critico: ['Crítico', 'r'], sin_stock: ['Sin stock', 'r'], sin_movimiento: ['Sin movimiento', 'p'], no_controla: ['No controla', 'p'],
-};
-const num = (value: number, digits = 1) => value.toLocaleString('es-AR', { maximumFractionDigits: digits });
-const FILTERS = [['todos', 'Todos'], ['alertas', 'Alertas'], ['sin_stock', 'Sin stock'], ['sin_movimiento', 'Sin movimiento']] as const;
+const TONE: Record<InventoryStatus, 'g' | 'a' | 'r' | 'p'> = { pedir: 'r', pronto: 'a', saludable: 'g', sobrestock: 'a', sin_movimiento: 'r', sin_stock: 'r', no_controla: 'p' };
+const FILTERS = [['todos', 'Todos'], ['pedir', 'Para pedir'], ['sobre', 'Stock de más'], ['sinmov', 'Sin movimiento']] as const;
 type Filter = typeof FILTERS[number][0];
-
-function compute(row: Row, period: Period) {
-  const perDay = row.sold[period] / period;
-  const days = row.stock === null || perDay <= 0 ? null : Math.max(0, row.stock) / perDay;
-  const status: Status = row.stock === null ? 'no_controla' : row.stock <= 0 ? 'sin_stock' : perDay <= 0 ? 'sin_movimiento' : (days ?? 0) <= 7 ? 'critico' : (days ?? 0) <= 14 ? 'bajo' : 'saludable';
-  return { ...row, units: row.sold[period], perDay, days, status };
-}
-type Computed = ReturnType<typeof compute>;
-const durationText = (row: Computed) => row.stock === null ? 'No controla' : row.perDay <= 0 ? 'Sin ventas' : (row.days ?? 0) > 365 ? 'Más de 1 año' : `${num(row.days ?? 0, 0)} días`;
+type Tab = 'stock' | 'pedido' | 'depositos' | 'packs';
+const TABS: [Tab, string][] = [['stock', 'Tu stock'], ['pedido', 'Armar pedido'], ['depositos', 'Depósitos'], ['packs', 'Combos y packs']];
+const count = (value: number) => Math.round(value).toLocaleString('es-AR');
+const money = (value: number) => `$\u00a0${count(value)}`;
+const dayIn = (days: number) => new Intl.DateTimeFormat('es-AR', { day: 'numeric', month: 'long', timeZone: 'UTC' }).format(new Date(Date.UTC(2026, 11, 15 + Math.round(days), 12)));
+const Logos = ({ of }: { of: Channel[] }) => <>{of.map(channel => <img key={channel} src={LOGOS[channel]} alt={channel === 'tiendanube' ? 'Tiendanube' : 'Mercado Libre'}/>)}</>;
 
 export default function InventoryDemo() {
-  const [period, setPeriod] = useState<Period>(30);
+  const [tab, setTab] = useState<Tab>('stock');
   const [filter, setFilter] = useState<Filter>('todos');
-  const [alertDays, setAlertDays] = useState(14);
-  const [open, setOpen] = useState('PS-50');
-  const all = useMemo(() => ROWS.map(row => compute(row, period)), [period]);
-  const rows = useMemo(() => all.filter(row => filter === 'todos' || (filter === 'alertas' && ['bajo', 'critico', 'sin_stock'].includes(row.status)) || row.status === filter)
-    .sort((a, b) => { const rank = (row: Computed) => row.stock === null ? 2 : row.perDay <= 0 ? 1 : 0; return rank(a) - rank(b) || (a.days ?? Infinity) - (b.days ?? Infinity) || a.name.localeCompare(b.name, 'es'); }), [all, filter]);
-  const tracked = all.filter(row => row.stock !== null);
-  const totalStock = tracked.reduce((sum, row) => sum + Math.max(0, row.stock ?? 0), 0);
-  const toRestock = all.filter(row => ['bajo', 'critico', 'sin_stock'].includes(row.status)).length;
-  const outOfStock = all.filter(row => row.status === 'sin_stock').length;
-  // El aviso del panel: SKU con stock controlado, que vendieron en el período y alcanzan para menos días de los elegidos.
-  const warned = all.filter(row => row.stock !== null && row.units > 0 && (row.days === null || row.days <= alertDays));
-  const first = all.filter(row => row.status === 'critico').sort((a, b) => (a.days ?? 0) - (b.days ?? 0))[0];
-  const periodText = period === 7 ? 'la última semana' : `los últimos ${period} días`;
+  const [lead, setLead] = useState(DEFAULT_PLAN.leadDays);
+  const [cover, setCover] = useState(DEFAULT_PLAN.coverDays);
+  const [budget, setBudget] = useState<number | null>(null);
+  const [same, setSame] = useState<boolean | null>(null);
+  const rows = PRODUCTS.map(product => ({ ...product, plan: inventoryPlan({ stock: product.stock, unitsSold: product.sold, unitCost: product.cost }, { ...DEFAULT_PLAN, leadDays: lead, coverDays: cover }) }))
+    .sort((a, b) => (a.plan.daysToOrder ?? 999) - (b.plan.daysToOrder ?? 999));
+  type Row = typeof rows[number];
+  const inFilter = (row: Row, id: Filter) => id === 'todos' || (id === 'pedir' ? orderNow(row.plan) || row.plan.status === 'pronto' : id === 'sobre' ? row.plan.status === 'sobrestock' : row.plan.status === 'sin_movimiento');
+  const total = rows.reduce((sum, row) => sum + row.plan.value, 0), dead = rows.filter(row => row.plan.status === 'sin_movimiento'), extra = rows.filter(row => row.plan.status === 'sobrestock');
+  const advice = ({ plan, floor }: Row): [string, string] => plan.status === 'sin_movimiento' ? [`Podés bajarlo hasta ${money(floor ?? 0)} sin perder`, 'Última venta: 28 de octubre']
+    : plan.status === 'sobrestock' ? ['No compres más', `Te sobran ${count(plan.extraUnits)} u. (${money(plan.extraValue)})`]
+    : [orderNow(plan) ? `Pedí ${count(plan.orderQty)} u. hoy` : `Pedí ${count(plan.orderQty)} u. ${plan.status === 'pronto' ? 'antes del' : 'el'} ${dayIn(plan.daysToOrder ?? 0)}`, `Son ${money(plan.orderValue)} al costo`];
+  // Armar pedido: lo que hay que pedir ya o pronto, ajustado al tope de plata si se elige uno.
+  const list = rows.filter(row => inFilter(row, 'pedir'));
+  const fitted = budget === null ? null : fitBudget(list.map(row => ({ id: row.id, cost: row.cost, rate: row.plan.rate, stock: row.stock, units: row.plan.orderQty, box: 1 })), budget);
+  const unitsOf = (row: Row) => fitted ? fitted.get(row.id) ?? 0 : row.plan.orderQty;
+  const buying = list.reduce((sum, row) => sum + unitsOf(row) * row.cost, 0);
+  const suppliers = [...new Set(list.map(row => row.supplier))];
   return <div className="pnDemo">
-    <div className="pnDemoBar">
-      <b>Inventario</b><span>Ritmo de venta de {periodText}</span>
-      <div className="pnSeg" role="group" aria-label="Período para calcular el ritmo">{([7, 30, 90] as const).map(item => <button type="button" key={item} className={period === item ? 'on' : ''} aria-pressed={period === item} onClick={() => setPeriod(item)}>{item} días</button>)}</div>
-    </div>
-    {first && <p className="pnHurt"><b>El {first.name} se termina primero:</b> te quedan {first.stock} unidades y, al ritmo de {periodText} ({num(first.perDay)} por día), alcanzan para unos {num(first.days ?? 0, 0)} días. Cambiá el período: si vende más rápido últimamente, alcanza para menos.</p>}
-    <div className="invKpis">
-      <div><small>Unidades en stock</small><b>{totalStock.toLocaleString('es-AR')}</b></div>
-      <div><small>SKU con stock controlado</small><b>{tracked.length}</b><em>{all.length - tracked.length === 1 ? '1 no controla stock en la tienda' : `${all.length - tracked.length} no controlan stock en la tienda`}</em></div>
-      <div className={toRestock ? 'a' : ''}><small>Para reponer</small><b>{toRestock}</b><em>crítico, bajo o sin stock</em></div>
-      <div className={outOfStock ? 'r' : ''}><small>Sin stock</small><b>{outOfStock}</b></div>
-    </div>
-    <div className="invTools"><div className="pnSeg" role="group" aria-label="Filtrar productos">{FILTERS.map(([id, label]) => <button type="button" key={id} className={filter === id ? 'on' : ''} aria-pressed={filter === id} onClick={() => setFilter(id)}>{label}</button>)}</div></div>
-    <div className="pnTable" role="group" aria-label="Inventario de ejemplo">
-      <div className="pnRow invRow pnHead" aria-hidden="true">
-        <span>Producto</span><span>Stock</span><span>Vendidas</span><span>Ritmo diario</span><span>Duración estimada</span><span>Estado</span>
+    <div className="pnDemoBar"><b>Inventario</b><span>Ritmo de venta de los últimos 30 días</span></div>
+    <div className="invTabs" role="group" aria-label="Partes de Inventario">{TABS.map(([id, label]) => <button type="button" key={id} className={tab === id ? 'on' : ''} aria-pressed={tab === id} onClick={() => setTab(id)}>{label}</button>)}</div>
+    {tab === 'stock' && <>
+      <div className="invKpis">
+        <div><small>Valor de tu stock</small><b>{money(total)}</b><em>al costo · {count(rows.reduce((sum, row) => sum + row.stock, 0))} unidades</em></div>
+        <div className="r"><small>Plata parada</small><b>{money(dead.reduce((sum, row) => sum + row.plan.value, 0))}</b><em>1 producto sin ventas en 30 días</em></div>
+        <div className="a"><small>Stock de más</small><b>{money(extra.reduce((sum, row) => sum + row.plan.extraValue, 0))}</b><em>para más de 6 meses</em></div>
+        <div className="c"><small>Próximo pedido</small><b>Hoy</b><em>{rows[0].name} · {count(rows[0].plan.orderQty)} u.</em></div>
       </div>
-      {rows.map(row => { const [label, tone] = LABEL[row.status]; const isOpen = open === row.sku; return <div key={row.sku}>
-        <button type="button" className={`pnRow invRow${isOpen ? ' open' : ''}`} onClick={() => setOpen(isOpen ? '' : row.sku)} aria-expanded={isOpen}>
-          <span className="pnName"><ChevronDown aria-hidden="true"/><span><b>{row.name}</b><small>{row.sku} · {row.channel}</small></span></span>
-          <span>{row.stock === null ? '—' : row.stock.toLocaleString('es-AR')}</span>
-          <span>{row.units.toLocaleString('es-AR')} u.</span>
-          <span>{num(row.perDay)} u./día</span>
-          <span className="invDur pnStrong"><span className="invBar" aria-hidden="true"><i className={tone} style={{ width: `${row.days === null ? 0 : Math.min(100, row.days / 60 * 100)}%` }}/></span>{durationText(row)}</span>
-          <span><i className={`pnState ${tone}`}>{label}</i></span>
-        </button>
-        {isOpen && <div className="pnBreak">
-          {row.status === 'no_controla' ? <p>Tu tienda no controla el stock de este producto, así que no hay duración para calcular. Si activás el control de stock en Tiendanube, aparece en la próxima sincronización.</p>
-          : row.status === 'sin_stock' ? <p>Está agotado. En {periodText} venía vendiendo {num(row.perDay)} por día: si lo vas a seguir vendiendo, conviene reponerlo primero.</p>
-          : row.status === 'sin_movimiento' ? <p>No tuvo ventas en {periodText}: no inventamos una duración. Probá con un período más largo para ver si se mueve de a poco.</p>
-          : <>
-            <span>Cómo se calcula la duración de <b>{row.name}</b>:</span>
-            <ol>
-              <li><span>Stock hoy</span><b>{row.stock} u.</b></li>
-              <li><span>Vendidas en {periodText}</span><b>{row.units.toLocaleString('es-AR')} u.</b></li>
-              <li><span>Ritmo diario ({row.units.toLocaleString('es-AR')} ÷ {period})</span><b>{num(row.perDay)} u./día</b></li>
-              <li className="pnTotal"><span>Alcanza para ({row.stock} ÷ {num(row.perDay)})</span><b>{durationText(row)}</b></li>
-            </ol>
-            <small>Es una estimación con ventas pasadas: si la demanda cambia, la duración también.</small>
-          </>}
-        </div>}
-      </div>; })}
-      {!rows.length && <p className="invEmpty">No hay productos para este filtro.</p>}
-    </div>
-    <div className="invAlert">
-      <label htmlFor="inv-alert">Avisame cuando el stock alcance para menos de <b>{alertDays} días</b><input id="inv-alert" type="range" min={3} max={30} value={alertDays} onChange={event => setAlertDays(Number(event.target.value))}/></label>
-      <span className={warned.length ? 'out' : ''}>{warned.length === 1 ? '1 SKU genera aviso' : `${warned.length} SKU generan aviso`}</span>
-    </div>
-    <small className="pnNote">Vista ilustrativa con datos de ejemplo: cambiá el período, filtrá o tocá una fila para ver la cuenta.</small>
+      <p className="invOver"><AlertTriangle aria-hidden="true"/><span><b>1 publicación ofrece más de lo que tenés.</b> El Kit hidratación ofrece 90 en Mercado Libre y te alcanza para 66: ponelo en 66 para no vender algo que no tenés.</span></p>
+      <div className="invTools"><div className="pnSeg" role="group" aria-label="Filtrar productos">{FILTERS.map(([id, label]) => <button type="button" key={id} className={filter === id ? 'on' : ''} aria-pressed={filter === id} onClick={() => setFilter(id)}>{label} {rows.filter(row => inFilter(row, id)).length}</button>)}</div></div>
+      <div className="invList" role="table" aria-label="Inventario de ejemplo">
+        <div className="invRow head" role="row"><span role="columnheader">Producto</span><span role="columnheader">Stock</span><span role="columnheader">Vende por día</span><span role="columnheader">Te alcanza para</span><span role="columnheader">Qué hacer</span></div>
+        {rows.filter(row => inFilter(row, filter)).map(row => { const { plan } = row, [text, note] = advice(row); return <div className="invRow" role="row" key={row.id}>
+          <span role="cell" className="invName"><b>{row.name}</b><small><Logos of={row.channels}/><i className={`pnState ${TONE[plan.status]}`}>{INVENTORY_LABELS[plan.status]}</i></small></span>
+          <span role="cell" data-label="Stock"><b>{count(row.stock)}</b>{row.full > 0 && <small>{row.full} en Full</small>}</span>
+          <span role="cell" data-label="Vende por día"><b>{plan.rate ? plan.rate.toFixed(1).replace('.', ',') : '0'}</b></span>
+          <span role="cell" data-label="Te alcanza para" className="invDur">{plan.days === null ? <small>No se vendió en 30 días</small> : plan.days === 0 ? <small>Sin stock</small> : <><i className="invBar" aria-hidden="true"><u className={TONE[plan.status]} style={{ width: `${Math.min(100, plan.days / 240 * 100)}%` }}/></i><b>{count(plan.days)} días</b></>}</span>
+          <span role="cell" className="invDo"><b>{text}</b><small>{note}</small></span>
+        </div>; })}
+      </div>
+    </>}
+    {tab === 'pedido' && <>
+      <div className="invSet">
+        <label>Tarda en llegarte: <b>{lead} días</b><input type="range" min={5} max={90} step={5} value={lead} onChange={event => setLead(Number(event.target.value))} style={rangeFill(lead, 5, 90)}/></label>
+        <label>Querés stock para: <b>{cover} días</b><input type="range" min={15} max={120} step={15} value={cover} onChange={event => setCover(Number(event.target.value))} style={rangeFill(cover, 15, 120)}/></label>
+        <label>Tope de plata<select value={budget ?? ''} onChange={event => setBudget(event.target.value ? Number(event.target.value) : null)}><option value="">Sin tope</option><option value={3000000}>{money(3000000)}</option><option value={5000000}>{money(5000000)}</option><option value={8000000}>{money(8000000)}</option></select></label>
+      </div>
+      {suppliers.map(name => { const mine = list.filter(row => row.supplier === name); return <section className="invBox" key={name}>
+        <header><b>{name}</b><span>{money(mine.reduce((sum, row) => sum + unitsOf(row) * row.cost, 0))}</span></header>
+        {mine.map(row => <div className={`invBuy ${unitsOf(row) ? '' : 'off'}`} key={row.id}><span><b>{row.name}</b><small>Tenés {count(row.stock)} · {row.stock ? `te dura ${count(row.plan.days ?? 0)} días` : 'sin stock'}</small></span><span><b>{count(unitsOf(row))} u.</b><small>{money(unitsOf(row) * row.cost)}</small></span></div>)}
+      </section>; })}
+      <p className="invTotal"><span>Tu pedido</span><b>{money(buying)}</b></p>
+      <p className="pnNote">{budget === null ? 'Suma lo que vas a vender mientras llega, una semana de colchón y los días que querés cubrir.' : `Entra en tu tope y te quedan ${money(budget - buying)}. Primero va lo que se termina antes.`} Lo copiás para mandárselo a tu proveedor por WhatsApp: Rentia no le manda nada.</p>
+    </>}
+    {tab === 'depositos' && <>
+      <div className="invKpis two">
+        <div><small>Tu depósito</small><b>{money(rows.reduce((sum, row) => sum + (row.stock - row.full) * row.cost, 0))}</b><em>Desde acá despachás vos</em></div>
+        <div className="c"><small>Full de Mercado Libre</small><b>{money(rows.reduce((sum, row) => sum + row.full * row.cost, 0))}</b><em>Lo guarda y lo envía Mercado Libre</em></div>
+      </div>
+      {([['Protector solar FPS 50', 846, 84, '4 días', 'r', 'Mandá 556 a Full'], ['Agua micelar 400 ml', 1780, 620, '61 días', 'g', 'Está bien']] as const).map(([name, own, full, days, tone, todo]) => <div className="invBuy" key={name}><span><b>{name}</b><small>Tu depósito {count(own)} · Full {count(full)}</small></span><span><i className={`pnState ${tone}`}>En Full te dura {days}</i><small>{todo}</small></span></div>)}
+      <p className="pnNote">Ejemplo con la meta de tener stock para 30 días en Full. Si cargaste otros depósitos en Tiendanube, también los ves acá.</p>
+    </>}
+    {tab === 'packs' && <>
+      <section className="invBox"><header><b>¿Es el mismo producto?</b><span>mismo SKU</span></header>
+        <div className="invBuy"><span><b><Logos of={['tiendanube']}/> Protector solar FPS 50</b><small>846 unidades</small></span><span><b><Logos of={['mercadolibre']}/> Protector Solar Facial 50ml</b><small>846 unidades</small></span></div>
+        {same === null ? <p className="invAnswer"><button type="button" className="main" onClick={() => setSame(true)}>Sí, es el mismo stock</button><button type="button" onClick={() => setSame(false)}>No, son distintos</button></p>
+          : <p className="invAnswer"><span>{same ? `Listo: se cuentan una sola vez. Antes figuraban ${money(846 * 7300)} de más en tu stock.` : 'Listo: cada uno sigue con su stock.'}</span><button type="button" onClick={() => setSame(null)}>Cambiar</button></p>}
+      </section>
+      <section className="invBox"><header><b>Kit hidratación</b><span>combo</span></header>
+        <div className="invBuy"><span><b>1 × Crema niacinamida + 1 × Sérum vitamina C</b><small>Sale del stock de esos dos productos</small></span><span><b>Podés armar 66</b><small>Te cuesta {money(16000)}</small></span></div>
+      </section>
+      <p className="pnNote">Lo que confirmás acá se cuenta una sola vez, y sus ventas suman para saber cuánto te dura y cuándo pedir.</p>
+    </>}
+    <small className="pnNote">Vista ilustrativa con datos de ejemplo: recorré las cuatro partes, cambiá los días o poné un tope de plata.</small>
   </div>;
 }
