@@ -25,7 +25,7 @@ export const ProductCosts=dynamic(()=>import('../../components/product-costs'),{
 export const OwnChannels=dynamic(()=>import('../../components/panel/own-channels'),{loading:sectionLoading});
 export const MeliCharges=dynamic(()=>import('../../components/panel/meli-charges'),{loading:sectionLoading});
 export const StoreCosts=dynamic(()=>import('../../components/panel/store-costs'),{loading:sectionLoading});
-export const ExchangeRateSettings=dynamic(()=>import('../../components/exchange-rate-settings'),{loading:sectionLoading});
+export const Dollar=dynamic(()=>import('../../components/panel/dollar'),{loading:sectionLoading});
 export const Imports=dynamic(()=>import('../../components/panel/imports'),{loading:sectionLoading});
 export const Invoicing=dynamic(()=>import('../../components/panel/invoicing'),{loading:sectionLoading});
 export const Cashflow=dynamic(()=>import('../../components/panel/cashflow'),{loading:sectionLoading});
@@ -148,8 +148,8 @@ export const defaultDashboardLayout:DashboardLayoutConfig={version:2,sections:[
   {id:'mercadolibre',title:'Mercado Libre',channel:'mercadolibre',metrics:['mlOrders','mlRevenue','mlNetRevenue','mlProfit','mlAov']},
 ],chart:{type:'area',metric:'revenue'}};
 export type ExchangeRates={ARS:number;USD?:number;EUR?:number};
-export type Preferences={currency:DisplayCurrency;language:DisplayLanguage;rates:ExchangeRates;rateSource:string;setCurrency:(value:DisplayCurrency)=>void;setLanguage:(value:DisplayLanguage)=>void;refreshRates:()=>Promise<void>};
-export const PreferencesContext=createContext<Preferences>({currency:'ARS',language:'es',rates:{ARS:1},rateSource:'',setCurrency:()=>undefined,setLanguage:()=>undefined,refreshRates:async()=>undefined});
+export type Preferences={currency:DisplayCurrency;language:DisplayLanguage;rates:ExchangeRates;rateSource:string;liveRates:import('../../lib/exchange-rates').LiveRates|null;setCurrency:(value:DisplayCurrency)=>void;setLanguage:(value:DisplayLanguage)=>void;refreshRates:()=>Promise<void>};
+export const PreferencesContext=createContext<Preferences>({currency:'ARS',language:'es',rates:{ARS:1},rateSource:'',liveRates:null,setCurrency:()=>undefined,setLanguage:()=>undefined,refreshRates:async()=>undefined});
 export const locales:Record<DisplayLanguage,string>={es:'es-AR',pt:'pt-BR',en:'en-US'};
 export const translations:Record<DisplayLanguage,Record<string,string>>={
   es:{},

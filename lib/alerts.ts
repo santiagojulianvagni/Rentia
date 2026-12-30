@@ -69,6 +69,8 @@ export type AlertInput={
   losingAds?:LosingAd[]|null;
   // Facturación ARCA: frenada, facturas para revisar y ventas del mes sin facturar. Sale de server/arca-view.
   invoicing?:InvoicingNotice|null;
+  // El dólar se movió fuerte y hay costos en dólares, o el precio manual quedó viejo. Sale de lib/dollar-use.
+  dollar?:{kind:'move';percent:number;rate:number;before:number}|{kind:'manual';days:number;rate:number;official:number|null}|null;
   // Día de hoy en Argentina (AAAA-MM-DD): cada día con despachos que vencen es un aviso nuevo.
   today?:string;
 };
@@ -91,6 +93,7 @@ export function reviewedAlerts(input:AlertInput,loaded:{products:boolean;costs:b
   if(loaded.reputation)ids.push('meli-reputation');
   if(input.invoicing)ids.push('invoicing-problem','invoicing-review');
   if(loaded.costs)ids.push('costs');
+  if(input.dollar!==undefined)ids.push('dollar-move','dollar-manual');
   if(loaded.products)ids.push('products','stock');
   if(metrics&&metrics.revenue>0&&completeCosts(input)){ids.push('margin-low');if(comparablePeriod(previous))ids.push('margin-drop');}
   if(metrics&&comparablePeriod(previous))ids.push('sales-drop');
@@ -107,7 +110,7 @@ const per100=(value:number)=>`$ ${Math.round(value).toLocaleString('es-AR')}`;
 const paymentThings=(list:PaymentNotice[]):AlertThing[]=>list.slice(0,MAX_THINGS).map(item=>({name:`${item.ref}/${item.date}`.slice(0,200),level:1}));
 
 // Avisos que hablan de ganancia, costos o caja: solo para quien ve Finanzas.
-export const PROFIT_ALERTS=new Set(['costs','campaigns','launched-ads','products','margin-low','margin-drop','cashflow','import-payments-overdue','import-payments-soon','import-late']);
+export const PROFIT_ALERTS=new Set(['costs','campaigns','launched-ads','products','margin-low','margin-drop','cashflow','import-payments-overdue','import-payments-soon','import-late','dollar-move','dollar-manual']);
 
 export function buildAlerts(input:AlertInput):BusinessAlert[] {
   const {metrics,previous,settings,money}=input;
@@ -148,6 +151,9 @@ export function buildAlerts(input:AlertInput):BusinessAlert[] {
     alerts.push({id:`invoicing-month-${month}`,kind:'warning',icon:'≡',title:count===1?'Te falta facturar 1 venta de este mes':`Te falta facturar ${count} ventas de este mes`,detail:daysLeft<=0?'Hoy es el último día. Las que emitas mañana salen con fecha del mes que viene.':daysLeft===1?'Queda 1 día. Las que emitas el mes que viene salen con fecha del mes que viene.':`Quedan ${daysLeft} días. Las que emitas el mes que viene salen con fecha del mes que viene.`,action:'Ver facturas',section:'facturas',amount:{value:totalCents/100,label:'sin facturar'},things:one(1)});
   }
   if(input.missingCosts>0)alerts.push({id:'costs',kind:'danger',icon:'$',title:`${input.missingCosts} SKU sin costo`,detail:'La ganancia de las órdenes con estos productos puede estar sobreestimada.',action:'Completar costos',section:'costos:sincosto',things:one(input.missingCosts)});
+
+  if(input.dollar?.kind==='move'){const {percent,rate,before}=input.dollar,up=percent>0,size=pct(Math.abs(percent));alerts.push({id:'dollar-move',kind:'warning',icon:'$',title:up?`El dólar subió ${size} en una semana`:`El dólar bajó ${size} en una semana`,detail:up?`Pasó de ${per100(before)} a ${per100(rate)}. Lo que cargaste en dólares ahora te cuesta más: fijate si tus precios siguen dejando ganancia.`:`Pasó de ${per100(before)} a ${per100(rate)}. Lo que cargaste en dólares ahora te cuesta menos.`,action:'Ver cuánto me afecta',section:'moneda',things:one(Math.abs(percent),up?'sube':'baja')});}
+  if(input.dollar?.kind==='manual'){const {days,rate,official}=input.dollar;alerts.push({id:'dollar-manual',kind:'info',icon:'$',title:`Tu dólar manual tiene ${days} días`,detail:official?`Usamos ${per100(rate)} y hoy el oficial está a ${per100(official)}.`:`Seguimos usando ${per100(rate)}.`,action:'Revisar el dólar',section:'moneda',things:one(Math.floor(days/30))});}
 
   // Solo las campañas activas: una pausada ya no deja nada para hacer. Las pausadas que perdieron se mencionan aparte.
   const losers=input.campaigns.filter(row=>row.verdict==='pierde'&&row.spend>=settings.campaignMinSpend).sort((a,b)=>(a.profit||0)-(b.profit||0));

@@ -3,7 +3,7 @@ import { parseRateHistory, rateHouse, type RatePoint, type UsdRateKind } from '.
 import { fetchRateJson } from '../lib/exchange-rate-provider';
 import { argentinaDay } from '../lib/local-date';
 
-// Dólar de cada día para pasar la publicidad en dólares a pesos. Se guarda en exchange_rate_daily (es
+// Precio de cada dólar día por día (publicidad en dólares, importaciones, Cotización dólar). Se guarda en exchange_rate_daily (es
 // público y lo comparten todas las tiendas) y se baja de ArgentinaDatos cuando falta lo más reciente.
 const HISTORY_DAYS=800,STALE_MS=3*60*60*1000,CACHE_MS=10*60*1000;
 const cache=new Map<string,{points:RatePoint[];loadedAt:number}>();
@@ -25,13 +25,14 @@ function startRefresh(house:string,today:string) {
   return pending.get(house)!;
 }
 
-export async function usdRatePoints(kind:UsdRateKind,now=new Date()):Promise<RatePoint[]> {
-  const house=rateHouse(kind),today=argentinaDay(now.toISOString());
+export const usdRatePoints=(kind:UsdRateKind,now=new Date())=>housePoints(rateHouse(kind),now);
+export async function housePoints(house:string,now=new Date()):Promise<RatePoint[]> {
+  const today=argentinaDay(now.toISOString());
   const cached=cache.get(house);
   if(cached&&Date.now()-cached.loadedAt<CACHE_MS)return cached.points;
   const coverage=await getExchangeRateCoverage(house);
-  // Los fines de semana no hay cotización nueva: se baja de nuevo si falta más de 2 días y pasaron 3 horas.
-  const stale=!coverage.last||(coverage.last<shiftDay(today,-2)&&(!coverage.fetchedAt||Date.now()-Date.parse(coverage.fetchedAt)>STALE_MS));
+  // La fuente publica cada día al cerrar: se baja de nuevo si falta el de ayer y pasaron 3 horas.
+  const stale=!coverage.last||(coverage.last<shiftDay(today,-1)&&(!coverage.fetchedAt||Date.now()-Date.parse(coverage.fetchedAt)>STALE_MS));
   const failed=failedAt.get(house);
   if(stale&&!(failed!==undefined&&Date.now()-failed<STALE_MS)){
     // Con cotizaciones guardadas se usan esas y se actualiza en segundo plano; solo se espera si no hay ninguna.

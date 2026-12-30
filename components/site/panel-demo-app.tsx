@@ -14,7 +14,7 @@ import '../../app/panel/area-celular.css';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Bell, CalendarDays, ChevronDown, Coins, FileSpreadsheet, Languages, LayoutDashboard, Megaphone, Menu, PackageSearch, PanelLeft, Plus, Search, X } from 'lucide-react';
 import { DashboardOverview } from '../../app/panel/sections/dashboard';
-import { productAds } from '../../lib/product-profit';
+import { productAds } from '../../lib/product-profit';
 import { ProductAnalyticsSection } from '../../app/panel/sections/products';
 import { AdvertisingSection } from '../../app/panel/sections/advertising';
 import { AccessContext, PreferencesContext, RpRing, configurationSections, defaultDashboardLayout, operationSections, overviewSections, useMoney, type DashboardLayoutConfig, type NavItem, type Preferences } from '../../app/panel/shared';
@@ -46,7 +46,7 @@ const NOTHING_LEAVES='Es una demo: acá no se descarga, comparte ni actualiza na
 const BLOCKED_ICONS='.lucide-download,.lucide-share-2,.lucide-share,.lucide-printer,.lucide-refresh-cw';
 const BLOCKED_TEXT=/exportar|export|descargar|download|baixar|compartir|share|compartilhar|actualizar|update|atualizar|reautorizar/i;
 const noop=()=>undefined;
-const preferences:Preferences={currency:'ARS',language:'es',rates:{ARS:1},rateSource:'Cotización en pesos argentinos',setCurrency:noop,setLanguage:noop,refreshRates:async()=>undefined};
+const preferences:Preferences={currency:'ARS',language:'es',rates:{ARS:1},rateSource:'Cotización en pesos argentinos',liveRates:null,setCurrency:noop,setLanguage:noop,refreshRates:async()=>undefined};
 const loadDemoMonth=async(month:string,until:string):Promise<MonthData|null>=>demoIncomeMonth(month,new Date(),until);
 const loadDemoDetail=async(month:string)=>demoIncomeDetail(month);
 
@@ -56,7 +56,7 @@ export default function PanelDemoApp({lang}:{lang:Lang}) {
 
 function DemoPanel({lang}:{lang:Lang}) {
   const money=useMoney();
-  const demo=useMemo(()=>buildPanelDemo(new Date()),[]);
+  const demo=useMemo(()=>buildPanelDemo(new Date()),[]);
   const demoAds=useMemo(()=>productAds(demo.dashboard),[demo]),demoPrevious=useMemo(()=>({totals:demo.previousDashboard.metrics,period:demo.previousDashboard.period,ads:productAds(demo.previousDashboard)}),[demo]);
   // Ritmo de gasto de Meta, con las mismas cuentas que hace el servidor (app/api/ads).
   const metaAds=useMemo(()=>{

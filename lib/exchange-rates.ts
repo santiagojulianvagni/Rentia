@@ -1,4 +1,5 @@
-export type RateType = 'official' | 'blue' | 'mep' | 'manual';
+export type RateType = 'official' | 'blue' | 'mep' | 'card' | 'ccl' | 'wholesale' | 'crypto' | 'manual';
+export type MarketType=Exclude<RateType,'manual'>;
 export type RateSettings = {rate_type:string;base_rate:number;adjustment_percent:number;updated_at:string|null};
 export type MarketQuote = {buy:number|null;sell:number;updatedAt:string|null};
 export type QuotePoint = {date:string;sell:number};
@@ -6,9 +7,12 @@ export type LiveRates = {
   rates:{ARS:number;USD?:number;EUR?:number};source:string;updatedAt:string|null;fetchedAt:string;
   quotes:Partial<Record<RateType,MarketQuote>>;baseRate:number|null;effectiveRate:number|null;
   rateType:RateType;adjustmentPercent:number;status:'live'|'cached'|'fallback'|'manual'|'unavailable';
+  weekAgo?:number|null;
 };
-export const rateLabels:Record<RateType,string>={official:'Oficial',blue:'Blue',mep:'MEP',manual:'Manual'};
-export const rateHouses={official:'oficial',blue:'blue',mep:'bolsa'} as const;
+export const rateLabels:Record<RateType,string>={official:'Oficial',blue:'Blue',mep:'MEP',card:'Tarjeta',ccl:'Contado con liqui',wholesale:'Mayorista',crypto:'Cripto',manual:'Manual'};
+// Cómo se llama cada dólar en DolarApi y ArgentinaDatos.
+export const rateHouses:Record<MarketType,string>={official:'oficial',blue:'blue',mep:'bolsa',card:'tarjeta',ccl:'contadoconliqui',wholesale:'mayorista',crypto:'cripto'};
+export const MARKET_TYPES=Object.keys(rateHouses) as MarketType[];
 export const defaultRateSettings:RateSettings={rate_type:'official',base_rate:0,adjustment_percent:0,updated_at:null};
 export function asRateType(value:string):RateType {return Object.hasOwn(rateLabels,value)?value as RateType:'official';}
 export function adjustedRate(base:number|null,adjustment:number):number|null {
@@ -27,16 +31,10 @@ export function parseMarketQuotes(data:unknown):LiveRates['quotes'] {
   if(!Object.keys(quotes).length)throw new Error('No valid quotes');
   return quotes;
 }
-export function normalizeHistory(data:unknown,house:string,today:string):QuotePoint[] {
-  if(!Array.isArray(data))throw new Error('Invalid historical response');
-  const cutoff=new Date(`${today}T12:00:00Z`);cutoff.setUTCDate(cutoff.getUTCDate()-370);
-  const start=cutoff.toISOString().slice(0,10);
-  const points=new Map<string,number>();
-  for(const row of data) {
-    if(row?.casa!==house||typeof row.fecha!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(row.fecha)||!Number.isFinite(Number(row.venta))||Number(row.venta)<=0)continue;
-    const timestamp=Date.parse(`${row.fecha}T12:00:00Z`);
-    if(!Number.isFinite(timestamp)||new Date(timestamp).toISOString().slice(0,10)!==row.fecha)continue;
-    if(row.fecha>=start&&row.fecha<=today)points.set(row.fecha,Number(row.venta));
-  }
-  return [...points].sort(([a],[b])=>a.localeCompare(b)).map(([date,sell])=>({date,sell}));
+// El dólar para rehacer costos y gastos guardados: si no hay cotización y lo único que queda es un precio de hace más de
+// una semana, no se toca nada.
+const TRUST_MS=7*24*60*60*1000;
+export function trustedRate(live:Pick<LiveRates,'effectiveRate'|'status'|'updatedAt'>,now=Date.now()):number|null {
+  if(live.status==='fallback'&&!(live.updatedAt&&now-Date.parse(live.updatedAt)<=TRUST_MS))return null;
+  return live.effectiveRate;
 }

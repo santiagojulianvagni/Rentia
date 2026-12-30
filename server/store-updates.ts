@@ -1,8 +1,8 @@
 import {adsUsersForReconciliation} from '../db/connections';
-import {getExchangeRateSettings,getStoreUsersForReconciliation} from '../db/database';
+import {getStoreUsersForReconciliation} from '../db/database';
 import {refreshDollarCosts,usersWithDollarCosts} from '../db/product-costs';
 import {refreshDollarExpenses,usersWithDollarExpenses} from '../db/store-costs';
-import {getLiveRates} from '../lib/exchange-rate-provider';
+import {trustedRate} from '../lib/exchange-rates';
 import {argentinaDay} from '../lib/local-date';
 import {meliChargesUsers} from '../db/meli-billing';
 import {meliUsersForReconciliation} from '../db/mercadolibre';
@@ -16,6 +16,7 @@ import {reconcileShopify,shopifyConfigured} from '../lib/shopify';
 import {reconcileTiendanube} from '../lib/tiendanube';
 import {syncTiktokAds,tiktokConfigured} from '../lib/tiktok';
 import {runStoreQueue,type StoreJob,type StoreOutcome} from '../lib/store-queue';
+import {storeRates} from './store-rate';
 
 // Actualización de todas las tiendas durante la noche. vercel.json llama varias veces por noche a
 // /api/cron/stores: cada tanda sigue con las tiendas que la anterior no llegó a hacer.
@@ -51,7 +52,7 @@ async function pendingStores(requestUrl:string,now:number) {
     jobs('tiktok',tiktok,async userId=>{await syncTiktokAds(userId);return 'done';}),
     jobs('google_ads',google,async userId=>{await syncGoogleAds(userId);return 'done';}),
     // Los costos cargados en dólares siguen al dólar de la tienda.
-    jobs('dollar_costs',dollar,async userId=>{const rate=(await getLiveRates(await getExchangeRateSettings(userId))).effectiveRate;await refreshDollarCosts(userId,rate);await refreshDollarExpenses(userId,rate,argentinaDay(new Date(now).toISOString()));return 'done';}),
+    jobs('dollar_costs',dollar,async userId=>{const rate=trustedRate(await storeRates(userId));await refreshDollarCosts(userId,rate);await refreshDollarExpenses(userId,rate,argentinaDay(new Date(now).toISOString()));return 'done';}),
   ];
 }
 
