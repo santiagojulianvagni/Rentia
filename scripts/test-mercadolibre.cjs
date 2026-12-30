@@ -227,11 +227,11 @@ async function main(){
   const archiveRoute=load('app/api/products/archive/route.ts');
   const product=(await sql.get("SELECT id FROM products WHERE user_id='fixture-store' LIMIT 1"));
   const archiveRequest=(body,origin=env.RENTIA_PUBLIC_ORIGIN)=>new Request(`${env.RENTIA_PUBLIC_ORIGIN}/api/products/archive`,{method:'PATCH',headers:{origin,'content-type':'application/json'},body:JSON.stringify(body)});
-  const archiveBody={productId:product.id,archived:true,confirmation:'ARCHIVAR'};
+  const archiveBody={productId:product.id,archived:true};
   const beforeArchive=await (await dashboardRoute.GET(new Request(`${env.RENTIA_PUBLIC_ORIGIN}/api/dashboard?start=2026-10-01&end=2026-10-02`))).json();
   user.role='member';assert.equal((await archiveRoute.PATCH(archiveRequest(archiveBody))).status,403);
   user.role='owner';assert.equal((await archiveRoute.PATCH(archiveRequest(archiveBody,'https://evil.invalid'))).status,403);
-  assert.equal((await archiveRoute.PATCH(archiveRequest({...archiveBody,confirmation:''}))).status,400);
+  assert.equal((await archiveRoute.PATCH(archiveRequest({...archiveBody,archived:'si'}))).status,400);
   user.id='other-store';assert.equal((await archiveRoute.PATCH(archiveRequest(archiveBody))).status,404);user.id='fixture-store';
   assert.equal((await archiveRoute.PATCH(archiveRequest(archiveBody))).status,200);
   assert.equal((await database.getProductCostRows(user.id)).results.find(row=>row.product_id===product.id).rentia_archived,1);
@@ -240,7 +240,7 @@ async function main(){
   assert.deepEqual(afterArchive.quality,beforeArchive.quality);
   await database.upsertProducts(user.id,'mercadolibre',[{externalId:'MLA100000',name:'Updated fixture',imageUrl:null,published:true,createdAt:null,updatedAt:null,variants:[]}]);
   assert.equal((await sql.get('SELECT rentia_archived FROM products WHERE id=?',product.id)).rentia_archived,1,'provider refresh cannot undo local archive');
-  assert.equal((await archiveRoute.PATCH(archiveRequest({...archiveBody,archived:false,confirmation:'RESTAURAR'}))).status,200);
+  assert.equal((await archiveRoute.PATCH(archiveRequest({...archiveBody,archived:false}))).status,200);
   assert.equal((await sql.get('SELECT rentia_archived FROM products WHERE id=?',product.id)).rentia_archived,0);
   user.role='member';assert.equal((await route.POST(new Request(`${env.RENTIA_PUBLIC_ORIGIN}/api/sync/mercadolibre`,{method:'POST',headers:{origin:env.RENTIA_PUBLIC_ORIGIN}}))).status,403);
   user.role='owner';assert.equal((await route.POST(new Request(`${env.RENTIA_PUBLIC_ORIGIN}/api/sync/mercadolibre`,{method:'POST',headers:{origin:'https://evil.invalid'}}))).status,403);

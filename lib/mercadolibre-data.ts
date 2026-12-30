@@ -34,7 +34,8 @@ export function normalizeMeliProduct(value:unknown,sellerId:string):SyncedProduc
     const row=meliRecord(value),attributes=meliList(row.attributes);
     const sku=optionalText(row.seller_sku)||optionalText(row.seller_custom_field)||optionalText(meliRecord(attributes.find(entry=>meliRecord(entry).id==='SELLER_SKU')).value_name);
     const quantity=meliAmount(row.available_quantity);
-    return {externalId:meliVariantId(id,variation?row.id:null),sku,price:meliAmount(row.price)??meliAmount(item.price)??0,cost:0,stock:quantity,stockManagement:quantity!==null};
+    const name=variation?meliList(row.attribute_combinations).map(entry=>optionalText(meliRecord(entry).value_name)).filter(Boolean).join(' / ').slice(0,120)||null:null;
+    return {externalId:meliVariantId(id,variation?row.id:null),name,sku,price:meliAmount(row.price)??meliAmount(item.price)??0,cost:0,stock:quantity,stockManagement:quantity!==null};
   };
   const image=optionalText(meliRecord(meliList(item.pictures)[0]).secure_url)||optionalText(item.secure_thumbnail);
   return {externalId:id,name:item.title.slice(0,500),imageUrl:image&&image.startsWith('https://')?image:null,published:item.status==='active',createdAt:date(item.date_created),updatedAt:date(item.last_updated),variants:variations.length?variations.map(row=>variant(row,true)):[variant(item,false)]};

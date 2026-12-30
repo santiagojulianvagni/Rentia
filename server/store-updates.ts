@@ -1,5 +1,7 @@
 import {adsUsersForReconciliation} from '../db/connections';
-import {getStoreUsersForReconciliation} from '../db/database';
+import {getExchangeRateSettings,getStoreUsersForReconciliation} from '../db/database';
+import {refreshDollarCosts,usersWithDollarCosts} from '../db/product-costs';
+import {getLiveRates} from '../lib/exchange-rate-provider';
 import {meliChargesUsers} from '../db/meli-billing';
 import {meliUsersForReconciliation} from '../db/mercadolibre';
 import {mercadoLibreConfigured} from '../lib/mercadolibre';
@@ -21,7 +23,7 @@ const PER_CHANNEL=500;
 
 async function pendingStores(requestUrl:string,now:number) {
   const stale=new Date(now-FRESH_MS).toISOString(),meli=mercadoLibreConfigured();
-  const [tiendanube,shopify,mercadolibre,ads,charges,meta,tiktok,google]=await Promise.all([
+  const [tiendanube,shopify,mercadolibre,ads,charges,meta,tiktok,google,dollar]=await Promise.all([
     getStoreUsersForReconciliation('tiendanube',stale,PER_CHANNEL),
     shopifyConfigured()?getStoreUsersForReconciliation('shopify',stale,PER_CHANNEL):[],
     meli?meliUsersForReconciliation(stale,PER_CHANNEL):[],
@@ -30,6 +32,7 @@ async function pendingStores(requestUrl:string,now:number) {
     adsUsersForReconciliation('meta',stale,PER_CHANNEL),
     tiktokConfigured()?adsUsersForReconciliation('tiktok',stale,PER_CHANNEL):[],
     googleAdsConfigured()?adsUsersForReconciliation('google_ads',stale,PER_CHANNEL):[],
+    usersWithDollarCosts(),
   ]);
   const jobs=(channel:string,users:string[],run:(userId:string)=>Promise<StoreOutcome>):StoreJob[]=>users.map(userId=>({channel,userId,run:()=>run(userId)}));
   const outcome=(pending:boolean,wait:boolean):StoreOutcome=>!pending?'done':wait?'later':'more';
@@ -45,6 +48,8 @@ async function pendingStores(requestUrl:string,now:number) {
     jobs('meta',meta,async userId=>{await syncMetaAds(userId);return 'done';}),
     jobs('tiktok',tiktok,async userId=>{await syncTiktokAds(userId);return 'done';}),
     jobs('google_ads',google,async userId=>{await syncGoogleAds(userId);return 'done';}),
+    // Los costos cargados en dólares siguen al dólar de la tienda.
+    jobs('dollar_costs',dollar,async userId=>{await refreshDollarCosts(userId,(await getLiveRates(await getExchangeRateSettings(userId))).effectiveRate);return 'done';}),
   ];
 }
 

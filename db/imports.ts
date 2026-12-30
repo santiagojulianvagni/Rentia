@@ -57,7 +57,7 @@ export async function applyImportCosts(userId:string,importId:number,input:{vari
   await db.batch([
     ...input.remove.map(row=>db.prepare('DELETE FROM product_cost_periods WHERE user_id=? AND variant_id=? AND until_at=?').bind(userId,row.variantId,argentinaDayStart(row.until))),
     ...input.add.map(row=>db.prepare('INSERT INTO product_cost_periods (user_id,variant_id,until_at,cost,import_id,created_at) VALUES (?,?,?,?,?,?) ON CONFLICT (user_id,variant_id,until_at) DO NOTHING').bind(userId,row.variantId,argentinaDayStart(row.until),row.cost,row.importId,now)),
-    ...input.costs.map(row=>db.prepare('UPDATE product_variants SET manual_cost=?,manual_cost_updated_at=? WHERE id=? AND user_id=?').bind(row.cost,now,row.variantId,userId)),
+    ...input.costs.map(row=>db.prepare('UPDATE product_variants SET manual_cost=?,cost_usd=NULL,manual_cost_updated_at=? WHERE id=? AND user_id=?').bind(row.cost,now,row.variantId,userId)),
     db.prepare('UPDATE imports SET applied=applied||?::jsonb,updated_at=? WHERE id=? AND user_id=?').bind(JSON.stringify({[String(input.variantId)]:{...input.applied,at:now}}),now,importId,userId),
   ]);
 }

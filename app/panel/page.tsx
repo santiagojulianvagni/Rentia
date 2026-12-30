@@ -39,6 +39,7 @@ import { PROFIT_ALERTS, buildAlerts, defaultAlertSettings, reviewedAlerts, urgen
 import type { LosingAd } from '../../lib/launched-ads';
 import { importArrivals, importPaymentNotices, type ImportRecord } from '../../lib/imports';
 import { argentinaDay } from '../../lib/local-date';
+import type { CostDraft } from '../../lib/cost-list';
 import type { StockLink } from '../../lib/inventory-plan';
 import { sharedStockRows } from '../../lib/stock-packs';
 import { DEFAULT_STOCK_PLAN, toOrder, type StockPlan } from '../../lib/stock-plan';
@@ -264,9 +265,7 @@ function PanelApp() {
   },[]);
   const [expandedOrder,setExpandedOrder]=useState<string|null>(null);
   const [costRows,setCostRows]=useState<ProductCostRow[]>([]);
-  const [costDraft,setCostDraft]=useState<Record<number,string>>({});
-  const [costState,setCostState]=useState('');
-  const [savingCosts,setSavingCosts]=useState(false);
+  const [costDraft,setCostDraft]=useState<CostDraft>({});
   const [costRules,setCostRules]=useState<CostRule[]>([]);
   const [adsData,setAdsData]=useState<MetaAdsData|null>(null);
   const [syncingMeta,setSyncingMeta]=useState(false);
@@ -386,13 +385,21 @@ function PanelApp() {
     setSavingDashboard(false);
   }
 
+  // Al cerrar o recargar la página con costos sin guardar, el navegador pregunta antes.
+  const unsavedCosts=Object.keys(costDraft).length>0;
+  useEffect(()=>{
+    if(!unsavedCosts)return;
+    const warn=(event:BeforeUnloadEvent)=>event.preventDefault();
+    window.addEventListener('beforeunload',warn);
+    return ()=>window.removeEventListener('beforeunload',warn);
+  },[unsavedCosts]);
+
   async function loadProductCosts() {
     const response=await fetch('/api/costs/products');
     if (!response.ok) return;
-    const data=await response.json() as {products:ProductCostRow[]};
-    setCostRows(data.products);
+    const data=await response.json() as {products:ProductCostRow[];links?:StockLink[]};
+    setCostRows(data.products);if(data.links)setStockLinks(data.links);
     setCostsLoaded(true);
-    setCostDraft(Object.fromEntries(data.products.map(row=>[row.variant_id,row.manual_cost===null?'':String(row.manual_cost)])));
   }
 
   // Vínculos, lo que viene en camino y cómo compra la tienda: no dependen del período.
@@ -635,24 +642,6 @@ function PanelApp() {
     await Promise.all([loadCostRules(),loadDashboard(periodDaysRef.current),loadProductAnalytics(periodDaysRef.current)]);
   }
 
-  async function saveProductCosts() {
-    if(!managementRef.current)return;
-    // Only the variants whose cost changed, so large catalogs stay small requests.
-    const updates=costRows.filter(row=>(costDraft[row.variant_id]?.trim()||'')!==(row.manual_cost===null?'':String(row.manual_cost))).map(row=>{
-      const value=costDraft[row.variant_id]?.trim()||'';
-      return {variantId:row.variant_id,manualCost:value===''?null:parseCost(value)};
-    });
-    if (!updates.length) { setCostState('No hay cambios para guardar.'); return; }
-    if (updates.some(update=>update.manualCost!==null&&(!Number.isFinite(update.manualCost)||update.manualCost<0))) { setCostState('Revisá los costos ingresados.'); return; }
-    setSavingCosts(true);setCostState('Guardando y recalculando ventas anteriores…');
-    const response=await fetch('/api/costs/products',{method:'PUT',headers:{'content-type':'application/json'},body:JSON.stringify({updates})});
-    if (response.ok) {
-      await Promise.all([loadProductCosts(),loadDashboard(periodDaysRef.current),loadProductAnalytics(periodDaysRef.current)]);
-      setCostState('Costos guardados. Todo el historial ya usa estos valores.');
-    } else setCostState('No pudimos guardar los costos. Intentá nuevamente.');
-    setSavingCosts(false);
-  }
-
   async function logout() { await fetch('/api/auth/logout',{method:'POST'});await signOut({redirectUrl:'/'}); }
 
   function openAccountSettings() {
@@ -720,6 +709,7 @@ function PanelApp() {
   const metaAccount=dashboard?.ads.connected&&(!permissions||permissions[areaForSection('publicidad')]!=='none')?dashboard.ads.selected:null;
   const alertDashboard=alertBase.dashboard,alertMargins=campaignMargins(alertDashboard);
   // Lo que conviene pedir ya: la misma lista para la campanita, el número del menú y el resumen semanal.
+  const unitsSold=useMemo(()=>new Map(productAnalytics.map(row=>[row.variant_id,Number(row.units_sold)||0])),[productAnalytics]);
   const monthProducts=useMemo(()=>(alertBase.products||[]).filter(row=>!row.rentia_archived),[alertBase.products]),stockRows=useMemo(()=>sharedStockRows(monthProducts,stockLinks),[monthProducts,stockLinks]);
   const orderNowList=useMemo(()=>toOrder(monthProducts,stockLinks,incomingStock,stockPlan),[monthProducts,stockLinks,incomingStock,stockPlan]);
   const alertInput:AlertInput={metrics:alertMetrics(alertDashboard),previous:alertMetrics(alertBase.previous),quality:alertDashboard?.quality?{completeOrders:alertDashboard.quality.completeOrders,totalOrders:alertDashboard.quality.totalOrders}:null,adsConnected:Boolean(dashboard?.ads.connected),metaProblem:metaAccount?metaAccountProblem(metaAccount):undefined,syncError:dashboard?.sync?.status==='error',products:monthProducts,toOrder:orderNowList,missingCosts:costRows.filter(row=>!row.rentia_archived&&row.effective_cost<=0).length,
@@ -833,7 +823,7 @@ function PanelApp() {
       :active==='clientes'?<Customers query={analyticsQuery(periodOptions.find(option=>option.label===period)?.days||30,customRange)} period={displayPeriod} money={money}/>
       :active==='origen'?<SaleOrigin query={analyticsQuery(periodOptions.find(option=>option.label===period)?.days||30,customRange)} period={displayPeriod} money={money} canManage={canManage} onNavigate={selectSection}/>
       :active==='publicidad'?<>{notice&&<div className="p-note">{notice}</div>}<AdNav tabs={adTabList} active={adTab} onChange={setAdvertisingTab}/>{['ganancia','meta','creativos','crear','utm'].includes(adTab)&&<MetaAccountNotice account={metaAccount}/>}{adTab==='crear'?<AdLauncher money={money} margin={campaignMarginsNow.meta} averageTicket={dashboard?.channels?.find(row=>row.provider==='tiendanube')?.aov||null} period={displayPeriod} results={Object.fromEntries(campaignRows.filter(row=>row.channel==='meta').map(row=>[row.key.replace('meta:',''),row.profit]))}/>:adTab==='creativos'?<MetaCreatives money={money} margin={campaignMarginsNow.meta} averageTicket={dashboard?.channels?.find(row=>row.provider==='tiendanube')?.aov||null} onConnect={()=>selectSection('integraciones')}/>:adTab==='utm'?<UtmTools canManage={canManage} onConnect={()=>selectSection('integraciones')}/>:adTab==='ganancia'?<><CampaignProfit rows={campaignRows} money={money} metaMargin={campaignMarginsNow.meta} meliMargin={campaignMarginsNow.mercadolibre} metaComparable={adsInStoreCurrency||Boolean(dashboard?.metrics.adSpendComparable)||!(adsData?.campaigns||[]).some(campaign=>campaign.spend>0)} meliComparable={Boolean(dashboard?.metrics.meliAdsComparable)||!(productAdsState.data?.campaigns||[]).some(campaign=>campaign.spend>0)} metaConnected={Boolean(dashboard?.ads.connected)} meliConnected={Boolean(productAdsState.data?.connected)} tiktokConnected={Boolean(dashboard?.tiktokAds?.connected)} tiktokComparable={adsInStoreCurrency||Boolean(dashboard?.metrics.tiktokAdsComparable)||!(dashboard?.tiktokAds?.campaigns||[]).some(campaign=>campaign.spend>0)} googleConnected={Boolean(dashboard?.googleAds?.connected)} googleComparable={adsInStoreCurrency||Boolean(dashboard?.metrics.googleAdsComparable)||!(dashboard?.googleAds?.campaigns||[]).some(campaign=>campaign.spend>0)} period={displayPeriod} onNavigate={selectSection} brand={brandRoas} products={productRoas} control={adsData?.control} onCampaignChanged={canManage?campaignChanged:undefined} metrics={dashboard?.metrics||null} complete={!dashboard?.quality||dashboard.quality.completeOrders>=dashboard.quality.totalOrders}/>{dashboard?.adConversion&&<AdCurrencyNote sources={convertedSources(dashboard)} usdRate={dashboard.adConversion.usdRate} missingDays={dashboard.adConversion.missingDays} money={value=>money(value)}/>}<ManualAdSpend canManage={canManage} money={value=>money(value)} onChanged={()=>void loadDashboard(periodDaysRef.current)}/></>:adTab==='tiktok'&&tiktokAds?<PlatformAds platform="tiktok" data={tiktokAds} rows={campaignRows} money={money} period={displayPeriod} syncing={tiktokState.syncing} canManage={canManage} onSync={()=>void tiktokState.sync()}/>:adTab==='google'&&googleAds?<PlatformAds platform="google_ads" data={googleAds} rows={campaignRows} money={money} period={displayPeriod} syncing={googleAdsState.syncing} canManage={canManage} onSync={()=>void googleAdsState.sync()}/>:adTab==='mercadolibre'?<ProductAds state={productAdsState} canManage={canManage} money={money} margin={campaignMarginsNow.mercadolibre}/>:<AdvertisingSection connected={Boolean(meta)} data={adsData} dashboard={dashboard} margin={campaignMarginsNow.meta} period={displayPeriod} syncing={syncingMeta} message={metaMessage} onSync={()=>void runMetaSync()} onConnect={()=>selectSection('integraciones')} onAccountChange={accountId=>void changeMetaAccount(accountId)} onCampaignChanged={canManage?campaignChanged:undefined}/>}</>
-      :active==='costos'?<ProductCosts key={`costos-${arrival.at}`} initialFilter={arrival.filter} rows={costRows} draft={costDraft} onDraft={updates=>setCostDraft(current=>({...current,...updates}))} onSave={()=>void saveProductCosts()} saving={savingCosts} message={costState} onMessage={setCostState} onChanged={()=>Promise.all([loadProductCosts(),loadProductAnalytics(periodDaysRef.current)])} canManage={canManage} money={money}/>
+      :active==='costos'?<ProductCosts key={`costos-${arrival.at}`} initialFilter={arrival.filter} rows={costRows} links={stockLinks} sold={unitsSold} period={displayPeriod} draft={costDraft} onDraft={setCostDraft} onSaved={()=>Promise.all([loadProductCosts(),loadDashboard(periodDaysRef.current),loadProductAnalytics(periodDaysRef.current)])} canManage={canManage} money={money} usdRate={rates.USD||null} onNavigate={selectSection}/>
       :active==='facturacion'?<ExternalRevenueSection onChanged={()=>loadDashboard(periodDaysRef.current)}/>
       :active==='moneda'?<ExchangeRateSection onChanged={()=>loadDashboard(periodDaysRef.current)}/>
       :active==='integraciones'?<Integrations canManage={canManage} message={connectionReturn} connected={connectedSet} onNavigate={selectSection} onChanged={()=>Promise.all([refreshAfterStoreSync(),loadMetaAds(periodDaysRef.current)])} controls={{

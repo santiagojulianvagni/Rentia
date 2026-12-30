@@ -1,4 +1,5 @@
 import { learnedFees } from '../lib/pago-nube-learned';
+import {followStoreCosts,keepStoreCosts} from './product-costs';
 import { nextCommissionCheck } from '../lib/commission-retries';
 import type { StockPlace } from '../lib/stock-places';
 import { defaultAlertSettings, type AlertSettings } from '../lib/alerts';
@@ -33,7 +34,8 @@ export type SubscriptionRecord = {
 export type SyncedProduct = {
   externalId:string; name:string; imageUrl:string|null; published:boolean;
   createdAt:string|null; updatedAt:string|null; categories?:string[]|null;
-  variants:Array<{externalId:string;sku:string|null;price:number;cost:number;stock:number|null;stockManagement:boolean;places?:StockPlace[]|null}>;
+  // name: la opción («Rojo / M»), si el producto tiene varias.
+  variants:Array<{externalId:string;name?:string|null;sku:string|null;price:number;cost:number;stock:number|null;stockManagement:boolean;places?:StockPlace[]|null}>;
 };
 
 export type SyncedOrder = {
@@ -576,10 +578,13 @@ export async function upsertProducts(userId:string,provider:string,products:Sync
   for (const product of products) {
     statements.push(database().prepare("INSERT INTO products (user_id,provider,external_product_id,name,image_url,published,source_created_at,source_updated_at,synced_at,categories) VALUES (?,?,?,?,?,?,?,?,?,?) ON CONFLICT(user_id,provider,external_product_id) DO UPDATE SET categories=COALESCE(excluded.categories,products.categories),name=excluded.name,image_url=excluded.image_url,published=excluded.published,source_updated_at=excluded.source_updated_at,synced_at=excluded.synced_at")
       .bind(userId,provider,product.externalId,product.name,product.imageUrl,product.published?1:0,product.createdAt,product.updatedAt,now,product.categories?JSON.stringify(product.categories):null));
-    for (const variant of product.variants) statements.push(database().prepare("INSERT INTO product_variants (user_id,provider,external_product_id,external_variant_id,sku,price,cost,stock,stock_management,synced_at,stock_places) VALUES (?,?,?,?,?,?,?,?,?,?,?::jsonb) ON CONFLICT(user_id,provider,external_variant_id) DO UPDATE SET stock_places=CASE WHEN excluded.stock_places IS NOT NULL OR product_variants.stock IS DISTINCT FROM excluded.stock THEN excluded.stock_places ELSE product_variants.stock_places END,external_product_id=excluded.external_product_id,sku=excluded.sku,price=excluded.price,cost=CASE WHEN excluded.cost>0 THEN excluded.cost ELSE product_variants.cost END,stock=excluded.stock,stock_management=excluded.stock_management,synced_at=excluded.synced_at")
-      .bind(userId,provider,product.externalId,variant.externalId,variant.sku,variant.price,variant.cost,variant.stock,variant.stockManagement?1:0,now,variant.places?.length?JSON.stringify(variant.places):null));
+    for (const variant of product.variants) statements.push(database().prepare("INSERT INTO product_variants (user_id,provider,external_product_id,external_variant_id,sku,price,cost,stock,stock_management,synced_at,stock_places,variant_name) VALUES (?,?,?,?,?,?,?,?,?,?,?::jsonb,?) ON CONFLICT(user_id,provider,external_variant_id) DO UPDATE SET variant_name=COALESCE(excluded.variant_name,product_variants.variant_name),stock_places=CASE WHEN excluded.stock_places IS NOT NULL OR product_variants.stock IS DISTINCT FROM excluded.stock THEN excluded.stock_places ELSE product_variants.stock_places END,external_product_id=excluded.external_product_id,sku=excluded.sku,price=excluded.price,cost=CASE WHEN excluded.cost>0 THEN excluded.cost ELSE product_variants.cost END,stock=excluded.stock,stock_management=excluded.stock_management,synced_at=excluded.synced_at")
+      .bind(userId,provider,product.externalId,variant.externalId,variant.sku,variant.price,variant.cost,variant.stock,variant.stockManagement?1:0,now,variant.places?.length?JSON.stringify(variant.places):null,variant.name||null));
   }
+  // Un costo que cambió en la tienda vale desde hoy: las ventas de antes conservan el suyo.
+  const moved=await keepStoreCosts(userId,provider,products.flatMap(product=>product.variants.map(variant=>({id:variant.externalId,cost:variant.cost}))));
   await runInChunks(statements);
+  await followStoreCosts(userId,moved);
 }
 
 export async function upsertOrders(userId:string,provider:string,orders:SyncedOrder[]) {
@@ -1072,25 +1077,10 @@ export async function getGoogleAdsData(userId:string,days:number,offsetDays=0,ra
   };
 }
 
-export type ProductCostUpdate = {variantId:number;manualCost:number|null};
-
 export async function getProductCostRows(userId:string) {
   await ensureSchema();
-  return database().prepare(`SELECT p.id AS product_id,p.rentia_archived,pv.id AS variant_id,pv.provider,pv.external_variant_id,pv.sku,pv.price,pv.cost AS store_cost,pv.manual_cost,pv.manual_cost_updated_at,COALESCE(pv.manual_cost,NULLIF(pv.cost,0),sk.manual_cost,NULLIF(sk.cost,0),0) AS effective_cost,pv.stock,p.name AS product_name,p.image_url,CASE WHEN pv.manual_cost IS NOT NULL THEN 'manual' WHEN pv.cost>0 THEN 'tiendanube' WHEN sk.manual_cost IS NOT NULL OR sk.cost>0 THEN 'mismo_sku' ELSE 'sin_costo' END AS cost_source,pc.until_at AS cost_since,pc.cost AS cost_before FROM product_variants pv JOIN products p ON p.user_id=pv.user_id AND p.provider=pv.provider AND p.external_product_id=pv.external_product_id LEFT JOIN LATERAL (${SKU_COST_LOOKUP('pv.provider',"NULLIF(pv.sku,'')",'pv.user_id')}) sk ON TRUE LEFT JOIN LATERAL (SELECT c.until_at,c.cost FROM product_cost_periods c WHERE c.user_id=pv.user_id AND c.variant_id=pv.id ORDER BY c.until_at DESC LIMIT 1) pc ON TRUE WHERE pv.user_id=? ORDER BY p.name,pv.id`)
+  return database().prepare(`SELECT p.id AS product_id,p.rentia_archived,pv.id AS variant_id,pv.provider,pv.external_variant_id,pv.variant_name,pv.sku,pv.price,pv.cost AS store_cost,pv.manual_cost,pv.cost_usd,pv.manual_cost_updated_at,COALESCE(pv.manual_cost,NULLIF(pv.cost,0),sk.manual_cost,NULLIF(sk.cost,0),0) AS effective_cost,pv.stock,pv.stock_places,p.name AS product_name,p.image_url,CASE WHEN pv.manual_cost IS NOT NULL THEN 'manual' WHEN pv.cost>0 THEN 'tiendanube' WHEN sk.manual_cost IS NOT NULL OR sk.cost>0 THEN 'mismo_sku' ELSE 'sin_costo' END AS cost_source,pc.until_at AS cost_since,pc.cost AS cost_before,ch.list AS cost_history FROM product_variants pv JOIN products p ON p.user_id=pv.user_id AND p.provider=pv.provider AND p.external_product_id=pv.external_product_id LEFT JOIN LATERAL (${SKU_COST_LOOKUP('pv.provider',"NULLIF(pv.sku,'')",'pv.user_id')}) sk ON TRUE LEFT JOIN LATERAL (SELECT c.until_at,c.cost FROM product_cost_periods c WHERE c.user_id=pv.user_id AND c.variant_id=pv.id ORDER BY c.until_at DESC LIMIT 1) pc ON TRUE LEFT JOIN LATERAL (SELECT jsonb_agg(jsonb_build_object('until',c.until_at,'cost',c.cost) ORDER BY c.until_at DESC) AS list FROM product_cost_periods c WHERE c.user_id=pv.user_id AND c.variant_id=pv.id) ch ON TRUE WHERE pv.user_id=? ORDER BY p.name,pv.id`)
     .bind(userId).all<Record<string,unknown>>();
-}
-
-// One statement per 1,000 variants (array parameters), all in one transaction.
-export async function saveManualProductCosts(userId:string,updates:ProductCostUpdate[]) {
-  await ensureSchema();
-  const now=new Date().toISOString();
-  const statements:Statement[]=[];
-  for (let index=0;index<updates.length;index+=1000) {
-    const chunk=updates.slice(index,index+1000);
-    statements.push(database().prepare("UPDATE product_variants AS pv SET manual_cost=u.cost,manual_cost_updated_at=CASE WHEN u.cost IS NULL THEN NULL ELSE ? END FROM unnest(?::bigint[],?::double precision[]) AS u(id,cost) WHERE pv.id=u.id AND pv.user_id=?")
-      .bind(now,chunk.map(update=>update.variantId),chunk.map(update=>update.manualCost),userId));
-  }
-  await database().batch(statements);
 }
 
 export async function setProductArchived(userId:string,productId:number,archived:boolean) {

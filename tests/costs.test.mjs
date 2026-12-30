@@ -43,7 +43,7 @@ test('costs for a 1,500-variant catalog, the fallback commission and archiving a
   await costsEndpoint.PUT(request('PUT',{updates:[{variantId:rows[0].variant_id,manualCost:null}]}));
   assert.equal((await database.getProductCostRows('store-costs')).results.find(row=>row.variant_id===rows[0].variant_id).manual_cost,null);
 
-  const archived=await archiveEndpoint.PATCH(request('PATCH',{productId:rows[1].product_id,archived:true,confirmation:'ARCHIVAR'},{origin:'https://rentia.example.invalid'}));
+  const archived=await archiveEndpoint.PATCH(request('PATCH',{productId:rows[1].product_id,archived:true},{origin:'https://rentia.example.invalid'}));
   assert.equal(archived.status,200);
   assert.equal((await database.getProductCostRows('store-costs')).results.find(row=>row.product_id===rows[1].product_id).rentia_archived,1);
   setDatabase(null);await pg.close();

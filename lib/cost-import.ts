@@ -1,8 +1,9 @@
 // Costos de productos desde Excel o CSV: reconoce las columnas, busca cada fila en el catálogo de la
 // tienda (por código de Rentia, SKU o nombre) y arma los costos para revisar antes de guardar.
 import { findHeaderRow, parseAmount, type Cell } from './sales-import';
+import type { XlsxCell } from './xlsx-file';
 
-export type CostCatalogRow={variant_id:number;sku:string|null;product_name:string;manual_cost:number|null;effective_cost:number};
+export type CostCatalogRow={variant_id:number;sku:string|null;product_name:string;option?:string|null;manual_cost:number|null;effective_cost:number};
 export type CostMapping={headerRow:number;code:number|null;sku:number|null;name:number|null;cost:number|null};
 export type CostImport={
   updates:Array<{variantId:number;cost:number}>;
@@ -75,10 +76,11 @@ export function buildCostImport(rows:Cell[][],mapping:CostMapping,catalog:CostCa
   return result;
 }
 
-// Planilla para completar: los productos de la tienda con el costo que ya tienen cargado. Con punto y coma
-// y coma decimal, que es como Excel la abre en columnas en la Argentina.
-export function costTemplate(catalog:CostCatalogRow[],say:(text:string)=>string=text=>text) {
-  const text=(value:string)=>`"${(/^[=+@-]/.test(value)?`'${value}`:value).replace(/"/g,'""')}"`;
-  const lines=catalog.map(row=>[String(row.variant_id),text(row.product_name),text(row.sku||''),row.effective_cost>0?String(Math.round(row.effective_cost*100)/100).replace('.',','):''].join(';'));
-  return `﻿${['Código Rentia','Producto','SKU','Costo'].map(say).join(';')}\n${lines.join('\n')}\n`;
+// Planilla de Excel para completar: los productos de la tienda con el costo que ya tienen cargado.
+export function costSheet(catalog:CostCatalogRow[],say:(text:string)=>string=text=>text) {
+  const options=catalog.some(row=>row.option),headers=['Código Rentia','Producto','Opción','SKU','Costo'].map(say);
+  const rows:XlsxCell[][]=catalog.map(row=>[String(row.variant_id),row.product_name,row.option||null,row.sku,row.effective_cost>0?Math.round(row.effective_cost*100)/100:null]);
+  // Sin opciones (talle, color) la columna sobra.
+  const cut=<T,>(row:T[])=>options?row:row.filter((_,index)=>index!==2);
+  return {headers:cut(headers),rows:rows.map(cut)};
 }

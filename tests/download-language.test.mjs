@@ -5,9 +5,8 @@ import {registerHooks} from 'node:module';
 registerHooks({resolve(specifier,context,next){try{return next(specifier,context);}catch(error){if(specifier.startsWith('.'))return next(`${specifier}.ts`,context);throw error;}}});
 const {buildDictionary,translateText}=await import('../lib/ui-translate.ts');
 const {fileNameIn}=await import('../lib/download-language.ts');
-const {buildCostImport,costTemplate,guessCostMapping}=await import('../lib/cost-import.ts');
+const {buildCostImport,costSheet,guessCostMapping}=await import('../lib/cost-import.ts');
 const {PAYMENT_LABELS,RETURNED_LABEL,adStatusLabel,orderPaymentLabel,paymentLabel}=await import('../lib/order-status.ts');
-const {parseCsv}=await import('../lib/sales-import.ts');
 const read=path=>readFileSync(new URL(`../${path}`,import.meta.url),'utf8');
 const sayers=Object.fromEntries(['en','pt'].map(lang=>{const dictionary=buildDictionary(lang,JSON.parse(read(`lib/i18n/ui-${lang}.json`)));return [lang,text=>translateText(dictionary,text)];}));
 
@@ -28,7 +27,7 @@ test('every title of the Excel downloads has its English and Portuguese version'
 test('the costs sheet downloaded in any language can be uploaded back',()=>{
   const catalog=[{variant_id:11,sku:'CAMA-01',product_name:'Cama',manual_cost:null,effective_cost:0},{variant_id:12,sku:'COL-R',product_name:'Collar',manual_cost:null,effective_cost:4500.5}];
   for(const [lang,headers] of [['en',['Rentia code','Product','SKU','Cost']],['pt',['Código Rentia','Produto','SKU','Custo']]]) {
-    const rows=parseCsv(costTemplate(catalog,text=>sayers[lang](text)||text));
+    const sheet=costSheet(catalog,text=>sayers[lang](text)||text),rows=[sheet.headers,...sheet.rows];
     assert.deepEqual(rows[0],headers);assert.equal(rows[1][1],'Cama');
     assert.deepEqual(guessCostMapping(rows),{headerRow:0,code:0,sku:2,name:1,cost:3});
     assert.deepEqual(buildCostImport(rows,guessCostMapping(rows),catalog).updates,[{variantId:12,cost:4500.5}]);

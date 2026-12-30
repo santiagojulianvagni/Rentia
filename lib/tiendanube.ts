@@ -189,7 +189,7 @@ function normalizeProducts(rows:UnknownRecord[]):SyncedProduct[] {
     categories:tiendanubeCategories(product),
     variants:list(product.variants).map(value=>{
       const variant=record(value);
-      return {externalId:text(variant.id),sku:text(variant.sku)||null,price:number(variant.price),cost:number(variant.cost),stock:nullableNumber(variant.stock),stockManagement:Boolean(variant.stock_management),places:nullableNumber(variant.stock)===null?null:tiendanubePlaces(variant.inventory_levels)};
+      return {externalId:text(variant.id),name:list(variant.values).map(translated).filter(Boolean).join(' / ').slice(0,120)||null,sku:text(variant.sku)||null,price:number(variant.price),cost:number(variant.cost),stock:nullableNumber(variant.stock),stockManagement:Boolean(variant.stock_management),places:nullableNumber(variant.stock)===null?null:tiendanubePlaces(variant.inventory_levels)};
     }).filter(variant=>Boolean(variant.externalId)),
   })).filter(product=>Boolean(product.externalId));
 }

@@ -57,7 +57,7 @@ export function InventorySection({rows,periodDays,syncing,onSync,adsStopped=fals
   const [recent,setRecent]=useState<Pace|null>(null);
   const [paceError,setPaceError]=useState(false);
   const [yearRows,setYearRows]=useState<ProductAnalyticsRow[]|null>(null);
-  const [tab,setTab]=useState<Tab>('stock');
+  const [tab,setTab]=useState<Tab>(initialFilter==='packs'?'packs':'stock');
   const [query,setQuery]=useState('');
   const [filter,setFilter]=useState<StockFilter>(initialFilter==='sinmov'||initialFilter==='pedir'?initialFilter:'todos');
   const [sort,setSort]=useState<StockSort>('estado'),[ascending,setAscending]=useState(false);

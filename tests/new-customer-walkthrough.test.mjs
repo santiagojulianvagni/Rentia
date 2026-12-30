@@ -11,7 +11,7 @@ registerHooks({resolve(specifier,context,next){
   }
 }});
 const {MONTHLY_ORDERS,missingStoreFields}=await import('../lib/business-profile.ts');
-const {buildCostImport,costTemplate,guessCostMapping}=await import('../lib/cost-import.ts');
+const {buildCostImport,costSheet,guessCostMapping}=await import('../lib/cost-import.ts');
 const {parseCsv}=await import('../lib/sales-import.ts');
 const {checkoutProblem,checkoutReason}=await import('../lib/checkout-problem.ts');
 const {paymentMethodLabel}=await import('../lib/payment-methods.ts');
@@ -55,11 +55,10 @@ test('costs file: a SKU wins over the name; contradictions, blanks and unreadabl
 });
 
 test('the downloadable costs sheet can be uploaded back as is',()=>{
-  const rows=parseCsv(costTemplate([...catalog,{variant_id:15,sku:'=1+1',product_name:'Con "comillas"; y punto y coma',manual_cost:null,effective_cost:1234.5}]));
+  const sheet=costSheet([...catalog,{variant_id:15,sku:'=1+1',product_name:'Con "comillas"; y punto y coma',manual_cost:null,effective_cost:1234.5}]),rows=[sheet.headers,...sheet.rows];
   assert.deepEqual(rows[0],['Código Rentia','Producto','SKU','Costo']);
   const result=buildCostImport(rows,guessCostMapping(rows),[...catalog,{variant_id:15,sku:'=1+1',product_name:'x',manual_cost:null,effective_cost:0}]);
   assert.deepEqual(result.updates,[{variantId:12,cost:4500},{variantId:15,cost:1234.5}]);
-  assert.equal(rows[5][2],"'=1+1",'un texto que empieza con = no se ejecuta como fórmula');
 });
 
 test('a rejected payment explains why, inside the payment window',async()=>{

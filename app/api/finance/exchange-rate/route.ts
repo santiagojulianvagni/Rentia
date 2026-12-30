@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { getExchangeRateSettings, saveExchangeRateSettings } from '../../../../db/database';
+import { hasDollarCosts, refreshDollarCosts } from '../../../../db/product-costs';
 import { route } from '../../../../server/http/route';
 import { field } from '../../../../server/http/fields';
 import { defaultRateSettings } from '../../../../lib/exchange-rates';
@@ -24,5 +25,9 @@ export const GET=route({},async({user})=>{
 export const PUT=route({access:'manager',body:RateBody,invalidBody:'invalid_data'},async({user,body})=>{
   const {rateType,baseRate,adjustmentPercent}=body;
   await saveExchangeRateSettings(user.id,{rateType,baseRate,adjustmentPercent});
+  // Los costos cargados en dólares pasan a este dólar. Si falla, lo hace la tarea de la noche.
+  try {
+    if(await hasDollarCosts(user.id)) await refreshDollarCosts(user.id,(await getLiveRates(await getExchangeRateSettings(user.id))).effectiveRate);
+  }catch(error){console.error('Dollar costs',error);}
   return {ok:true,effectiveRate:baseRate*(1+adjustmentPercent/100)};
 });

@@ -156,7 +156,8 @@ export function normalizeShopifyProduct(product:UnknownRecord):SyncedProduct|nul
     categories:type?[type]:null,
     variants:list(record(product.variants).nodes).map(value=>{
       const variant=record(value),inventory=record(variant.inventoryItem);
-      return {externalId:idOf(variant),sku:text(variant.sku)||null,price:number(variant.price),cost:number(record(inventory.unitCost).amount),stock:nullableNumber(variant.inventoryQuantity),stockManagement:inventory.tracked===true};
+      const name=text(variant.title);
+      return {externalId:idOf(variant),name:name&&name!=='Default Title'?name.slice(0,120):null,sku:text(variant.sku)||null,price:number(variant.price),cost:number(record(inventory.unitCost).amount),stock:nullableNumber(variant.inventoryQuantity),stockManagement:inventory.tracked===true};
     }).filter(variant=>Boolean(variant.externalId)),
   };
 }
@@ -171,7 +172,7 @@ const ORDER_FIELDS=`id legacyResourceId name createdAt processedAt updatedAt can
   customerJourneySummary{lastVisit{landingPage utmParameters{source medium campaign content term}} firstVisit{landingPage utmParameters{source medium campaign content term}}}
   lineItems(first:40){nodes{id name sku quantity currentQuantity variant{id legacyResourceId} product{id legacyResourceId} originalUnitPriceSet{shopMoney{amount}}}}`;
 const PRODUCT_FIELDS=`id legacyResourceId title status productType createdAt updatedAt featuredMedia{preview{image{url}}}
-  variants(first:40){nodes{id legacyResourceId sku price inventoryQuantity inventoryItem{tracked unitCost{amount}}}}`;
+  variants(first:40){nodes{id legacyResourceId title sku price inventoryQuantity inventoryItem{tracked unitCost{amount}}}}`;
 export const ORDERS_QUERY=`query RentiaOrders($first:Int!,$after:String,$query:String){orders(first:$first,after:$after,query:$query,sortKey:UPDATED_AT){pageInfo{hasNextPage endCursor} nodes{${ORDER_FIELDS}}}}`;
 export const PRODUCTS_QUERY=`query RentiaProducts($first:Int!,$after:String,$query:String){products(first:$first,after:$after,query:$query,sortKey:UPDATED_AT){pageInfo{hasNextPage endCursor} nodes{${PRODUCT_FIELDS}}}}`;
 export const ORDER_QUERY=`query RentiaOrder($id:ID!){order(id:$id){${ORDER_FIELDS}}}`;

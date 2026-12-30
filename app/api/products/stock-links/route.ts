@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { deleteStockLink, listStockLinks, saveComboParts, saveStockLinks, variantsBelongToUser } from '../../../../db/inventory-cash';
+import { fillLinkedCosts } from '../../../../db/product-costs';
 import { MAX_STOCK_LINKS, type StockLink } from '../../../../lib/inventory-plan';
 import { MAX_COMBO_PARTS, MAX_PACK_UNITS, makesLoop } from '../../../../lib/stock-packs';
 import { HttpError, route } from '../../../../server/http/route';
@@ -27,6 +28,8 @@ export const POST=route({access:'manager',origin:'same',body:Answers,invalidBody
   const current=await listStockLinks(user.id),changed=new Set(body.links.map(pairKey));
   await check(user.id,current,[...current.filter(link=>!changed.has(pairKey(link))),...body.links],body.links);
   await saveStockLinks(user.id,body.links);
+  // Si un pack no tenía costo, toma el de lo que lleva. Si falla, se completa la próxima vez que se guarden costos.
+  await fillLinkedCosts(user.id).catch(error=>console.error('linked costs',error));
   return {links:await listStockLinks(user.id)};
 });
 
@@ -37,6 +40,7 @@ export const PUT=route({access:'manager',origin:'same',body:Combo,invalidBody:'i
     await check(user.id,current,[...current.filter(link=>!(link.meliVariantId===body.variantId&&link.same)&&!changed.has(pairKey(link))),...parts],parts);
   }
   await saveComboParts(user.id,body.variantId,body.parts);
+  await fillLinkedCosts(user.id).catch(error=>console.error('linked costs',error));
   return {links:await listStockLinks(user.id)};
 });
 
