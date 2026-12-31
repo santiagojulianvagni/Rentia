@@ -370,8 +370,11 @@ export async function getSourceRows(userId:string) {
     .bind(userId).all<{provider:string;status:string;last_completed_at:string|null;last_webhook_at:string|null}>()).results;
 }
 
-export async function getIntegrationCredentials(userId:string,provider:string) {
+// Con storeId, la conexión de esa tienda puntual (una cuenta puede tener más de una); sin él, la última.
+export async function getIntegrationCredentials(userId:string,provider:string,storeId?:string) {
   await ensureSchema();
+  if (storeId) return database().prepare("SELECT external_store_id, encrypted_access_token, token_iv, scopes, status FROM integrations WHERE user_id = ? AND provider = ? AND external_store_id = ? AND status = 'connected'")
+    .bind(userId,provider,storeId).first<{external_store_id:string;encrypted_access_token:string;token_iv:string;scopes:string;status:string}>();
   return database().prepare("SELECT external_store_id, encrypted_access_token, token_iv, scopes, status FROM integrations WHERE user_id = ? AND provider = ? AND status = 'connected' ORDER BY updated_at DESC LIMIT 1")
     .bind(userId,provider).first<{external_store_id:string;encrypted_access_token:string;token_iv:string;scopes:string;status:string}>();
 }

@@ -211,6 +211,15 @@ export async function syncShopifyCharge(userId:string,chargeId?:string|null) {
   return applyShopifyCharge(userId,text(node.id),text(node.status),text(node.currentPeriodEnd)||null,{test:node.test===true});
 }
 
+// ¿El cobro guardado sigue activo en Shopify? Al desinstalar la app, Shopify lo cancela.
+export async function shopifyChargeActive(userId:string,store:string) {
+  const subscription=await getOrCreateSubscription(userId);
+  if(subscription?.provider!=='shopify'||!subscription.provider_subscription_id)return false;
+  const {shop,token}=await shopifyCredentials(userId,store);
+  const node=record(record(await shopifyGraphql(shop,token,CHARGE_STATUS,{id:subscription.provider_subscription_id})).node);
+  return text(node.status)==='ACTIVE';
+}
+
 export async function cancelShopifyCharge(userId:string,chargeId:string) {
   const {shop,token}=await shopifyCredentials(userId);
   const result=record(record(await shopifyGraphql(shop,token,CANCEL_CHARGE,{id:chargeId})).appSubscriptionCancel);

@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { createOAuthState, getIntegrationCredentials, getIntegrationUser } from '../../../../../db/database';
 import { getRentiaUser } from '../../../../../lib/session';
 import { canEditArea } from '../../../../../server/team-permissions';
-import { shopifyAuthorizeUrl, shopifyConfigured, shopifyInstallUrl, shopifyRuntime, shopifyScopes } from '../../../../../lib/shopify';
+import { shopifyAuthorizeUrl, shopifyConfigured, shopifyInstallUrl, shopifyPermitWorks, shopifyRuntime, shopifyScopes } from '../../../../../lib/shopify';
 import { hasShopifyScopes, normalizeShopDomain, verifyShopifyQuery } from '../../../../../lib/shopify-core';
 import { shopifyStateCookie } from '../../../../../lib/shopify-oauth';
 
@@ -28,7 +28,9 @@ export async function GET(request:Request) {
   const sameOwner=Boolean(connected&&user?.id===connected.user_id);
   // Quien no administra la cuenta (por ejemplo, un integrante con permiso de consulta) va directo a
   // su panel: no puede renovar el permiso y la vuelta no debe abrir otra sesión.
-  if (sameOwner&&(!await canEditArea(user!,'configuracion')||hasShopifyScopes((await getIntegrationCredentials(user!.id,'shopify'))?.scopes,shopifyScopes()))) return NextResponse.redirect(new URL('/panel',request.url));
+  // Y si recién se desinstaló y se volvió a instalar, el permiso guardado ya no sirve aunque todavía
+  // no haya llegado el aviso: también se pide de nuevo.
+  if (sameOwner&&(!await canEditArea(user!,'configuracion')||(hasShopifyScopes((await getIntegrationCredentials(user!.id,'shopify',shop))?.scopes,shopifyScopes())&&await shopifyPermitWorks(user!.id,shop)!==false))) return NextResponse.redirect(new URL('/panel',request.url));
   const state=crypto.randomUUID().replaceAll('-','');
   if (user&&await canEditArea(user,'configuracion')&&(!connected||sameOwner)) await createOAuthState(user.id,'shopify',state);
   const response=NextResponse.redirect(shopifyAuthorizeUrl(shop,state,request.url));

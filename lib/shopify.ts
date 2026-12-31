@@ -66,9 +66,9 @@ export async function saveShopifyConnection(userId:string,shop:string,token:Shop
 }
 
 // Token de la tienda conectada, renovado si venció.
-export async function shopifyCredentials(userId:string) {
+export async function shopifyCredentials(userId:string,store?:string) {
   const config=shopifyRuntime();
-  const integration=await getIntegrationCredentials(userId,'shopify');
+  const integration=await getIntegrationCredentials(userId,'shopify',store);
   if(!integration)throw new Error('Shopify no está conectada');
   if(!config.TOKEN_ENCRYPTION_KEY)throw new Error('Falta la clave de cifrado del servidor');
   let token=parseToken(await decryptToken(integration.encrypted_access_token,integration.token_iv,config.TOKEN_ENCRYPTION_KEY));
@@ -79,7 +79,7 @@ export async function shopifyCredentials(userId:string) {
     if(!renewed){
       await response.body?.cancel().catch(()=>undefined);
       // Otra consulta al mismo tiempo pudo haberlo renovado recién (el refresh token se usa una vez).
-      const latest=await getIntegrationCredentials(userId,'shopify');
+      const latest=await getIntegrationCredentials(userId,'shopify',shop);
       const current=latest&&latest.encrypted_access_token!==integration.encrypted_access_token?parseToken(await decryptToken(latest.encrypted_access_token,latest.token_iv,config.TOKEN_ENCRYPTION_KEY)):null;
       if(current&&!tokenNeedsRefresh(current))return {shop,token:current.access};
       await disconnectIntegrationByStore('shopify',shop);
@@ -92,6 +92,31 @@ export async function shopifyCredentials(userId:string) {
 }
 
 // Consulta GraphQL con reintentos cuando Shopify pide esperar (límite de consultas).
+// ¿Shopify todavía acepta el permiso guardado de esta tienda? Al desinstalar la app deja de aceptarlo en
+// el momento, pero el aviso de la desinstalación puede llegar después de que la persona ya volvió a
+// instalar. true: funciona; false: Shopify lo rechazó; null: no se pudo saber (Shopify no contestó).
+export async function shopifyPermitWorks(userId:string,shop:string):Promise<boolean|null> {
+  const config=shopifyRuntime();
+  const integration=await getIntegrationCredentials(userId,'shopify',shop);
+  if(!integration)return false;
+  if(!config.TOKEN_ENCRYPTION_KEY)return null;
+  const rejected=(status:number)=>[400,401,403,404].includes(status);
+  try {
+    let token=parseToken(await decryptToken(integration.encrypted_access_token,integration.token_iv,config.TOKEN_ENCRYPTION_KEY));
+    if(tokenNeedsRefresh(token)){
+      const response=await fetch(`https://${shop}/admin/oauth/access_token`,{method:'POST',headers:{'content-type':'application/json',accept:'application/json'},body:JSON.stringify({client_id:config.SHOPIFY_CLIENT_ID,client_secret:config.SHOPIFY_CLIENT_SECRET,grant_type:'refresh_token',refresh_token:token.refresh}),signal:AbortSignal.timeout(8000)});
+      if(!response.ok){await response.body?.cancel();return rejected(response.status)?false:null;}
+      const renewed=tokenFromResponse(await response.json());
+      if(!renewed)return null;
+      token=renewed;
+      await saveShopifyConnection(userId,shop,token,integration.scopes);
+    }
+    const response=await fetch(`https://${shop}/admin/api/${apiVersion()}/graphql.json`,{method:'POST',headers:{'content-type':'application/json',accept:'application/json','x-shopify-access-token':token.access},body:JSON.stringify({query:'{shop{id}}'}),signal:AbortSignal.timeout(8000)});
+    await response.body?.cancel();
+    return response.ok?true:rejected(response.status)?false:null;
+  } catch {return null;}
+}
+
 export async function shopifyGraphql(shop:string,token:string,query:string,variables:Record<string,unknown>={}):Promise<UnknownRecord> {
   for(let attempt=0;;attempt++){
     const response=await fetch(`https://${shop}/admin/api/${apiVersion()}/graphql.json`,{method:'POST',headers:{'content-type':'application/json',accept:'application/json','x-shopify-access-token':token},body:JSON.stringify({query,variables}),signal:AbortSignal.timeout(30000)});
@@ -202,8 +227,15 @@ export async function processShopifyWebhook(shop:string,topic:string,payload:Unk
   const owner=await getIntegrationUser('shopify',shop);
   if(!owner)return {ignored:true,reason:'store_not_connected'};
   if(topic==='app/uninstalled'){
+    const billing=await import('./shopify-billing');
+    // Aviso atrasado: la tienda ya volvió a instalar Rentia y el permiso nuevo funciona. No se corta la
+    // conexión; solo se da de baja el cobro viejo si Shopify lo canceló al desinstalar.
+    if(await shopifyPermitWorks(owner.user_id,shop)===true){
+      if(!await billing.shopifyChargeActive(owner.user_id,shop))await billing.shopifyUninstalledBilling(owner.user_id);
+      return {processed:true,topic,reinstalled:true};
+    }
     await disconnectIntegrationByStore('shopify',shop);
-    await (await import('./shopify-billing')).shopifyUninstalledBilling(owner.user_id);
+    await billing.shopifyUninstalledBilling(owner.user_id);
     return {processed:true,topic};
   }
   // Cambió el estado del cobro de Rentia en Shopify (aprobado, congelado, cancelado).
